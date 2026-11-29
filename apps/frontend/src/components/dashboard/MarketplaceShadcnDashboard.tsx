@@ -38,6 +38,7 @@ import type {
   TimeRangeKey,
 } from "./dashboardData";
 import { FUNDED_ESCROW_STATES, getTodayAddisIso } from "./dashboardData";
+import { saveFundReturnContext } from "../../utils/fundReturnContext";
 import {
   briefsCreatedSince,
   escrowFundedTotals,
@@ -242,6 +243,7 @@ export function MarketplaceShadcnDashboard({
     clientTotalChargeMinor: number;
   } | null>(null);
   const [fundLoading, setFundLoading] = useState(false);
+  const [fundError, setFundError] = useState("");
   const [showGettingStarted, setShowGettingStarted] = useState(() =>
     getShowGettingStartedGuide(userId),
   );
@@ -407,19 +409,28 @@ export function MarketplaceShadcnDashboard({
           m.escrowState !== "REFUNDED";
 
         if (m.escrowState === "PAYMENT_PENDING" && m.contract?.fullyExecuted !== false) {
+          const requiredMinor = m.clientTotalChargeMinor ?? m.amountMinor;
+          const approvedTopUpReady =
+            hasApprovedTopUp && wallet.balanceMinor >= requiredMinor;
           items.push({
             id: m.id,
-            priority: 3,
+            priority: approvedTopUpReady ? 2 : 3,
             title: m.title,
             subtitle: meta.counterparty,
             reason: overdue
               ? extra.attentionOverdueFundingReason
-              : extra.attentionFundingReason,
-            tone: overdue ? "crimson" : "amber",
+              : approvedTopUpReady
+                ? extra.attentionApprovedTopUpReason
+                : extra.attentionFundingReason,
+            tone: overdue
+              ? "crimson"
+              : approvedTopUpReady
+                ? "emerald"
+                : "amber",
             kind: "FUND",
             amountMinor: m.amountMinor,
             clientFeeMinor: m.clientFeeMinor ?? 0,
-            clientTotalChargeMinor: m.clientTotalChargeMinor ?? m.amountMinor,
+            clientTotalChargeMinor: requiredMinor,
             actionLabel: extra.attentionFundAction,
           });
         } else if (m.escrowState === "SUBMITTED_FOR_REVIEW") {
@@ -504,10 +515,12 @@ export function MarketplaceShadcnDashboard({
     contracts,
     effectiveMilestones,
     extra,
+    hasApprovedTopUp,
     myJobs,
     todayAddisIso,
     unreadMessagesCount,
     viewerRole,
+    wallet.balanceMinor,
   ]);
 
   /**
@@ -1868,7 +1881,11 @@ export function MarketplaceShadcnDashboard({
         title="Fund Milestone into Escrow"
         description={
           fundTarget
-            ? `Funding moves ETB ${(fundTarget.clientTotalChargeMinor / 100).toLocaleString()} from your available wallet balance into protected escrow for "${fundTarget.title}". Funds stay locked until you approve the deliverable.`
+            ? fundError
+              ? fundError
+              : wallet.balanceMinor < fundTarget.clientTotalChargeMinor
+                ? `Your available wallet balance (ETB ${(wallet.balanceMinor / 100).toLocaleString()}) is ETB ${((fundTarget.clientTotalChargeMinor - wallet.balanceMinor) / 100).toLocaleString()} short of the ETB ${(fundTarget.clientTotalChargeMinor / 100).toLocaleString()} needed to fund "${fundTarget.title}". Top up your wallet and you'll return right here.`
+                : `Funding moves ETB ${(fundTarget.clientTotalChargeMinor / 100).toLocaleString()} from your available wallet balance into protected escrow for "${fundTarget.title}". Funds stay locked until you approve the deliverable.`
             : undefined
         }
         amountEtb={
@@ -1893,22 +1910,80 @@ export function MarketplaceShadcnDashboard({
                   label: "Total Wallet Debit",
                   value: `ETB ${(fundTarget.clientTotalChargeMinor / 100).toLocaleString()}`,
                 },
+                {
+                  label: "Available Wallet",
+                  value: `ETB ${(wallet.balanceMinor / 100).toLocaleString()}`,
+                },
+                ...(wallet.balanceMinor < fundTarget.clientTotalChargeMinor
+                  ? [
+                      {
+                        label: "Shortfall to Add",
+                        value: `ETB ${((fundTarget.clientTotalChargeMinor - wallet.balanceMinor) / 100).toLocaleString()}`,
+                      },
+                    ]
+                  : []),
               ]
             : undefined
         }
-        confirmLabel="Confirm & Fund Escrow"
+        confirmLabel={
+          fundTarget &&
+          (Boolean(fundError) ||
+            wallet.balanceMinor < fundTarget.clientTotalChargeMinor)
+            ? "Top up wallet & return"
+            : "Confirm & Fund Escrow"
+        }
         cancelLabel="Cancel"
         tone="primary"
         loading={fundLoading}
         onCancel={() => {
-          if (!fundLoading) setFundTarget(null);
+          if (!fundLoading) {
+            setFundError("");
+            setFundTarget(null);
+          }
         }}
         onConfirm={async () => {
-          if (!fundTarget || !onFundMilestone) return;
+          if (!fundTarget) return;
+          const isShort =
+            Boolean(fundError) ||
+            wallet.balanceMinor < fundTarget.clientTotalChargeMinor;
+          if (isShort) {
+            saveFundReturnContext({
+              returnView: "home",
+              milestoneId: fundTarget.id,
+              milestoneTitle: fundTarget.title,
+              requiredMinor: fundTarget.clientTotalChargeMinor,
+              shortfallMinor: Math.max(
+                0,
+                fundTarget.clientTotalChargeMinor - wallet.balanceMinor,
+              ),
+            });
+            setFundError("");
+            setFundTarget(null);
+            onNavigateView("wallet");
+            return;
+          }
+          if (!onFundMilestone) return;
           setFundLoading(true);
+          setFundError("");
           try {
             await onFundMilestone(fundTarget.id);
             setFundTarget(null);
+          } catch (err) {
+            const apiErr = err as Error & { code?: string; status?: number };
+            if (
+              apiErr.code === "INSUFFICIENT_BALANCE" ||
+              apiErr.status === 422
+            ) {
+              setFundError(
+                "Your wallet balance changed and is no longer enough to fund this milestone. Top up your wallet and you'll return right here.",
+              );
+            } else {
+              setFundError(
+                err instanceof Error
+                  ? err.message
+                  : "Could not fund milestone. Please try again.",
+              );
+            }
           } finally {
             setFundLoading(false);
           }

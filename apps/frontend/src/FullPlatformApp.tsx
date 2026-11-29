@@ -33,6 +33,7 @@ import { LandingPageV2 as LandingPage } from "./LandingPageV2";
 import { ChatWorkspace } from "./ChatWorkspace";
 import { OpsConsole } from "./pages/ops/OpsConsole";
 import { BrowserWallet } from "./BrowserWallet";
+import { clearFundReturnContext } from "./utils/fundReturnContext";
 import { BrowserVerification } from "./BrowserVerification";
 import { NotificationCenter } from "./NotificationCenter";
 import { OnboardingVerification } from "./OnboardingVerification";
@@ -3033,8 +3034,13 @@ const loadWorkspace = async () => {
                 navigateToView("contracts");
               }}
               onFundMilestone={async (milestoneId) => {
-                await api.fundMilestoneFromWallet(milestoneId);
-                await loadWorkspace();
+                try {
+                  await api.fundMilestoneFromWallet(milestoneId);
+                  await loadWorkspace();
+                } catch (err) {
+                  await loadWorkspace().catch(() => {});
+                  throw err;
+                }
               }}
               onSelectProfile={(id) => openProfileOf(id)}
               onOpenChat={(id, name) => void openChatWithUser(id, name)}
@@ -3479,6 +3485,8 @@ const loadWorkspace = async () => {
                   onChanged={loadWorkspace}
                   focusContractId={focusContractId}
                   feeConfig={feeConfig}
+                  walletBalanceMinor={wallet.balanceMinor}
+                  onNavigateToWallet={() => navigateToView("wallet")}
                   onOpenContract={(contractId) => {
                     if (!contractId) {
                       setFocusContractId(null);
@@ -3524,6 +3532,16 @@ const loadWorkspace = async () => {
               topUps={topUps}
               onChanged={loadWorkspace}
               role={marketplaceRole}
+              onReturnToFunding={(ctx) => {
+                clearFundReturnContext();
+                if (ctx.returnView === "contracts") {
+                  if (ctx.contractId) setFocusContractId(ctx.contractId);
+                  setContractsTab(ctx.contractsTab ?? "payments");
+                  navigateToView("contracts");
+                } else {
+                  navigateToView("overview");
+                }
+              }}
             />
           </section>
         )}

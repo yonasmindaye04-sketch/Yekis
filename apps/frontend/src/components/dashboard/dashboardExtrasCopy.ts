@@ -10,6 +10,7 @@ export interface DashboardExtrasCopy {
   attentionSubmittedReason: string;
   attentionOverdueFundingReason: string;
   attentionFundingReason: string;
+  attentionApprovedTopUpReason: string;
   attentionOverdueReason: (dateStr: string) => string;
   attentionOverdueDeliveryReason: (dateStr: string) => string;
   attentionDeliveryReadyReason: string;
@@ -106,6 +107,7 @@ export const DASHBOARD_EXTRAS_COPY: Record<Language, DashboardExtrasCopy> = {
     attentionSubmittedReason: "Delivery ready for review",
     attentionOverdueFundingReason: "Overdue · awaiting payment",
     attentionFundingReason: "Awaiting your payment",
+    attentionApprovedTopUpReason: "Top-up approved — ready to fund",
     attentionOverdueReason: (d) => `Overdue (due ${d})`,
     attentionOverdueDeliveryReason: (d) => `Overdue delivery (due ${d})`,
     attentionDeliveryReadyReason: "Funded in escrow — ready for delivery",
@@ -202,6 +204,7 @@ export const DASHBOARD_EXTRAS_COPY: Record<Language, DashboardExtrasCopy> = {
     attentionSubmittedReason: "የቀረበ ሥራ ግምገማ ይጠብቃል",
     attentionOverdueFundingReason: "ጊዜው አልፏል · ክፍያ በመጠባበቅ ላይ",
     attentionFundingReason: "ክፍያ በመጠባበቅ ላይ",
+    attentionApprovedTopUpReason: "ክፍያው ጸድቋል — ለመክፈል ዝግጁ ነው",
     attentionOverdueReason: (d) => `ጊዜው አልፏል (ማለቂያ ${d})`,
     attentionOverdueDeliveryReason: (d) => `ማስረከቢያው አልፏል (ማለቂያ ${d})`,
     attentionDeliveryReadyReason: "በኤስክሮው ተይዟል — ለማስረከብ ዝግጁ",
@@ -298,6 +301,7 @@ export const DASHBOARD_EXTRAS_COPY: Record<Language, DashboardExtrasCopy> = {
     attentionSubmittedReason: "Bu'aan hojii gamaaggama eeggata",
     attentionOverdueFundingReason: "Yeroon darbe · kaffaltii eeggata",
     attentionFundingReason: "Kaffaltii keessan eeggata",
+    attentionApprovedTopUpReason: "Kuusaan mirkanaa'eera — kaffaluuf qophaa'aa dha",
     attentionOverdueReason: (d) => `Yeroon darbe (${d})`,
     attentionOverdueDeliveryReason: (d) => `Dhiyeessiin darbe (${d})`,
     attentionDeliveryReadyReason: "Escrow keessatti qabame — dhiyeessuuf qophii",
@@ -394,6 +398,7 @@ export const DASHBOARD_EXTRAS_COPY: Record<Language, DashboardExtrasCopy> = {
     attentionSubmittedReason: "ዝቐረበ ስራሕ ገምጋም ይጽበ",
     attentionOverdueFundingReason: "ግዜኡ ሓሊፉ · ክፍሊት ይጽበ",
     attentionFundingReason: "ክፍሊትኩም ይጽበ",
+    attentionApprovedTopUpReason: "ምምላእ ጸዲቑ — ንምኽፋል ድሉው እዩ",
     attentionOverdueReason: (d) => `ግዜኡ ሓሊፉ (${d})`,
     attentionOverdueDeliveryReason: (d) => `ምርካብ ሓሊፉ (${d})`,
     attentionDeliveryReadyReason: "ኣብ ኤስክሮው ተዓጽዩ — ንምርካብ ድሉው",

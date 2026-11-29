@@ -38,6 +38,7 @@ import { Alert, AlertTitle } from "@/components/base-ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/base-ui/avatar";
 import { FileUploader } from "@/components/ui/file-upload-1";
 import { ContextualHelpTrigger } from "./components/guide/ContextualHelpTrigger";
+import { saveFundReturnContext } from "./utils/fundReturnContext";
 
 // === INTERFACES & TYPES ===
 type MarketplaceRole = "CLIENT" | "FREELANCER" | "BOTH";
@@ -1908,12 +1909,16 @@ export function EscrowWorkspace({
   focusContractId,
   onOpenContract,
   feeConfig,
+  walletBalanceMinor,
+  onNavigateToWallet,
 }: {
   userId: string;
   onChanged: () => Promise<void>;
   focusContractId?: string | null;
   onOpenContract?: (contractId: string) => void;
   feeConfig?: EscrowFeeConfig | null;
+  walletBalanceMinor?: number;
+  onNavigateToWallet?: () => void;
 }) {
   const { t } = useI18n();
   const statuses = t.workspace.statuses;
@@ -1939,12 +1944,20 @@ export function EscrowWorkspace({
   );
   const [pendingAction, setPendingAction] = useState<{
     kind: "FUND" | "RELEASE";
+    contractId?: string;
     milestoneId: string;
     title: string;
     counterparty: string;
     amountMinor: number;
     clientFeeMinor: number;
     clientTotalChargeMinor: number;
+  } | null>(null);
+  const [insufficientFundingTarget, setInsufficientFundingTarget] = useState<{
+    contractId?: string;
+    milestoneId: string;
+    title: string;
+    requiredMinor: number;
+    shortfallMinor: number;
   } | null>(null);
   const [category, setCategory] = useState("QUALITY_ISSUE");
   const [description, setDescription] = useState("");
@@ -2371,6 +2384,7 @@ export function EscrowWorkspace({
                           onClick={() =>
                             setPendingAction({
                               kind: "FUND",
+                              contractId: contract.id,
                               milestoneId: item.id,
                               title: item.title,
                               counterparty:
@@ -2506,6 +2520,64 @@ export function EscrowWorkspace({
         </div>
       )}
 
+      {insufficientFundingTarget && (
+        <div
+          className="sh-card"
+          role="alert"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            borderColor: "var(--color-danger, #dc2626)",
+          }}
+        >
+          <div>
+            <strong>Insufficient wallet balance for "{insufficientFundingTarget.title}"</strong>
+            <div className="sh-cell-meta" style={{ marginTop: 2 }}>
+              Required: {money(insufficientFundingTarget.requiredMinor)} · Available:{" "}
+              {money(walletBalanceMinor ?? 0)} · Shortfall:{" "}
+              {money(Math.max(0, insufficientFundingTarget.requiredMinor - (walletBalanceMinor ?? 0)))}
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            {onNavigateToWallet && (
+              <button
+                type="button"
+                className="sh-btn sh-btn-primary"
+                onClick={() => {
+                  saveFundReturnContext({
+                    returnView: "contracts",
+                    contractsTab: "payments",
+                    contractId: insufficientFundingTarget.contractId,
+                    milestoneId: insufficientFundingTarget.milestoneId,
+                    milestoneTitle: insufficientFundingTarget.title,
+                    requiredMinor: insufficientFundingTarget.requiredMinor,
+                    shortfallMinor: Math.max(
+                      0,
+                      insufficientFundingTarget.requiredMinor -
+                        (walletBalanceMinor ?? 0),
+                    ),
+                  });
+                  setInsufficientFundingTarget(null);
+                  onNavigateToWallet();
+                }}
+              >
+                Top up wallet &amp; return
+              </button>
+            )}
+            <button
+              type="button"
+              className="sh-btn sh-btn-secondary"
+              onClick={() => setInsufficientFundingTarget(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       <ConfirmActionModal
         open={pendingAction !== null}
         title={
@@ -2517,7 +2589,10 @@ export function EscrowWorkspace({
           pendingAction?.kind === "RELEASE"
             ? "Releasing is final. Disputes can only be opened before release."
             : pendingAction
-              ? `Funding moves ${money(pendingAction.clientTotalChargeMinor)} from your available wallet into protected escrow until you approve delivery.`
+              ? walletBalanceMinor !== undefined &&
+                walletBalanceMinor < pendingAction.clientTotalChargeMinor
+                ? `Your available wallet balance (${money(walletBalanceMinor)}) is ${money(pendingAction.clientTotalChargeMinor - walletBalanceMinor)} short of the ${money(pendingAction.clientTotalChargeMinor)} needed to fund "${pendingAction.title}". Top up your wallet and you'll return right here.`
+                : `Funding moves ${money(pendingAction.clientTotalChargeMinor)} from your available wallet into protected escrow until you approve delivery.`
               : undefined
         }
         amountEtb={
@@ -2545,13 +2620,37 @@ export function EscrowWorkspace({
                     label: "Total Wallet Debit",
                     value: money(pendingAction.clientTotalChargeMinor),
                   },
+                  ...(walletBalanceMinor !== undefined
+                    ? [
+                        {
+                          label: "Available Wallet",
+                          value: money(walletBalanceMinor),
+                        },
+                        ...(walletBalanceMinor < pendingAction.clientTotalChargeMinor
+                          ? [
+                              {
+                                label: "Shortfall to Add",
+                                value: money(
+                                  pendingAction.clientTotalChargeMinor -
+                                    walletBalanceMinor,
+                                ),
+                              },
+                            ]
+                          : []),
+                      ]
+                    : []),
                 ]
             : undefined
         }
         confirmLabel={
           pendingAction?.kind === "RELEASE"
             ? "Confirm & Release Funds"
-            : "Confirm & Fund Escrow"
+            : pendingAction &&
+                walletBalanceMinor !== undefined &&
+                walletBalanceMinor < pendingAction.clientTotalChargeMinor &&
+                onNavigateToWallet
+              ? "Top up wallet & return"
+              : "Confirm & Fund Escrow"
         }
         cancelLabel="Cancel"
         tone={pendingAction?.kind === "RELEASE" ? "danger" : "primary"}
@@ -2564,14 +2663,60 @@ export function EscrowWorkspace({
           if (!action) return;
           setPendingAction(null);
           if (action.kind === "FUND") {
-            void act(
-              async () => {
+            if (
+              walletBalanceMinor !== undefined &&
+              walletBalanceMinor < action.clientTotalChargeMinor &&
+              onNavigateToWallet
+            ) {
+              saveFundReturnContext({
+                returnView: "contracts",
+                contractsTab: "payments",
+                contractId: action.contractId,
+                milestoneId: action.milestoneId,
+                milestoneTitle: action.title,
+                requiredMinor: action.clientTotalChargeMinor,
+                shortfallMinor:
+                  action.clientTotalChargeMinor - walletBalanceMinor,
+              });
+              onNavigateToWallet();
+              return;
+            }
+            void (async () => {
+              setBusy(true);
+              setMessage("");
+              setErrorMessage("");
+              setInsufficientFundingTarget(null);
+              try {
                 await api.fundMilestoneFromWallet(action.milestoneId);
                 events.escrowFunded("contract_milestone");
-              },
-              () => {},
-              "Escrow funded from your wallet. Work can begin!",
-            );
+                setMessage("Escrow funded from your wallet. Work can begin!");
+                await Promise.all([refresh(), onChanged().catch(() => {})]);
+              } catch (err) {
+                const apiErr = err as Error & { code?: string; status?: number };
+                if (
+                  apiErr.code === "INSUFFICIENT_BALANCE" ||
+                  apiErr.status === 422
+                ) {
+                  await onChanged().catch(() => {});
+                  setInsufficientFundingTarget({
+                    contractId: action.contractId,
+                    milestoneId: action.milestoneId,
+                    title: action.title,
+                    requiredMinor: action.clientTotalChargeMinor,
+                    shortfallMinor: Math.max(
+                      0,
+                      action.clientTotalChargeMinor - (walletBalanceMinor ?? 0),
+                    ),
+                  });
+                } else {
+                  setErrorMessage(
+                    err instanceof Error ? err.message : "Action failed.",
+                  );
+                }
+              } finally {
+                setBusy(false);
+              }
+            })();
           } else {
             void act(
               async () => {

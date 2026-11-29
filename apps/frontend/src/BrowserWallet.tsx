@@ -40,6 +40,11 @@ import { Avatar, AvatarFallback } from "@/components/base-ui/avatar";
 import { cn } from "@/lib/utils";
 import { FileUploader } from "@/components/ui/file-upload-1";
 import { ContextualHelpTrigger } from "./components/guide/ContextualHelpTrigger";
+import {
+  clearFundReturnContext,
+  loadFundReturnContext,
+  type FundReturnContext,
+} from "./utils/fundReturnContext";
 
 export type PaymentRail = "TELEBIRR" | "CBE_BIRR" | "M_PESA";
 
@@ -72,6 +77,7 @@ export function BrowserWallet({
   topUps,
   onChanged,
   role,
+  onReturnToFunding,
 }: {
   wallet: WalletResponse;
   topUps: TopUpRequest[];
@@ -80,6 +86,7 @@ export function BrowserWallet({
      funding party on one contract while receiving payouts on another, so both
      panels apply and neither may be keyed off `role === "FREELANCER"`. */
   role: "CLIENT" | "FREELANCER" | "BOTH";
+  onReturnToFunding?: (ctx: FundReturnContext) => void;
 }) {
   const [checkoutRail, setCheckoutRail] = useState<PaymentRail>("TELEBIRR");
   const [topUpRail, setTopUpRail] = useState<PaymentRail>("CBE_BIRR");
@@ -105,6 +112,22 @@ export function BrowserWallet({
   // now includes dual-role accounts. Defaulting this off for BOTH left them
   // unable to add funds without first opening the panel.
   const [showTopUp, setShowTopUp] = useState(role !== "FREELANCER");
+  const [fundReturnCtx, setFundReturnCtx] = useState<FundReturnContext | null>(
+    () => loadFundReturnContext(),
+  );
+  const prefilledForFundRef = useRef(false);
+
+  useEffect(() => {
+    const ctx = loadFundReturnContext();
+    setFundReturnCtx(ctx);
+    if (ctx && !prefilledForFundRef.current && ctx.shortfallMinor > 0) {
+      prefilledForFundRef.current = true;
+      setShowTopUp(true);
+      setAmount((prev) =>
+        prev.trim() === "" ? String(Math.ceil(ctx.shortfallMinor / 100)) : prev,
+      );
+    }
+  }, [wallet.balanceMinor, topUps.length]);
   const [topUpMethod, setTopUpMethod] = useState<"INSTANT" | "MANUAL">("MANUAL");
   const [telebirrInstantLive, setTelebirrInstantLive] = useState(false);
   const userSelectedTopUpMethodRef = useRef(false);
@@ -747,6 +770,59 @@ export function BrowserWallet({
 
   return (
     <div className="browser-wallet-stack">
+      {fundReturnCtx && (
+        <div
+          className="sh-card"
+          role="status"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+        >
+          <div>
+            <strong>
+              {wallet.balanceMinor >= fundReturnCtx.requiredMinor
+                ? `Wallet ready to fund "${fundReturnCtx.milestoneTitle}"`
+                : `Top up to fund "${fundReturnCtx.milestoneTitle}"`}
+            </strong>
+            <div className="sh-cell-meta" style={{ marginTop: 2 }}>
+              {wallet.balanceMinor >= fundReturnCtx.requiredMinor
+                ? `Available: ETB ${(wallet.balanceMinor / 100).toLocaleString()} · Required: ETB ${(fundReturnCtx.requiredMinor / 100).toLocaleString()}`
+                : `Shortfall: ETB ${((fundReturnCtx.requiredMinor - wallet.balanceMinor) / 100).toLocaleString()} (Required: ETB ${(fundReturnCtx.requiredMinor / 100).toLocaleString()})`}
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            {onReturnToFunding && (
+              <button
+                type="button"
+                className={
+                  wallet.balanceMinor >= fundReturnCtx.requiredMinor
+                    ? "sh-btn sh-btn-primary"
+                    : "btn-secondary"
+                }
+                onClick={() => onReturnToFunding(fundReturnCtx)}
+              >
+                {wallet.balanceMinor >= fundReturnCtx.requiredMinor
+                  ? "Return & fund milestone"
+                  : "Back to milestone"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                clearFundReturnContext();
+                setFundReturnCtx(null);
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       {/* Balance hero — shown to all */}
       <section className="wallet-hero" data-tour="wallet-hero">
         <div>
