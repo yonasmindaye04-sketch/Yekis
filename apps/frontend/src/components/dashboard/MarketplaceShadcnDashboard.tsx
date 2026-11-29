@@ -1884,7 +1884,7 @@ export function MarketplaceShadcnDashboard({
             ? fundError
               ? fundError
               : wallet.balanceMinor < fundTarget.clientTotalChargeMinor
-                ? `Your available wallet balance (ETB ${(wallet.balanceMinor / 100).toLocaleString()}) is ETB ${((fundTarget.clientTotalChargeMinor - wallet.balanceMinor) / 100).toLocaleString()} short of the ETB ${(fundTarget.clientTotalChargeMinor / 100).toLocaleString()} needed to fund "${fundTarget.title}". Top up your wallet and you'll return right here.`
+                ? `${t.workspace.fundingFlow.shortfallBannerDescPrefix} (ETB ${(wallet.balanceMinor / 100).toLocaleString()}) ${t.workspace.fundingFlow.shortfallBannerDescMiddle} ETB ${((fundTarget.clientTotalChargeMinor - wallet.balanceMinor) / 100).toLocaleString()}. ${t.workspace.fundingFlow.shortfallBannerDescSuffix}`
                 : `Funding moves ETB ${(fundTarget.clientTotalChargeMinor / 100).toLocaleString()} from your available wallet balance into protected escrow for "${fundTarget.title}". Funds stay locked until you approve the deliverable.`
             : undefined
         }
@@ -1911,13 +1911,13 @@ export function MarketplaceShadcnDashboard({
                   value: `ETB ${(fundTarget.clientTotalChargeMinor / 100).toLocaleString()}`,
                 },
                 {
-                  label: "Available Wallet",
+                  label: t.workspace.fundingFlow.availableWalletLabel,
                   value: `ETB ${(wallet.balanceMinor / 100).toLocaleString()}`,
                 },
                 ...(wallet.balanceMinor < fundTarget.clientTotalChargeMinor
                   ? [
                       {
-                        label: "Shortfall to Add",
+                        label: t.workspace.fundingFlow.shortfallLabel,
                         value: `ETB ${((fundTarget.clientTotalChargeMinor - wallet.balanceMinor) / 100).toLocaleString()}`,
                       },
                     ]
@@ -1929,10 +1929,10 @@ export function MarketplaceShadcnDashboard({
           fundTarget &&
           (Boolean(fundError) ||
             wallet.balanceMinor < fundTarget.clientTotalChargeMinor)
-            ? "Top up wallet & return"
-            : "Confirm & Fund Escrow"
+            ? t.workspace.fundingFlow.topUpReturnBtn
+            : t.workspace.fundingFlow.confirmFundBtn
         }
-        cancelLabel="Cancel"
+        cancelLabel={t.workspace.fundingFlow.cancelBtn}
         tone="primary"
         loading={fundLoading}
         onCancel={() => {
@@ -1974,9 +1974,7 @@ export function MarketplaceShadcnDashboard({
               apiErr.code === "INSUFFICIENT_BALANCE" ||
               apiErr.status === 422
             ) {
-              setFundError(
-                "Your wallet balance changed and is no longer enough to fund this milestone. Top up your wallet and you'll return right here.",
-              );
+              setFundError(t.workspace.fundingFlow.staleBalanceDesc);
             } else {
               setFundError(
                 err instanceof Error

@@ -417,7 +417,7 @@ export function JobsWorkspace({
                               {isVerified && (
                                 <BadgeCheck
                                   size={15}
-                                  aria-label="Identity verified"
+                                  aria-label={jf.verifiedBadgeLabel}
                                   style={{ color: "var(--color-primary)", flexShrink: 0 }}
                                 />
                               )}
@@ -426,7 +426,7 @@ export function JobsWorkspace({
                                   type="button"
                                   className="sh-icon-only-btn"
                                   style={{ padding: "0 2px" }}
-                                  aria-label="View profile"
+                                  aria-label={jf.viewProfileLabel}
                                   onClick={() => onSelectProfile(fl.id)}
                                 >
                                   <UserRound size={13} />
@@ -436,19 +436,19 @@ export function JobsWorkspace({
                             {/* Rating + completed jobs */}
                             <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 2 }}>
                               {fl?.ratingAverage !== null && fl?.ratingAverage !== undefined ? (
-                                <span style={{ display: "flex", alignItems: "center", gap: 3, fontSize: "0.78rem", color: "var(--color-text-secondary)", fontWeight: 600 }}>
+                                <span style={{ display: "flex", alignItems: "center", gap: 3, fontSize: "0.78rem", color: "var(--color-text-secondary)", fontWeight: 700 }}>
                                   <Star size={11} style={{ color: "#f59e0b", fill: "#f59e0b" }} />
                                   {fl.ratingAverage.toFixed(1)}
                                   <span style={{ fontWeight: 400 }}>({fl.ratingCount})</span>
                                 </span>
                               ) : (
-                                <span style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)", fontStyle: "italic" }}>
-                                  New
+                                <span style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)", fontWeight: 700 }}>
+                                  {jf.ratingNewLabel}
                                 </span>
                               )}
                               {(fl?.totalJobsCompleted ?? 0) > 0 && (
                                 <span style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)" }}>
-                                  · {fl!.totalJobsCompleted} job{fl!.totalJobsCompleted !== 1 ? "s" : ""} done
+                                  · {fl!.totalJobsCompleted === 1 ? jf.jobsDoneSingular : `${fl!.totalJobsCompleted} ${jf.jobsDonePlural}`}
                                 </span>
                               )}
                             </div>
@@ -1206,13 +1206,13 @@ export function JobsWorkspace({
       {/* Accept Proposal Confirmation Modal (Phase 3A) */}
       <ConfirmActionModal
         open={pendingAccept !== null}
-        title="Hire this freelancer?"
+        title={jf.acceptConfirmTitle}
         description={
           pendingAccept
-            ? `Accepting ${pendingAccept.freelancerName}'s proposal will close the job to other applicants and start the contract process.`
+            ? `${jf.acceptConfirmDescPrefix} ${pendingAccept.freelancerName} — ${jf.acceptConfirmDescSuffix}`
             : ""
         }
-        confirmLabel="Yes, hire them"
+        confirmLabel={jf.acceptConfirmBtn}
         cancelLabel={t.workspace.gigsFlow.cancelBtn}
         tone="primary"
         loading={busy}
@@ -1923,6 +1923,7 @@ export function EscrowWorkspace({
   const { t } = useI18n();
   const statuses = t.workspace.statuses;
   const fb = t.workspace.feeBreakdown;
+  const ff = t.workspace.fundingFlow;
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -2534,10 +2535,10 @@ export function EscrowWorkspace({
           }}
         >
           <div>
-            <strong>Insufficient wallet balance for "{insufficientFundingTarget.title}"</strong>
+            <strong>{ff.insufficientHeadingPrefix} "{insufficientFundingTarget.title}"</strong>
             <div className="sh-cell-meta" style={{ marginTop: 2 }}>
-              Required: {money(insufficientFundingTarget.requiredMinor)} · Available:{" "}
-              {money(walletBalanceMinor ?? 0)} · Shortfall:{" "}
+              {ff.requiredLabel}: {money(insufficientFundingTarget.requiredMinor)} · {ff.availableLabel}:{" "}
+              {money(walletBalanceMinor ?? 0)} · {ff.shortfallShortLabel}:{" "}
               {money(Math.max(0, insufficientFundingTarget.requiredMinor - (walletBalanceMinor ?? 0)))}
             </div>
           </div>
@@ -2564,7 +2565,7 @@ export function EscrowWorkspace({
                   onNavigateToWallet();
                 }}
               >
-                Top up wallet &amp; return
+                {ff.topUpReturnBtn}
               </button>
             )}
             <button
@@ -2572,7 +2573,7 @@ export function EscrowWorkspace({
               className="sh-btn sh-btn-secondary"
               onClick={() => setInsufficientFundingTarget(null)}
             >
-              Dismiss
+              {ff.dismissBtn}
             </button>
           </div>
         </div>
@@ -2591,7 +2592,7 @@ export function EscrowWorkspace({
             : pendingAction
               ? walletBalanceMinor !== undefined &&
                 walletBalanceMinor < pendingAction.clientTotalChargeMinor
-                ? `Your available wallet balance (${money(walletBalanceMinor)}) is ${money(pendingAction.clientTotalChargeMinor - walletBalanceMinor)} short of the ${money(pendingAction.clientTotalChargeMinor)} needed to fund "${pendingAction.title}". Top up your wallet and you'll return right here.`
+                ? `${ff.shortfallBannerDescPrefix} (${money(walletBalanceMinor)}) ${ff.shortfallBannerDescMiddle} ${money(pendingAction.clientTotalChargeMinor - walletBalanceMinor)}. ${ff.shortfallBannerDescSuffix}`
                 : `Funding moves ${money(pendingAction.clientTotalChargeMinor)} from your available wallet into protected escrow until you approve delivery.`
               : undefined
         }
@@ -2623,13 +2624,13 @@ export function EscrowWorkspace({
                   ...(walletBalanceMinor !== undefined
                     ? [
                         {
-                          label: "Available Wallet",
+                          label: ff.availableWalletLabel,
                           value: money(walletBalanceMinor),
                         },
                         ...(walletBalanceMinor < pendingAction.clientTotalChargeMinor
                           ? [
                               {
-                                label: "Shortfall to Add",
+                                label: ff.shortfallLabel,
                                 value: money(
                                   pendingAction.clientTotalChargeMinor -
                                     walletBalanceMinor,
@@ -2649,10 +2650,10 @@ export function EscrowWorkspace({
                 walletBalanceMinor !== undefined &&
                 walletBalanceMinor < pendingAction.clientTotalChargeMinor &&
                 onNavigateToWallet
-              ? "Top up wallet & return"
-              : "Confirm & Fund Escrow"
+              ? ff.topUpReturnBtn
+              : ff.confirmFundBtn
         }
-        cancelLabel="Cancel"
+        cancelLabel={ff.cancelBtn}
         tone={pendingAction?.kind === "RELEASE" ? "danger" : "primary"}
         loading={busy}
         onCancel={() => {

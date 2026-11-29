@@ -488,3 +488,129 @@ Appended from `git diff 603dec5..HEAD` (`i18n.ts` and `fullPlatformCopy.ts`). In
 | `signOutLabel` | `am` | `ውጣ` (`nav.signOut`) | `ውጣ` | Pending native review |
 | `signOutLabel` | `om` | `Ba'i` (`nav.signOut`) | `Bahi` | Pending native review (spelling difference vs `nav.signOut`) |
 | `signOutLabel` | `ti` | `ውጻእ` (`nav.signOut`) | `ውጻእ` | Pending native review |
+
+---
+
+## Phase 3 — Proposal Review & Funding Without Dead Ends (Appended 2026-11-29)
+
+### Proposal Review (`i18n.ts` -> `workspace.jobsFlow`)
+
+| Key | Locale | Old Text | New Text | Status |
+|---|---|---|---|---|
+| `verifiedBadgeLabel` | `en` | *(new)* | `Identity verified` | Source baseline |
+| `verifiedBadgeLabel` | `am` | *(new)* | `ማንነቱ ተረጋግጧል` | Pending native review |
+| `verifiedBadgeLabel` | `om` | *(new)* | `Eenyummaan mirkanaa'eera` | Pending native review |
+| `verifiedBadgeLabel` | `ti` | *(new)* | `መንነት ተረጋጊጹ` | Pending native review |
+| `viewProfileLabel` | `en` | *(new)* | `View profile` | Source baseline |
+| `viewProfileLabel` | `am` | *(new)* | `መገለጫ ይመልከቱ` | Pending native review |
+| `viewProfileLabel` | `om` | *(new)* | `Pirofaayilii ilaali` | Pending native review |
+| `viewProfileLabel` | `ti` | *(new)* | `ፕሮፋይል ርአይ` | Pending native review |
+| `ratingNewLabel` | `en` | *(new)* | `New` | Source baseline |
+| `ratingNewLabel` | `am` | *(new)* | `አዲስ` | Pending native review |
+| `ratingNewLabel` | `om` | *(new)* | `Haaraa` | Pending native review |
+| `ratingNewLabel` | `ti` | *(new)* | `ሓድሽ` | Pending native review |
+| `jobsDoneSingular` | `en` | *(new)* | `1 job done` | Source baseline |
+| `jobsDoneSingular` | `am` | *(new)* | `1 ሥራ ተጠናቋል` | Pending native review |
+| `jobsDoneSingular` | `om` | *(new)* | `Hojii 1 xumurame` | Pending native review |
+| `jobsDoneSingular` | `ti` | *(new)* | `1 ስራሕ ተዛዚሙ` | Pending native review |
+| `jobsDonePlural` | `en` | *(new)* | `jobs done` | Source baseline |
+| `jobsDonePlural` | `am` | *(new)* | `ሥራዎች ተጠናቀዋል` | Pending native review |
+| `jobsDonePlural` | `om` | *(new)* | `hojiileen xumuraman` | Pending native review |
+| `jobsDonePlural` | `ti` | *(new)* | `ስራሕቲ ተዛዚሞም` | Pending native review |
+| `acceptConfirmTitle` | `en` | *(new)* | `Hire this freelancer?` | Source baseline |
+| `acceptConfirmTitle` | `am` | *(new)* | `ይህን ፍሪላንሰር ይቅጠሩ?` | Pending native review |
+| `acceptConfirmTitle` | `om` | *(new)* | `Firiilaansara kana qacaruu?` | Pending native review |
+| `acceptConfirmTitle` | `ti` | *(new)* | `ነዚ ፍሪላንሰር ክትቆጽርዎ ዲኹም?` | Pending native review |
+| `acceptConfirmDescPrefix` | `en` | *(new)* | `Accepting` | Source baseline |
+| `acceptConfirmDescPrefix` | `am` | *(new)* | `የ` | Pending native review |
+| `acceptConfirmDescPrefix` | `om` | *(new)* | `Piropoozaala` | Pending native review |
+| `acceptConfirmDescPrefix` | `ti` | *(new)* | `ናይ` | Pending native review |
+| `acceptConfirmDescSuffix` | `en` | *(new)* | `proposal will close the job to other applicants and start the contract process.` | Source baseline |
+| `acceptConfirmDescSuffix` | `am` | *(new)* | `ፕሮፖዛልን መቀበል ስራውን ለሌሎች አመልካቾች ይዘጋል እና የውል ሂደቱን ይጀምራል።` | Pending native review |
+| `acceptConfirmDescSuffix` | `om` | *(new)* | `fudhachuun hojicha iyyattoota biroof cufa; adeemsa waliigaltee ni jalqaba.` | Pending native review |
+| `acceptConfirmDescSuffix` | `ti` | *(new)* | `ፕሮፖዛል ምቕባል ነቲ ስራሕ ንኻልኦት ኣመልከትቲ ይዓጽዎን መስርሕ ውዕል ይጅምርን።` | Pending native review |
+| `acceptConfirmBtn` | `en` | *(new)* | `Yes, hire them` | Source baseline |
+| `acceptConfirmBtn` | `am` | *(new)* | `አዎ፣ ይቅጠሩ` | Pending native review |
+| `acceptConfirmBtn` | `om` | *(new)* | `Eeyyee, qacari` | Pending native review |
+| `acceptConfirmBtn` | `ti` | *(new)* | `እወ፣ ቁጸር` | Pending native review |
+
+### Funding & Approved Top-Up Attention (`i18n.ts` -> `workspace.fundingFlow` & `dashboardExtrasCopy.ts`)
+
+| Key | Locale | Old Text | New Text | Status |
+|---|---|---|---|---|
+| `availableWalletLabel` | `en` | *(new)* | `Available wallet` | Source baseline |
+| `availableWalletLabel` | `am` | *(new)* | `ያለው ዋሌት ቀሪ ሂሳብ` | Pending native review |
+| `availableWalletLabel` | `om` | *(new)* | `Haftee waaletii jiru` | Pending native review |
+| `availableWalletLabel` | `ti` | *(new)* | `ዘሎ ሚዛን ዋሌት` | Pending native review |
+| `shortfallLabel` | `en` | *(new)* | `Shortfall to add` | Source baseline |
+| `shortfallLabel` | `am` | *(new)* | `መጨመር ያለበት ጉድለት` | Pending native review |
+| `shortfallLabel` | `om` | *(new)* | `Hir'ina dabalamu` | Pending native review |
+| `shortfallLabel` | `ti` | *(new)* | `ክውሰኽ ዘለዎ ጉድለት` | Pending native review |
+| `topUpReturnBtn` | `en` | *(new)* | `Top up wallet & return` | Source baseline |
+| `topUpReturnBtn` | `am` | *(new)* | `ዋሌት ይሙሉና ይመለሱ` | Pending native review |
+| `topUpReturnBtn` | `om` | *(new)* | `Waaletii guutiitii deebi'i` | Pending native review |
+| `topUpReturnBtn` | `ti` | *(new)* | `ዋሌት ምልኡን ተመለሱን` | Pending native review |
+| `confirmFundBtn` | `en` | *(new)* | `Confirm & Fund Escrow` | Source baseline |
+| `confirmFundBtn` | `am` | *(new)* | `ያረጋግጡና ኤስክሮ ይክፈሉ` | Pending native review |
+| `confirmFundBtn` | `om` | *(new)* | `Mirkaneessiitii iskiiroo kaffali` | Pending native review |
+| `confirmFundBtn` | `ti` | *(new)* | `ኣረጋግጹን ኤስክሮ ክፈሉን` | Pending native review |
+| `cancelBtn` | `en` | *(new)* | `Cancel` | Source baseline |
+| `cancelBtn` | `am` | *(new)* | `ሰርዝ` | Pending native review |
+| `cancelBtn` | `om` | *(new)* | `Haqi` | Pending native review |
+| `cancelBtn` | `ti` | *(new)* | `ሰርዝ` | Pending native review |
+| `dismissBtn` | `en` | *(new)* | `Dismiss` | Source baseline |
+| `dismissBtn` | `am` | *(new)* | `ዝጋ` | Pending native review |
+| `dismissBtn` | `om` | *(new)* | `Cufi` | Pending native review |
+| `dismissBtn` | `ti` | *(new)* | `ዕጾ` | Pending native review |
+| `insufficientHeadingPrefix` | `en` | *(new)* | `Insufficient wallet balance for` | Source baseline |
+| `insufficientHeadingPrefix` | `am` | *(new)* | `በቂ የዋሌት ቀሪ ሂሳብ የለም ለ` | Pending native review |
+| `insufficientHeadingPrefix` | `om` | *(new)* | `Hafteen waaletii gahaa miti kanaaf` | Pending native review |
+| `insufficientHeadingPrefix` | `ti` | *(new)* | `እኹል ሚዛን ዋሌት የለን ን` | Pending native review |
+| `requiredLabel` | `en` | *(new)* | `Required` | Source baseline |
+| `requiredLabel` | `am` | *(new)* | `የሚያስፈልግ` | Pending native review |
+| `requiredLabel` | `om` | *(new)* | `Barbaachisu` | Pending native review |
+| `requiredLabel` | `ti` | *(new)* | `ዘድሊ` | Pending native review |
+| `availableLabel` | `en` | *(new)* | `Available` | Source baseline |
+| `availableLabel` | `am` | *(new)* | `ያለው` | Pending native review |
+| `availableLabel` | `om` | *(new)* | `Kan jiru` | Pending native review |
+| `availableLabel` | `ti` | *(new)* | `ዘሎ` | Pending native review |
+| `shortfallShortLabel` | `en` | *(new)* | `Shortfall` | Source baseline |
+| `shortfallShortLabel` | `am` | *(new)* | `ጉድለት` | Pending native review |
+| `shortfallShortLabel` | `om` | *(new)* | `Hir'ina` | Pending native review |
+| `shortfallShortLabel` | `ti` | *(new)* | `ጉድለት` | Pending native review |
+| `staleBalanceDesc` | `en` | *(new)* | `Your wallet balance changed and is no longer enough to fund this milestone. Top up your wallet and you'll return right here.` | Source baseline |
+| `staleBalanceDesc` | `am` | *(new)* | `የዋሌት ቀሪ ሂሳብዎ ተለውጧል እና ይህን ምዕራፍ ለመክፈል በቂ አይደለም። ዋሌትዎን ይሙሉና ወዲያው ወደዚህ ይመለሳሉ።` | Pending native review |
+| `staleBalanceDesc` | `om` | *(new)* | `Hafteen waaletii keessanii jijjiirameera; boqonnaa kana kaffaluuf gahaa miti. Waaletii keessan guutiitii asitti deebi'aa.` | Pending native review |
+| `staleBalanceDesc` | `ti` | *(new)* | `ሚዛን ዋሌትኩም ተቐዪሩ እዩ፤ ነዚ ምዕራፍ ንምኽፋል እኹል ኣይኮነን። ዋሌትኩም ምልኡ እሞ ናብዚ ክትምለሱ ኢኹም።` | Pending native review |
+| `walletReadyPrefix` | `en` | *(new)* | `Wallet ready to fund` | Source baseline |
+| `walletReadyPrefix` | `am` | *(new)* | `ዋሌት ለመክፈል ዝግጁ ነው ለ` | Pending native review |
+| `walletReadyPrefix` | `om` | *(new)* | `Waaletiin kaffaltii kanaaf qophaa'eera` | Pending native review |
+| `walletReadyPrefix` | `ti` | *(new)* | `ዋሌት ንምኽፋል ድሉው እዩ ን` | Pending native review |
+| `topUpToFundPrefix` | `en` | *(new)* | `Top up to fund` | Source baseline |
+| `topUpToFundPrefix` | `am` | *(new)* | `ዋሌት ይሙሉ ለ` | Pending native review |
+| `topUpToFundPrefix` | `om` | *(new)* | `Kana kaffaluuf waaletii guuti` | Pending native review |
+| `topUpToFundPrefix` | `ti` | *(new)* | `ንምኽፋል ዋሌት ምልኡ` | Pending native review |
+| `returnFundBtn` | `en` | *(new)* | `Return & fund milestone` | Source baseline |
+| `returnFundBtn` | `am` | *(new)* | `ይመለሱና ምዕራፉን ይክፈሉ` | Pending native review |
+| `returnFundBtn` | `om` | *(new)* | `Deebi'iitii boqonnaa kaffali` | Pending native review |
+| `returnFundBtn` | `ti` | *(new)* | `ተመለሱን ምዕራፍ ክፈሉን` | Pending native review |
+| `backToMilestoneBtn` | `en` | *(new)* | `Back to milestone` | Source baseline |
+| `backToMilestoneBtn` | `am` | *(new)* | `ወደ ምዕራፉ ይመለሱ` | Pending native review |
+| `backToMilestoneBtn` | `om` | *(new)* | `Gara boqonnaatti deebi'i` | Pending native review |
+| `backToMilestoneBtn` | `ti` | *(new)* | `ናብ ምዕራፍ ተመለሱ` | Pending native review |
+| `shortfallBannerDescPrefix` | `en` | *(new)* | `Your available wallet balance` | Source baseline |
+| `shortfallBannerDescPrefix` | `am` | *(new)* | `ያለው የዋሌት ቀሪ ሂሳብዎ` | Pending native review |
+| `shortfallBannerDescPrefix` | `om` | *(new)* | `Hafteen waaletii keessanii` | Pending native review |
+| `shortfallBannerDescPrefix` | `ti` | *(new)* | `ዘሎ ሚዛን ዋሌትኩም` | Pending native review |
+| `shortfallBannerDescMiddle` | `en` | *(new)* | `is short by` | Source baseline |
+| `shortfallBannerDescMiddle` | `am` | *(new)* | `በሚከተለው መጠን ያንሳል` | Pending native review |
+| `shortfallBannerDescMiddle` | `om` | *(new)* | `hir'ina qaba` | Pending native review |
+| `shortfallBannerDescMiddle` | `ti` | *(new)* | `ብዝስዕብ ይውሕድ` | Pending native review |
+| `shortfallBannerDescSuffix` | `en` | *(new)* | `Top up your wallet and you'll return right here.` | Source baseline |
+| `shortfallBannerDescSuffix` | `am` | *(new)* | `ዋሌትዎን ይሙሉና ወዲያው ወደዚህ ይመለሳሉ።` | Pending native review |
+| `shortfallBannerDescSuffix` | `om` | *(new)* | `Waaletii keessan guutiitii asitti deebi'aa.` | Pending native review |
+| `shortfallBannerDescSuffix` | `ti` | *(new)* | `ዋሌትኩም ምልኡ እሞ ናብዚ ክትምለሱ ኢኹም።` | Pending native review |
+| `attentionApprovedTopUpReason` | `en` | *(new)* | `Top-up approved — ready to fund` | Source baseline |
+| `attentionApprovedTopUpReason` | `am` | *(new)* | `ክፍያው ጸድቋል — ለመክፈል ዝግጁ ነው` | Pending native review |
+| `attentionApprovedTopUpReason` | `om` | *(new)* | `Kuusaan mirkanaa'eera — kaffaluuf qophaa'aa dha` | Pending native review |
+| `attentionApprovedTopUpReason` | `ti` | *(new)* | `ምምላእ ጸዲቑ — ንምኽፋል ድሉው እዩ` | Pending native review |

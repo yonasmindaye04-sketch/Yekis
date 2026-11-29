@@ -28,6 +28,7 @@ import {
   type WalletResponse,
 } from "./api/client";
 import { events } from "./analytics";
+import { useI18n } from "./i18n";
 import { stashPendingTopUp } from "./PaymentReturn";
 import { isTelegramMiniApp } from "./telegram/webApp";
 import {
@@ -88,6 +89,8 @@ export function BrowserWallet({
   role: "CLIENT" | "FREELANCER" | "BOTH";
   onReturnToFunding?: (ctx: FundReturnContext) => void;
 }) {
+  const { t } = useI18n();
+  const ff = t.workspace.fundingFlow;
   const [checkoutRail, setCheckoutRail] = useState<PaymentRail>("TELEBIRR");
   const [topUpRail, setTopUpRail] = useState<PaymentRail>("CBE_BIRR");
   const [withdrawRail, setWithdrawRail] = useState<PaymentRail>("TELEBIRR");
@@ -785,13 +788,13 @@ export function BrowserWallet({
           <div>
             <strong>
               {wallet.balanceMinor >= fundReturnCtx.requiredMinor
-                ? `Wallet ready to fund "${fundReturnCtx.milestoneTitle}"`
-                : `Top up to fund "${fundReturnCtx.milestoneTitle}"`}
+                ? `${ff.walletReadyPrefix} "${fundReturnCtx.milestoneTitle}"`
+                : `${ff.topUpToFundPrefix} "${fundReturnCtx.milestoneTitle}"`}
             </strong>
             <div className="sh-cell-meta" style={{ marginTop: 2 }}>
               {wallet.balanceMinor >= fundReturnCtx.requiredMinor
-                ? `Available: ETB ${(wallet.balanceMinor / 100).toLocaleString()} · Required: ETB ${(fundReturnCtx.requiredMinor / 100).toLocaleString()}`
-                : `Shortfall: ETB ${((fundReturnCtx.requiredMinor - wallet.balanceMinor) / 100).toLocaleString()} (Required: ETB ${(fundReturnCtx.requiredMinor / 100).toLocaleString()})`}
+                ? `${ff.availableLabel}: ETB ${(wallet.balanceMinor / 100).toLocaleString()} · ${ff.requiredLabel}: ETB ${(fundReturnCtx.requiredMinor / 100).toLocaleString()}`
+                : `${ff.shortfallShortLabel}: ETB ${((fundReturnCtx.requiredMinor - wallet.balanceMinor) / 100).toLocaleString()} (${ff.requiredLabel}: ETB ${(fundReturnCtx.requiredMinor / 100).toLocaleString()})`}
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -806,8 +809,8 @@ export function BrowserWallet({
                 onClick={() => onReturnToFunding(fundReturnCtx)}
               >
                 {wallet.balanceMinor >= fundReturnCtx.requiredMinor
-                  ? "Return & fund milestone"
-                  : "Back to milestone"}
+                  ? ff.returnFundBtn
+                  : ff.backToMilestoneBtn}
               </button>
             )}
             <button
@@ -818,7 +821,7 @@ export function BrowserWallet({
                 setFundReturnCtx(null);
               }}
             >
-              Dismiss
+              {ff.dismissBtn}
             </button>
           </div>
         </div>
