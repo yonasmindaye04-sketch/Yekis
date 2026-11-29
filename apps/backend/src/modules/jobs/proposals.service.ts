@@ -101,17 +101,44 @@ export async function listProposalsForJob(params: {
     orderBy: { createdAt: "asc" },
     include: {
       freelancer: {
-        select: { id: true, ucid: true, email: true, profileCompleteness: true },
+        select: {
+          id: true,
+          ucid: true,
+          email: true,
+          displayName: true,
+          firstName: true,
+          lastName: true,
+          avatarUrl: true,
+          profileCompleteness: true,
+          ratingAverage: true,
+          ratingCount: true,
+          totalJobsCompleted: true,
+          kyc: {
+            select: {
+              status: true,
+              tier: true,
+            },
+          },
+        },
       },
     },
   });
 
   // Higher profile completeness is shown first; ties keep submission order.
-  return proposals.sort(
-    (a, b) =>
-      (b.freelancer.profileCompleteness ?? 0) -
-      (a.freelancer.profileCompleteness ?? 0),
-  );
+  return proposals
+    .map((p) => ({
+      ...p,
+      freelancer: {
+        ...p.freelancer,
+        ratingAverage:
+          p.freelancer.ratingCount > 0 ? p.freelancer.ratingAverage : null,
+      },
+    }))
+    .sort(
+      (a, b) =>
+        (b.freelancer.profileCompleteness ?? 0) -
+        (a.freelancer.profileCompleteness ?? 0),
+    );
 }
 
 /**
