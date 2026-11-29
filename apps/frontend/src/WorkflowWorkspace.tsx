@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  BadgeCheck,
   Briefcase,
   Check,
   FileText,
@@ -10,6 +11,8 @@ import {
   MessageSquare,
   Search,
   Send,
+  Star,
+  UserRound,
   WalletCards,
   X,
 } from "lucide-react";
@@ -32,7 +35,7 @@ import {
 } from "./pages/ops/components/ui";
 import { TbAlertTriangle } from "react-icons/tb";
 import { Alert, AlertTitle } from "@/components/base-ui/alert";
-import { Avatar, AvatarFallback } from "@/components/base-ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/base-ui/avatar";
 import { FileUploader } from "@/components/ui/file-upload-1";
 import { ContextualHelpTrigger } from "./components/guide/ContextualHelpTrigger";
 
@@ -102,6 +105,7 @@ export function JobsWorkspace({
   section = "jobs",
   onBrowseJobs,
   onOpenChat,
+  onSelectProfile,
 }: {
   role: MarketplaceRole;
   openJobs: Job[];
@@ -122,6 +126,8 @@ export function JobsWorkspace({
   onBrowseJobs?: () => void;
   /** Opens a direct chat thread with a freelancer / applicant. */
   onOpenChat?: (recipientId: string, recipientName?: string) => void;
+  /** Opens the public profile of a user. */
+  onSelectProfile?: (userId: string) => void;
 }) {
   const { language, t } = useI18n();
   const copy = WORKFLOW_WORKSPACE_COPY[language] ?? WORKFLOW_WORKSPACE_COPY.en;
@@ -152,6 +158,11 @@ export function JobsWorkspace({
   const [customMaxEtb, setCustomMaxEtb] = useState("");
   const [deadlineWindow, setDeadlineWindow] = useState<DeadlineWindow>("ALL");
   const [withdrawTarget, setWithdrawTarget] = useState<Proposal | null>(null);
+  const [pendingAccept, setPendingAccept] = useState<{
+    proposalId: string;
+    jobId: string;
+    freelancerName: string;
+  } | null>(null);
 
   const refresh = useCallback(async () => {
     if (isHiring(role)) {
@@ -357,7 +368,25 @@ export function JobsWorkspace({
               </div>
               {(proposalsByJob[job.id] ?? []).length > 0 && (
                 <div className="proposal-list">
-                  {proposalsByJob[job.id].map((proposal) => (
+                  {proposalsByJob[job.id].map((proposal) => {
+                    const fl = proposal.freelancer;
+                    const flName =
+                      fl?.displayName ||
+                      [fl?.firstName, fl?.lastName].filter(Boolean).join(" ") ||
+                      fl?.email ||
+                      copy.common.freelancerFallback;
+                    const flInitials = fl
+                      ? (
+                          (fl.displayName ?? `${fl.firstName} ${fl.lastName}`)
+                            .trim()
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((w) => w[0]?.toUpperCase() ?? "")
+                            .join("")
+                        )
+                      : "?";
+                    const isVerified = fl?.kyc?.status === "VERIFIED";
+                    return (
                     <div
                       className="proposal-row"
                       key={proposal.id}
@@ -369,9 +398,62 @@ export function JobsWorkspace({
                       }}
                     >
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <strong style={{ fontSize: "0.92rem", color: "var(--color-text)" }}>
-                          {proposal.freelancer?.email ?? copy.common.freelancerFallback}
-                        </strong>
+                        {/* Freelancer identity row */}
+                        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 5 }}>
+                          <Avatar className="size-9 rounded-[7px] shrink-0">
+                            {fl?.avatarUrl && (
+                              <AvatarImage src={fl.avatarUrl} alt={flName} />
+                            )}
+                            <AvatarFallback className="rounded-[7px] text-white" style={{ background: "var(--color-primary)", fontSize: "0.78rem", fontWeight: 700 }}>
+                              {flInitials}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                              <strong style={{ fontSize: "0.92rem", color: "var(--color-text)" }}>
+                                {flName}
+                              </strong>
+                              {isVerified && (
+                                <BadgeCheck
+                                  size={15}
+                                  aria-label="Identity verified"
+                                  style={{ color: "var(--color-primary)", flexShrink: 0 }}
+                                />
+                              )}
+                              {onSelectProfile && fl?.id && (
+                                <button
+                                  type="button"
+                                  className="sh-icon-only-btn"
+                                  style={{ padding: "0 2px" }}
+                                  aria-label="View profile"
+                                  onClick={() => onSelectProfile(fl.id)}
+                                >
+                                  <UserRound size={13} />
+                                </button>
+                              )}
+                            </div>
+                            {/* Rating + completed jobs */}
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 2 }}>
+                              {fl?.ratingAverage !== null && fl?.ratingAverage !== undefined ? (
+                                <span style={{ display: "flex", alignItems: "center", gap: 3, fontSize: "0.78rem", color: "var(--color-text-secondary)", fontWeight: 600 }}>
+                                  <Star size={11} style={{ color: "#f59e0b", fill: "#f59e0b" }} />
+                                  {fl.ratingAverage.toFixed(1)}
+                                  <span style={{ fontWeight: 400 }}>({fl.ratingCount})</span>
+                                </span>
+                              ) : (
+                                <span style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)", fontStyle: "italic" }}>
+                                  New
+                                </span>
+                              )}
+                              {(fl?.totalJobsCompleted ?? 0) > 0 && (
+                                <span style={{ fontSize: "0.78rem", color: "var(--color-text-secondary)" }}>
+                                  · {fl!.totalJobsCompleted} job{fl!.totalJobsCompleted !== 1 ? "s" : ""} done
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
                         <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "3px 0 6px" }}>
                           <span className="sh-mono" style={{ fontWeight: 600, color: "var(--color-primary)", fontSize: "0.86rem" }}>
                             {money(proposal.quotedAmountMinor)}
@@ -404,7 +486,7 @@ export function JobsWorkspace({
                               onClick={() =>
                                 onOpenChat(
                                   proposal.freelancerId,
-                                  proposal.freelancer?.email ?? undefined,
+                                  fl?.displayName || [fl?.firstName, fl?.lastName].filter(Boolean).join(" ") || fl?.email,
                                 )
                               }
                             >
@@ -438,19 +520,11 @@ export function JobsWorkspace({
                             className="sh-btn sh-btn-primary"
                             disabled={busy}
                             onClick={() =>
-                              void act(
-                                () => api.decideProposal(proposal.id, "ACCEPTED"),
-                                () =>
-                                  setProposalsByJob((prev) => ({
-                                    ...prev,
-                                    [job.id]: (prev[job.id] ?? []).map((p) =>
-                                      p.id === proposal.id
-                                        ? { ...p, status: "ACCEPTED" }
-                                        : p,
-                                    ),
-                                  })),
-                                copy.jobs.proposalAccepted,
-                              )
+                              setPendingAccept({
+                                proposalId: proposal.id,
+                                jobId: job.id,
+                                freelancerName: flName,
+                              })
                             }
                           >
                             {copy.jobs.acceptBtn} <Check size={14} />
@@ -480,7 +554,8 @@ export function JobsWorkspace({
                         </div>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </article>
@@ -1123,6 +1198,40 @@ export function JobsWorkspace({
             () =>
               setMyProposals((prev) => prev.filter((p) => p.id !== target.id)),
             copy.jobs.proposalWithdrawn,
+          );
+        }}
+      />
+
+      {/* Accept Proposal Confirmation Modal (Phase 3A) */}
+      <ConfirmActionModal
+        open={pendingAccept !== null}
+        title="Hire this freelancer?"
+        description={
+          pendingAccept
+            ? `Accepting ${pendingAccept.freelancerName}'s proposal will close the job to other applicants and start the contract process.`
+            : ""
+        }
+        confirmLabel="Yes, hire them"
+        cancelLabel={t.workspace.gigsFlow.cancelBtn}
+        tone="primary"
+        loading={busy}
+        onCancel={() => setPendingAccept(null)}
+        onConfirm={() => {
+          if (!pendingAccept) return;
+          const target = pendingAccept;
+          setPendingAccept(null);
+          void act(
+            () => api.decideProposal(target.proposalId, "ACCEPTED"),
+            () =>
+              setProposalsByJob((prev) => ({
+                ...prev,
+                [target.jobId]: (prev[target.jobId] ?? []).map((p) =>
+                  p.id === target.proposalId
+                    ? { ...p, status: "ACCEPTED" }
+                    : p,
+                ),
+              })),
+            copy.jobs.proposalAccepted,
           );
         }}
       />

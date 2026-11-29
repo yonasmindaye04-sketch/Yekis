@@ -185,7 +185,20 @@ export interface Proposal {
   milestoneBreakdown: { title: string; amount: { amountMinor: number; currency: "ETB" }; dueDate: string }[];
   status: string;
   createdAt: string;
-  freelancer?: { id: string; ucid: string; email: string };
+  freelancer?: {
+    id: string;
+    ucid: string;
+    email: string;
+    displayName?: string | null;
+    firstName?: string;
+    lastName?: string;
+    avatarUrl?: string | null;
+    profileCompleteness?: number;
+    ratingAverage?: number | null;
+    ratingCount?: number;
+    totalJobsCompleted?: number;
+    kyc?: { status: string; tier: string } | null;
+  };
   job?: { id: string; title: string; status: string; clientId: string; contract?: { id: string } | null };
 }
 

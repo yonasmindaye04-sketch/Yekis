@@ -3291,6 +3291,7 @@ const loadWorkspace = async () => {
                   section="jobs"
                   onBrowseJobs={() => selectJobsTab("jobs")}
                   onOpenChat={(id, name) => void openChatWithUser(id, name)}
+                  onSelectProfile={(id) => openProfileOf(id)}
                 />
               </div>
             ) : (
@@ -3308,6 +3309,7 @@ const loadWorkspace = async () => {
                   section="proposals"
                   onBrowseJobs={() => selectJobsTab("jobs")}
                   onOpenChat={(id, name) => void openChatWithUser(id, name)}
+                  onSelectProfile={(id) => openProfileOf(id)}
                 />
               </div>
             )}
