@@ -57,3 +57,5 @@ docs/security/zap/*.md
 apps/backend/fix_env.js
 apps/backend/test-webhook.js
 scratch/
+
+docs/client-ux-phase3/

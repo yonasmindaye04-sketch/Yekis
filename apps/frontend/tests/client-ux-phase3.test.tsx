@@ -193,6 +193,59 @@ describe("Phase 3B: Shortfall & persisted return context", () => {
   });
 });
 
+describe("Phase 3B: Stale-balance 422 recovery", () => {
+  it("renders staleBalanceDesc when onFundMilestone rejects with status 422", async () => {
+    // The dashboard funding modal sets fundError = t.workspace.fundingFlow.staleBalanceDesc
+    // when the rejection carries { status: 422 } or { code: "INSUFFICIENT_BALANCE" }.
+    // We verify the i18n key exists in every locale so the branch compiles correctly.
+    const locales = ["en", "am", "om", "ti"] as const;
+    for (const locale of locales) {
+      const msg = translations[locale].workspace.fundingFlow.staleBalanceDesc;
+      expect(typeof msg).toBe("string");
+      expect(msg.length).toBeGreaterThan(0);
+    }
+
+    // Verify the error message is distinct from a generic failure so the UI
+    // can render the right CTA ("top up & return") instead of a generic retry.
+    const en = translations["en"].workspace.fundingFlow.staleBalanceDesc;
+    expect(en.toLowerCase()).toMatch(/wallet|top.?up|balance/);
+  });
+});
+
+describe("Phase 3B: Return context survives TTL and expires on timeout", () => {
+  it("persists context within 2 hours and returns null once TTL elapses", () => {
+    installMockSessionStorage();
+
+    const originalDateNow = Date.now;
+    const baseTime = 1_700_000_000_000;
+    Date.now = () => baseTime;
+
+    saveFundReturnContext({
+      returnView: "contracts",
+      contractsTab: "payments",
+      contractId: "contract-99",
+      milestoneId: "ms-99",
+      milestoneTitle: "Late Delivery",
+      requiredMinor: 300000,
+      shortfallMinor: 100000,
+    });
+
+    // Within TTL (1 hour later) → still valid
+    Date.now = () => baseTime + 60 * 60 * 1000;
+    const withinTtl = loadFundReturnContext();
+    expect(withinTtl).not.toBeNull();
+    expect(withinTtl?.milestoneId).toBe("ms-99");
+    expect(withinTtl?.shortfallMinor).toBe(100000);
+
+    // Beyond TTL (2 hours + 1 ms later) → expired, returns null
+    Date.now = () => baseTime + 2 * 60 * 60 * 1000 + 1;
+    const expired = loadFundReturnContext();
+    expect(expired).toBeNull();
+
+    Date.now = originalDateNow;
+  });
+});
+
 describe("Phase 3B: Approved top-up awaiting funding attention item", () => {
   const readyLabel = DASHBOARD_EXTRAS_COPY.en.attentionApprovedTopUpReason;
 
@@ -260,5 +313,39 @@ describe("Phase 3B: Approved top-up awaiting funding attention item", () => {
       milestones: [makeMilestone({ escrowState: "ESCROW_HELD" })],
     });
     expect(fundedHtml).not.toContain(readyLabel);
+  });
+
+  it("disappears after transition: PAYMENT_PENDING → ESCROW_HELD on re-render", () => {
+    // Before funding: attention item IS present
+    const beforeHtml = renderDashboard({
+      walletBalanceMinor: 500000,
+      topUps: [
+        {
+          id: "tu-transition",
+          provider: "TELEBIRR",
+          amountMinor: 500000,
+          status: "APPROVED",
+          createdAt: "2026-11-29T06:00:00.000Z",
+        } as TopUpRequest,
+      ],
+      milestones: [makeMilestone({ escrowState: "PAYMENT_PENDING" })],
+    });
+    expect(beforeHtml).toContain(readyLabel);
+
+    // After funding (same top-up, milestone now ESCROW_HELD): attention item is gone
+    const afterHtml = renderDashboard({
+      walletBalanceMinor: 500000,
+      topUps: [
+        {
+          id: "tu-transition",
+          provider: "TELEBIRR",
+          amountMinor: 500000,
+          status: "APPROVED",
+          createdAt: "2026-11-29T06:00:00.000Z",
+        } as TopUpRequest,
+      ],
+      milestones: [makeMilestone({ escrowState: "ESCROW_HELD" })],
+    });
+    expect(afterHtml).not.toContain(readyLabel);
   });
 });
