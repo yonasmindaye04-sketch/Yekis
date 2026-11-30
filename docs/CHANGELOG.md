@@ -4,6 +4,9 @@ All notable implementation and documentation changes are recorded here.
 
 ## Unreleased
 
+### Operations
+- **Deployed the client workspace UX simplification to the live host (2026-11-30)**: `main` and `fix/code-only-compliance-gaps` were fast-forwarded to `aa5509d` (no force-push) and the host rebuilt from it. Before the push: doc-parity, lockfile parity and secret scan clean, backend `tsc --noEmit`, route audit over 214 routes, unit suite **103/103**, and `pnpm --filter frontend build`. On the live host: `scripts/check-deployment.mjs` passes **11/11**, the runtime log shows 42 migrations with none pending, the database, the object-store bucket and the Telegram bot all start cleanly, and the served bundle carries the phase-3 strings (`Hire this freelancer?`, `Shortfall to add`, `Top-up approved`). Recorded in [docs/ALETCLOUD_DEPLOYMENT.md](./ALETCLOUD_DEPLOYMENT.md) §11.
+
 ### Changed
 - **Client Workspace UX Simplification — Phase 3 Proposal Review & Funding Without Dead Ends (`proposals.service.ts`, `proposals-review.test.ts`, `WorkflowWorkspace.tsx`, `MarketplaceShadcnDashboard.tsx`, `BrowserWallet.tsx`, `FullPlatformApp.tsx`, `fundReturnContext.ts`, `dashboardExtrasCopy.ts`, `i18n.ts`, `client.ts`, `client-ux-phase3.test.tsx`) (2026-11-29)**:
   - **Proposal Review**: Expanded `listProposalsForJob()` to select freelancer `displayName`, `firstName`, `lastName`, `avatarUrl`, `ratingAverage` (normalized to `null` when `ratingCount === 0`), `ratingCount`, `totalJobsCompleted`, and `kyc { status, tier }` (keeping `email` for contract PDF/chat/ops callers), added integration test `apps/backend/tests/proposals-review.test.ts`, updated proposal cards to display name, avatar, rating (`New` in bold when unrated), completed jobs, a verified badge only when `kyc.status === "VERIFIED"`, and a profile link (`onSelectProfile`), and gated `Accept` behind a plain-language `ConfirmActionModal` confirmation (`"Hire this freelancer?"`).

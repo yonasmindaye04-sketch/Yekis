@@ -641,7 +641,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `6a73e47`, aligned 2026-11-27) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `aa5509d`, aligned 2026-11-30) |
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -747,6 +747,64 @@ What was verified against the live instance:
 - A termination signal stops the API gracefully
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
+
+### The client workspace UX simplification went live (2026-11-30)
+
+The client-facing navigation and workspace polish reached the host in two
+deployments: `0afe4c1`, the merge of PR #2 (`feat/client-ux-simplification`,
+phases 1-2), and `aa5509d`, phase 3. Both `main` and
+`fix/code-only-compliance-gaps` were fast-forwarded to the same commit — no
+force-push — and the host rebuilt from it.
+
+**What phase 1-2 changed:** first-run home rendered real data instead of four
+empty KPI cards and two empty charts; the client sidebar dropped from 12
+top-level items to a consolidated set with `Proposals` and `Jobs` in one
+tabbed shell and `Contracts`, `Escrow Center` and `Disputes` in another; the
+mobile bottom bar became Home, Jobs, Contracts, Wallet and Messages (the
+other destinations live in the 360px header menu and avatar menu); and the
+navigation glossary is plain language in all four locales (`Dashboard` →
+`Home`, `Wallet & Payouts` → `Wallet` for client-only accounts, `KYC
+Verification` → `Identity verification`).
+
+**What phase 3 changed:** a proposal card now shows the freelancer's name,
+avatar, rating (`New` when unrated), completed jobs and a verified badge only
+when KYC is `VERIFIED`; accepting a proposal goes through a plain-language
+"Hire this freelancer?" confirmation; and funding a milestone shows the
+wallet balance and any shortfall inline, handles a stale balance (`422
+INSUFFICIENT_BALANCE`) by offering "Top up wallet & return", remembers the
+funding context in `sessionStorage` (`yekis_fund_return_context`, 2h TTL),
+and raises a "Top-up approved — ready to fund" attention item once an
+`APPROVED` top-up covers a `PAYMENT_PENDING` milestone.
+
+**Gates before the push** (on `aa5509d`): `check-doc-parity`, `check-lockfile-parity`
+and `scan-secrets` clean; backend `tsc --noEmit`; route audit over **214**
+routes; unit suite **103/103** (12 files, including the new
+`client-ux-phase3.test.tsx` and `proposals-review.test.ts`); and
+`pnpm --filter frontend build`.
+
+**Verified against the live host** on `2026-11-30T07:14:54Z`:
+
+- `scripts/check-deployment.mjs` passes **11/11**.
+- The served CSS is `/assets/index-Bcf-JCkr.css`, byte-identical to the local
+  build; the served JavaScript is `/assets/index-DnWngrCl.js` (the hash
+  differs from the local bundle only because the host injects its own build
+  environment). The served bundle carries the strings only phase 3
+  introduced — `Hire this freelancer?`, `Shortfall to add` and `Top-up
+  approved`.
+- The runtime log shows the bundled Redis, **42** migrations found with
+  `No pending migrations to apply.`, `API listening on port 8080 (staging)`,
+  the database connected, the object-store bucket ready
+  (`t1370-yekis-test-media`) and `🤖 Telegram bot started` — no errors.
+- `POST /api/v1/jobs/:jobId/proposals` now returns the freelancer's
+  `displayName`, `firstName`, `lastName`, `avatarUrl`, `ratingAverage`
+  (normalised to `null` when `ratingCount` is 0), `ratingCount`,
+  `totalJobsCompleted` and `kyc { status, tier }` alongside `email`, which
+  the contract PDF, chat and ops callers still read.
+
+**Known issue, not caused by this deploy:** the GitHub Actions run on
+`0afe4c1` (`46148537839`) is red because `Run pnpm/action-setup@v4` fails in
+both the backend and frontend jobs; the container image job succeeds. The
+ticket and the full baseline are in `docs/BACKEND_PRIORITY_TICKET.md`.
 
 ### The demo and automated-test data was removed from this host (2026-11-27)
 
