@@ -2610,6 +2610,30 @@
   gap: 10px;
 }
 
+.sh-card-header.sh-kanban-header {
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.sh-card-header.sh-kanban-header .sh-card-desc {
+  margin: 0;
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+@media (max-width: 900px) {
+  .sh-card-header.sh-kanban-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .sh-card-header.sh-kanban-header .sh-card-desc {
+    margin-inline-start: 0;
+    text-align: start;
+  }
+}
+
 .sh-kanban-filter-row {
   display: flex;
   flex-wrap: wrap;

@@ -522,11 +522,9 @@ export function KanbanBoardView({
 
   return (
     <div className="sh-card" data-tour="dashboard-kanban">
-      <div className="sh-card-header">
-        <div>
-          <h3 className="sh-card-title">{copy.title}</h3>
-          <p className="sh-card-desc">{copy.subtitle}</p>
-        </div>
+      <div className="sh-card-header sh-kanban-header">
+        <h3 className="sh-card-title">{copy.title}</h3>
+        <p className="sh-card-desc">{copy.subtitle}</p>
       </div>
 
       {/* Filter Bar: Search + Urgency + Client, Freelancer, Contract & Overdue */}
