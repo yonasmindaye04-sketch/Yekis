@@ -17,6 +17,11 @@ export const BASELINE_PUBLIC_ROUTES: ReadonlySet<string> = new Set([
   // Liveness probe for the load balancer. No data.
   "GET /health",
 
+  // Public Telegram bot diagnostic probe returning only connectivity status
+  // (not_configured | invalid_token | unreachable | degraded | ok), transport mode,
+  // pending count, and non-secret bot metadata. No user data or mutations.
+  "GET /api/v1/telegram/health",
+
   // Capability discovery: tells the client which sign-in buttons to render.
   // Returns booleans derived from whether provider credentials are configured.
   "GET /api/v1/auth/oauth/providers",

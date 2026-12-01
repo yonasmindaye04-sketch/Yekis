@@ -24,24 +24,6 @@ const FUNDED_OR_SETTLED_ESCROW_STATES = new Set([
   "PARTIAL_REFUND",
 ]);
 
-const RECON_INCLUDE = {
-  milestone: {
-    select: {
-      id: true,
-      title: true,
-      escrowState: true,
-      amountMinor: true,
-      contract: {
-        select: {
-          job: { select: { title: true } },
-          client: { select: { email: true } },
-          freelancer: { select: { kyc: { select: { tin: true } } } },
-        },
-      },
-    },
-  },
-} as const;
-
 export function classifyPaymentTransaction<
   T extends {
     id: string;
@@ -107,16 +89,103 @@ export function classifyPaymentTransaction<
   };
 }
 
-export async function getReconciliationSummary(now: Date = new Date()) {
-  const staleHours = env.PENDING_PAYMENT_STALE_HOURS;
-  const rows = await prisma.paymentTransaction.findMany({
-    include: RECON_INCLUDE,
-    orderBy: { createdAt: "desc" },
-  });
+interface RawReconJoinRow {
+  id: string;
+  milestoneId: string;
+  provider: string;
+  providerTransactionId: string;
+  amountMinor: number;
+  status: string;
+  withholdingTaxMinor: number;
+  rawWebhookPayload: unknown;
+  createdAt: Date;
+  msId: string | null;
+  msTitle: string | null;
+  msEscrowState: string | null;
+  msAmountMinor: number | null;
+  jobTitle: string | null;
+  clientEmail: string | null;
+  freelancerTin: string | null;
+}
 
-  const classified = rows.map((tx) =>
-    classifyPaymentTransaction(tx, now, staleHours),
-  );
+async function fetchClassifiedReconciliationRows(
+  now: Date = new Date(),
+  staleHours: number = env.PENDING_PAYMENT_STALE_HOURS,
+) {
+  // Single atomic LEFT JOIN query avoids multi-query Prisma include races during
+  // concurrent test/cleanup writes and reads a consistent PostgreSQL snapshot.
+  const rawRows = await prisma.$queryRaw<RawReconJoinRow[]>`
+    SELECT
+      pt.id,
+      pt."milestoneId",
+      pt.provider::text AS provider,
+      pt."providerTransactionId",
+      pt."amountMinor",
+      pt.status,
+      pt."withholdingTaxMinor",
+      pt."rawWebhookPayload",
+      pt."createdAt",
+      m.id AS "msId",
+      m.title AS "msTitle",
+      m."escrowState"::text AS "msEscrowState",
+      m."amountMinor" AS "msAmountMinor",
+      j.title AS "jobTitle",
+      cu.email AS "clientEmail",
+      fk.tin AS "freelancerTin"
+    FROM "PaymentTransaction" pt
+    LEFT JOIN "Milestone" m ON m.id = pt."milestoneId"
+    LEFT JOIN "Contract" c ON c.id = m."contractId"
+    LEFT JOIN "Job" j ON j.id = c."jobId"
+    LEFT JOIN "User" cu ON cu.id = c."clientId"
+    LEFT JOIN "KycRecord" fk ON fk."userId" = c."freelancerId"
+    ORDER BY pt."createdAt" DESC
+  `;
+
+  return rawRows.map((r) => {
+    const milestone =
+      r.msId !== null && r.msTitle !== null && r.msEscrowState !== null && r.msAmountMinor !== null
+        ? {
+            id: r.msId,
+            title: r.msTitle,
+            escrowState: r.msEscrowState,
+            amountMinor: Number(r.msAmountMinor),
+            contract:
+              r.jobTitle !== null || r.clientEmail !== null
+                ? {
+                    job: { title: r.jobTitle ?? "" },
+                    client: { email: r.clientEmail ?? "" },
+                    freelancer: {
+                      kyc: r.freelancerTin ? { tin: r.freelancerTin } : null,
+                    },
+                  }
+                : undefined,
+          }
+        : null;
+
+    return classifyPaymentTransaction(
+      {
+        id: r.id,
+        milestoneId: r.milestoneId,
+        provider: r.provider,
+        providerTransactionId: r.providerTransactionId,
+        amountMinor: Number(r.amountMinor),
+        status: r.status,
+        withholdingTaxMinor: Number(r.withholdingTaxMinor),
+        rawWebhookPayload: r.rawWebhookPayload,
+        createdAt: r.createdAt instanceof Date ? r.createdAt : new Date(r.createdAt),
+        milestone,
+      },
+      now,
+      staleHours,
+    );
+  });
+}
+
+function summarizeClassifiedRecon(
+  classified: ReturnType<typeof classifyPaymentTransaction>[],
+  now: Date,
+  staleHours: number,
+) {
   const exceptions = classified.filter((r) => r.isException);
 
   let matchedCount = 0;
@@ -145,6 +214,12 @@ export async function getReconciliationSummary(now: Date = new Date()) {
     staleThresholdHours: staleHours,
     computedAt: now.toISOString(),
   };
+}
+
+export async function getReconciliationSummary(now: Date = new Date()) {
+  const staleHours = env.PENDING_PAYMENT_STALE_HOURS;
+  const classified = await fetchClassifiedReconciliationRows(now, staleHours);
+  return summarizeClassifiedRecon(classified, now, staleHours);
 }
 
 function eatMonthKey(date: Date): string {
@@ -182,57 +257,31 @@ export async function listReconciliation(params: {
   const { page, limit } = params;
   const now = new Date();
   const staleHours = env.PENDING_PAYMENT_STALE_HOURS;
-  const where: Record<string, unknown> = {};
-  if (params.provider && params.provider !== "ALL") {
-    where.provider = params.provider;
-  }
+  const allClassified = await fetchClassifiedReconciliationRows(now, staleHours);
+  const summary = summarizeClassifiedRecon(allClassified, now, staleHours);
 
-  const filterByRecStatus = Boolean(
-    params.recStatus && params.recStatus !== "ALL",
-  );
-  if (params.recStatus === "FAILED") {
-    where.status = "FAILED";
-  }
+  const byProvider =
+    params.provider && params.provider !== "ALL"
+      ? allClassified.filter((r) => r.provider === params.provider)
+      : allClassified;
 
-  const [items, total, summary] = await Promise.all([
-    filterByRecStatus
-      ? prisma.paymentTransaction.findMany({
-          where,
-          include: RECON_INCLUDE,
-          orderBy: { createdAt: "desc" },
-        })
-      : prisma.paymentTransaction.findMany({
-          where,
-          include: RECON_INCLUDE,
-          orderBy: { createdAt: "desc" },
-          skip: (page - 1) * limit,
-          take: limit,
-        }),
-    prisma.paymentTransaction.count({ where }),
-    getReconciliationSummary(now),
-  ]);
+  const filtered =
+    params.recStatus && params.recStatus !== "ALL"
+      ? byProvider.filter((r) =>
+          params.recStatus === "EXCEPTION"
+            ? r.isException
+            : r.reconciliationStatus === params.recStatus,
+        )
+      : byProvider;
 
-  const augmented = items.map((tx) =>
-    classifyPaymentTransaction(tx, now, staleHours),
-  );
-
-  if (filterByRecStatus) {
-    const filtered = augmented.filter((r) =>
-      params.recStatus === "EXCEPTION"
-        ? r.isException
-        : r.reconciliationStatus === params.recStatus,
-    );
-    const paged = filtered.slice((page - 1) * limit, page * limit);
-    return {
-      items: paged,
-      total: filtered.length,
-      page,
-      pageSize: limit,
-      summary,
-    };
-  }
-
-  return { items: augmented, total, page, pageSize: limit, summary };
+  const paged = filtered.slice((page - 1) * limit, page * limit);
+  return {
+    items: paged,
+    total: filtered.length,
+    page,
+    pageSize: limit,
+    summary,
+  };
 }
 
 // === REPORTS SUMMARY ===
