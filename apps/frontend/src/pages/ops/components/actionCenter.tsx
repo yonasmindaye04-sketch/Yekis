@@ -13,6 +13,7 @@ import type {
   Payout,
   ProfileReport,
   ReconRow,
+  ReconSummary,
   RiskFlag,
 } from "../opsTypes";
 import { RISK_LEVEL } from "../opsTypes";
@@ -32,6 +33,7 @@ export interface ActionSource {
   riskFlags: RiskFlag[];
   health: HealthState;
   recon: ReconRow[];
+  reconSummary?: ReconSummary | null;
   payouts: Payout[];
   kyc: KycItem[];
   reports: ProfileReport[];
@@ -90,17 +92,28 @@ export function buildActionItems(d: ActionSource): ActionItem[] {
       });
   });
 
-  d.recon
-    .filter((r) => r.rec === "MISMATCH")
-    .forEach((r) =>
-      A.push({
-        sev: 2,
-        tag: "RECON",
-        t: `Reconcile ${r.txId}`,
-        why: `Rail and ledger differ by ${fmt(r.diff ?? 0)} — clear before the next settlement run.`,
-        page: "reconciliation",
-      }),
-    );
+  const reconExceptions = d.reconSummary
+    ? d.reconSummary.exceptions
+    : d.recon.filter((r) => r.isException ?? r.rec === "MISMATCH");
+
+  reconExceptions.forEach((r) => {
+    const reasonText =
+      r.reasons && r.reasons.length > 0
+        ? r.reasons.map((x) => x.replace(/_/g, " ")).join(" + ")
+        : "Variance detected";
+    const diffText =
+      r.diff != null && r.diff !== 0
+        ? `Variance ${fmt(r.diff)}`
+        : `Tx ${fmt(r.amt)}`;
+    A.push({
+      sev: 2,
+      tag: "RECON",
+      t: `Reconcile ${r.txId}`,
+      why: `${reasonText} · ${diffText} — clear before the next settlement run.`,
+      page: "reconciliation",
+      refId: r.id,
+    });
+  });
 
   const pendPo = d.payouts.filter(
     (p) => p.status === "PENDING" || p.status === "PROCESSING",

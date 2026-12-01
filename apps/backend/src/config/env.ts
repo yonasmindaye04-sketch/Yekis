@@ -403,6 +403,9 @@ const EnvSchema = z.object({
   PAYMENT_RECONCILE_STALE_MINUTES: z.coerce.number().default(5),
   PAYMENT_RECONCILE_GIVE_UP_HOURS: z.coerce.number().default(3),
   PAYMENT_RECONCILE_BATCH_SIZE: z.coerce.number().default(50),
+  // Hours after creation before a PENDING payment transaction is flagged as
+  // PENDING_OVERDUE in admin reconciliation summaries and queues.
+  PENDING_PAYMENT_STALE_HOURS: z.coerce.number().int().min(1).default(24),
 
   // SLA targets. Enforced server-side: the deadline is computed from the
   // item's creation time and the clock stops when the obligation is met, so

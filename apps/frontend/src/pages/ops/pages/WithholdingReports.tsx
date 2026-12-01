@@ -52,8 +52,8 @@ export default function WithholdingReports() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = (await opsApi.withholdingReports({ limit: 50 })) as { data?: WithholdingReport[] };
-      const items = (res.data ?? []) as WithholdingReport[];
+      const res = (await opsApi.withholdingReports({ limit: 50 })) as { items?: WithholdingReport[] };
+      const items = (res.items ?? []) as WithholdingReport[];
       setRows(items);
       if (items.length > 0 && (!selId || !items.some((r) => r.id === selId))) {
         setSelId(items[0].id);

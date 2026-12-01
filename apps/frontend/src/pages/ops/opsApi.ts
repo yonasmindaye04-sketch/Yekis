@@ -66,6 +66,7 @@ import type {
   Payout,
   ProfileReport,
   ReconRow,
+  ReconSummary,
   ReportsBundle,
   ReportResolution,
   RiskFlag,
@@ -95,6 +96,7 @@ import type {
   RawPermissionMatrix,
   RawProfileReportPage,
   RawReconRow,
+  RawReconSummary,
   RawReportsSummary,
   RawRiskFlag,
   RawStaffRow,
@@ -370,10 +372,18 @@ const toRecon = (r: RawReconRow): ReconRow => ({
   txId: r.providerTransactionId,
   provider: r.provider,
   amt: r.amountMinor,
+  expectedMinor: r.expectedPaymentMinor ?? null,
   rec: r.reconciliationStatus,
   diff: r.differenceMinor,
+  reasons: r.reasons ?? [],
+  isException: Boolean(r.isException ?? (r.reconciliationStatus === "MISMATCH")),
   esc: r.milestone ? escrowState(r.milestone.escrowState) : "PENDING",
   created: r.createdAt,
+});
+
+const toReconSummary = (s: RawReconSummary): ReconSummary => ({
+  ...s,
+  exceptions: (s.exceptions ?? []).map(toRecon),
 });
 
 const toContract = (r: RawContractRow): Contract => ({
@@ -674,10 +684,15 @@ async function loadOverview(): Promise<OverviewBundle> {
     openSupportTickets: 0,
   };
 
+  const reconSummaryRaw = dash?.reconSummary ?? reportsSummary?.reconciliationSummary ?? null;
+  const reconSummary = reconSummaryRaw ? toReconSummary(reconSummaryRaw) : null;
+
   return {
     metrics,
     feeConfiguration: dash?.feeConfiguration ?? reportsSummary?.feeConfiguration,
     collectedFeesMinor: reportsSummary?.financial.platformFeesMinor,
+    disbursementFeesMinor: reportsSummary?.financial.disbursementFeesMinor,
+    reconSummary,
     activity: (dash?.recentActivity ?? []).map(toActivity),
     health: health ? toHealth(health) : EMPTY_HEALTH,
     escrows: escrows.items.map(toEscrow),
@@ -720,7 +735,7 @@ async function loadBadges(): Promise<OpsBadges> {
     disputes: m.openDisputes,
     reports: reports?.pagination?.total ?? (reports?.data ?? []).filter((r) => reportStatus(r.status) === "OPEN").length,
     risk: flags.items.filter((f) => flagStatus(f.status) === "OPEN").length,
-    recon: m.pendingPayments,
+    recon: dash.reconSummary ? dash.reconSummary.exceptionCount : 0,
     monitoring: 0,
     tickets: tickets.total,
     receipts: m.pendingTopUps,
@@ -740,6 +755,7 @@ async function loadReports(): Promise<ReportsBundle> {
         refunded: raw.financial.refundedFundsMinor,
         payouts: raw.financial.payoutsMinor,
         fees: raw.financial.platformFeesMinor,
+        disbursementFees: raw.financial.disbursementFeesMinor ?? 0,
         wh: raw.financial.withholdingMinor,
         failPay: raw.financial.failedPaymentCount,
         failPo: raw.financial.failedPayoutCount,
@@ -753,6 +769,7 @@ async function loadReports(): Promise<ReportsBundle> {
         flags: raw.marketplace.openRiskFlags,
       },
       feeConfiguration: raw.feeConfiguration,
+      reconSummary: raw.reconciliationSummary ? toReconSummary(raw.reconciliationSummary) : undefined,
       series: {
         volume12: {
           labels,
@@ -763,6 +780,7 @@ async function loadReports(): Promise<ReportsBundle> {
           telebirr: raw.months.map((m) => m.telebirrMinor),
           cbe: raw.months.map((m) => m.cbeBirrMinor),
           mpesa: raw.months.map((m) => m.mpesaMinor),
+          legacy: raw.months.map((m) => m.legacyMinor ?? 0),
         },
         categoryDone: (raw.categories ?? []).map((c, i) => ({
           label: c.category.replace(/_/g, " "),
@@ -819,6 +837,7 @@ async function loadReports(): Promise<ReportsBundle> {
       refunded: f.refundedFundsMinor,
       payouts: f.payoutsMinor,
       fees: f.platformFeesMinor,
+      disbursementFees: f.disbursementFeesMinor ?? 0,
       wh: f.withholdingMinor,
       failPay: f.failedPaymentCount,
       failPo: f.failedPayoutCount,
@@ -955,12 +974,24 @@ export const opsListApi = {
       limit,
       provider: provider || undefined,
       recStatus: recStatus || undefined,
-    })) as { items: RawReconRow[]; total: number; page: number; pageSize: number };
+    })) as {
+      items: RawReconRow[];
+      total: number;
+      page: number;
+      pageSize: number;
+      summary?: RawReconSummary;
+    };
     const needle = q.trim().toLowerCase();
     const rows = r.items
       .filter((x) => !needle || x.providerTransactionId.toLowerCase().includes(needle))
       .map(toRecon);
-    return { rows, total: needle ? rows.length : r.total, page: r.page, pageSize: r.pageSize };
+    return {
+      rows,
+      total: needle ? rows.length : r.total,
+      page: r.page,
+      pageSize: r.pageSize,
+      extra: r.summary ? { summary: toReconSummary(r.summary) } : undefined,
+    };
   },
 
   contracts: async ({ page, limit, q, status }: ListFilters) => {

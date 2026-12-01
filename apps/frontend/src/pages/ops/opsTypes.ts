@@ -249,15 +249,33 @@ export interface LedgerBundle {
   integrity: { dr: number; cr: number; bal: boolean; entries: number; journals: number };
 }
 
+export type ReconReason = "PAID_NOT_HELD" | "AMOUNT_VARIANCE" | "PENDING_OVERDUE";
+
 export interface ReconRow {
   id: string;
   txId: string;
   provider: Rail;
   amt: number;
+  expectedMinor?: number | null;
   rec: ReconStatus;
   diff: number | null;
+  reasons?: ReconReason[];
+  isException?: boolean;
   esc: MilestoneState;
   created?: string;
+}
+
+export interface ReconSummary {
+  totalCount: number;
+  matchedCount: number;
+  mismatchCount: number;
+  pendingCount: number;
+  failedCount: number;
+  exceptionCount: number;
+  totalAbsoluteVarianceMinor: number;
+  exceptions: ReconRow[];
+  staleThresholdHours: number;
+  computedAt: string;
 }
 
 export interface RiskFlag {
@@ -295,6 +313,7 @@ export interface ReportsBundle {
     refunded: number;
     payouts: number;
     fees: number;
+    disbursementFees?: number;
     wh: number;
     failPay: number;
     failPo: number;
@@ -308,9 +327,10 @@ export interface ReportsBundle {
     flags: number;
   };
   feeConfiguration?: FeeConfiguration;
+  reconSummary?: ReconSummary;
   series: {
     volume12: Series;
-    railMonthly: { labels: string[]; telebirr: number[]; cbe: number[]; mpesa: number[] };
+    railMonthly: { labels: string[]; telebirr: number[]; cbe: number[]; mpesa: number[]; legacy?: number[] };
     categoryDone: { label: string; value: number; volumeMinor?: number; color: string }[];
   };
 }
@@ -477,6 +497,8 @@ export interface OverviewBundle {
   metrics: Metrics;
   feeConfiguration?: FeeConfiguration;
   collectedFeesMinor?: number;
+  disbursementFeesMinor?: number;
+  reconSummary?: ReconSummary | null;
   activity: ActivityEvent[];
   health: HealthState;
   escrows: Escrow[];

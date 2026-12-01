@@ -150,6 +150,7 @@ export default function Overview() {
       riskFlags: data.riskFlags,
       health: data.health,
       recon: data.recon,
+      reconSummary: data.reconSummary,
       payouts: data.queues.payouts,
       kyc: data.queues.kyc,
       reports: data.queues.reports,
@@ -202,23 +203,14 @@ export default function Overview() {
     const hasPayoutSeries =
       payoutSettledBuckets.some((v) => v > 0) || payoutFailedBuckets.some((v) => v > 0);
 
-    const feeRate = data.feeConfiguration
-      ? data.feeConfiguration.freelancerFeeRate + data.feeConfiguration.providerFeeRate
-      : 0.075;
-
     return {
       labels: buckets.map((b) => b.label),
       paymentValues: paymentBuckets,
       hasVolume,
       successCount,
       totalSuccessMinor,
-      estimatedFeeMinor:
-        typeof data.collectedFeesMinor === "number" && data.collectedFeesMinor > 0
-          ? data.collectedFeesMinor
-          : Math.round(totalSuccessMinor * feeRate),
-      feePctLabel: `${(feeRate * 100).toFixed(1).replace(/\.0$/, "")}%`,
-      usingCollectedTotal:
-        typeof data.collectedFeesMinor === "number" && data.collectedFeesMinor > 0,
+      collectedFeesMinor: data.collectedFeesMinor,
+      disbursementFeesMinor: data.disbursementFeesMinor,
       payoutSettledBuckets,
       payoutFailedBuckets,
       hasPayoutSeries,
@@ -467,9 +459,11 @@ export default function Overview() {
   const breachedDisputesCount = data.queues.disputes.filter((d) => d.slaH < 0).length;
   const failedPayoutsCount = data.queues.payouts.filter((p) => p.status === "FAILED").length;
   const complianceTotal = m.pendingIdentity + m.openSupportTickets + openRiskCount + m.pendingTopUps;
-  const reconExceptions = (data.recon as ReconRow[]).filter(
-    (r) => r.rec !== "MATCHED" || (r.diff !== null && r.diff !== 0),
-  ).length;
+  const reconExceptions = data.reconSummary
+    ? data.reconSummary.exceptionCount
+    : (data.recon as ReconRow[]).filter(
+        (r) => r.isException ?? r.rec === "MISMATCH",
+      ).length;
 
   const handleActionOpen = (item: ActionItem) => {
     ui.navigate(item.page, item.refId);
@@ -834,12 +828,22 @@ export default function Overview() {
                     <span>
                       <strong>{seriesData.successCount}</strong> successful transactions
                     </span>
-                    <span>
-                      {seriesData.usingCollectedTotal
-                        ? "Ledger platform fees collected:"
-                        : `Est. fee (${seriesData.feePctLabel}):`}{" "}
-                      <strong className="mono">{fmt(seriesData.estimatedFeeMinor)}</strong>
-                    </span>
+                    {seriesData.collectedFeesMinor !== undefined ? (
+                      <span>
+                        Platform fees (4000):{" "}
+                        <strong className="mono">{fmt(seriesData.collectedFeesMinor)}</strong>
+                        {seriesData.disbursementFeesMinor !== undefined ? (
+                          <>
+                            {" · "}Disbursement fees (4010):{" "}
+                            <strong className="mono">{fmt(seriesData.disbursementFeesMinor)}</strong>
+                          </>
+                        ) : null}
+                      </span>
+                    ) : (
+                      <span>
+                        Platform fees (4000): <strong>Restricted</strong>
+                      </span>
+                    )}
                   </div>
                 </>
               ) : (

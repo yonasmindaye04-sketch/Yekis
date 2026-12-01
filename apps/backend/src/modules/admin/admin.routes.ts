@@ -996,9 +996,11 @@ adminRouter.get(
 adminRouter.get(
   "/dashboard/summary",
   requirePermission("dashboard.view"),
-  async (_req: AuthedRequest, res) => {
+  async (req: AuthedRequest, res) => {
     try {
-      return res.json(await getDashboardSummary());
+      return res.json(
+        await getDashboardSummary({ staffUserId: req.user?.id }),
+      );
     } catch (err) {
       logger.error({ err }, "Failed to fetch dashboard summary");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
