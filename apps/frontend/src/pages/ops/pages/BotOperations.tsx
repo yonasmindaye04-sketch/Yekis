@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Megaphone, MessageSquare, Play, RefreshCw, Square } from "lucide-react";
+import { Megaphone, MessageSquare, Play, RefreshCw, Square, TriangleAlert } from "lucide-react";
 import { opsApi } from "../opsApi";
-import { Card, LoadingBox, OpsActionModal, PageHead, Pill, useToast } from "../components/ui";
+import { Banner, Card, LoadingBox, OpsActionModal, PageHead, Pill, useToast } from "../components/ui";
 import BroadcastCenter from "./BroadcastCenter";
 
 type BotTab = "status" | "broadcasts";
@@ -11,6 +11,52 @@ const TABS: Array<{ id: BotTab; label: string; icon: typeof MessageSquare }> = [
   { id: "status", label: "Status", icon: MessageSquare },
   { id: "broadcasts", label: "Broadcasts", icon: Megaphone },
 ];
+
+function botDiagnosticBanner(health: any): {
+  tone: "b-amber" | "b-red";
+  strong: string;
+  rest: string;
+} | null {
+  const status = String(health?.status ?? "").toLowerCase();
+  if (status === "not_configured") {
+    return {
+      tone: "b-amber",
+      strong: "Bot not configured —",
+      rest: health?.hint ?? "TELEGRAM_BOT_TOKEN is not set. Other platform features are unaffected.",
+    };
+  }
+  if (status === "invalid_token") {
+    return {
+      tone: "b-red",
+      strong: "Invalid Telegram bot token —",
+      rest:
+        health?.hint ??
+        health?.error ??
+        "Telegram rejected TELEGRAM_BOT_TOKEN (401 Unauthorized).",
+    };
+  }
+  if (status === "unreachable") {
+    return {
+      tone: "b-red",
+      strong: "Telegram Bot API unreachable —",
+      rest:
+        health?.hint ??
+        health?.error ??
+        "api.telegram.org did not respond. Other platform features are unaffected.",
+    };
+  }
+  if (status === "degraded") {
+    return {
+      tone: "b-amber",
+      strong: "Bot delivery degraded —",
+      rest:
+        health?.hint ??
+        health?.webhook?.lastErrorMessage ??
+        "Bot is stopped or webhook delivery reported an error.",
+    };
+  }
+  return null;
+}
 
 export default function BotOperations() {
   const toast = useToast();
@@ -120,20 +166,28 @@ export default function BotOperations() {
           <LoadingBox />
         ) : (
           <>
+            {(() => {
+              const diag = botDiagnosticBanner(health);
+              return diag ? (
+                <Banner tone={diag.tone} icon={TriangleAlert} strong={diag.strong} rest={diag.rest} />
+              ) : null;
+            })()}
             <div className="grid g3">
               <Card className="card-pad">
                 <span className="eyebrow">Status</span>
                 <div style={{ margin: "6px 0" }}>
                   {health?.status ? <Pill s={String(health.status)} /> : <Pill s="UNAVAILABLE" />}
                 </div>
-                <p className="muted">{health?.transport ?? "—"}</p>
+                <p className="muted">{health?.transport ?? health?.status ?? "—"}</p>
               </Card>
               <Card className="card-pad">
                 <span className="eyebrow">Bot</span>
                 <h2 style={{ fontSize: "1.15rem", fontWeight: 700, margin: "4px 0" }}>
                   {info?.bot?.username ? `@${info.bot.username}` : "—"}
                 </h2>
-                <p className="muted">{info?.bot?.firstName ?? "Not initialized"}</p>
+                <p className="muted">
+                  {info?.bot?.firstName ?? health?.hint ?? info?.hint ?? "Not initialized"}
+                </p>
               </Card>
               <Card className="card-pad">
                 <span className="eyebrow">Pending updates</span>

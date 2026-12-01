@@ -116,6 +116,8 @@ const PILL: Record<string, string> = {
   CANCELLED: "p-gray", REFUNDED: "p-gray", NONE: "p-gray",
   RESOLVED_NO_ACTION: "p-gray", ADMIN: "p-gray", DRAFT: "p-gray",
   ARCHIVED: "p-gray", WITHDRAWN: "p-gray", TIER_0: "p-gray",
+  OK: "p-green", HEALTHY: "p-green", DEGRADED: "p-amber", NOT_CONFIGURED: "p-gray",
+  INVALID_TOKEN: "p-red", UNREACHABLE: "p-red",
   CLIENT: "p-green", FINANCE_ADMIN: "p-green", MILESTONE_RELEASE: "p-green", LOW: "p-green",
   SUPPORT: "p-amber", COMPLIANCE_ADMIN: "p-sky", DISPUTE_MEDIATOR: "p-violet",
   RESOLVED_WARNED: "p-blue", RESOLVED_ACCOUNT_RESTRICTED: "p-violet",
@@ -181,6 +183,8 @@ const URGENT_STATUSES = new Set([
   "PASS_THROUGH",
   "VELOCITY",
   "VELOCITIES",
+  "INVALID_TOKEN",
+  "UNREACHABLE",
 ]);
 
 export function isUrgentStatus(s: string | null | undefined): boolean {

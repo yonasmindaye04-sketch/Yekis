@@ -1,6 +1,12 @@
 import { Router, Request, Response, NextFunction, json } from "express";
 import { timingSafeEqual } from "node:crypto";
-import { getBot, webhookHandler, startBot, stopBot, withApiTimeout } from "./bot.service.js";
+import {
+  getBot,
+  webhookHandler,
+  startBot,
+  stopBot,
+  probeBotDiagnostics,
+} from "./bot.service.js";
 import { env } from "../../config/env.js";
 import { requireAuth, requireFreshAuth } from "../../middleware/auth.js";
 import { requirePermission } from "../admin/permissions.js";
@@ -121,87 +127,60 @@ router.post(
   },
 );
 
-// Health check endpoint
-router.get("/health", async (req: Request, res: Response) => {
-  const bot = getBot();
-  if (!bot) {
-    return res.status(503).json({
-      status: "not_initialized",
-      hint: "TELEGRAM_BOT_TOKEN missing, or the bot failed to start.",
-      timestamp: new Date().toISOString(),
-    });
-  }
-
-  // Bounded so an unreachable Bot API reports "unreachable" promptly instead
-  // of holding the request open until a client-side timeout.
+// Health check endpoint — never returns 500; reports structured status
+// ("not_configured" | "invalid_token" | "unreachable" | "degraded" | "ok").
+router.get("/health", async (_req: Request, res: Response) => {
   try {
-    const [me, webhookInfo] = await Promise.all([
-      withApiTimeout("getMe", bot.api.getMe()),
-      withApiTimeout("getWebhookInfo", bot.api.getWebhookInfo()),
-    ]);
-
-    // A webhook that is set but has a pending/error state means updates are not
-    // being delivered. Surface it so this is diagnosable from the outside.
-    const delivering = webhookInfo.url
-      ? !webhookInfo.last_error_message
-      : true; // polling mode
-
-    res.status(delivering ? 200 : 503).json({
-      status: delivering ? "ok" : "degraded",
-      bot: {
-        id: me.id,
-        username: me.username,
-        firstName: me.first_name,
-        canJoinGroups: me.can_join_groups,
-        canReadAllGroupMessages: me.can_read_all_group_messages,
-        supportsInlineQueries: me.supports_inline_queries,
-      },
-      transport: webhookInfo.url ? "webhook" : "polling",
-      webhook: {
-        url: webhookInfo.url || null,
-        pendingUpdateCount: webhookInfo.pending_update_count,
-        lastErrorDate: webhookInfo.last_error_date,
-        lastErrorMessage: webhookInfo.last_error_message,
-      },
-      timestamp: new Date().toISOString(),
-    });
+    const diag = await probeBotDiagnostics();
+    res.status(200).json(diag);
   } catch (error) {
     logger.error({ error }, "Bot health check failed");
-    res.status(503).json({
+    res.status(200).json({
       status: "unreachable",
+      bot: null,
+      transport: null,
+      webhook: null,
       error: error instanceof Error ? error.message : "Unknown error",
       hint:
-        "The Bot API did not respond. The bot cannot receive updates until " +
-        "outbound access to api.telegram.org works. Other platform features are unaffected.",
+        "The Bot API did not respond. Other platform features are unaffected.",
       timestamp: new Date().toISOString(),
     });
   }
 });
 
-// Bot info endpoint
+// Bot info endpoint — never returns 500; shares status classification with /health.
 router.get(
   "/info",
   requireAuth,
   requirePermission("bot.manage"),
-  async (req: Request, res: Response) => {
+  async (_req: Request, res: Response) => {
     try {
-      const bot = getBot();
-      if (!bot) {
-        return res.status(503).json({ error: "Bot not initialized" });
-      }
-
-      const me = await bot.api.getMe();
-      res.json({
-        bot: {
-          id: me.id,
-          username: me.username,
-          firstName: me.first_name,
-          isBot: true,
-        },
+      const diag = await probeBotDiagnostics();
+      res.status(200).json({
+        status: diag.status,
+        bot: diag.bot
+          ? {
+              id: diag.bot.id,
+              username: diag.bot.username,
+              firstName: diag.bot.firstName,
+              isBot: true,
+            }
+          : null,
+        transport: diag.transport,
+        ...(diag.error ? { error: diag.error } : {}),
+        ...(diag.hint ? { hint: diag.hint } : {}),
+        timestamp: diag.timestamp,
       });
     } catch (error) {
       logger.error({ error }, "Failed to get bot info");
-      res.status(500).json({ error: "Failed to get bot info" });
+      res.status(200).json({
+        status: "unreachable",
+        bot: null,
+        transport: null,
+        error: error instanceof Error ? error.message : "Unknown error",
+        hint: "Unable to query Telegram Bot API. Other platform features are unaffected.",
+        timestamp: new Date().toISOString(),
+      });
     }
   },
 );

@@ -115,7 +115,9 @@ export default function Contracts() {
   const totalMilestonesOnPage = rows.reduce((s, c) => s + c.ms, 0);
 
   const feeRate = sel?.feeConfiguration
-    ? sel.feeConfiguration.freelancerFeeRate + sel.feeConfiguration.providerFeeRate
+    ? sel.feeConfiguration.freelancerFeeRate +
+      sel.feeConfiguration.providerFeeRate +
+      (sel.feeConfiguration.clientFeeRate ?? 0)
     : 0.075;
   const whtEnabled = Boolean(sel?.feeConfiguration?.withholdingEnabled);
   const feePctLabel = `${(feeRate * 100).toFixed(1).replace(/\.0$/, "")}%`;
@@ -465,7 +467,8 @@ export default function Contracts() {
                     : "Zero Open Disputes"}
                 </span>
                 <span className="check none">
-                  <CheckCircle2 size={13} /> {feePctLabel} Combined Fee · WHT {whtEnabled ? "Active" : "Deferred"}
+                  <CheckCircle2 size={13} /> {feePctLabel} combined fee ·{" "}
+                  {whtEnabled ? "Withholding active" : "Withholding deferred (0%)"}
                 </span>
               </div>
 

@@ -25,6 +25,7 @@ import {
 } from "./utils/deepLink.js";
 
 let botInstance: Bot<BotContext> | null = null;
+let lastStartOutcome: BotStartOutcome | null = null;
 
 /**
  * Per-call budget for ordinary Bot API methods.
@@ -379,7 +380,7 @@ async function verifyBotIdentity(
         /timeout/i.test(message);
 
       // A rejected token will never become valid; do not retry that.
-      if (/Unauthorized|401|invalid token/i.test(message)) {
+      if (classifyBotApiError(err).status === "invalid_token") {
         return { ok: false, timedOut: false, message };
       }
 
@@ -413,6 +414,154 @@ export type BotStartOutcome =
       message: string;
     };
 
+export type BotDiagnosticStatus =
+  | "not_configured"
+  | "invalid_token"
+  | "unreachable"
+  | "degraded"
+  | "ok";
+
+export interface BotDiagnostics {
+  status: BotDiagnosticStatus;
+  bot: {
+    id: number;
+    username: string;
+    firstName: string;
+    isBot: true;
+    canJoinGroups: boolean;
+    canReadAllGroupMessages: boolean;
+    supportsInlineQueries: boolean;
+  } | null;
+  transport: "webhook" | "polling" | null;
+  webhook: {
+    url: string | null;
+    pendingUpdateCount: number;
+    lastErrorDate?: number;
+    lastErrorMessage?: string;
+  } | null;
+  error?: string;
+  hint?: string;
+  timestamp: string;
+}
+
+export function classifyBotApiError(error: unknown): {
+  status: "invalid_token" | "unreachable";
+  message: string;
+} {
+  const err = error as { message?: string; error_code?: number; status?: number } | undefined;
+  const message = err?.message || String(error);
+  if (
+    err?.error_code === 401 ||
+    err?.status === 401 ||
+    /Unauthorized|401|invalid token/i.test(message)
+  ) {
+    return { status: "invalid_token", message };
+  }
+  return { status: "unreachable", message };
+}
+
+export async function probeBotDiagnostics(): Promise<BotDiagnostics> {
+  const timestamp = new Date().toISOString();
+  const bot = getBot();
+
+  if (!bot) {
+    if (!env.TELEGRAM_BOT_TOKEN) {
+      return {
+        status: "not_configured",
+        bot: null,
+        transport: null,
+        webhook: null,
+        hint: "TELEGRAM_BOT_TOKEN is not configured.",
+        timestamp,
+      };
+    }
+
+    if (lastStartOutcome && !lastStartOutcome.ok) {
+      if (lastStartOutcome.reason === "invalid-token") {
+        return {
+          status: "invalid_token",
+          bot: null,
+          transport: null,
+          webhook: null,
+          error: lastStartOutcome.message,
+          hint: "Telegram rejected TELEGRAM_BOT_TOKEN (401 Unauthorized). Verify the token in .env.",
+          timestamp,
+        };
+      }
+      if (lastStartOutcome.reason === "unreachable") {
+        return {
+          status: "unreachable",
+          bot: null,
+          transport: null,
+          webhook: null,
+          error: lastStartOutcome.message,
+          hint:
+            "The Bot API did not respond. Outbound access to api.telegram.org is unavailable. " +
+            "Other platform features are unaffected.",
+          timestamp,
+        };
+      }
+    }
+
+    return {
+      status: "degraded",
+      bot: null,
+      transport: null,
+      webhook: null,
+      hint: "TELEGRAM_BOT_TOKEN is set, but the bot is stopped or has not initialized.",
+      timestamp,
+    };
+  }
+
+  try {
+    const [me, webhookInfo] = await Promise.all([
+      withApiTimeout("getMe", bot.api.getMe()),
+      withApiTimeout("getWebhookInfo", bot.api.getWebhookInfo()),
+    ]);
+    const delivering = webhookInfo.url ? !webhookInfo.last_error_message : true;
+
+    return {
+      status: delivering ? "ok" : "degraded",
+      bot: {
+        id: me.id,
+        username: me.username,
+        firstName: me.first_name,
+        isBot: true,
+        canJoinGroups: me.can_join_groups,
+        canReadAllGroupMessages: me.can_read_all_group_messages,
+        supportsInlineQueries: me.supports_inline_queries,
+      },
+      transport: webhookInfo.url ? "webhook" : "polling",
+      webhook: {
+        url: webhookInfo.url || null,
+        pendingUpdateCount: webhookInfo.pending_update_count,
+        lastErrorDate: webhookInfo.last_error_date,
+        lastErrorMessage: webhookInfo.last_error_message,
+      },
+      ...(delivering
+        ? {}
+        : {
+            hint: `Webhook delivery degraded: ${webhookInfo.last_error_message}`,
+          }),
+      timestamp,
+    };
+  } catch (error) {
+    const classified = classifyBotApiError(error);
+    return {
+      status: classified.status,
+      bot: null,
+      transport: null,
+      webhook: null,
+      error: classified.message,
+      hint:
+        classified.status === "invalid_token"
+          ? "Telegram rejected TELEGRAM_BOT_TOKEN (401 Unauthorized). Check TELEGRAM_BOT_TOKEN configuration."
+          : "The Bot API did not respond. The bot cannot receive updates until outbound access to api.telegram.org works. Other platform features are unaffected.",
+      timestamp,
+    };
+  }
+}
+
 /**
  * Whether a URL still answers.
  *
@@ -439,7 +588,12 @@ export async function startBotDetailed(): Promise<BotStartOutcome> {
     logger.warn(
       "TELEGRAM_BOT_TOKEN is not configured. Skipping Telegram bot initialization.",
     );
-    return { ok: false, reason: "not-configured", message: "TELEGRAM_BOT_TOKEN is not set" };
+    lastStartOutcome = {
+      ok: false,
+      reason: "not-configured",
+      message: "TELEGRAM_BOT_TOKEN is not set",
+    };
+    return lastStartOutcome;
   }
   const bot = getBot() || createBot();
 
@@ -469,11 +623,12 @@ export async function startBotDetailed(): Promise<BotStartOutcome> {
         : "Telegram bot token validation failed. Bot will not start. Verify " +
           "TELEGRAM_BOT_TOKEN in .env.",
     );
-    return {
+    lastStartOutcome = {
       ok: false,
       reason: identity.timedOut ? "unreachable" : "invalid-token",
       message: identity.message,
     };
+    return lastStartOutcome;
   }
 
   try {
@@ -639,7 +794,8 @@ export async function startBotDetailed(): Promise<BotStartOutcome> {
       });
   }
 
-  return { ok: true, username: identity.username };
+  lastStartOutcome = { ok: true, username: identity.username };
+  return lastStartOutcome;
 }
 
 /**
@@ -654,6 +810,7 @@ export async function stopBot(): Promise<void> {
   if (botInstance) {
     await botInstance.stop();
     botInstance = null;
+    lastStartOutcome = null;
     logger.info("Bot stopped");
   }
 }

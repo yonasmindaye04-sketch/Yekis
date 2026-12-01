@@ -1,4 +1,5 @@
 // === IMPORTS ===
+import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
 
 /**
@@ -90,7 +91,13 @@ export async function getFeeCreditLedger(params?: {
     }),
   ]);
 
-  return { items, total, page, pageSize: limit };
+  return {
+    items,
+    total,
+    page,
+    pageSize: limit,
+    withholdingEnabled: env.TIN_FEATURE_ENABLED,
+  };
 }
 
 /**
@@ -112,7 +119,13 @@ export async function getWithholdingReports(params?: {
     }),
   ]);
 
-  return { items, total, page, pageSize: limit };
+  return {
+    items,
+    total,
+    page,
+    pageSize: limit,
+    withholdingEnabled: env.TIN_FEATURE_ENABLED,
+  };
 }
 
 /**
