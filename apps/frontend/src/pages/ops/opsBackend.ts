@@ -401,13 +401,24 @@ export interface RawUserRow {
 export interface RawUserSummary {
   user: {
     id: string;
+    ucid?: string;
     email: string;
     phone: string;
     displayName: string | null;
+    role?: PrismaUserRole;
+    staffRole?: PrismaStaffRole | null;
+    isSuspended?: boolean;
     cachedKycTier: PrismaKycTier | null;
     cachedKycStatus: PrismaKycStatus | null;
+    createdAt?: string;
+    createdAtIso?: string;
     profileCompleteness: number;
   };
+  kyc?: {
+    tier: PrismaKycTier;
+    status: PrismaKycStatus;
+    nextReviewDueAt: string | null;
+  } | null;
   walletBalance: number;
   activity: {
     jobsPosted: number;

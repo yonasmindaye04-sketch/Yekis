@@ -202,11 +202,19 @@ export function Pill({ s, dict }: { s: string; dict?: Record<string, string> }) 
   );
 }
 
+export function formatRailLabel(p: string): string {
+  return p === "CHAPA" || p === "LEGACY" ? "CHAPA (legacy)" : p;
+}
+
+export function formatRailText(p: string): string {
+  return p === "CHAPA" || p === "LEGACY" ? "CHAPA (legacy)" : p.replace(/_/g, " ");
+}
+
 export function Rail({ p }: { p: RailT | string }) {
   return (
     <span className={`rail ${p === "TELEBIRR" ? "rail-tele" : "rail-cbe"}`}>
       <i />
-      {p}
+      {formatRailLabel(p)}
     </span>
   );
 }

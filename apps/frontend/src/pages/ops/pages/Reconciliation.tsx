@@ -38,11 +38,19 @@ import {
   Pager,
   Pill,
   Rail,
+  formatRailText,
   isTyping,
   useHotkeys,
 } from "../components/ui";
 import { useOpsUi } from "../opsUiContext";
 import { toCsv, downloadCsv } from "../opsExport";
+
+function clearingAccountLabel(provider: string): string {
+  if (provider === "TELEBIRR") return "1000-ASSET-TELEBIRR · Telebirr Clearing";
+  if (provider === "M_PESA") return "1020-ASSET-MPESA · M-Pesa Clearing";
+  if (provider === "CBE_BIRR") return "1010-ASSET-CBE · CBE Birr Clearing";
+  return "Legacy CHAPA (Discontinued)";
+}
 
 export default function Reconciliation() {
   const ui = useOpsUi();
@@ -321,8 +329,8 @@ export default function Reconciliation() {
                     {sel.txId}
                   </h3>
                   <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
-                    {sel.provider.replace(/_/g, " ")} ·{" "}
-                    {sel.created ? `Recorded ${dts(sel.created)}` : "Automated ledger check"}
+                    {formatRailText(sel.provider)}{" "}
+                    · {sel.created ? `Recorded ${dts(sel.created)}` : "Automated ledger check"}
                   </div>
                 </div>
 
@@ -367,11 +375,7 @@ export default function Reconciliation() {
                 <div className="info-cell">
                   <div className="k">Clearing Account Code</div>
                   <div className="v mono">
-                    {sel.provider === "TELEBIRR"
-                      ? "1010 · Telebirr Clearing"
-                      : sel.provider === "M_PESA"
-                        ? "1030 · M-Pesa Clearing"
-                        : "1020 · CBE Birr Clearing"}
+                    {clearingAccountLabel(sel.provider)}
                   </div>
                 </div>
                 <div className="info-cell">

@@ -443,12 +443,19 @@ const toUser = (r: RawUserRow): User => ({
   act: { jobs: 0, props: 0, cClient: 0, cFree: 0, gigs: 0, orders: 0 },
 });
 
-/** Folds an on-demand user summary into a list row. */
+/** Folds an on-demand user summary into a list row (always preferring fresh server state). */
 export const withUserDetail = (row: User, d: RawUserSummary): User => ({
   ...row,
+  ucid: d.user?.ucid ?? row.ucid,
+  email: d.user?.email ?? row.email,
+  phone: d.user?.phone ?? row.phone,
+  name: d.user?.displayName ?? row.name,
+  role: d.user?.role ?? row.role,
+  suspended: d.user?.isSuspended ?? row.suspended,
   wallet: d.walletBalance ?? 0,
-  kyc: kycState(d.user?.cachedKycStatus),
-  completeness: d.user?.profileCompleteness ?? 0,
+  kyc: kycState(d.kyc?.status ?? d.user?.cachedKycStatus ?? row.kyc),
+  completeness: d.user?.profileCompleteness ?? row.completeness,
+  created: d.user?.createdAtIso ?? d.user?.createdAt ?? row.created,
   act: {
     jobs: d.activity?.jobsPosted ?? 0,
     props: d.activity?.proposalsSubmitted ?? 0,

@@ -108,6 +108,8 @@ export async function getUserSummary(userId: string) {
       staffRole: user.staffRole,
       isSuspended: user.isSuspended,
       emailVerified: user.emailVerified,
+      cachedKycTier: user.cachedKycTier,
+      cachedKycStatus: user.cachedKycStatus,
       createdAt: user.createdAt,
       createdAtIso: user.createdAt.toISOString(),
       profileCompleteness: user.profileCompleteness,

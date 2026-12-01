@@ -34,6 +34,7 @@ import {
   Pager,
   Pill,
   Rail,
+  formatRailText,
   isTyping,
   useHotkeys,
 } from "../components/ui";
@@ -332,7 +333,7 @@ export default function Payments() {
                 </div>
                 <div className="info-cell">
                   <div className="k">Settlement Rail</div>
-                  <div className="v">{sel.provider.replace(/_/g, " ")}</div>
+                  <div className="v">{formatRailText(sel.provider)}</div>
                 </div>
               </div>
 
