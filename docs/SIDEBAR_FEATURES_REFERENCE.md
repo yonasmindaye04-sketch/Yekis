@@ -11,7 +11,7 @@
 
 ### 1.1 Sidebar Structure (`FullPlatformApp.tsx`)
 The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on desktop (`> 900px`) and renders as a slide-in drawer (`#workspace-mobile-drawer`) on viewports `<= 900px`:
-1. **Brand Header**: Clicking the Yekis logo navigates to `overview` (Dashboard) and closes the mobile drawer. A toggle button beside it collapses/expands the sidebar on desktop (`PanelLeftClose` / `PanelLeftOpen`) or closes the drawer on mobile (`X`).
+1. **Brand Header**: Clicking the Yekis logo and `YekisJobs` wordmark navigates to `overview` (Dashboard) and closes the mobile drawer. A single hamburger button (`Menu` icon, `aria-label` `Collapse sidebar` / `Expand sidebar`) on the same row collapses and expands the sidebar on desktop; collapsed, the sidebar is a `68px` icon rail whose header keeps only that hamburger (the logo and wordmark are hidden), and expanding brings the logo and `YekisJobs` wordmark back. On mobile the same control renders as `X` and closes `#workspace-mobile-drawer`, where the logo and wordmark stay visible.
 2. **Dual-Role Mode Switcher** (`basePlatformRole === "BOTH"`):
    - A 2-way `Client` / `Freelancer` segmented switch in the topbar (and inside the mobile drawer on `<= 1024px`) remembers the user's last selection in `localStorage["yekis_dual_role_mode"]`, defaults to `CLIENT`, and automatically migrates any legacy stored `"BOTH"` value to `"CLIENT"`.
    - Switching mode immediately recalculates `canHire` and `canWork`, showing either the Client workspace or the full Freelancer workspace cleanly.

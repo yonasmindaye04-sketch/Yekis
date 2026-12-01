@@ -1452,9 +1452,15 @@
   border-color: var(--color-border);
 }
 
-/* When sidebar is collapsed on desktop, show only the toggle (centered) */
+/* When sidebar is collapsed on desktop, the hamburger is the only control in
+   the rail header: centered and sized to match the 40px nav icons below it. */
 .platform-shell.sh-shell.sh-collapsed .sidebar-brand-toggle {
   margin-inline: auto;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: var(--sh-radius);
 }
 
 /* Universal back button in the topbar (clean borderless aesthetic) */
@@ -1546,6 +1552,11 @@
 .platform-shell.sh-shell.sh-collapsed .workspace-sidebar-foot .user-chip-main {
   justify-content: center;
   flex: 0 0 auto;
+}
+
+/* Collapsed rail: logo + wordmark step aside so the hamburger alone opens it */
+.platform-shell.sh-shell.sh-collapsed .sidebar-brand {
+  display: none;
 }
 
 .platform-shell.sh-shell.sh-collapsed .sidebar-brand-name,

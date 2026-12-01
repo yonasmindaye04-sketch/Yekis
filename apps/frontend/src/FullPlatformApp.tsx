@@ -65,8 +65,6 @@ import {
   EyeOff,
   Package,
   X,
-  PanelLeftClose,
-  PanelLeftOpen,
   Menu,
   Camera,
 } from "lucide-react";
@@ -2505,7 +2503,7 @@ const loadWorkspace = async () => {
               referrerPolicy="no-referrer"
             />
             {(!sidebarCollapsed || isMobileViewport) && (
-              <strong className="sidebar-brand-name">Yekis</strong>
+              <strong className="sidebar-brand-name">YekisJobs</strong>
             )}
           </button>
           {/* Sidebar toggle lives here — collapses on desktop, closes drawer on mobile */}
@@ -2536,10 +2534,11 @@ const loadWorkspace = async () => {
           >
             {isMobileViewport ? (
               <X size={16} />
-            ) : sidebarCollapsed ? (
-              <PanelLeftOpen size={16} />
             ) : (
-              <PanelLeftClose size={16} />
+              /* Desktop: one hamburger control in both states. Collapsed it is
+                 the only thing in the rail header; expanded it sits after the
+                 logo + wordmark and collapses the sidebar. */
+              <Menu size={18} strokeWidth={2} />
             )}
           </button>
         </div>
