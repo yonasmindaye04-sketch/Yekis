@@ -4,6 +4,9 @@ All notable implementation and documentation changes are recorded here.
 
 ## Unreleased
 
+### Operations
+- **Deployed the client workspace UX simplification to the live host (2026-11-30)**: `main` and `fix/code-only-compliance-gaps` were fast-forwarded to `aa5509d` (no force-push) and the host rebuilt from it. Before the push: doc-parity, lockfile parity and secret scan clean, backend `tsc --noEmit`, route audit over 214 routes, unit suite **103/103**, and `pnpm --filter frontend build`. On the live host: `scripts/check-deployment.mjs` passes **11/11**, the runtime log shows 42 migrations with none pending, the database, the object-store bucket and the Telegram bot all start cleanly, and the served bundle carries the phase-3 strings (`Hire this freelancer?`, `Shortfall to add`, `Top-up approved`). Recorded in [docs/ALETCLOUD_DEPLOYMENT.md](./ALETCLOUD_DEPLOYMENT.md) §11.
+
 ### Changed
 - **Phase 3 Accept Dialog Copy, Behavior Tests, Untranslated i18n Check & Telebirr/Policy Tickets (`i18n.ts`, `TRANSLATIONS_REVIEW_CLIENT_UX_PHASE1.md`, `client-ux-phase3.test.tsx`, `domHarness.ts`, `scripts/check-untranslated-i18n.mjs`, `BACKEND_PRIORITY_TICKET.md`) (2026-12-01)**:
   - **Accept Dialog Consequence Copy**: Verified `decideProposal()` (`proposals.service.ts`), `cancelJob()` (`jobs.service.ts`), and `acceptContract()` (`contracts.service.ts`) behavior — accepting closes the job (`IN_PROGRESS`), marks other `SUBMITTED`/`SHORTLISTED` proposals `REJECTED` without sending rejection notifications to those applicants, cannot be undone, and requires both parties to sign the generated contract before the client funds the first milestone. Updated `acceptConfirmDescPrefix`/`acceptConfirmDescSuffix` across `en`, `am`, `om`, and `ti` in `apps/frontend/src/i18n.ts` and updated [docs/TRANSLATIONS_REVIEW_CLIENT_UX_PHASE1.md](./TRANSLATIONS_REVIEW_CLIENT_UX_PHASE1.md).
