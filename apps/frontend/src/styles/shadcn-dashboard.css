@@ -2614,8 +2614,23 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 8px 10px;
+}
+
+.sh-kanban-filter-bar .sh-kanban-search {
+  flex: 1 1 180px;
+  min-width: 170px;
+  max-width: 260px;
+}
+
+.sh-kanban-filter-trailing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-inline-start: auto;
 }
 
 .sh-kanban-selects {
@@ -2626,8 +2641,8 @@
 }
 
 .sh-kanban-filter-select {
-  min-width: 140px;
-  max-width: 210px;
+  min-width: 118px;
+  max-width: 185px;
 }
 
 @supports (appearance: base-select) {
@@ -4418,6 +4433,17 @@ dialog.sh-kanban-dialog::backdrop {
   }
 
   /* Mobile Stage-Tab Kanban */
+  .sh-kanban-filter-bar .sh-kanban-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .sh-kanban-filter-trailing {
+    width: 100%;
+    justify-content: space-between;
+    margin-inline-start: 0;
+  }
+
   .sh-kanban-selects {
     width: 100%;
   }

@@ -529,10 +529,10 @@ export function KanbanBoardView({
         </div>
       </div>
 
-      {/* Filter Bar: Search + Client, Freelancer, Contract, Priority & Overdue */}
+      {/* Filter Bar: Search + Urgency + Client, Freelancer, Contract & Overdue */}
       <div className="sh-kanban-filter-bar">
         <div className="sh-kanban-filter-row">
-          <div className="sh-search-input-wrap">
+          <div className="sh-search-input-wrap sh-kanban-search">
             <Search size={14} aria-hidden="true" />
             <input
               type="search"
@@ -543,65 +543,6 @@ export function KanbanBoardView({
             />
           </div>
 
-          {(clientOptions.length > 1 ||
-            freelancerOptions.length > 1 ||
-            contractOptions.length > 1) && (
-            <div className="sh-kanban-selects">
-              {clientOptions.length > 1 && (
-                <select
-                  name="kanban-client-filter"
-                  className="sh-select sh-kanban-filter-select"
-                  value={clientFilter}
-                  onChange={(e) => setClientFilter(e.target.value)}
-                  aria-label={copy.clientFilterAria}
-                >
-                  <option value="ALL">{copy.allClients}</option>
-                  {clientOptions.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              {freelancerOptions.length > 1 && (
-                <select
-                  name="kanban-freelancer-filter"
-                  className="sh-select sh-kanban-filter-select"
-                  value={freelancerFilter}
-                  onChange={(e) => setFreelancerFilter(e.target.value)}
-                  aria-label={copy.freelancerFilterAria}
-                >
-                  <option value="ALL">{copy.allFreelancers}</option>
-                  {freelancerOptions.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              {contractOptions.length > 1 && (
-                <select
-                  name="kanban-contract-filter"
-                  className="sh-select sh-kanban-filter-select"
-                  value={contractFilter}
-                  onChange={(e) => setContractFilter(e.target.value)}
-                  aria-label={copy.contractFilterAria}
-                >
-                  <option value="ALL">{copy.allContracts}</option>
-                  {contractOptions.map((ct) => (
-                    <option key={ct} value={ct}>
-                      {ct}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="sh-kanban-filter-row">
           <div
             className="sh-segmented"
             role="group"
@@ -626,27 +567,86 @@ export function KanbanBoardView({
             ))}
           </div>
 
-          <div className="sh-kanban-filter-actions">
-            <button
-              type="button"
-              className={`sh-btn sh-btn-secondary sh-kanban-overdue-toggle ${overdueOnly ? "active" : ""}`}
-              aria-pressed={overdueOnly}
-              onClick={() => setOverdueOnly((v) => !v)}
-            >
-              <AlertTriangle size={13} aria-hidden="true" />
-              <span>{copy.overdueOnlyBtn}</span>
-            </button>
+          <div className="sh-kanban-filter-trailing">
+            {(clientOptions.length > 1 ||
+              freelancerOptions.length > 1 ||
+              contractOptions.length > 1) && (
+              <div className="sh-kanban-selects">
+                {clientOptions.length > 1 && (
+                  <select
+                    name="kanban-client-filter"
+                    className="sh-select sh-kanban-filter-select"
+                    value={clientFilter}
+                    onChange={(e) => setClientFilter(e.target.value)}
+                    aria-label={copy.clientFilterAria}
+                  >
+                    <option value="ALL">{copy.allClients}</option>
+                    {clientOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                )}
 
-            {hasActiveFilters && (
+                {freelancerOptions.length > 1 && (
+                  <select
+                    name="kanban-freelancer-filter"
+                    className="sh-select sh-kanban-filter-select"
+                    value={freelancerFilter}
+                    onChange={(e) => setFreelancerFilter(e.target.value)}
+                    aria-label={copy.freelancerFilterAria}
+                  >
+                    <option value="ALL">{copy.allFreelancers}</option>
+                    {freelancerOptions.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {contractOptions.length > 1 && (
+                  <select
+                    name="kanban-contract-filter"
+                    className="sh-select sh-kanban-filter-select"
+                    value={contractFilter}
+                    onChange={(e) => setContractFilter(e.target.value)}
+                    aria-label={copy.contractFilterAria}
+                  >
+                    <option value="ALL">{copy.allContracts}</option>
+                    {contractOptions.map((ct) => (
+                      <option key={ct} value={ct}>
+                        {ct}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+
+            <div className="sh-kanban-filter-actions">
               <button
                 type="button"
-                className="sh-btn sh-btn-secondary"
-                onClick={clearAllFilters}
+                className={`sh-btn sh-btn-secondary sh-kanban-overdue-toggle ${overdueOnly ? "active" : ""}`}
+                aria-pressed={overdueOnly}
+                onClick={() => setOverdueOnly((v) => !v)}
               >
-                <RotateCcw size={13} aria-hidden="true" />
-                <span>{copy.clearFiltersBtn}</span>
+                <AlertTriangle size={13} aria-hidden="true" />
+                <span>{copy.overdueOnlyBtn}</span>
               </button>
-            )}
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="sh-btn sh-btn-secondary"
+                  onClick={clearAllFilters}
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  <span>{copy.clearFiltersBtn}</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
