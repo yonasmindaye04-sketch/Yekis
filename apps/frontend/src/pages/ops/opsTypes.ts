@@ -495,6 +495,20 @@ export interface ProfileReport {
 /* ── Aggregates ── */
 export interface OverviewBundle {
   metrics: Metrics;
+  restricted?: {
+    contracts?: boolean;
+    escrow?: boolean;
+    payouts?: boolean;
+    disputes?: boolean;
+    kyc?: boolean;
+    support?: boolean;
+    payments?: boolean;
+    topUps?: boolean;
+    audit?: boolean;
+    reconciliation?: boolean;
+    ledgerIntegrity?: boolean;
+  };
+  ledgerRestricted?: boolean;
   feeConfiguration?: FeeConfiguration;
   collectedFeesMinor?: number;
   disbursementFeesMinor?: number;

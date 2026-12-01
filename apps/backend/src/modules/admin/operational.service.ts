@@ -576,8 +576,21 @@ export async function getDashboardSummary(params?: { staffUserId?: string }) {
         select: { staffRole: true },
       })
     : null;
-  const canViewRecon =
-    !params?.staffUserId || hasPermission(actor?.staffRole, "reconciliation.view");
+  const scoped = Boolean(params?.staffUserId);
+  const can = (perm: Parameters<typeof hasPermission>[1]) =>
+    !scoped || hasPermission(actor?.staffRole, perm);
+
+  const canViewRecon = can("reconciliation.view");
+  const canViewEscrow = can("escrow.view");
+  const canViewPayouts = can("payouts.view");
+  const canViewDisputes = can("disputes.view");
+  const canViewKyc = can("kyc.review");
+  const canViewSupport = can("support.handle");
+  const canViewPayments = can("payments.view");
+  const canViewTopups = can("topups.review");
+  const canViewAudit = can("audit.view");
+  const canViewContracts = can("contracts.view");
+  const canViewLedgerIntegrity = can("ledger.view") || can("monitoring.view");
 
   const [
     totalUsers,
@@ -591,41 +604,82 @@ export async function getDashboardSummary(params?: { staffUserId?: string }) {
     pendingTopups,
     recentActivity,
     reconSummary,
+    ledgerTotals,
   ] = await Promise.all([
     prisma.user.count(),
-    prisma.contract.count({ where: { status: "ACTIVE" } }),
-    prisma.milestone.aggregate({
-      _sum: { amountMinor: true },
-      where: { escrowState: { in: ["ESCROW_HELD", "SUBMITTED_FOR_REVIEW", "WORK_IN_PROGRESS"] } },
-    }),
-    prisma.payoutTransaction.count({ where: { status: { in: ["PENDING", "PROCESSING"] } } }),
-    prisma.dispute.count({ where: { stage: { not: "RESOLVED" } } }),
+    canViewContracts
+      ? prisma.contract.count({ where: { status: "ACTIVE" } })
+      : Promise.resolve(0),
+    canViewEscrow
+      ? prisma.milestone.aggregate({
+          _sum: { amountMinor: true },
+          where: {
+            escrowState: {
+              in: ["ESCROW_HELD", "SUBMITTED_FOR_REVIEW", "WORK_IN_PROGRESS"],
+            },
+          },
+        })
+      : Promise.resolve({ _sum: { amountMinor: 0 } }),
+    canViewPayouts
+      ? prisma.payoutTransaction.count({
+          where: { status: { in: ["PENDING", "PROCESSING"] } },
+        })
+      : Promise.resolve(0),
+    canViewDisputes
+      ? prisma.dispute.count({ where: { stage: { not: "RESOLVED" } } })
+      : Promise.resolve(0),
     // Only records a Compliance Officer can actually decide on. PENDING means
     // "registered, never uploaded a document" — no evidence exists, so there
     // is nothing to review. Counting it reported bare signups as pending KYC
     // (128 users => 10 "pending KYC" whose documentNumber was null), and the
     // review queue it was meant to mirror does not list them either. Keep this
     // in lockstep with getReviewQueue's default filter.
-    prisma.kycRecord.count({ where: { status: "UNDER_REVIEW" } }),
-    prisma.conversation.count({ where: { status: "OPEN" } }),
-    prisma.paymentTransaction.count({ where: { status: "PENDING" } }),
-    prisma.walletTopUp.count({ where: { status: "PENDING" } }),
-    prisma.auditLog.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 12,
-      select: {
-        id: true,
-        eventType: true,
-        action: true,
-        entityType: true,
-        entityId: true,
-        createdAt: true,
-        actorRole: true,
-        amountMinor: true,
-      },
-    }),
+    canViewKyc
+      ? prisma.kycRecord.count({ where: { status: "UNDER_REVIEW" } })
+      : Promise.resolve(0),
+    canViewSupport
+      ? prisma.conversation.count({ where: { status: "OPEN" } })
+      : Promise.resolve(0),
+    canViewPayments
+      ? prisma.paymentTransaction.count({ where: { status: "PENDING" } })
+      : Promise.resolve(0),
+    canViewTopups
+      ? prisma.walletTopUp.count({ where: { status: "PENDING" } })
+      : Promise.resolve(0),
+    canViewAudit
+      ? prisma.auditLog.findMany({
+          orderBy: { createdAt: "desc" },
+          take: 12,
+          select: {
+            id: true,
+            eventType: true,
+            action: true,
+            entityType: true,
+            entityId: true,
+            createdAt: true,
+            actorRole: true,
+            amountMinor: true,
+          },
+        })
+      : Promise.resolve([]),
     canViewRecon ? getReconciliationSummary() : Promise.resolve(null),
+    canViewLedgerIntegrity
+      ? prisma.ledgerEntry.aggregate({
+          _sum: { debitMinor: true, creditMinor: true },
+        })
+      : Promise.resolve(null),
   ]);
+
+  const debitsMinor = ledgerTotals?._sum.debitMinor ?? 0;
+  const creditsMinor = ledgerTotals?._sum.creditMinor ?? 0;
+  const ledgerIntegrity = canViewLedgerIntegrity
+    ? {
+        debitsMinor,
+        creditsMinor,
+        discrepancyMinor: debitsMinor - creditsMinor,
+        isBalanced: debitsMinor === creditsMinor,
+      }
+    : null;
 
   return {
     metrics: {
@@ -640,6 +694,20 @@ export async function getDashboardSummary(params?: { staffUserId?: string }) {
       pendingTopUps: pendingTopups,
       ...(reconSummary ? { reconExceptions: reconSummary.exceptionCount } : {}),
     },
+    restricted: {
+      contracts: !canViewContracts,
+      escrow: !canViewEscrow,
+      payouts: !canViewPayouts,
+      disputes: !canViewDisputes,
+      kyc: !canViewKyc,
+      support: !canViewSupport,
+      payments: !canViewPayments,
+      topUps: !canViewTopups,
+      audit: !canViewAudit,
+      reconciliation: !canViewRecon,
+      ledgerIntegrity: !canViewLedgerIntegrity,
+    },
+    ledgerIntegrity,
     reconSummary,
     feeConfiguration: {
       freelancerFeeRate: env.PLATFORM_FEE_RATE_FREELANCER,

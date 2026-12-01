@@ -32,6 +32,8 @@ export interface ActionSource {
   disputes: DisputeItem[];
   riskFlags: RiskFlag[];
   health: HealthState;
+  ledgerRestricted?: boolean;
+  canMonitor?: boolean;
   recon: ReconRow[];
   reconSummary?: ReconSummary | null;
   payouts: Payout[];
@@ -80,6 +82,17 @@ export function buildActionItems(d: ActionSource): ActionItem[] {
         page: "risk",
       });
     });
+
+  if (!d.ledgerRestricted && !d.health.ledger.bal) {
+    const disc = Math.abs(d.health.ledger.dr - d.health.ledger.cr);
+    A.push({
+      sev: 3,
+      tag: "LEDGER",
+      t: "Double-entry ledger out of balance",
+      why: `Debits ${fmt(d.health.ledger.dr)} vs credits ${fmt(d.health.ledger.cr)} (discrepancy ${fmt(disc)}) — freeze releases and investigate immediately.`,
+      page: d.canMonitor === false ? "ledger" : "monitoring",
+    });
+  }
 
   Object.entries(d.health.checks).forEach(([n, c]) => {
     if (!c.ok)

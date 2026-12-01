@@ -111,6 +111,7 @@ const PILL: Record<string, string> = {
   FAILED: "p-red", SUSPENDED: "p-red", TERMINATED: "p-red", MISMATCH: "p-red", EXCEPTION: "p-red",
   PAID_NOT_HELD: "p-red", AMOUNT_VARIANCE: "p-red", PENDING_OVERDUE: "p-amber",
   DISPUTED: "p-red", CRITICAL: "p-red", REJECTED: "p-red", RESOLVED_PROFILE_BANNED: "p-red",
+  DISCREPANCY: "p-red", RESTRICTED: "p-gray",
   ESCALATED: "p-red", REVERSED: "p-red", OVERDUE: "p-red",
   CANCELLED: "p-gray", REFUNDED: "p-gray", NONE: "p-gray",
   RESOLVED_NO_ACTION: "p-gray", ADMIN: "p-gray", DRAFT: "p-gray",

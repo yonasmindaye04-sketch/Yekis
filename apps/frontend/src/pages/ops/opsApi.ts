@@ -686,15 +686,26 @@ async function loadOverview(): Promise<OverviewBundle> {
 
   const reconSummaryRaw = dash?.reconSummary ?? reportsSummary?.reconciliationSummary ?? null;
   const reconSummary = reconSummaryRaw ? toReconSummary(reconSummaryRaw) : null;
+  const mappedHealth = health ? toHealth(health) : { ...EMPTY_HEALTH };
+  if (dash?.ledgerIntegrity) {
+    mappedHealth.ledger = {
+      dr: dash.ledgerIntegrity.debitsMinor,
+      cr: dash.ledgerIntegrity.creditsMinor,
+      bal: dash.ledgerIntegrity.isBalanced,
+    };
+  }
+  const ledgerRestricted = !health && !dash?.ledgerIntegrity;
 
   return {
     metrics,
+    restricted: dash?.restricted,
+    ledgerRestricted,
     feeConfiguration: dash?.feeConfiguration ?? reportsSummary?.feeConfiguration,
     collectedFeesMinor: reportsSummary?.financial.platformFeesMinor,
     disbursementFeesMinor: reportsSummary?.financial.disbursementFeesMinor,
     reconSummary,
     activity: (dash?.recentActivity ?? []).map(toActivity),
-    health: health ? toHealth(health) : EMPTY_HEALTH,
+    health: mappedHealth,
     escrows: escrows.items.map(toEscrow),
     payments: payments.items.map(toPayment),
     recon: recon.items.map(toRecon),
@@ -724,11 +735,14 @@ async function loadBadges(): Promise<OpsBadges> {
   const dash = await soft(rDashboard(), null, true);
   if (!dash) return EMPTY_BADGES;
   const m = dash.metrics;
-  const [flags, reports, tickets] = await Promise.all([
+  const [flags, reports, tickets, health] = await Promise.all([
     soft(rFlags(), { items: [] as RawRiskFlag[] }, true),
     soft(rProfileReports({ status: "OPEN" }), null, true),
     soft(rConversations("OPEN"), { items: [], total: 0, page: 1, pageSize: 0 }, true),
+    dash.ledgerIntegrity ? Promise.resolve(null) : soft(rHealth(), null, true),
   ]);
+  const ledgerBalanced =
+    dash.ledgerIntegrity?.isBalanced ?? health?.ledger.isBalanced ?? true;
   return {
     payouts: m.pendingPayouts,
     kyc: m.pendingIdentity,
@@ -736,7 +750,7 @@ async function loadBadges(): Promise<OpsBadges> {
     reports: reports?.pagination?.total ?? (reports?.data ?? []).filter((r) => reportStatus(r.status) === "OPEN").length,
     risk: flags.items.filter((f) => flagStatus(f.status) === "OPEN").length,
     recon: dash.reconSummary ? dash.reconSummary.exceptionCount : 0,
-    monitoring: 0,
+    monitoring: ledgerBalanced ? 0 : 1,
     tickets: tickets.total,
     receipts: m.pendingTopUps,
   };

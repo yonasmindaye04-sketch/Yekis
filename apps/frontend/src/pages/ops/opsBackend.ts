@@ -132,6 +132,25 @@ export interface RawReconSummary {
 }
 export interface RawDashboardSummary {
   metrics: RawMetrics;
+  restricted?: {
+    contracts?: boolean;
+    escrow?: boolean;
+    payouts?: boolean;
+    disputes?: boolean;
+    kyc?: boolean;
+    support?: boolean;
+    payments?: boolean;
+    topUps?: boolean;
+    audit?: boolean;
+    reconciliation?: boolean;
+    ledgerIntegrity?: boolean;
+  };
+  ledgerIntegrity?: {
+    debitsMinor: number;
+    creditsMinor: number;
+    discrepancyMinor: number;
+    isBalanced: boolean;
+  } | null;
   reconSummary?: RawReconSummary | null;
   feeConfiguration?: RawFeeConfiguration;
   recentActivity: RawActivityEvent[];
