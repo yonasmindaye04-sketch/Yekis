@@ -521,14 +521,14 @@ Appended from `git diff 603dec5..HEAD` (`i18n.ts` and `fullPlatformCopy.ts`). In
 | `acceptConfirmTitle` | `am` | *(new)* | `ይህን ፍሪላንሰር ይቅጠሩ?` | Pending native review |
 | `acceptConfirmTitle` | `om` | *(new)* | `Firiilaansara kana qacaruu?` | Pending native review |
 | `acceptConfirmTitle` | `ti` | *(new)* | `ነዚ ፍሪላንሰር ክትቆጽርዎ ዲኹም?` | Pending native review |
-| `acceptConfirmDescPrefix` | `en` | *(new)* | `Accepting` | Source baseline |
-| `acceptConfirmDescPrefix` | `am` | *(new)* | `የ` | Pending native review |
-| `acceptConfirmDescPrefix` | `om` | *(new)* | `Piropoozaala` | Pending native review |
-| `acceptConfirmDescPrefix` | `ti` | *(new)* | `ናይ` | Pending native review |
-| `acceptConfirmDescSuffix` | `en` | *(new)* | `proposal will close the job to other applicants and start the contract process.` | Source baseline |
-| `acceptConfirmDescSuffix` | `am` | *(new)* | `ፕሮፖዛልን መቀበል ስራውን ለሌሎች አመልካቾች ይዘጋል እና የውል ሂደቱን ይጀምራል።` | Pending native review |
-| `acceptConfirmDescSuffix` | `om` | *(new)* | `fudhachuun hojicha iyyattoota biroof cufa; adeemsa waliigaltee ni jalqaba.` | Pending native review |
-| `acceptConfirmDescSuffix` | `ti` | *(new)* | `ፕሮፖዛል ምቕባል ነቲ ስራሕ ንኻልኦት ኣመልከትቲ ይዓጽዎን መስርሕ ውዕል ይጅምርን።` | Pending native review |
+| `acceptConfirmDescPrefix` | `en` | `Accepting` | `Hire` | Source baseline |
+| `acceptConfirmDescPrefix` | `am` | `የ` | `ቅጥር፦` | Pending native review |
+| `acceptConfirmDescPrefix` | `om` | `Piropoozaala` | `Qacarii:` | Pending native review |
+| `acceptConfirmDescPrefix` | `ti` | `ናይ` | `ቆጸራ፦` | Pending native review |
+| `acceptConfirmDescSuffix` | `en` | `proposal will close the job to other applicants and start the contract process.` | `accepting closes this job, marks all other open proposals as rejected (without notifying those applicants), and cannot be undone. Next: both you and the freelancer sign the contract, then you fund the first milestone into escrow before work begins.` | Source baseline |
+| `acceptConfirmDescSuffix` | `am` | `ፕሮፖዛልን መቀበል ስራውን ለሌሎች አመልካቾች ይዘጋል እና የውል ሂደቱን ይጀምራል።` | `ይህን ፕሮፖዛል መቀበል ሥራውን ይዘጋል፣ ሌሎች ክፍት ፕሮፖዛሎችን ውድቅ ያደርጋል (ለአመልካቾቹ ማሳወቂያ አይላክም)፣ እና ወደኋላ መመለስ አይቻልም። ቀጥሎ፡ ሁለታችሁም ውሉን ትፈርማላችሁ፣ ከዚያ ሥራ ከመጀመሩ በፊት የመጀመሪያውን ምዕራፍ ወደ ኤስክሮው ይከፍላሉ።` | Pending native review |
+| `acceptConfirmDescSuffix` | `om` | `fudhachuun hojicha iyyattoota biroof cufa; adeemsa waliigaltee ni jalqaba.` | `piropoozaala kana fudhachuun hojicha ni cufa, piropoozaalota banaa biroo hunda ni kuffisa (iyyattootaaf beeksifni hin ergamu), akkasumas duubatti deebisuun hin danda'amu. Itti aansee: lamaan keessan waliigaltee mallatteessitu, sana booda hojiin osoo hin jalqabin boqonnaa jalqabaa gara iskiirootti kaffaltu.` | Pending native review |
+| `acceptConfirmDescSuffix` | `ti` | `ፕሮፖዛል ምቕባል ነቲ ስራሕ ንኻልኦት ኣመልከትቲ ይዓጽዎን መስርሕ ውዕል ይጅምርን።` | `ነዚ ፕሮፖዛል ምቕባል ነቲ ስራሕ ይዓጽዎ፣ ኩሎም ካልኦት ክፉታት ፕሮፖዛላት ውዱቕ ይገብሮም (ንኣመልከትቲ መፍለጢ ኣይለኣኽን)፣ ከምኡውን ክምለስ ኣይክእልን እዩ። ቀጺሉ፡ ክልቴኹም ነቲ ውዕል ትፍርሙ፣ ድሕሪኡ ስራሕ ቅድሚ ምጅማሩ ነቲ ቀዳማይ ምዕራፍ ናብ ኤስክሮው ትኸፍሉ።` | Pending native review |
 | `acceptConfirmBtn` | `en` | *(new)* | `Yes, hire them` | Source baseline |
 | `acceptConfirmBtn` | `am` | *(new)* | `አዎ፣ ይቅጠሩ` | Pending native review |
 | `acceptConfirmBtn` | `om` | *(new)* | `Eeyyee, qacari` | Pending native review |

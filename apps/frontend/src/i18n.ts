@@ -711,8 +711,8 @@ export const translations = {
         jobsDoneSingular: "1 job done",
         jobsDonePlural: "jobs done",
         acceptConfirmTitle: "Hire this freelancer?",
-        acceptConfirmDescPrefix: "Accepting",
-        acceptConfirmDescSuffix: "proposal will close the job to other applicants and start the contract process.",
+        acceptConfirmDescPrefix: "Hire",
+        acceptConfirmDescSuffix: "accepting closes this job, marks all other open proposals as rejected (without notifying those applicants), and cannot be undone. Next: both you and the freelancer sign the contract, then you fund the first milestone into escrow before work begins.",
         acceptConfirmBtn: "Yes, hire them",
       },
       fundingFlow: {
@@ -1453,8 +1453,8 @@ export const translations = {
         jobsDoneSingular: "1 ሥራ ተጠናቋል",
         jobsDonePlural: "ሥራዎች ተጠናቀዋል",
         acceptConfirmTitle: "ይህን ፍሪላንሰር ይቅጠሩ?",
-        acceptConfirmDescPrefix: "የ",
-        acceptConfirmDescSuffix: "ፕሮፖዛልን መቀበል ስራውን ለሌሎች አመልካቾች ይዘጋል እና የውል ሂደቱን ይጀምራል።",
+        acceptConfirmDescPrefix: "ቅጥር፦",
+        acceptConfirmDescSuffix: "ይህን ፕሮፖዛል መቀበል ሥራውን ይዘጋል፣ ሌሎች ክፍት ፕሮፖዛሎችን ውድቅ ያደርጋል (ለአመልካቾቹ ማሳወቂያ አይላክም)፣ እና ወደኋላ መመለስ አይቻልም። ቀጥሎ፡ ሁለታችሁም ውሉን ትፈርማላችሁ፣ ከዚያ ሥራ ከመጀመሩ በፊት የመጀመሪያውን ምዕራፍ ወደ ኤስክሮው ይከፍላሉ።",
         acceptConfirmBtn: "አዎ፣ ይቅጠሩ",
       },
       fundingFlow: {
@@ -2195,8 +2195,8 @@ export const translations = {
         jobsDoneSingular: "Hojii 1 xumurame",
         jobsDonePlural: "hojiileen xumuraman",
         acceptConfirmTitle: "Firiilaansara kana qacaruu?",
-        acceptConfirmDescPrefix: "Piropoozaala",
-        acceptConfirmDescSuffix: "fudhachuun hojicha iyyattoota biroof cufa; adeemsa waliigaltee ni jalqaba.",
+        acceptConfirmDescPrefix: "Qacarii:",
+        acceptConfirmDescSuffix: "piropoozaala kana fudhachuun hojicha ni cufa, piropoozaalota banaa biroo hunda ni kuffisa (iyyattootaaf beeksifni hin ergamu), akkasumas duubatti deebisuun hin danda'amu. Itti aansee: lamaan keessan waliigaltee mallatteessitu, sana booda hojiin osoo hin jalqabin boqonnaa jalqabaa gara iskiirootti kaffaltu.",
         acceptConfirmBtn: "Eeyyee, qacari",
       },
       fundingFlow: {
@@ -2934,8 +2934,8 @@ export const translations = {
         jobsDoneSingular: "1 ስራሕ ተዛዚሙ",
         jobsDonePlural: "ስራሕቲ ተዛዚሞም",
         acceptConfirmTitle: "ነዚ ፍሪላንሰር ክትቆጽርዎ ዲኹም?",
-        acceptConfirmDescPrefix: "ናይ",
-        acceptConfirmDescSuffix: "ፕሮፖዛል ምቕባል ነቲ ስራሕ ንኻልኦት ኣመልከትቲ ይዓጽዎን መስርሕ ውዕል ይጅምርን።",
+        acceptConfirmDescPrefix: "ቆጸራ፦",
+        acceptConfirmDescSuffix: "ነዚ ፕሮፖዛል ምቕባል ነቲ ስራሕ ይዓጽዎ፣ ኩሎም ካልኦት ክፉታት ፕሮፖዛላት ውዱቕ ይገብሮም (ንኣመልከትቲ መፍለጢ ኣይለኣኽን)፣ ከምኡውን ክምለስ ኣይክእልን እዩ። ቀጺሉ፡ ክልቴኹም ነቲ ውዕል ትፍርሙ፣ ድሕሪኡ ስራሕ ቅድሚ ምጅማሩ ነቲ ቀዳማይ ምዕራፍ ናብ ኤስክሮው ትኸፍሉ።",
         acceptConfirmBtn: "እወ፣ ቁጸር",
       },
       fundingFlow: {
