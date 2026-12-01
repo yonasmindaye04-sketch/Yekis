@@ -693,3 +693,7 @@ Documentation is part of the definition of done. Every implementation change upd
   - `POST /api/v1/auth/revoke-sessions`: Remote token invalidation across devices.
   - `GET /api/v1/users/me/export`: Portable JSON archive of user record, KYC status, wallet balance, and audit events.
 - **Design System Compliance**: 100% theme parity, bold status indicators, and avatar-badge alert components conforming to `rule.md`.
+
+### Operations Console Phase B Hardening (2026-12-01)
+- **Financial & Reconciliation Truth**: Shared `classifyPaymentTransaction()` / `getReconciliationSummary()` across `dashboard/summary`, `reports/summary`, `reconciliation`, and frontend views; live GL `4000` / `4010` / `2050` revenue and withholding totals reconciled against `PlatformFeeCredit` and `PlatformOperatingAccount`; `"CHAPA (legacy)"` rollup and active-rail `demoActivity.ts`; `WithholdingReports` `res.items` + `Account 2050` alignment.
+- **RBAC, Operations Controls & Bot Diagnostics**: `ledgerIntegrity` visibility scoped to `ledger.view || monitoring.view` (`FINANCE_ADMIN` keeps no `monitoring.view`, `topups.review` remains Compliance-only); `Users.tsx` KYC/suspension detail refresh and `Payouts.tsx` terminal button guards; non-500 5-state `/telegram/health` & `/telegram/info` diagnostics; live `"combined fee · Withholding deferred (0%)"` contract badge; and permission-scoped `notifyStaffOfEvent()` queue alert routing.

@@ -734,9 +734,9 @@ All administrative surfaces are protected by router-level `requireAuth` and gran
 - **Authentication:** `Bearer <JWT>` required for all routes via `adminRouter.use(requireAuth)`.
 - **Permissions:** Validated on every call via database-backed `requirePermission(key)` checks against the role matrix (`SUPER_ADMIN`, `ADMIN`, `OPERATIONS_ADMIN`, `FINANCE_ADMIN`, `COMPLIANCE_ADMIN`, `DISPUTE_MEDIATOR`, `SUPPORT`).
 - **Overview & reporting**
-  - `GET /api/v1/admin/dashboard/summary` — `dashboard.view`. Operations metrics (`totalUsers`, `activeContracts`, `fundsInEscrowMinor`, `pendingPayouts`, `openDisputes`, `pendingIdentity`, `openSupportTickets`, `pendingPayments`, `pendingTopUps`), `collectedFeesMinor`, `feeConfiguration`, and 12 most recent `recentActivity` audit events.
+  - `GET /api/v1/admin/dashboard/summary` — `dashboard.view`. Operations metrics (`totalUsers`, `activeContracts`, `fundsInEscrowMinor`, `pendingPayouts`, `openDisputes`, `pendingIdentity`, `openSupportTickets`, `pendingPayments`, `pendingTopUps`), live GL 4000 `collectedFeesMinor`, `feeConfiguration`, `reconciliationSummary` (gated by `reconciliation.view`), `ledgerIntegrity` (`debitsMinor`, `creditsMinor`, `discrepancyMinor`, `isBalanced`, gated by `ledger.view || monitoring.view`; `null` when restricted), and 12 most recent `recentActivity` audit events.
   - `GET /api/v1/admin/monitoring/health` — `monitoring.view`. Checks for `database`, `redis`, `objectStore`, `telebirrConfigured`, `cbeConfigured`, `mpesaConfigured` plus ledger debit/credit balance and `checkedAt`.
-  - `GET /api/v1/admin/reports/summary` — `reports.view`. Financial totals (volume, released, refunded, payouts, fees, withholding, failure counts), `feeConfiguration`, marketplace totals (clients, freelancers, contracts by status, open disputes, open risk flags), and real DB-derived `series` (`months`, `rails`, `categories`).
+  - `GET /api/v1/admin/reports/summary` — `reports.view`. Financial totals (volume, released, refunded, payouts, live GL `4000` `platformFeesMinor`, live GL `4010` `disbursementFeesMinor`, live GL `2050` `withholdingMinor`, failure counts), `feeConfiguration`, `reconciliationSummary`, marketplace totals (clients, freelancers, contracts by status, open disputes, open risk flags), and real DB-derived `series` (`months`, `rails` with `CHAPA` rolled into `legacy`, `categories`).
   - `GET /api/v1/admin/audit-logs` — `audit.view`. Paginated `{ items, total, page, limit }`. Query: `page`, `limit`, `eventType`, `entityType`, `entityId`, `userId`. **No date filter exists.**
 - **Identity & access**
   - `GET /api/v1/admin/permissions/matrix` — `dashboard.view`. `{ permissions: string[], roles: Record<role, string[]> }`. This is the source of truth for client-side nav gating.
@@ -745,7 +745,7 @@ All administrative surfaces are protected by router-level `requireAuth` and gran
 - **Users & contracts**
   - `GET /api/v1/admin/users` — `users.view`. Query `page`, `limit`, `role`, `q` (≥2 chars). `{ items, total, page, pageSize }`.
   - `GET /api/v1/admin/users/search` — `users.view`. Same data but a different envelope (`limit` not `pageSize`) and no `ucid` in the select.
-  - `GET /api/v1/admin/users/:userId` — `users.view`. User + KYC + wallet balance + activity counters.
+  - `GET /api/v1/admin/users/:userId` — `users.view`. User (`ucid`, `role`, `staffRole`, `isSuspended`, `cachedKycTier`, `cachedKycStatus`) + `kyc` + wallet balance + activity counters + recent audits/conversations.
   - `POST /api/v1/admin/users/:id/suspend` / `/unsuspend` — `users.suspend`.
   - `POST /api/v1/admin/users/:id/force-kyc-rereview` — `kyc.review`.
   - `GET /api/v1/admin/contracts`, `GET /api/v1/admin/contracts/:contractId` — `contracts.view`. Detail adds milestones, party KYC fields (`cachedKycTier`, `cachedKycStatus`), `feeConfiguration`, payments, disputes, review and per-contract audit entries.
@@ -755,7 +755,7 @@ All administrative surfaces are protected by router-level `requireAuth` and gran
   - `GET /api/v1/admin/payouts` — `payouts.view`. Includes `user.cachedKycTier` / `cachedKycStatus` and `pendingPayouts`.
   - `POST /api/v1/admin/payouts/:payoutId/settle` — `payouts.settle`. Body `{ decision: "CONFIRMED" | "FAILED", providerPayoutId?, failureReason? }`. Returns the updated payout row.
   - `GET /api/v1/admin/ledger`, `GET /api/v1/admin/ledger/journals` — `ledger.view`. Summary carries `accounts[]` and an `integrity` block; journals carry `entries[]` (account legs), `idempotencyKey`, and `totalDebitsMinor`/`totalCreditsMinor`.
-  - `GET /api/v1/admin/reconciliation` — `reconciliation.view`. Adds `reconciliationStatus` and `differenceMinor` per transaction, filtering `recStatus` prior to pagination so `total` reflects matching rows.
+  - `GET /api/v1/admin/reconciliation` — `reconciliation.view`. Uses shared `classifyPaymentTransaction()` and `getReconciliationSummary()` to emit `reconciliationStatus`, `anomalyReasons`, and `differenceMinor` per transaction (counting each anomalous transaction once across `PENDING_OVERDUE` >`PENDING_PAYMENT_STALE_HOURS`, `AMOUNT_VARIANCE`, `PAID_NOT_HELD`, and `FAILED_PAYMENT`), filtering `recStatus` prior to pagination so `total` reflects matching rows.
 
 ### Other staff surfaces (not under `/admin`)
 Staff module routers enforce matching granular `requirePermission(...)` guards so roles like `COMPLIANCE_ADMIN` and `FINANCE_ADMIN` match the matrix directly (`chat/admin` retains `requireStaffRole` covering all support-capable staff roles):
@@ -840,7 +840,7 @@ All finance routes require `requireAuth` + granular `requirePermission(...)` (`r
 |---|---|---|
 | `GET` | `/api/v1/finance/reconciliation` | Platform-wide finance reconciliation. Optional `periodMonth` query param (`YYYY-MM`) |
 | `GET` | `/api/v1/finance/ledger/fees` | Paginated platform fee credit ledger (`page`, `limit`) |
-| `GET` | `/api/v1/finance/withholding` | Paginated monthly withholding tax remittance reports (`page`, `limit`) |
+| `GET` | `/api/v1/finance/withholding` | Paginated monthly withholding tax remittance reports (`{ items, total, page, pageSize, withholdingEnabled }`) |
 | `POST` | `/api/v1/finance/withholding/:reportId/file` | Mark a withholding report as filed with the Ethiopian Revenue Authority (ERA); body: `{ eraReferenceNumber: string }` |
 
 ## Gigs — Corrected Route Access
@@ -860,8 +860,8 @@ All bot management routes require `requireAuth` + `requirePermission("bot.manage
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | `POST` | `/api/v1/telegram/webhook` | Public (secret-token header auth) | Receives Telegram updates. Authenticates the secret-token header before parsing the route-local JSON body; fails closed if `TELEGRAM_WEBHOOK_SECRET` is unset. Handled update failures are acknowledged with a safe plain-text reply rather than returned as retryable HTTP 500 responses |
-| `GET` | `/api/v1/telegram/health` | Public | Returns bot status, transport mode (webhook/polling), pending update count, last error |
-| `GET` | `/api/v1/telegram/info` | Admin staff | Returns bot identity (id, username) |
+| `GET` | `/api/v1/telegram/health` | Public | Always returns HTTP `200` with structured diagnostic status (`not_configured` \| `invalid_token` \| `unreachable` \| `degraded` \| `ok`), transport mode (`webhook` \| `polling` \| `null`), pending update count, last error, and remediation hint — never `500` |
+| `GET` | `/api/v1/telegram/info` | Admin staff | Always returns HTTP `200` with `{ status, bot, transport, error?, hint?, timestamp }` sharing the 5-state classification — never `500` |
 | `POST` | `/api/v1/telegram/set-webhook` | Admin staff + fresh session | Sets the webhook URL. Must be a public HTTPS URL pointing at this deployment's origin (`API_PUBLIC_URL`). `secretToken` from request body is refused — server-only config |
 | `POST` | `/api/v1/telegram/delete-webhook` | Admin staff | Deletes the webhook registration |
 | `POST` | `/api/v1/telegram/start-polling` | Admin staff | Starts polling mode (dev-only; blocked in production) |

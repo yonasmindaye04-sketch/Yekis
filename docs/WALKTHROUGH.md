@@ -1,6 +1,10 @@
 # Yekis Jobs Functional Walkthrough
 
-Last validated: 2026-11-27
+Last validated: 2026-12-01
+
+> **Operations Console Phase B Integrity, GL Revenue Truth & Staff Queue Alert Scoping (2026-12-01):**
+> - **Reconciliation & GL Revenue Parity**: `Overview`, `Reports`, `Reconciliation`, and the Action Center now share `classifyPaymentTransaction()` and `getReconciliationSummary()` (counting each failing transaction once across `PENDING_OVERDUE`, `AMOUNT_VARIANCE`, `PAID_NOT_HELD`, and `FAILED_PAYMENT`), derive platform fees (`4000-REVENUE-PLATFORM-FEES`), disbursement fees (`4010-REVENUE-DISBURSEMENT-FEES`), and withholding (`2050-LIABILITY-WITHHOLDING-ERA`) live from `LedgerEntry`, roll legacy `CHAPA` records into `"CHAPA (legacy)"`, and read `res.items` + `withholdingEnabled` on `WithholdingReports` (`Account 2050`).
+> - **Role Visibility, User/Payout Fixes, Bot Diagnostics & Queue Alerts**: `ledgerIntegrity` is gated on `ledger.view || monitoring.view` (`"Restricted"` otherwise), `Users.tsx` hydrates live KYC/suspension state without stale `[rows]` closures, `Payouts.tsx` disables settlement actions on terminal statuses (`CONFIRMED | FAILED | REVERSED`), `/telegram/health` and `/telegram/info` return HTTP `200` 5-state diagnostics (`not_configured | invalid_token | unreachable | degraded | ok`, never `500`), `Contracts` displays live `"combined fee · Withholding deferred (0%)"`, and `notifyStaffOfEvent()` scopes notifications to roles holding the target queue permission.
 
 > **Linked Accounts, Account-Email Verification & a Changeable Account Type (`LinkedAccountsCard.tsx`, `AccountTypeCard.tsx`, `auth.routes.ts`, `email-verification.routes.ts`, `telegram-code.service.ts`, `bot/handlers/commands.ts`, `settingsWorkspaceCopy.ts`) (2026-11-27)**:
 > - **Why**: the Linked Accounts card could connect Google and nothing else. The email row said "Verified" or "Unverified" and offered nothing — the onboarding OTP pair is unauthenticated and refuses an address that is already registered, so a member who never proved the address on their own account had no way to prove it. Telegram could only be connected from the Mini App. And the account type was whatever registration asked for: a client who wanted to take freelance work had to open a second account, splitting their identity, their ratings and their money.

@@ -1,6 +1,8 @@
 # Yekis_jobs Completeness Checklist
 
-Last reviewed: 2026-11-27
+Last reviewed: 2026-12-01
+
+> **2026-12-01 Phase B Operations Console Hardening:** `Overview`, `Reports`, `Reconciliation`, and Action Center now share `getReconciliationSummary()` + `classifyPaymentTransaction()` and live GL `4000` / `4010` / `2050` `LedgerEntry` totals; legacy `CHAPA` rolls into `"CHAPA (legacy)"` while `demoActivity.ts` uses active rails only; `WithholdingReports` binds `res.items` & `withholdingEnabled` (`Account 2050`); `ledgerIntegrity` is scoped to `ledger.view || monitoring.view` without changing `ROLE_PERMISSIONS`; `Users` KYC/suspension detail hydration and `Payouts` terminal button locks are fixed; `/telegram/health` & `/telegram/info` return non-500 5-state diagnostics; and `notifyStaffOfEvent()` routes alerts strictly by queue permission.
 
 > **2026-11-27 Operations Console Real-Data & Workspace Parity:** Replaced mock fallbacks and synthetic fee/tax/evidence placeholders across `OpsConsole`, `Overview`, `Reports`, `Ledger`, `Contracts`, `Escrow`, `Payments`, `Payouts`, `Reconciliation`, `DisputeQueue`, `ReportsQueue`, `WithholdingReports`, and `EvidenceViewer` with real API/DB aggregates (`feeConfiguration`, real GL `entries`, trailing-6-month DB report series, server-side `recStatus` filtering, and real KYC/reporter/exposure metadata); aligned `tms`, `topups`, `finance`, `featured`, `bot`, and `staff/reports` onto `requirePermission(...)`; and unified `OpsConsole` / `Overview` / chart styling and tokens with the Client & Freelancer workspace UI.
 
