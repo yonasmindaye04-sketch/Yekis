@@ -1,5 +1,5 @@
 // === IMPORTS ===
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -124,6 +124,25 @@ export function GigMarketplace({
   const [ordering, setOrdering] = useState(false);
   const [notice, setNotice] = useState("");
   const [orderSuccess, setOrderSuccess] = useState(false);
+
+  const categoryChoices = useMemo(() => ["", ...categories], []);
+
+  const handleCategoryTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const idx = categoryChoices.indexOf(category);
+    let nextIdx = idx;
+    if (event.key === "ArrowRight") nextIdx = (idx + 1) % categoryChoices.length;
+    else if (event.key === "ArrowLeft")
+      nextIdx = (idx - 1 + categoryChoices.length) % categoryChoices.length;
+    else if (event.key === "Home") nextIdx = 0;
+    else if (event.key === "End") nextIdx = categoryChoices.length - 1;
+    else return;
+    event.preventDefault();
+    const nextCat = categoryChoices[nextIdx] ?? "";
+    setCategory(nextCat);
+    const targetBtn = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIdx];
+    targetBtn?.focus();
+    targetBtn?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
 
   const load = async () => {
     setLoading(true);
@@ -444,18 +463,22 @@ export function GigMarketplace({
             <div className="afro-checkout-card">
               {/* Package Tier Tabs */}
               {packages.length > 1 && (
-                <div className="afro-package-tabs">
-                  {packages.map((pkg) => (
-                    <button
-                      key={pkg.id}
-                      className={`afro-pkg-tab ${
-                        activeTier === pkg.tier ? "active" : ""
-                      }`}
-                      onClick={() => setActiveTier(pkg.tier)}
-                    >
-                      {copy.tiers[pkg.tier] ?? pkg.tier}
-                    </button>
-                  ))}
+                <div className="afro-package-tabs" role="tablist">
+                  {packages.map((pkg) => {
+                    const isSelected = activeTier === pkg.tier;
+                    return (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        className={`afro-pkg-tab ${isSelected ? "active" : ""}`}
+                        onClick={() => setActiveTier(pkg.tier)}
+                      >
+                        {copy.tiers[pkg.tier] ?? pkg.tier}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
@@ -706,16 +729,21 @@ export function GigMarketplace({
           className="afro-cat-header-tabs-wrap"
           role="tablist"
           aria-label={copy.serviceCategoriesAria}
+          onKeyDown={handleCategoryTabKeyDown}
         >
           <button
             type="button"
             role="tab"
             aria-selected={category === ""}
+            tabIndex={category === "" ? 0 : -1}
             className={cn(
               "afro-cat-tab-btn",
               category === "" && "active"
             )}
-            onClick={() => setCategory("")}
+            onClick={(e) => {
+              setCategory("");
+              e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+            }}
           >
             <Layers size={14} aria-hidden="true" />
             <span>{copy.allServices}</span>
@@ -729,11 +757,15 @@ export function GigMarketplace({
                 type="button"
                 role="tab"
                 aria-selected={isCurrent}
+                tabIndex={isCurrent ? 0 : -1}
                 className={cn(
                   "afro-cat-tab-btn",
                   isCurrent && "active"
                 )}
-                onClick={() => setCategory(c)}
+                onClick={(e) => {
+                  setCategory(c);
+                  e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                }}
               >
                 {conf.icon}
                 <span>{copy.categories[c] ?? conf.label}</span>

@@ -5594,15 +5594,25 @@ dialog.sh-confirm-dialog::backdrop {
 }
 
 /* Workspace merged view tabs (Jobs -> My jobs/Proposals; Contracts -> Overview/Payments/Disputes) */
+.gc.sh-workspace-nav-card {
+  padding: 0;
+  margin-block-end: 16px;
+}
+
 .sh-workspace-tablist {
   display: flex;
+  flex-wrap: nowrap;
   align-items: stretch;
-  gap: 4px;
+  gap: 2px;
+  padding: 8px 10px 0;
   overflow-x: auto;
   overflow-y: hidden;
-  border-bottom: 1px solid var(--sh-border-color);
-  margin-bottom: 16px;
-  scrollbar-width: thin;
+  scroll-snap-type: inline proximity;
+  scrollbar-width: none;
+}
+
+.sh-workspace-tablist::-webkit-scrollbar {
+  display: none;
 }
 
 @supports (animation-timeline: scroll()) {
@@ -5630,38 +5640,81 @@ dialog.sh-confirm-dialog::backdrop {
 
 .sh-workspace-tab {
   position: relative;
-  flex: none;
+  flex: 1 0 max-content;
+  min-inline-size: 140px;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  min-height: 40px;
+  justify-content: center;
+  gap: 7px;
+  min-height: 52px;
+  padding: 10px 16px 14px;
   border: 0;
-  border-radius: var(--sh-radius-control, 8px) var(--sh-radius-control, 8px) 0 0;
+  border-radius: 8px 8px 0 0;
   background: transparent;
-  color: var(--sh-text-muted);
-  font-size: var(--sh-text-body);
-  font-weight: 500;
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.25;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  scroll-snap-align: start;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.sh-workspace-tab svg {
+  flex-shrink: 0;
+}
+
+.sh-workspace-tab::after {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 0;
+  border-block-end: 2px solid var(--color-primary);
+  border-radius: 2px 2px 0 0;
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 220ms ease;
 }
 
 .sh-workspace-tab:hover {
-  color: var(--sh-text);
-  background: var(--sh-surface-hover);
+  color: var(--color-text);
+  background: var(--color-bg-subtle);
+}
+
+.sh-workspace-tab:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  color: var(--color-text);
 }
 
 .sh-workspace-tab[aria-selected="true"] {
-  color: var(--sh-text);
-  font-weight: 600;
+  color: var(--color-text);
 }
 
+.sh-workspace-tab[aria-selected="true"] svg {
+  color: var(--color-primary);
+}
+
+.sh-workspace-tab:hover::after,
+.sh-workspace-tab:focus-visible::after,
 .sh-workspace-tab[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto 10px 0;
-  border-block-end: 2px solid var(--sh-primary);
+  transform: scaleX(1);
+}
+
+@media (max-width: 760px) {
+  .sh-workspace-tablist {
+    padding: 6px 8px 0;
+  }
+
+  .sh-workspace-tab {
+    min-inline-size: 0;
+    min-height: 46px;
+    padding: 9px 10px 12px;
+    font-size: 0.78rem;
+  }
 }
 
 .sh-workspace-tab-count {
@@ -5755,21 +5808,17 @@ dialog.sh-confirm-dialog::backdrop {
   margin: 4px 6px;
 }
 
-:root[data-theme="dark"] .sh-workspace-tablist {
-  border-bottom-color: var(--sh-border-color);
-}
-
 :root[data-theme="dark"] .sh-workspace-tab {
-  color: var(--sh-text-muted);
+  color: var(--color-text-secondary);
 }
 
 :root[data-theme="dark"] .sh-workspace-tab:hover {
-  color: var(--sh-text);
-  background: var(--sh-surface-hover);
+  color: var(--color-text);
+  background: var(--color-bg-subtle);
 }
 
 :root[data-theme="dark"] .sh-workspace-tab[aria-selected="true"] {
-  color: var(--sh-text);
+  color: var(--color-text);
 }
 
 :root[data-theme="dark"] .sh-avatar-popover {

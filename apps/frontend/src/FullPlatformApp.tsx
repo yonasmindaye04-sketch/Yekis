@@ -51,6 +51,8 @@ import {
   FileSignature,
   FileCheck,
   Wallet,
+  CreditCard,
+  Inbox,
   MessageCircle,
   ShieldAlert,
   ShieldCheck,
@@ -93,6 +95,7 @@ import { MarketingFooter } from "./MarketingFooter";
 import { useTheme } from "./theme/ThemeContext";
 import "./marketing.css";
 import { PageLoadSplash, ScrollEffects } from "./components/motion";
+import { GlassCard } from "./components/ui-v2/GlassCard";
 import { initAnalytics, events } from "./analytics";
 import { SocialSignInButtons } from "./components/SocialSignInButtons";
 import { GigMarketplace } from "./GigMarketplace";
@@ -3116,42 +3119,56 @@ const loadWorkspace = async () => {
               <span className="sh-kbd">{copy.openBriefsCount(jobs.length)}</span>
             </div>
 
-            <div
-              className="sh-workspace-tablist"
-              role="tablist"
-              aria-label={copy.jobsTabsAria}
-              onKeyDown={handleJobsTabKeyDown}
-            >
-              <button
-                type="button"
-                id="jobs-tab-overview"
-                role="tab"
-                aria-selected={activeJobsTab === "jobs"}
-                tabIndex={activeJobsTab === "jobs" ? 0 : -1}
-                className="sh-workspace-tab"
-                onClick={() => selectJobsTab("jobs")}
+            <GlassCard className="settings-nav-card sh-workspace-nav-card" noPadding>
+              <div
+                className="sh-workspace-tablist"
+                role="tablist"
+                aria-label={copy.jobsTabsAria}
+                onKeyDown={handleJobsTabKeyDown}
               >
-                <span>
-                  {canHire ? copy.jobsTabMyJobs : copy.jobsTabFindWork}
-                </span>
-              </button>
-              <button
-                type="button"
-                id="jobs-tab-proposals"
-                role="tab"
-                aria-selected={activeJobsTab === "proposals"}
-                tabIndex={activeJobsTab === "proposals" ? 0 : -1}
-                className="sh-workspace-tab"
-                onClick={() => selectJobsTab("proposals")}
-              >
-                <span>{copy.jobsTabProposals}</span>
-                {(proposalsCount > 0 || (unreadByView.proposals ?? 0) > 0) && (
-                  <span className="sh-workspace-tab-count">
-                    ({Math.max(proposalsCount, unreadByView.proposals ?? 0)})
+                <button
+                  type="button"
+                  id="jobs-tab-overview"
+                  role="tab"
+                  aria-selected={activeJobsTab === "jobs"}
+                  tabIndex={activeJobsTab === "jobs" ? 0 : -1}
+                  className="sh-workspace-tab"
+                  onClick={(e) => {
+                    selectJobsTab("jobs");
+                    e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                  }}
+                >
+                  {canHire ? (
+                    <Briefcase size={15} aria-hidden="true" />
+                  ) : (
+                    <Search size={15} aria-hidden="true" />
+                  )}
+                  <span>
+                    {canHire ? copy.jobsTabMyJobs : copy.jobsTabFindWork}
                   </span>
-                )}
-              </button>
-            </div>
+                </button>
+                <button
+                  type="button"
+                  id="jobs-tab-proposals"
+                  role="tab"
+                  aria-selected={activeJobsTab === "proposals"}
+                  tabIndex={activeJobsTab === "proposals" ? 0 : -1}
+                  className="sh-workspace-tab"
+                  onClick={(e) => {
+                    selectJobsTab("proposals");
+                    e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                  }}
+                >
+                  <Inbox size={15} aria-hidden="true" />
+                  <span>{copy.jobsTabProposals}</span>
+                  {(proposalsCount > 0 || (unreadByView.proposals ?? 0) > 0) && (
+                    <span className="sh-workspace-tab-count">
+                      ({Math.max(proposalsCount, unreadByView.proposals ?? 0)})
+                    </span>
+                  )}
+                </button>
+              </div>
+            </GlassCard>
 
             {activeJobsTab === "jobs" ? (
               <div
@@ -3399,56 +3416,70 @@ const loadWorkspace = async () => {
               </span>
             </div>
 
-            <div
-              className="sh-workspace-tablist"
-              role="tablist"
-              aria-label={copy.contractsTabsAria}
-              onKeyDown={handleContractsTabKeyDown}
-            >
-              <button
-                type="button"
-                id="contracts-tab-overview"
-                role="tab"
-                aria-selected={activeContractsTab === "overview"}
-                tabIndex={activeContractsTab === "overview" ? 0 : -1}
-                className="sh-workspace-tab"
-                onClick={() => selectContractsTab("overview")}
+            <GlassCard className="settings-nav-card sh-workspace-nav-card" noPadding>
+              <div
+                className="sh-workspace-tablist"
+                role="tablist"
+                aria-label={copy.contractsTabsAria}
+                onKeyDown={handleContractsTabKeyDown}
               >
-                <span>{copy.contractsTabOverview}</span>
-              </button>
-              <button
-                type="button"
-                id="contracts-tab-payments"
-                role="tab"
-                aria-selected={activeContractsTab === "payments"}
-                tabIndex={activeContractsTab === "payments" ? 0 : -1}
-                className="sh-workspace-tab"
-                onClick={() => selectContractsTab("payments")}
-              >
-                <span>{copy.contractsTabPayments}</span>
-                {(unreadByView.escrow ?? 0) > 0 && (
-                  <span className="sh-workspace-tab-count">
-                    ({unreadByView.escrow})
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                id="contracts-tab-disputes"
-                role="tab"
-                aria-selected={activeContractsTab === "disputes"}
-                tabIndex={activeContractsTab === "disputes" ? 0 : -1}
-                className="sh-workspace-tab"
-                onClick={() => selectContractsTab("disputes")}
-              >
-                <span>{copy.contractsTabDisputes}</span>
-                {(unreadByView.cases ?? 0) > 0 && (
-                  <span className="sh-workspace-tab-count">
-                    ({unreadByView.cases})
-                  </span>
-                )}
-              </button>
-            </div>
+                <button
+                  type="button"
+                  id="contracts-tab-overview"
+                  role="tab"
+                  aria-selected={activeContractsTab === "overview"}
+                  tabIndex={activeContractsTab === "overview" ? 0 : -1}
+                  className="sh-workspace-tab"
+                  onClick={(e) => {
+                    selectContractsTab("overview");
+                    e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                  }}
+                >
+                  <FileText size={15} aria-hidden="true" />
+                  <span>{copy.contractsTabOverview}</span>
+                </button>
+                <button
+                  type="button"
+                  id="contracts-tab-payments"
+                  role="tab"
+                  aria-selected={activeContractsTab === "payments"}
+                  tabIndex={activeContractsTab === "payments" ? 0 : -1}
+                  className="sh-workspace-tab"
+                  onClick={(e) => {
+                    selectContractsTab("payments");
+                    e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                  }}
+                >
+                  <CreditCard size={15} aria-hidden="true" />
+                  <span>{copy.contractsTabPayments}</span>
+                  {(unreadByView.escrow ?? 0) > 0 && (
+                    <span className="sh-workspace-tab-count">
+                      ({unreadByView.escrow})
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  id="contracts-tab-disputes"
+                  role="tab"
+                  aria-selected={activeContractsTab === "disputes"}
+                  tabIndex={activeContractsTab === "disputes" ? 0 : -1}
+                  className="sh-workspace-tab"
+                  onClick={(e) => {
+                    selectContractsTab("disputes");
+                    e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                  }}
+                >
+                  <Scale size={15} aria-hidden="true" />
+                  <span>{copy.contractsTabDisputes}</span>
+                  {(unreadByView.cases ?? 0) > 0 && (
+                    <span className="sh-workspace-tab-count">
+                      ({unreadByView.cases})
+                    </span>
+                  )}
+                </button>
+              </div>
+            </GlassCard>
 
             {activeContractsTab === "overview" && (
               <div

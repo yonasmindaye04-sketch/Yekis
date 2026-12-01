@@ -327,10 +327,12 @@
 /* Tier 2: Category Tabs Horizontal Rail (aligned with Settings tab design) */
 .afro-cat-header-tabs-wrap {
   display: flex;
+  flex-wrap: nowrap;
   align-items: stretch;
-  gap: 4px;
-  padding: 6px 12px 0;
+  gap: 2px;
+  padding: 8px 10px 0;
   overflow-x: auto;
+  scroll-snap-type: inline proximity;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   background: transparent;
@@ -346,17 +348,18 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 44px;
-  padding: 8px 14px 12px;
+  min-height: 52px;
+  padding: 10px 16px 14px;
   border: 0;
   border-radius: 8px 8px 0 0;
   font-family: inherit;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 600;
   line-height: 1.25;
   cursor: pointer;
   white-space: nowrap;
-  flex-shrink: 0;
+  flex: 0 0 auto;
+  scroll-snap-align: start;
   background: transparent;
   color: var(--color-text-secondary);
   transition: color 160ms ease, background-color 160ms ease;
@@ -373,9 +376,8 @@
   left: 14%;
   right: 14%;
   bottom: 0;
-  height: 2px;
+  border-block-end: 2px solid var(--color-primary);
   border-radius: 2px 2px 0 0;
-  background: var(--color-primary);
   transform: scaleX(0);
   transform-origin: center;
   transition: transform 220ms ease;
@@ -1181,42 +1183,64 @@
 
 /* Package Tier Switcher Tabs */
 .afro-package-tabs {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 6px 8px 0;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
 }
 
 .afro-pkg-tab {
-  padding: 12px 8px;
-  border: none;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 48px;
+  padding: 10px 12px 12px;
+  border: 0;
+  border-radius: 8px 8px 0 0;
   background: transparent;
-  font-family: var(--font-heading);
-  font-size: 0.82rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
   color: var(--color-text-secondary);
   cursor: pointer;
-  border-bottom: 2px solid transparent;
-  transition: all 0.15s ease;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.afro-pkg-tab::after {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 0;
+  border-block-end: 2px solid var(--color-primary);
+  border-radius: 2px 2px 0 0;
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 220ms ease;
 }
 
 .afro-pkg-tab:hover {
   color: var(--color-text);
+  background: var(--color-bg-subtle);
 }
 
-.afro-pkg-tab.active {
-  color: var(--color-primary);
-  border-bottom-color: var(--color-primary);
+.afro-pkg-tab:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  color: var(--color-text);
 }
 
-:root[data-theme="dark"] .afro-pkg-tab.active {
-  background: #141b21;
+.afro-pkg-tab.active,
+.afro-pkg-tab[aria-selected="true"] {
+  color: var(--color-text);
 }
 
-:root[data-theme="light"] .afro-pkg-tab.active {
-  background: #ffffff;
+.afro-pkg-tab:hover::after,
+.afro-pkg-tab:focus-visible::after,
+.afro-pkg-tab.active::after,
+.afro-pkg-tab[aria-selected="true"]::after {
+  transform: scaleX(1);
 }
 
 /* Package Body */
