@@ -261,6 +261,12 @@ describe("Phase 3A: Proposal Accept confirmation behavior (mocked API)", () => {
     expect(dialog!.textContent).toContain(jf.acceptConfirmTitle);
     expect(dialog!.textContent).toContain("Selam Tesfaye");
     expect(dialog!.textContent).toContain(jf.acceptConfirmDescSuffix);
+    // Verify 3-line structure across all 4 locales
+    for (const loc of ["en", "am", "om", "ti"] as const) {
+      const lines = translations[loc].workspace.jobsFlow.acceptConfirmDescSuffix.split("\n");
+      expect(lines).toHaveLength(3);
+      expect(lines.every((l) => l.trim().length > 0)).toBe(true);
+    }
     expect(decideSpy).not.toHaveBeenCalled();
 
     // Confirm hire inside dialog -> decideProposal is now invoked with ("prop-1", "ACCEPTED")
