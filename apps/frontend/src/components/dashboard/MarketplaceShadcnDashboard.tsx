@@ -231,6 +231,46 @@ export function MarketplaceShadcnDashboard({
 
   const [timeRange, setTimeRange] = useState<TimeRangeKey>("30d");
   const [insightsOpen, setInsightsOpen] = useState(false);
+  const [insightsEverOpened, setInsightsEverOpened] = useState(false);
+
+  const renderInsightsDisclosure = () =>
+    hasSettledOrApprovedActivity ? (
+      <details
+        className="sh-card sh-insights-details"
+        open={insightsOpen}
+        onToggle={(e) => {
+          const nextOpen = e.currentTarget.open;
+          setInsightsOpen(nextOpen);
+          if (nextOpen) setInsightsEverOpened(true);
+        }}
+      >
+        <summary className="sh-insights-summary">
+          <span className="sh-insights-summary-text">
+            <BarChart3 size={16} aria-hidden="true" />
+            <strong>{extra.insightsTitle}</strong>
+            <span className="sh-cell-meta">{extra.insightsDesc}</span>
+          </span>
+          <ChevronDown size={16} className="sh-insights-chev" aria-hidden="true" />
+        </summary>
+        {(insightsOpen || insightsEverOpened) && (
+          <div className="sh-charts-split" style={{ marginTop: 14 }}>
+            <Suspense fallback={<div className="sh-cell-meta">Loading charts...</div>}>
+              <LazyCashflowAreaChart
+                range={timeRange}
+                onRangeChange={setTimeRange}
+                milestones={effectiveMilestones}
+                topUps={effectiveTopUps}
+              />
+              <LazyRailVelocityBarChart
+                range={timeRange}
+                milestones={effectiveMilestones}
+                topUps={effectiveTopUps}
+              />
+            </Suspense>
+          </div>
+        )}
+      </details>
+    ) : null;
   const [expandedKpi, setExpandedKpi] = useState<
     "wallet" | "escrow" | "milestones" | "jobs" | null
   >(null);
@@ -1354,39 +1394,7 @@ export function MarketplaceShadcnDashboard({
           )}
 
           {/* 6. Collapsible Insights — rendered and code-split loaded ONLY when settled milestone or approved top-up exists */}
-          {hasSettledOrApprovedActivity && (
-            <details
-              className="sh-card sh-insights-details"
-              open={insightsOpen}
-              onToggle={(e) => setInsightsOpen(e.currentTarget.open)}
-            >
-              <summary className="sh-insights-summary">
-                <span className="sh-insights-summary-text">
-                  <BarChart3 size={16} aria-hidden="true" />
-                  <strong>{extra.insightsTitle}</strong>
-                  <span className="sh-cell-meta">{extra.insightsDesc}</span>
-                </span>
-                <ChevronDown size={16} className="sh-insights-chev" aria-hidden="true" />
-              </summary>
-              {insightsOpen && (
-                <div className="sh-charts-split" style={{ marginTop: 14 }}>
-                  <Suspense fallback={<div className="sh-cell-meta">Loading charts...</div>}>
-                    <LazyCashflowAreaChart
-                      range={timeRange}
-                      onRangeChange={setTimeRange}
-                      milestones={effectiveMilestones}
-                      topUps={effectiveTopUps}
-                    />
-                    <LazyRailVelocityBarChart
-                      range={timeRange}
-                      milestones={effectiveMilestones}
-                      topUps={effectiveTopUps}
-                    />
-                  </Suspense>
-                </div>
-              )}
-            </details>
-          )}
+          {renderInsightsDisclosure()}
         </>
       )}
 
@@ -1650,39 +1658,7 @@ export function MarketplaceShadcnDashboard({
             </section>
           )}
 
-          {hasSettledOrApprovedActivity && (
-            <details
-              className="sh-card sh-insights-details"
-              open={insightsOpen}
-              onToggle={(e) => setInsightsOpen(e.currentTarget.open)}
-            >
-              <summary className="sh-insights-summary">
-                <span className="sh-insights-summary-text">
-                  <BarChart3 size={16} aria-hidden="true" />
-                  <strong>{extra.insightsTitle}</strong>
-                  <span className="sh-cell-meta">{extra.insightsDesc}</span>
-                </span>
-                <ChevronDown size={16} className="sh-insights-chev" aria-hidden="true" />
-              </summary>
-              {insightsOpen && (
-                <div className="sh-charts-split" style={{ marginTop: 14 }}>
-                  <Suspense fallback={<div className="sh-cell-meta">Loading charts...</div>}>
-                    <LazyCashflowAreaChart
-                      range={timeRange}
-                      onRangeChange={setTimeRange}
-                      milestones={effectiveMilestones}
-                      topUps={effectiveTopUps}
-                    />
-                    <LazyRailVelocityBarChart
-                      range={timeRange}
-                      milestones={effectiveMilestones}
-                      topUps={effectiveTopUps}
-                    />
-                  </Suspense>
-                </div>
-              )}
-            </details>
-          )}
+          {renderInsightsDisclosure()}
 
           <div className="sh-charts-split">
             <div className="sh-card">

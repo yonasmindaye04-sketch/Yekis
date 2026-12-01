@@ -5187,8 +5187,28 @@ dialog.sh-kanban-dialog::backdrop {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+@keyframes sh-insights-chev-hint {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
 .sh-insights-details {
   padding: 14px 18px;
+}
+
+.sh-insights-details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.sh-insights-details:not([open])::details-content {
+  block-size: 0;
 }
 
 .sh-insights-summary {
@@ -5198,6 +5218,20 @@ dialog.sh-kanban-dialog::backdrop {
   gap: 12px;
   cursor: pointer;
   list-style: none;
+  padding: 4px 8px;
+  margin: -4px -8px;
+  border-radius: var(--sh-radius);
+  transition: background-color 160ms ease;
+}
+
+.sh-insights-summary:hover,
+.sh-insights-summary:focus-visible {
+  background: var(--color-bg-subtle);
+}
+
+.sh-insights-summary:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .sh-insights-summary::-webkit-details-marker {
@@ -5212,12 +5246,52 @@ dialog.sh-kanban-dialog::backdrop {
 }
 
 .sh-insights-chev {
-  transition: transform 160ms ease;
+  flex-shrink: 0;
   color: var(--color-neutral-text, #475569);
+}
+
+.sh-insights-summary:hover .sh-insights-chev,
+.sh-insights-summary:focus-visible .sh-insights-chev {
+  color: var(--color-primary);
 }
 
 .sh-insights-details[open] .sh-insights-chev {
   transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sh-insights-chev {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms ease;
+  }
+
+  .sh-insights-details:not([open]) .sh-insights-chev {
+    animation: sh-insights-chev-hint 2.2s ease-in-out infinite;
+  }
+
+  .sh-insights-details:not([open]) .sh-insights-summary:hover .sh-insights-chev,
+  .sh-insights-details:not([open]) .sh-insights-summary:focus-visible .sh-insights-chev {
+    animation: none;
+    transform: translateY(3px);
+  }
+
+  .sh-insights-details::details-content {
+    transition: block-size, content-visibility, opacity;
+    transition-duration: 0.28s;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-behavior: allow-discrete;
+  }
+
+  .sh-insights-details:not([open])::details-content {
+    opacity: 0;
+  }
+
+  .sh-insights-details[open]::details-content {
+    opacity: 1;
+    @starting-style {
+      block-size: 0;
+      opacity: 0;
+    }
+  }
 }
 
 .sh-switch-label {
