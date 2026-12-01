@@ -1574,6 +1574,16 @@ export function BrowserWallet({
             const step2Done = item.status === "APPROVED";
             const step3Done = item.status === "APPROVED";
             const terminalState = item.status === "REJECTED" || item.status === "FLAGGED";
+            const createdLabel =
+              item.createdAt && !Number.isNaN(Date.parse(item.createdAt))
+                ? new Date(item.createdAt).toLocaleDateString(undefined, {
+                    year: "numeric",
+                    month: "short",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })
+                : null;
 
             return (
               <div
@@ -1581,21 +1591,18 @@ export function BrowserWallet({
                 ref={(el) => {
                   recentTopUpRowRefs.current[item.id] = el;
                 }}
-                style={{
-                  display: "grid",
-                  gap: 8,
-                  padding: "12px 0",
-                  borderBottom: "1px solid var(--color-border)",
-                }}
+                className="bw-topup-item"
               >
-                <div className="list-row" style={{ padding: 0, border: 0 }}>
-                  <div>
-                    <strong>ETB {(item.amountMinor / 100).toLocaleString()}</strong>
-                    <span>
+                <div className="bw-topup-row">
+                  <div className="bw-topup-info">
+                    <strong className="bw-topup-amount sh-tabular">
+                      ETB {(item.amountMinor / 100).toLocaleString()}
+                    </strong>
+                    <span className="bw-topup-ref">
                       {item.provider} · {item.referenceNumber || item.providerTransactionId || "Awaiting confirmation"}
                     </span>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <div className="bw-topup-actions">
                     <span className={`bw-status-text ${statusToneClass}`}>
                       <StatusIcon size={14} aria-hidden="true" />
                       <span>{statusLabel}</span>
@@ -1604,16 +1611,14 @@ export function BrowserWallet({
                       <>
                         <button
                           type="button"
-                          className="btn-secondary"
-                          style={{ fontSize: "0.78rem", padding: "4px 8px" }}
+                          className="btn-secondary bw-topup-btn"
                           onClick={() => openCheckoutInstructionsForRow(item)}
                         >
                           Complete checkout
                         </button>
                         <button
                           type="button"
-                          className="btn-secondary"
-                          style={{ fontSize: "0.78rem", padding: "4px 8px" }}
+                          className="btn-secondary bw-topup-btn"
                           onClick={() => setAttachingTopUpId(isAttaching ? null : item.id)}
                         >
                           {isAttaching ? "Cancel" : "Attach receipt"}
@@ -1622,8 +1627,7 @@ export function BrowserWallet({
                     )}
                     <button
                       type="button"
-                      className="btn-secondary"
-                      style={{ fontSize: "0.78rem", padding: "4px 10px" }}
+                      className="btn-secondary bw-topup-btn"
                       onClick={() =>
                         setActiveFiscalDoc({
                           docType: "CLIENT_INVOICE",
@@ -1650,46 +1654,51 @@ export function BrowserWallet({
                         })
                       }
                     >
-                      <FileText size={13} style={{ marginRight: 4 }} />
-                      Receipt
+                      <FileText size={13} aria-hidden="true" />
+                      <span>Receipt</span>
                     </button>
                   </div>
                 </div>
 
-                <ol className="bw-timeline" aria-label="Top-up status timeline">
-                  <li className="bw-timeline-step is-done">
-                    <span className="bw-timeline-dot" aria-hidden="true" />
-                    <span>Submitted</span>
-                  </li>
-                  <li
-                    className={`bw-timeline-step ${
-                      step2Done
-                        ? "is-done"
-                        : terminalState
-                          ? "is-danger"
-                          : "is-current"
-                    }`}
-                  >
-                    <span className="bw-timeline-dot" aria-hidden="true" />
-                    <span>
-                      {item.status === "CHECKOUT_PENDING"
-                        ? "Checkout confirmation"
-                        : item.status === "FLAGGED"
-                          ? "Compliance review"
-                          : item.status === "REJECTED"
-                            ? "Declined"
-                            : "Pending staff verification"}
-                    </span>
-                  </li>
-                  <li
-                    className={`bw-timeline-step ${
-                      step3Done ? "is-done" : terminalState ? "is-muted" : ""
-                    }`}
-                  >
-                    <span className="bw-timeline-dot" aria-hidden="true" />
-                    <span>{step3Done ? "Credited to wallet" : "Wallet credit"}</span>
-                  </li>
-                </ol>
+                <div className="bw-topup-trail">
+                  <ol className="bw-timeline" aria-label="Top-up status timeline">
+                    <li className="bw-timeline-step is-done">
+                      <span className="bw-timeline-dot" aria-hidden="true" />
+                      <span>Submitted</span>
+                    </li>
+                    <li
+                      className={`bw-timeline-step ${
+                        step2Done
+                          ? "is-done"
+                          : terminalState
+                            ? "is-danger"
+                            : "is-current"
+                      }`}
+                    >
+                      <span className="bw-timeline-dot" aria-hidden="true" />
+                      <span>
+                        {item.status === "CHECKOUT_PENDING"
+                          ? "Checkout confirmation"
+                          : item.status === "FLAGGED"
+                            ? "Compliance review"
+                            : item.status === "REJECTED"
+                              ? "Declined"
+                              : "Pending staff verification"}
+                      </span>
+                    </li>
+                    <li
+                      className={`bw-timeline-step ${
+                        step3Done ? "is-done" : terminalState ? "is-muted" : ""
+                      }`}
+                    >
+                      <span className="bw-timeline-dot" aria-hidden="true" />
+                      <span>{step3Done ? "Credited to wallet" : "Wallet credit"}</span>
+                    </li>
+                  </ol>
+                  {createdLabel && (
+                    <span className="bw-topup-date sh-tabular">{createdLabel}</span>
+                  )}
+                </div>
 
                 {isAttaching && (
                   <div

@@ -5187,6 +5187,91 @@ dialog.sh-kanban-dialog::backdrop {
   cursor: pointer;
 }
 
+.bw-topup-item {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.bw-topup-item:last-child {
+  border-bottom: 0;
+}
+
+.bw-topup-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 24px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.bw-topup-info {
+  display: grid;
+  gap: 3px;
+  flex: 1 1 260px;
+  min-inline-size: 0;
+}
+
+.bw-topup-amount {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.bw-topup-ref {
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.bw-topup-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+
+.bw-topup-btn {
+  font-size: 0.78rem;
+  padding: 5px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bw-topup-trail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.bw-topup-date {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .bw-topup-actions {
+    width: 100%;
+    justify-content: space-between;
+    margin-inline-start: 0;
+  }
+
+  .bw-topup-date {
+    margin-inline-start: 0;
+  }
+}
+
 .bw-status-text {
   display: inline-flex;
   align-items: center;
