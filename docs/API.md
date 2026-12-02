@@ -462,7 +462,7 @@ Outcomes are `RELEASE_TO_FREELANCER`, `REFUND_TO_CLIENT`, and `PARTIAL_SPLIT`.
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | `GET` | `/api/v1/users/:userId/profile` | Public/Authenticated | Get user profile and portfolio |
-| `PATCH` | `/api/v1/users/me/profile` | Authenticated | Update name, bio, skills, availability, visibility and `avatarUrl` (a short URL only — max 500 characters; `data:` values are rejected with `400`) |
+| `PATCH` | `/api/v1/users/me/profile` | Authenticated | Update name (and sync `User.displayName` from `firstName` + `lastName`), bio, skills, availability, visibility and `avatarUrl` (a short URL only — max 500 characters; `data:` values are rejected with `400`) |
 | `POST` | `/api/v1/users/me/avatar` | Authenticated | Upload a profile photo as multipart `file` (JPEG/PNG/WebP, ≤2 MB). Stores the bytes in `UserAvatar`, points `User.avatarUrl` at the returned `/api/v1/users/avatars/<id>`, and returns `{ avatarUrl, contentType, sizeBytes }`. A replacement deletes the previous photo |
 | `GET` | `/api/v1/users/avatars/:avatarId` | Public | Serve an uploaded profile photo with `Cache-Control: public, max-age=31536000, immutable` and `X-Content-Type-Options: nosniff`. Unknown or malformed ids return `404` |
 | `GET` | `/api/v1/users/me/profile/completeness` | Authenticated | Get profile completeness score |
@@ -748,9 +748,9 @@ All administrative surfaces are protected by router-level `requireAuth` and gran
   - `GET /api/v1/admin/staff` — `admins.manage`. `{ items, total, page, limit }`.
   - `POST /api/v1/admin/staff/:userId/role` — `admins.manage`. Body `{ staffRole: <role> | null }`; `null` demotes to a regular user. Returns `{ id, email, staffRole }`. `409` on self-edit or demoting the last super admin.
 - **Users & contracts**
-  - `GET /api/v1/admin/users` — `users.view`. Query `page`, `limit`, `role`, `q` (≥2 chars). `{ items, total, page, pageSize }`.
-  - `GET /api/v1/admin/users/search` — `users.view`. Same data but a different envelope (`limit` not `pageSize`) and no `ucid` in the select.
-  - `GET /api/v1/admin/users/:userId` — `users.view`. User (`ucid`, `role`, `staffRole`, `isSuspended`, `cachedKycTier`, `cachedKycStatus`) + `kyc` + wallet balance + activity counters + recent audits/conversations.
+  - `GET /api/v1/admin/users` — `users.view`. Query `page`, `limit`, `role`, `q` (≥2 chars, matches email, phone, UCID, `displayName`, `firstName`, `lastName`, or `kyc.fullName`). `{ items, total, page, pageSize }` with `firstName`, `lastName`, and resolved `displayName`.
+  - `GET /api/v1/admin/users/search` — `users.view`. Same name resolution and `firstName`/`lastName` search criteria, with a different envelope (`limit` not `pageSize`) and no `ucid` in the select.
+  - `GET /api/v1/admin/users/:userId` — `users.view`. User (`ucid`, `firstName`, `lastName`, resolved `displayName`, `role`, `staffRole`, `isSuspended`, `cachedKycTier`, `cachedKycStatus`) + `kyc` + wallet balance + activity counters + recent audits/conversations.
   - `POST /api/v1/admin/users/:id/suspend` / `/unsuspend` — `users.suspend`.
   - `POST /api/v1/admin/users/:id/force-kyc-rereview` — `kyc.review`.
   - `GET /api/v1/admin/contracts`, `GET /api/v1/admin/contracts/:contractId` — `contracts.view`. Detail adds milestones, party KYC fields (`cachedKycTier`, `cachedKycStatus`), `feeConfiguration`, payments, disputes, review and per-contract audit entries.

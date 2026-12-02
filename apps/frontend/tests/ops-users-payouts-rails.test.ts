@@ -2,8 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { withUserDetail } from "../src/pages/ops/opsApi";
+import { toUser, withUserDetail } from "../src/pages/ops/opsApi";
 import type { User } from "../src/pages/ops/opsTypes";
+import { resolveMemberDisplayName } from "../src/lib/memberDisplayName";
 import { Rail } from "../src/pages/ops/components/ui";
 import { DEMO_PAYMENTS, DEMO_PAYOUTS, DEMO_TOP_UPS } from "../../backend/prisma/demoActivity";
 
@@ -126,5 +127,64 @@ describe("OPS-11 & OPS-16: User detail mapping, Payout terminal controls, and le
     for (const tu of DEMO_TOP_UPS) {
       expect(["TELEBIRR", "CBE_BIRR", "M_PESA"]).toContain(tu.provider);
     }
+  });
+
+  it("resolves filled firstName/lastName over null/empty/Telegram Member displayName in Workspace & Ops Users", () => {
+    expect(
+      resolveMemberDisplayName({
+        displayName: null,
+        firstName: "eyuel",
+        lastName: "wondimu",
+      }),
+    ).toBe("eyuel wondimu");
+    expect(
+      resolveMemberDisplayName({
+        displayName: "Telegram Member",
+        firstName: "Selam",
+        lastName: "Tadesse",
+      }),
+    ).toBe("Selam Tadesse");
+
+    const row = toUser({
+      id: "user-2",
+      ucid: "cmwn2p7hd0018hqok0c2kgta9",
+      email: "yonasmindaye04@gmail.com",
+      phone: "+251718356515",
+      firstName: "eyuel",
+      lastName: "wondimu",
+      displayName: null,
+      role: "CLIENT",
+      staffRole: null,
+      isSuspended: false,
+      cachedKycTier: "TIER_1",
+      cachedKycStatus: "VERIFIED",
+      createdAt: "2026-11-19T00:00:00.000Z",
+    });
+    expect(row.name).toBe("eyuel wondimu");
+
+    const hydrated = withUserDetail(
+      { ...row, name: "" },
+      {
+        user: {
+          id: "user-2",
+          email: "yonasmindaye04@gmail.com",
+          phone: "+251718356515",
+          firstName: "eyuel",
+          lastName: "wondimu",
+          displayName: null,
+          cachedKycTier: "TIER_1",
+          cachedKycStatus: "VERIFIED",
+          profileCompleteness: 80,
+        },
+      },
+    );
+    expect(hydrated.name).toBe("eyuel wondimu");
+
+    const usersSrc = fs.readFileSync(
+      path.resolve(__dirname, "../src/pages/ops/pages/Users.tsx"),
+      "utf8",
+    );
+    expect(usersSrc).toContain("u.name.trim() || u.email");
+    expect(usersSrc).not.toContain("u.name ?? u.email");
   });
 });

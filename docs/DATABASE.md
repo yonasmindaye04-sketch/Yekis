@@ -203,6 +203,7 @@ All monetary values are integers in minor units. For ETB, `100` represents ETB 1
 | `20261202140000_broadcast_channel_delivery` | Adds broadcast destinations: `sendToUsers` (default true), `channelTarget` (≤100), and the separate channel outcome (`channelStatus`, `channelMessageId`, `channelError`, `channelSentAt`) |
 | `20261202141000_broadcast_channel_message_id_text` | Stores `channelMessageId` as `VARCHAR(32)` rather than `BIGINT`; Telegram ids need no arithmetic and JSON serialisation must not meet a `BigInt` |
 | `20261202162000_add_conversation_type` | Adds `ConversationType` (`SUPPORT` \| `DIRECT`), `Conversation.type` (default `SUPPORT`), composite `(type, status)` / `(type, assignedStaffId)` indexes, and backfills existing 1-on-1 member chats (`assignedStaffId IS NULL`, `contactEmail IS NULL`, non-guest creator, `DIRECT_CONVERSATION_CREATED` audit or 2+ non-staff participants) to `'DIRECT'` |
+| `20261202170000_backfill_user_display_names` | Idempotently backfills `User."displayName"` from filled `firstName` / `lastName` on existing accounts where `displayName` is `NULL`, whitespace-only, or still holds `"Telegram Member"` |
 
 ### Re-runnable migrations
 
