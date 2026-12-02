@@ -489,14 +489,15 @@ export function CaseStudiesPage({ onNavigate, onStart }: CaseStudiesPageProps) {
 
             <button
               type="button"
+              className="cs-dossier-close-btn"
               onClick={() => setSelectedStudyId(null)}
               aria-label={copy.modal.closeAria}
               style={{
                 background: "rgba(255,255,255,0.08)",
                 border: "1px solid rgba(255,255,255,0.18)",
                 color: "#ffffff",
-                width: 38,
-                height: 38,
+                width: 44,
+                height: 44,
                 borderRadius: 8,
                 display: "grid",
                 placeItems: "center",
@@ -530,15 +531,7 @@ export function CaseStudiesPage({ onNavigate, onStart }: CaseStudiesPageProps) {
                         <span className="cs-page-num">p. 02</span>
                       </div>
 
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "150px 1fr",
-                          gap: 20,
-                          marginTop: 22,
-                          alignItems: "start",
-                        }}
-                      >
+                      <div className="cs-mandate-grid">
                         {/* Portrait / Monogram Card with Gold Badge matching Image 1 */}
                         <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
                           <div
@@ -671,7 +664,7 @@ export function CaseStudiesPage({ onNavigate, onStart }: CaseStudiesPageProps) {
                         <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>
                           {copy.modal.contractConclusionsTitle}
                         </div>
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, fontSize: 12, lineHeight: 1.55, color: "#3d423f" }}>
+                        <div className="cs-book-two-col" style={{ fontSize: 12, lineHeight: 1.55, color: "#3d423f" }}>
                           <p style={{ margin: 0 }}>
                             <strong>{copy.modal.conclusion1Title}</strong>{" "}
                             {copy.modal.conclusion1Body(selectedStudy.budgetEtb)}
@@ -727,9 +720,8 @@ export function CaseStudiesPage({ onNavigate, onStart }: CaseStudiesPageProps) {
                       </div>
 
                       <div
+                        className="cs-book-two-col"
                         style={{
-                          display: "grid",
-                          gridTemplateColumns: "1fr 1fr",
                           gap: 18,
                           marginTop: 18,
                           marginBottom: 20,
@@ -845,7 +837,7 @@ export function CaseStudiesPage({ onNavigate, onStart }: CaseStudiesPageProps) {
                         transition={{ duration: 0.65, ease: "easeOut" }}
                       />
 
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, alignItems: "center" }}>
+                      <div className="cs-book-two-col" style={{ gap: 16, alignItems: "center" }}>
                         <div
                           style={{
                             background: "#141715",
@@ -920,7 +912,7 @@ export function CaseStudiesPage({ onNavigate, onStart }: CaseStudiesPageProps) {
                       </div>
 
                       {/* Data Collection Process & Year Callout matching Image 1 Spread 4 Left */}
-                      <div style={{ display: "grid", gridTemplateColumns: "1.1fr 0.9fr", gap: 16, alignItems: "center" }}>
+                      <div className="cs-method-grid">
                         <div style={{ border: "1px solid #141715", padding: 12 }}>
                           <div style={{ fontFamily: "var(--v2-font-mono)", fontSize: 10.5, fontWeight: 800, marginBottom: 8 }}>
                             {copy.modal.verificationMetricsTitle}
@@ -1034,7 +1026,7 @@ export function CaseStudiesPage({ onNavigate, onStart }: CaseStudiesPageProps) {
                         </div>
                       </div>
 
-                      <div style={{ display: "grid", gridTemplateColumns: "0.38fr 0.62fr", gap: 14 }}>
+                      <div className="cs-findings-split">
                         <div className="cs-gold-box" style={{ padding: 14 }}>
                           <div style={{ fontWeight: 800, fontSize: 12, marginBottom: 4 }}>
                             {copy.modal.resultsObsTitle}
@@ -1129,24 +1121,31 @@ export function CaseStudiesPage({ onNavigate, onStart }: CaseStudiesPageProps) {
                       </div>
 
                       {/* Complete Milestone Tranche Ledger Table */}
-                      <table className="cs-ledger-table">
-                        <thead>
-                          <tr>
-                            <th>{copy.modal.thDeliverable}</th>
-                            <th>{copy.modal.thWindow}</th>
-                            <th>{copy.modal.thTranche}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {selectedStudy.milestones.map((ms) => (
-                            <tr key={ms.title}>
-                              <td style={{ fontWeight: 700 }}>{ms.title}</td>
-                              <td style={{ fontFamily: "var(--v2-font-mono)", color: "#555a56" }}>{ms.duration}</td>
-                              <td style={{ fontFamily: "var(--v2-font-mono)", fontWeight: 800 }}>{ms.amount}</td>
+                      <div
+                        className="cs-table-scroll"
+                        tabIndex={0}
+                        role="region"
+                        aria-label={copy.modal.solutionsTitle}
+                      >
+                        <table className="cs-ledger-table">
+                          <thead>
+                            <tr>
+                              <th>{copy.modal.thDeliverable}</th>
+                              <th>{copy.modal.thWindow}</th>
+                              <th>{copy.modal.thTranche}</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody>
+                            {selectedStudy.milestones.map((ms) => (
+                              <tr key={ms.title}>
+                                <td style={{ fontWeight: 700 }}>{ms.title}</td>
+                                <td style={{ fontFamily: "var(--v2-font-mono)", color: "#555a56" }}>{ms.duration}</td>
+                                <td style={{ fontFamily: "var(--v2-font-mono)", fontWeight: 800 }}>{ms.amount}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
 
                     <div

@@ -31,3 +31,8 @@
 .sc__delta--up   { color: var(--color-success); }
 .sc__delta--down { color: var(--color-error); }
 .sc__delta-label { color: var(--color-text-tertiary); font-weight: 500; margin-left: 2px; }
+
+@media (max-width: 640px) {
+  .sc { padding: 14px; }
+  .sc__value { font-size: clamp(20px, 5.5vw, 26px); }
+}

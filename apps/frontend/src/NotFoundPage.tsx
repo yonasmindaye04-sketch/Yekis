@@ -16,22 +16,31 @@ export function NotFoundPage({ onNavigate, onStart }: NotFoundPageProps) {
         justifyContent: "center",
         alignItems: "center",
         textAlign: "center",
+        padding: "96px 0 48px",
       }}
     >
       <div className="marketing-container">
         <h1
           style={{
-            fontSize: "120px",
+            fontSize: "clamp(64px, 20vw, 120px)",
             color: "var(--color-primary)",
             margin: 0,
+            lineHeight: 1.05,
           }}
         >
           404
         </h1>
-        <h2 style={{ marginBottom: "40px" }}>
+        <h2 style={{ marginBottom: "32px" }}>
           {t.marketing["404"].subtitle}
         </h2>
-        <div style={{ display: "flex", gap: "20px", justifyContent: "center" }}>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "12px",
+            justifyContent: "center",
+          }}
+        >
           <button className="btn-primary" onClick={() => onNavigate("home")}>
             {t.marketing["404"].homeLink}
           </button>

@@ -207,6 +207,7 @@ dialog.sh-deactivate-dialog {
   padding: 0;
   width: min(94vw, 580px);
   max-height: min(90vh, 720px);
+  max-height: min(90dvh, 720px);
   overflow: hidden;
   overscroll-behavior: contain;
   z-index: 200;
@@ -256,9 +257,17 @@ dialog.sh-deactivate-dialog::backdrop {
   padding: 20px 24px;
   overflow-y: auto;
   max-height: calc(90vh - 140px);
+  max-height: calc(90dvh - 140px);
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+@media (max-width: 1024px), (pointer: coarse) {
+  .sh-deactivate-close-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .sh-deactivate-notice-box {

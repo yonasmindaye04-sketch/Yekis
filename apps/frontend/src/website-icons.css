@@ -41,6 +41,13 @@
   color: var(--color-primary);
 }
 
+@media (max-width: 1024px), (pointer: coarse) {
+  .auth-back {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+}
+
 @media (max-width: 760px) {
   .auth-back {
     top: 16px;

@@ -393,12 +393,13 @@ export function JobsWorkspace({
                       key={proposal.id}
                       style={{
                         display: "flex",
+                        flexWrap: "wrap",
                         justifyContent: "space-between",
                         alignItems: "flex-start",
-                        gap: 16,
+                        gap: 12,
                       }}
                     >
-                      <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ flex: "1 1 240px", minWidth: 0 }}>
                         {/* Freelancer identity row */}
                         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 5 }}>
                           <Avatar className="size-9 rounded-[7px] shrink-0">
@@ -455,7 +456,7 @@ export function JobsWorkspace({
                           </div>
                         </div>
 
-                        <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "3px 0 6px" }}>
+                        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", margin: "3px 0 6px" }}>
                           <span className="sh-mono" style={{ fontWeight: 600, color: "var(--color-primary)", fontSize: "0.86rem" }}>
                             {money(proposal.quotedAmountMinor)}
                           </span>
@@ -1003,7 +1004,7 @@ export function JobsWorkspace({
                           {label(existing.status, statuses)}
                         </span>
                       ) : (
-                        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
                           {!showForm && (
                             <>
                               <button
@@ -2226,9 +2227,10 @@ export function EscrowWorkspace({
             <button
               type="button"
               className="sh-btn sh-btn-secondary"
+              title={focusContractId}
               onClick={() => onOpenContract("")}
             >
-              <X size={13} /> Clear contract #{focusContractId.toUpperCase()}
+              <X size={13} /> Clear contract #{focusContractId.slice(0, 8).toUpperCase()}
             </button>
           )}
           {hasActiveEscrowFilters && (
@@ -2542,7 +2544,7 @@ export function EscrowWorkspace({
               {money(Math.max(0, insufficientFundingTarget.requiredMinor - (walletBalanceMinor ?? 0)))}
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
             {onNavigateToWallet && (
               <button
                 type="button"

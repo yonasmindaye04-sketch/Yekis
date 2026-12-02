@@ -6,7 +6,7 @@
    ──────────────────────────────────────────────────────────────────────── */
 
 import { useCallback, useEffect, useState } from "react";
-import type { MouseEvent as RMouseEvent } from "react";
+import type { PointerEvent as RPointerEvent } from "react";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -135,17 +135,7 @@ function renderDocumentSheet(d: ViewerDoc) {
         </div>
 
         <div style={{ padding: "16px 24px", display: "flex", flexDirection: "column", gap: 13 }}>
-          <div
-            style={{
-              background: "#f8fafc",
-              border: "1px solid #e2e8f0",
-              borderRadius: 8,
-              padding: "10px 14px",
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: 12,
-            }}
-          >
+          <div className="fdoc-two-col fdoc-meta-box">
             <div>
               <div style={{ fontSize: 9.5, fontWeight: 800, color: "#64748b", textTransform: "uppercase" }}>
                 CONTRACT / PROJECT (የሥራ ውል)
@@ -213,14 +203,15 @@ function renderDocumentSheet(d: ViewerDoc) {
             >
               {d.scope ? "2." : "1."} Submitted Deliverable Package &amp; QA Verification
             </div>
-            <table
-              style={{
-                width: "100%",
-                borderCollapse: "collapse",
-                fontSize: 11.5,
-                border: "1px solid #e2e8f0",
-              }}
-            >
+            <div className="fdoc-table-scroll" tabIndex={0} role="region" aria-label="Submitted deliverable artifacts">
+              <table
+                  style={{
+                    width: "100%",
+                    borderCollapse: "collapse",
+                    fontSize: 11.5,
+                    border: "1px solid #e2e8f0",
+                  }}
+                >
               <thead>
                 <tr style={{ background: "#f1f5f9", textAlign: "left" }}>
                   <th style={{ padding: "7px 10px", borderBottom: "1px solid #cbd5e1", fontSize: 10 }}>
@@ -264,20 +255,11 @@ function renderDocumentSheet(d: ViewerDoc) {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
 
           {d.extraRows && d.extraRows.length > 0 ? (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: 8,
-                background: "#f8fafc",
-                border: "1px solid #e2e8f0",
-                borderRadius: 8,
-                padding: "10px 14px",
-              }}
-            >
+            <div className="fdoc-two-col fdoc-meta-box" style={{ gap: 8 }}>
               {d.extraRows.map((r, i) => (
                 <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11 }}>
                   <span style={{ color: "#64748b", fontWeight: 600 }}>{r.label}:</span>
@@ -377,17 +359,7 @@ function renderDocumentSheet(d: ViewerDoc) {
         </div>
 
         <div style={{ padding: "16px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
-          <div
-            style={{
-              background: "#f8fafc",
-              border: "1px solid #e2e8f0",
-              borderRadius: 8,
-              padding: "10px 14px",
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: 12,
-            }}
-          >
+          <div className="fdoc-two-col fdoc-meta-box">
             <div>
               <div style={{ fontSize: 9.5, fontWeight: 800, color: "#64748b", textTransform: "uppercase" }}>
                 CLIENT COUNTERPARTY (ደንበኛ)
@@ -440,14 +412,15 @@ function renderDocumentSheet(d: ViewerDoc) {
               >
                 2. Agreed Milestone & Escrow Schedule (የክፍያ መርሐግብር)
               </div>
-              <table
-                style={{
-                  width: "100%",
-                  borderCollapse: "collapse",
-                  fontSize: 11.5,
-                  border: "1px solid #e2e8f0",
-                }}
-              >
+              <div className="fdoc-table-scroll" tabIndex={0} role="region" aria-label="Milestone and escrow schedule">
+                <table
+                  style={{
+                    width: "100%",
+                    borderCollapse: "collapse",
+                    fontSize: 11.5,
+                    border: "1px solid #e2e8f0",
+                  }}
+                >
                 <thead>
                   <tr style={{ background: "#f1f5f9", textAlign: "left" }}>
                     <th style={{ padding: "7px 10px", borderBottom: "1px solid #cbd5e1", fontSize: 10 }}>
@@ -481,21 +454,12 @@ function renderDocumentSheet(d: ViewerDoc) {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           ) : null}
 
           {d.extraRows && d.extraRows.length > 0 ? (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: 8,
-                background: "#f8fafc",
-                border: "1px solid #e2e8f0",
-                borderRadius: 8,
-                padding: "10px 14px",
-              }}
-            >
+            <div className="fdoc-two-col fdoc-meta-box" style={{ gap: 8 }}>
               {d.extraRows.map((r, i) => (
                 <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11 }}>
                   <span style={{ color: "#64748b", fontWeight: 600 }}>{r.label}:</span>
@@ -514,16 +478,7 @@ function renderDocumentSheet(d: ViewerDoc) {
             referred to AACCSA Arbitration in Addis Ababa with final award enforcement.
           </div>
 
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "flex-end",
-              gap: 16,
-              paddingTop: 10,
-              borderTop: "1px dashed #cbd5e1",
-            }}
-          >
+          <div className="fdoc-sign-row">
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 9.5, fontWeight: 800, color: "#0b7a4b" }}>
                 <CheckCircle2 size={10} style={{ verticalAlign: "middle", marginRight: 4 }} />
@@ -623,17 +578,7 @@ function renderDocumentSheet(d: ViewerDoc) {
         </div>
 
         <div style={{ padding: "16px 24px", display: "flex", flexDirection: "column", gap: 12 }}>
-          <div
-            style={{
-              background: "#f8fafc",
-              border: "1px solid #e2e8f0",
-              borderRadius: 8,
-              padding: "12px 14px",
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: 10,
-            }}
-          >
+          <div className="fdoc-two-col fdoc-meta-box" style={{ padding: "12px 14px", gap: 10 }}>
             <div>
               <div style={{ fontSize: 9.5, fontWeight: 800, color: "#64748b" }}>
                 WITHHOLDING AGENT (ግብር ቆራጭ)
@@ -896,7 +841,7 @@ export default function EvidenceViewer({
 
   if (!d) return null;
 
-  const onMove = (e: RMouseEvent) => {
+  const onMove = (e: RPointerEvent) => {
     if (!drag) return;
     setPos({ x: e.clientX - drag.sx, y: e.clientY - drag.sy });
   };
@@ -962,19 +907,21 @@ export default function EvidenceViewer({
       </div>
       <div
         className={`viewer-stage ${drag ? "dragging" : ""}`}
-        onMouseMove={onMove}
-        onMouseUp={onUp}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
         onMouseLeave={onUp}
       >
         {docs.length > 1 ? (
           <>
-            <button className="nav-arrow prev" disabled={idx === 0} onClick={() => nav(-1)}>
+            <button className="nav-arrow prev" disabled={idx === 0} onClick={() => nav(-1)} aria-label="Previous document">
               <ChevronLeft size={26} />
             </button>
             <button
               className="nav-arrow next"
               disabled={idx === docs.length - 1}
               onClick={() => nav(1)}
+              aria-label="Next document"
             >
               <ChevronRight size={26} />
             </button>
@@ -985,8 +932,9 @@ export default function EvidenceViewer({
           style={{
             transform: `translate(${pos.x}px,${pos.y}px) scale(${scale}) rotate(${rot}deg)`,
             cursor: drag ? "grabbing" : "grab",
+            touchAction: "none",
           }}
-          onMouseDown={(e) => {
+          onPointerDown={(e) => {
             e.preventDefault();
             setDrag({ sx: e.clientX - pos.x, sy: e.clientY - pos.y });
           }}

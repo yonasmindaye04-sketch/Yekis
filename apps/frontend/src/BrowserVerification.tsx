@@ -470,8 +470,8 @@ export function BrowserVerification() {
           style={{
             display: "grid",
             gridTemplateColumns: showTier2
-              ? "repeat(auto-fit, minmax(220px, 1fr))"
-              : "repeat(auto-fit, minmax(260px, 1fr))",
+              ? "repeat(auto-fit, minmax(min(100%, 200px), 1fr))"
+              : "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
             gap: 12,
           }}
         >

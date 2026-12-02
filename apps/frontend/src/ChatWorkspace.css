@@ -6,6 +6,7 @@
   display: grid;
   grid-template-columns: 290px minmax(0, 1fr);
   height: calc(100vh - 150px);
+  height: calc(100dvh - 150px);
   min-height: 560px;
   max-height: 940px;
   background: var(--color-bg-elevated);
@@ -15,10 +16,10 @@
   box-shadow: var(--shadow-card-light, 0 4px 24px rgba(0, 0, 0, 0.04));
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1024px) {
   .chat-workspace {
     grid-template-columns: 1fr;
-    height: calc(100vh - 140px);
+    height: calc(100dvh - 156px);
   }
   .chat-sidebar-hidden-mobile {
     display: none !important;
@@ -349,9 +350,13 @@
   padding: 4px;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1024px) {
   .chat-mobile-back {
     display: flex;
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
   }
 }
 
@@ -1252,8 +1257,12 @@
   border-radius: 16px;
   width: 100%;
   max-width: 520px;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.2);
   overflow: hidden;
+  overscroll-behavior: contain;
   animation: modalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -1296,12 +1305,19 @@
   color: var(--color-text-tertiary);
   cursor: pointer;
   padding: 2px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .chat-modal-body {
   padding: 20px;
-  max-height: 65vh;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .chat-modal-footer {
@@ -1556,7 +1572,7 @@
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .summary-grid,
   .deal-grid {
     grid-template-columns: 1fr;

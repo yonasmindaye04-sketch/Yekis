@@ -128,6 +128,8 @@
 /* ── Shell Framing Variants (Sidebar / Inset / Floating) ────────────────── */
 .platform-shell.sh-shell {
   min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
   background: var(--color-bg);
   color: var(--color-text);
   display: grid;
@@ -3367,6 +3369,8 @@ dialog.sh-kanban-dialog::backdrop {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid var(--color-border);
@@ -4163,8 +4167,8 @@ dialog.sh-kanban-dialog::backdrop {
   }
 
   .sh-filter-card-actions .sh-clear-input {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 44px;
+    min-height: 44px;
   }
 
   /* Ethiopian Fiscal Calendar */
@@ -4244,6 +4248,11 @@ dialog.sh-kanban-dialog::backdrop {
     width: 100% !important;
     min-height: 44px;
     padding: 10px 12px !important;
+  }
+
+  .platform-shell.sh-shell .workspace-sidebar-foot .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   /*
@@ -4395,9 +4404,28 @@ dialog.sh-kanban-dialog::backdrop {
   .sh-dashboard-wrap textarea,
   .sh-search-input-wrap input,
   .sh-select,
-  .sh-form-field input {
+  .sh-form-field input,
+  .sh-pcd-field input,
+  .sh-pcd-field textarea,
+  .sh-pcd-field select,
+  .sh-cmd-input-row input {
     font-size: 16px !important;
     min-height: 44px;
+  }
+
+  .sh-pcd-avatar-cam-btn {
+    min-width: 44px;
+    min-height: 44px;
+    right: -6px;
+    bottom: -6px;
+  }
+
+  .sh-pcd-text-btn,
+  .sh-pcd-check-pill,
+  .sh-pcd-skill-tag {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
   }
 
   /* Hybrid Table / Card View on Mobile */
@@ -4426,9 +4454,9 @@ dialog.sh-kanban-dialog::backdrop {
 
   .sh-search-input-wrap {
     flex: 0 0 auto !important;
-    height: 38px !important;
-    min-height: 38px !important;
-    max-height: 38px !important;
+    min-height: 44px !important;
+    height: auto !important;
+    max-height: none !important;
     min-width: 0 !important;
     max-width: 100% !important;
     width: 100% !important;
@@ -4490,8 +4518,9 @@ dialog.sh-kanban-dialog::backdrop {
   }
 
   .milestone-row .workflow-actions .sh-btn {
-    flex: 1 1 100%;
-    min-height: 42px;
+    flex: 1 1 calc(50% - 4px);
+    min-width: 120px;
+    min-height: 44px;
   }
 
   /* Mobile Stage-Tab Kanban */
@@ -5032,6 +5061,44 @@ dialog.sh-kanban-dialog::backdrop {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  .sh-pcd-grid-2,
+  .sh-reminder-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .sh-sheet-footer,
+  .sh-kanban-dialog-footer {
+    flex-direction: column-reverse !important;
+    align-items: stretch !important;
+  }
+
+  .sh-sheet-footer > button,
+  .sh-sheet-footer > a,
+  .sh-kanban-dialog-footer > button,
+  .sh-kanban-dialog-footer > a {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .sh-dropdown-menu {
+    max-width: calc(100dvw - 32px);
+  }
+
+  .sh-table-header-actions .sh-dropdown-menu {
+    left: 0;
+    right: auto;
+  }
+
+  .sh-cmd-footer {
+    display: none;
+  }
+
+  dialog.sh-confirm-dialog {
+    margin: auto;
+    max-height: 90dvh;
   }
 }
 

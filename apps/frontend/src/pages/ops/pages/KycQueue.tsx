@@ -361,7 +361,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                 <select
                   className="sel"
                   id="kyc-reason"
-                  style={{ flex: 1, minWidth: 220 }}
+                  style={{ flex: "1 1 220px", minWidth: 0 }}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                 >

@@ -1074,7 +1074,7 @@ export function AboutPage({ onNavigate, onStart }: AboutPageProps) {
                 </div>
               ) : (
                 <>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  <div className="cs-contact-row-2">
                     <input
                       type="text"
                       required

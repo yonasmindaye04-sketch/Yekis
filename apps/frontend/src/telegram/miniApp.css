@@ -347,8 +347,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 999px;
   border: 1px solid var(--color-border-subtle, #384b55);
   background: var(--color-bg-elevated, #121c23);
@@ -365,6 +367,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 44px;
   padding: 8px 12px;
   border-radius: 8px;
   border: 1px solid var(--color-border-subtle, #384b55);
@@ -381,7 +384,7 @@
 
 /* Telegram Mini App Onboarding / Home Layout & Space Management */
 .welcome-screen {
-  padding: 38px 22px 52px !important; /* Ample header and footer breathing space */
+  padding: max(38px, env(safe-area-inset-top, 0px)) 16px max(52px, env(safe-area-inset-bottom, 0px)) !important;
   min-height: 100vh;
   min-height: 100dvh;
   box-sizing: border-box;
@@ -401,10 +404,10 @@
 
 /* Telegram Mini App Space Ergonomics & Layout Optimization */
 .mini-platform-shell .platform-topbar {
-  padding: 12px 14px 10px;
+  padding: max(12px, env(safe-area-inset-top, 0px)) 14px 10px;
 }
 .mini-platform-shell .platform-content {
-  padding: 12px 12px 84px;
+  padding: 12px 12px calc(84px + env(safe-area-inset-bottom, 0px));
 }
 .mini-platform-shell .overview-hero {
   padding: 16px 14px;
@@ -448,6 +451,37 @@
   padding: 14px 12px;
   border-radius: 12px;
   margin-bottom: 12px;
+}
+
+.mini-checkout-rail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.mini-checkout-rail-grid .payment-account {
+  min-width: 0;
+  min-height: 44px;
+}
+
+.mini-kyc-upload-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+@media (max-width: 480px) {
+  .mini-kyc-upload-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 340px) {
+  .mini-checkout-rail-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 

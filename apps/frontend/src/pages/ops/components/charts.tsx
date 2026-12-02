@@ -24,6 +24,7 @@ export const useChartTip = () => useContext(ChartTipContext);
 const tipProps = (tip: ChartTipApi, text: string) => ({
   onMouseMove: (e: RMouseEvent) => tip.show(text, e.clientX, e.clientY),
   onMouseLeave: () => tip.hide(),
+  onClick: (e: RMouseEvent) => tip.show(text, e.clientX, e.clientY),
 });
 
 /* ── sparkline (stat cards) ── */

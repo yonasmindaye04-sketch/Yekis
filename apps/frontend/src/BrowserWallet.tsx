@@ -1397,19 +1397,21 @@ export function BrowserWallet({
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 8,
                     padding: "8px 12px",
                     background: "var(--color-bg-subtle)",
                     borderRadius: 8,
                     fontSize: "0.82rem",
                   }}
                 >
-                  <span>
+                  <span style={{ minWidth: 0, wordBreak: "break-word" }}>
                     Selected: <strong>{topUpRail === "TELEBIRR" ? "Telebirr (0910 011 818)" : topUpRail === "CBE_BIRR" ? "CBE Bank (1000300802428)" : "M-Pesa (0716 356 515 - Till 882199)"}</strong>
                   </span>
                   <button
                     type="button"
                     className="btn-secondary"
-                    style={{ fontSize: "0.76rem", padding: "4px 8px", display: "flex", alignItems: "center", gap: 4 }}
+                    style={{ fontSize: "0.78rem", padding: "6px 10px", display: "inline-flex", alignItems: "center", gap: 4 }}
                     onClick={() =>
                       copyAccountToClipboard(
                         topUpRail === "TELEBIRR" ? "0910011818" : topUpRail === "CBE_BIRR" ? "1000300802428" : "0716356515",

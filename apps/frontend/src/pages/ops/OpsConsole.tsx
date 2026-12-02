@@ -248,6 +248,16 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
     toastTimer.current = window.setTimeout(() => setToastMsg(null), 3200);
   }, []);
 
+  /* Lock background scroll when mobile drawer is open, and close on Escape. */
+  useEffect(() => {
+    if (!sidebarOpen || !isNarrow) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [sidebarOpen, isNarrow]);
+
   /* Ctrl/⌘+K — palette toggle + Escape to close mobile sidebar drawer */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

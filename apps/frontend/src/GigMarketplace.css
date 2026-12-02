@@ -750,7 +750,8 @@
 .afro-seller-name-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .afro-seller-name {
@@ -1494,6 +1495,17 @@
 
   .afro-pkg-specs {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1024px), (pointer: coarse) {
+  .afro-cat-back-crumb {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .afro-breadcrumb-dropdown-trigger {
+    min-height: 44px;
   }
 }
 

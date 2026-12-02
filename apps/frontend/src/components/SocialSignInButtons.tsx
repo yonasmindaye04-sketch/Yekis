@@ -600,8 +600,8 @@ export function SocialSignInButtons({ onAuthed, role }: SocialSignInButtonsProps
             onClick={startGoogle}
             disabled={busy !== null}
             style={{
-              width: 36,
-              height: 36,
+              width: 44,
+              height: 44,
               borderRadius: "50%",
               border: "1px solid var(--color-border)",
               background: "#ffffff",
@@ -662,8 +662,8 @@ export function SocialSignInButtons({ onAuthed, role }: SocialSignInButtonsProps
             onClick={startTelegram}
             disabled={busy !== null}
             style={{
-              width: 36,
-              height: 36,
+              width: 44,
+              height: 44,
               borderRadius: "50%",
               border: "1px solid var(--color-border)",
               background: "#ffffff",
@@ -692,8 +692,8 @@ export function SocialSignInButtons({ onAuthed, role }: SocialSignInButtonsProps
             onClick={startApple}
             disabled={busy !== null}
             style={{
-              width: 36,
-              height: 36,
+              width: 44,
+              height: 44,
               borderRadius: "50%",
               border: "1px solid var(--color-border)",
               background: "#ffffff",
@@ -752,7 +752,10 @@ export function SocialSignInButtons({ onAuthed, role }: SocialSignInButtonsProps
               border: "1px solid var(--color-border)",
               borderRadius: "16px",
               width: "min(100%, 420px)",
-              padding: "24px 28px",
+              maxHeight: "90dvh",
+              overflowY: "auto",
+              overscrollBehavior: "contain",
+              padding: "clamp(18px, 4vw, 28px)",
               boxShadow: "0 16px 36px rgba(0,0,0,0.3)",
               display: "flex",
               flexDirection: "column",
@@ -767,13 +770,17 @@ export function SocialSignInButtons({ onAuthed, role }: SocialSignInButtonsProps
               onClick={() => setShowTelegramModal(false)}
               style={{
                 position: "absolute",
-                top: 16,
-                right: 16,
+                top: 8,
+                right: 8,
                 background: "none",
                 border: "none",
                 color: "var(--color-text-secondary)",
                 cursor: "pointer",
-                padding: 4,
+                minWidth: 44,
+                minHeight: 44,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
               }}
               aria-label={copy.closeAria}
             >
@@ -851,6 +858,8 @@ export function SocialSignInButtons({ onAuthed, role }: SocialSignInButtonsProps
                   alignItems: "center",
                   justifyContent: "center",
                   gap: 8,
+                  minHeight: 44,
+                  boxSizing: "border-box",
                   padding: "10px 18px",
                   borderRadius: "10px",
                   background: "var(--color-bg)",
@@ -890,7 +899,7 @@ export function SocialSignInButtons({ onAuthed, role }: SocialSignInButtonsProps
               </p>
             )}
 
-            <div style={{ display: "flex", gap: 8, width: "100%" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, width: "100%" }}>
               <input
                 value={codeInput}
                 onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
@@ -907,14 +916,15 @@ export function SocialSignInButtons({ onAuthed, role }: SocialSignInButtonsProps
                 spellCheck={false}
                 maxLength={16}
                 style={{
-                  flex: 1,
+                  flex: "1 1 160px",
                   minWidth: 0,
+                  minHeight: 44,
                   padding: "10px 12px",
                   borderRadius: "10px",
                   border: "1px solid var(--color-border)",
                   background: "var(--color-bg)",
                   color: "var(--color-text)",
-                  fontSize: "0.9rem",
+                  fontSize: "max(16px, 0.9rem)",
                   letterSpacing: "0.08em",
                   textTransform: "uppercase",
                 }}
@@ -928,13 +938,15 @@ export function SocialSignInButtons({ onAuthed, role }: SocialSignInButtonsProps
                 }}
                 disabled={busy !== null || !codeInput.trim()}
                 style={{
+                  flex: "1 1 100px",
+                  minHeight: 44,
                   padding: "10px 16px",
                   borderRadius: "10px",
                   border: "none",
                   background: busy !== null ? "#9ca3af" : "#24A1DE",
                   color: "#fff",
                   fontWeight: 600,
-                  fontSize: "0.85rem",
+                  fontSize: "0.88rem",
                   cursor:
                     busy !== null || !codeInput.trim()
                       ? "not-allowed"

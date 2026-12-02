@@ -148,7 +148,7 @@ export default function GigModeration() {
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                 />
-                <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
                   <Button disabled={busy} onClick={() => void decide("ACTIVE")}>
                     <Check size={14} /> Approve &amp; publish
                   </Button>

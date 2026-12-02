@@ -1240,13 +1240,7 @@ export default function Overview() {
           </div>
         </section>
       ) : opsSubTab === "kanban" ? (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-            gap: 12,
-          }}
-        >
+        <div className="ops-overview-kanban-grid">
           {kanbanCols.map((col) => (
             <section key={col.id} className="sh-card" style={{ padding: 14 }}>
               <div

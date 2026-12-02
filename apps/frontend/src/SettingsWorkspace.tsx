@@ -613,7 +613,7 @@ export function SettingsWorkspace({
                   <input
                     type={showCurrentPassword ? "text" : "password"}
                     className="inp"
-                    style={{ width: "100%", paddingRight: 40 }}
+                    style={{ width: "100%", paddingRight: 46 }}
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     placeholder="Enter existing password"
@@ -623,13 +623,18 @@ export function SettingsWorkspace({
                     type="button"
                     style={{
                       position: "absolute",
-                      right: 10,
+                      right: 2,
                       top: "50%",
                       transform: "translateY(-50%)",
                       background: "none",
                       border: "none",
                       cursor: "pointer",
                       color: "var(--color-text-secondary)",
+                      minWidth: 44,
+                      minHeight: 44,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
                     }}
                     onClick={() => setShowCurrentPassword(!showCurrentPassword)}
                     aria-label="Toggle password visibility"
@@ -647,7 +652,7 @@ export function SettingsWorkspace({
                   <input
                     type={showNewPassword ? "text" : "password"}
                     className="inp"
-                    style={{ width: "100%", paddingRight: 40 }}
+                    style={{ width: "100%", paddingRight: 46 }}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Minimum 8 characters"
@@ -657,13 +662,18 @@ export function SettingsWorkspace({
                     type="button"
                     style={{
                       position: "absolute",
-                      right: 10,
+                      right: 2,
                       top: "50%",
                       transform: "translateY(-50%)",
                       background: "none",
                       border: "none",
                       cursor: "pointer",
                       color: "var(--color-text-secondary)",
+                      minWidth: 44,
+                      minHeight: 44,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
                     }}
                     onClick={() => setShowNewPassword(!showNewPassword)}
                     aria-label="Toggle password visibility"
@@ -681,7 +691,7 @@ export function SettingsWorkspace({
                   <input
                     type={showConfirmPassword ? "text" : "password"}
                     className="inp"
-                    style={{ width: "100%", paddingRight: 40 }}
+                    style={{ width: "100%", paddingRight: 46 }}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter new password"
@@ -691,13 +701,18 @@ export function SettingsWorkspace({
                     type="button"
                     style={{
                       position: "absolute",
-                      right: 10,
+                      right: 2,
                       top: "50%",
                       transform: "translateY(-50%)",
                       background: "none",
                       border: "none",
                       cursor: "pointer",
                       color: "var(--color-text-secondary)",
+                      minWidth: 44,
+                      minHeight: 44,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
                     }}
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                     aria-label="Toggle password visibility"
@@ -1026,7 +1041,7 @@ export function SettingsWorkspace({
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: 12 }}>
               {[
                 { code: "en", label: "English", sub: "English (Global)" },
                 { code: "am", label: "አማርኛ", sub: "Amharic (Ethiopia)" },
@@ -1862,7 +1877,7 @@ export function SettingsWorkspace({
                       placeholder="Enter your account password"
                       value={deactivatePassword}
                       onChange={(e) => setDeactivatePassword(e.target.value)}
-                      style={{ width: "100%", paddingRight: 40 }}
+                      style={{ width: "100%", paddingRight: 46 }}
                     />
                     <button
                       type="button"
@@ -1870,13 +1885,18 @@ export function SettingsWorkspace({
                       aria-label={showDeactivatePassword ? "Hide password" : "Show password"}
                       style={{
                         position: "absolute",
-                        right: 10,
+                        right: 2,
                         top: "50%",
                         transform: "translateY(-50%)",
                         background: "none",
                         border: 0,
                         color: "var(--color-text-secondary)",
                         cursor: "pointer",
+                        minWidth: 44,
+                        minHeight: 44,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
                       }}
                     >
                       {showDeactivatePassword ? <EyeOff size={16} /> : <Eye size={16} />}

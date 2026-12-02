@@ -218,3 +218,24 @@
   background: var(--color-primary, #10b981);
   color: #ffffff;
 }
+
+@media (max-width: 1024px), (pointer: coarse) {
+  .yk-lang-trigger,
+  .yk-lang-option,
+  .yk-lang-segmented-btn {
+    min-height: 44px;
+  }
+
+  .yk-lang-segmented {
+    flex-wrap: wrap;
+  }
+
+  .yk-lang-segmented-btn {
+    min-width: 44px;
+    padding: 8px 10px;
+  }
+
+  .yk-lang-menu {
+    max-width: calc(100dvw - 24px);
+  }
+}

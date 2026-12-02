@@ -894,7 +894,7 @@ export function FeesPage({ onNavigate, onStart }: FeesPageProps) {
             {/* Left Dark Obsidian Interactive Controls */}
             <div className="cs-calc-panel">
               <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "8px 14px", marginBottom: 10 }}>
                   <span
                     style={{
                       fontFamily: "var(--v2-font-mono)",
@@ -1058,55 +1058,57 @@ export function FeesPage({ onNavigate, onStart }: FeesPageProps) {
                   </span>
                 </div>
 
-                <table className="cs-ledger-table">
-                  <thead>
-                    <tr>
-                      <th>{copy.tableLineCol}</th>
-                      <th>{copy.tableRateCol}</th>
-                      <th style={{ textAlign: "right" }}>{copy.currencyCode}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td><strong>{copy.rowGross}</strong></td>
-                      <td>{copy.rowGrossRate}</td>
-                      <td style={{ textAlign: "right", fontFamily: "var(--v2-font-mono)", fontWeight: 700 }}>
-                        {amount.toLocaleString()} {copy.currencyCode}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>{copy.rowClientFee}</td>
-                      <td>0%</td>
-                      <td style={{ textAlign: "right", fontFamily: "var(--v2-font-mono)" }}>
-                        0 {copy.currencyCode}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>{copy.rowPlatformFee}</td>
-                      <td>−7%</td>
-                      <td style={{ textAlign: "right", fontFamily: "var(--v2-font-mono)" }}>
-                        −{calc.freelancerFee.toLocaleString()} {copy.currencyCode}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>{copy.rowVat}</td>
-                      <td>{includeVat ? "+15%" : "0%"}</td>
-                      <td style={{ textAlign: "right", fontFamily: "var(--v2-font-mono)" }}>
-                        {includeVat ? `+${calc.vatAmount.toLocaleString()} ${copy.currencyCode}` : `0 ${copy.currencyCode}`}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>{copy.rowWithholding}</td>
-                      <td>0%</td>
-                      <td style={{ textAlign: "right", fontFamily: "var(--v2-font-mono)" }}>
-                        0 {copy.currencyCode}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                <div className="cs-table-scroll" tabIndex={0} role="region" aria-label={copy.dossierTitle}>
+                  <table className="cs-ledger-table">
+                    <thead>
+                      <tr>
+                        <th>{copy.tableLineCol}</th>
+                        <th>{copy.tableRateCol}</th>
+                        <th style={{ textAlign: "right" }}>{copy.currencyCode}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><strong>{copy.rowGross}</strong></td>
+                        <td>{copy.rowGrossRate}</td>
+                        <td style={{ textAlign: "right", fontFamily: "var(--v2-font-mono)", fontWeight: 700 }}>
+                          {amount.toLocaleString()} {copy.currencyCode}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>{copy.rowClientFee}</td>
+                        <td>0%</td>
+                        <td style={{ textAlign: "right", fontFamily: "var(--v2-font-mono)" }}>
+                          0 {copy.currencyCode}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>{copy.rowPlatformFee}</td>
+                        <td>−7%</td>
+                        <td style={{ textAlign: "right", fontFamily: "var(--v2-font-mono)" }}>
+                          −{calc.freelancerFee.toLocaleString()} {copy.currencyCode}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>{copy.rowVat}</td>
+                        <td>{includeVat ? "+15%" : "0%"}</td>
+                        <td style={{ textAlign: "right", fontFamily: "var(--v2-font-mono)" }}>
+                          {includeVat ? `+${calc.vatAmount.toLocaleString()} ${copy.currencyCode}` : `0 ${copy.currencyCode}`}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>{copy.rowWithholding}</td>
+                        <td>0%</td>
+                        <td style={{ textAlign: "right", fontFamily: "var(--v2-font-mono)" }}>
+                          0 {copy.currencyCode}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
-              <div className="cs-findings-kpi-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
+              <div className="cs-findings-kpi-grid cs-findings-kpi-grid--two">
                 <div className="cs-findings-kpi" style={{ background: "#141715", color: "#fafaf7", borderRadius: 12 }}>
                   <span style={{ fontFamily: "var(--v2-font-mono)", fontSize: 10, color: "rgba(250,250,247,0.65)" }}>
                     {copy.clientDepositLabel}

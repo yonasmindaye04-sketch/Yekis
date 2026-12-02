@@ -1093,6 +1093,21 @@ dialog.pv-report-dialog::backdrop {
   }
 }
 
+@media (max-width: 860px) {
+  .pv-kpi-strip {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+    padding-block-start: 14px;
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .pv-kpi-cell {
+    padding-inline: 0;
+    border-inline-start: 0;
+  }
+}
+
 @media (max-width: 640px) {
   .pv-masthead {
     grid-template-columns: minmax(0, 1fr);
@@ -1150,7 +1165,7 @@ dialog.pv-report-dialog::backdrop {
   }
 }
 
-@media (pointer: coarse) {
+@media (max-width: 1024px), (pointer: coarse) {
   .pv-action-btn,
   .report-btn,
   .close-btn,
@@ -2125,6 +2140,21 @@ dialog.pv-report-dialog::backdrop {
   }
 }
 
+@media (max-width: 860px) {
+  .pv-kpi-strip {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+    padding-block-start: 14px;
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .pv-kpi-cell {
+    padding-inline: 0;
+    border-inline-start: 0;
+  }
+}
+
 @media (max-width: 640px) {
   .pe-grid-2,
   .pe-checklist {
@@ -2151,7 +2181,7 @@ dialog.pv-report-dialog::backdrop {
   }
 }
 
-@media (pointer: coarse) {
+@media (max-width: 1024px), (pointer: coarse) {
   .pe-btn-compact,
   .tag-toggle-btn,
   .pe-text-remove-btn,

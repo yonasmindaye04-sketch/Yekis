@@ -20,3 +20,8 @@
 }
 .ps__sub { font-size: 13px; color: var(--color-text-secondary); margin: 4px 0 0; }
 .ps__actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+@media (max-width: 640px) {
+  .ps { padding: 14px 12px; }
+  .ps__head { margin-bottom: 16px; }
+}

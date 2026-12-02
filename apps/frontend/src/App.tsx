@@ -1486,9 +1486,11 @@ export function App() {
                     background: "none",
                     border: "none",
                     color: "var(--color-primary)",
-                    fontSize: "0.82rem",
+                    fontSize: "0.85rem",
                     cursor: "pointer",
                     fontWeight: 600,
+                    minHeight: 44,
+                    padding: "6px 8px",
                   }}
                   onClick={() => {
                     const next =
@@ -1573,13 +1575,14 @@ export function App() {
                       spellCheck={false}
                       autoCapitalize="none"
                       style={{
-                        padding: "10px 42px 10px 10px",
+                        padding: "10px 44px 10px 10px",
                         borderRadius: "8px",
                         border: "1px solid var(--color-border)",
                         background: "var(--color-bg)",
                         color: "var(--color-text)",
                         width: "100%",
                         boxSizing: "border-box",
+                        fontSize: "max(16px, 1rem)",
                       }}
                     />
                     <button
@@ -1588,14 +1591,16 @@ export function App() {
                       onClick={() => setShowMobilePassword((prev) => !prev)}
                       style={{
                         position: "absolute",
-                        right: "10px",
+                        right: "2px",
                         background: "none",
                         border: "none",
                         color: "var(--color-text-secondary)",
                         cursor: "pointer",
                         display: "flex",
                         alignItems: "center",
-                        padding: "4px",
+                        justifyContent: "center",
+                        minWidth: 44,
+                        minHeight: 44,
                       }}
                     >
                       {showMobilePassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -1818,7 +1823,19 @@ export function App() {
               <div className="panel-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <h2>Job Details</h2>
                 <button
-                  style={{ background: "none", border: "none", color: "var(--color-text-secondary)", cursor: "pointer" }}
+                  type="button"
+                  aria-label="Close job details"
+                  style={{
+                    background: "none",
+                    border: "none",
+                    color: "var(--color-text-secondary)",
+                    cursor: "pointer",
+                    minWidth: 44,
+                    minHeight: 44,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
                   onClick={() => setJobDetail({ isOpen: false, job: null })}
                 >
                   <X size={20} />
@@ -1903,11 +1920,17 @@ export function App() {
                 </div>
                 <button
                   type="button"
+                  aria-label="Close checkout"
                   style={{
                     background: "none",
                     border: "none",
                     color: "var(--color-text-secondary)",
                     cursor: "pointer",
+                    minWidth: 44,
+                    minHeight: 44,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
                   }}
                   onClick={() => setTelebirrModal((prev) => ({ ...prev, isOpen: false }))}
                 >
@@ -2078,11 +2101,17 @@ export function App() {
                 </div>
                 <button
                   type="button"
+                  aria-label="Close receipt attachment"
                   style={{
                     background: "none",
                     border: "none",
                     color: "var(--color-text-secondary)",
                     cursor: "pointer",
+                    minWidth: 44,
+                    minHeight: 44,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
                   }}
                   onClick={() => setAttachingReceiptTopUpId(null)}
                 >
@@ -2159,11 +2188,18 @@ export function App() {
               >
                 <h2>Send Proposal</h2>
                 <button
+                  type="button"
+                  aria-label="Close proposal modal"
                   style={{
                     background: "none",
                     border: "none",
                     color: "var(--color-text-secondary)",
                     cursor: "pointer",
+                    minWidth: 44,
+                    minHeight: 44,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
                   }}
                   onClick={() =>
                     setProposalModal((prev) => ({ ...prev, isOpen: false }))
@@ -2815,14 +2851,7 @@ export function App() {
                             Pay with instant mobile checkout. Your wallet will be credited automatically.
                           </p>
 
-                          <div
-                            style={{
-                              display: "grid",
-                              gridTemplateColumns: "repeat(3, 1fr)",
-                              gap: 8,
-                              marginBottom: 16,
-                            }}
-                          >
+                          <div className="mini-checkout-rail-grid">
                             <button
                               type="button"
                               className={checkoutRail === "TELEBIRR" ? "payment-account selected" : "payment-account"}
@@ -3109,6 +3138,8 @@ export function App() {
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: 12,
                           marginBottom: 16,
                         }}
                       >
@@ -3126,10 +3157,10 @@ export function App() {
                             {formatRole(role)}
                           </strong>
                         </div>
-                        <div style={{ display: "flex", gap: 8 }}>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                           <button
                             className="btn-secondary"
-                            style={{ padding: "6px 12px", fontSize: "0.8rem" }}
+                            style={{ padding: "8px 12px", fontSize: "0.8rem", minHeight: 44 }}
                             onClick={() =>
                               handleSwitchRole(
                                 role === "FREELANCER" ? "CLIENT" : "FREELANCER",
@@ -3143,7 +3174,8 @@ export function App() {
                           <button
                             className="btn-secondary"
                             style={{
-                              padding: "6px 12px",
+                              padding: "8px 12px",
+                              minHeight: 44,
                               display: "inline-flex",
                               alignItems: "center",
                               gap: 6,
@@ -3180,7 +3212,7 @@ export function App() {
                           placeholder="Enter your Fayda ID number"
                         />
                       </label>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginTop: "8px" }}>
+                      <div className="mini-kyc-upload-grid">
                         <div className="flex flex-col gap-1.5">
                           <FileUploader
                             compact

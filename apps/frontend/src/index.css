@@ -703,9 +703,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
 .status-card { display: flex; align-items: center; justify-content: space-between; }
 .status-card div { display: grid; gap: 4px; }
 .status-card strong { font-size: 1.1rem; }
-.bottom-nav { position: fixed; z-index: 5; bottom: 12px; left: 50%; display: grid; grid-template-columns: repeat(5, 1fr); width: min(calc(100% - 24px), 584px); padding: 8px; gap: 4px; transform: translateX(-50%); border: 1px solid var(--color-border); border-radius: 20px; background: var(--color-bg-elevated); box-shadow: var(--shadow-lg); backdrop-filter: blur(14px); }
-.bottom-nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 4px; border: 0; border-radius: 12px; background: transparent; color: var(--color-text-secondary); transition: all 0.2s ease; }
-.bottom-nav button span { font-size: 0.68rem; font-weight: 600; white-space: nowrap; line-height: 1; text-transform: uppercase; letter-spacing: 0.02em; }
+.bottom-nav { position: fixed; z-index: 5; bottom: max(12px, env(safe-area-inset-bottom, 0px)); left: 50%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: min(calc(100% - 24px), 584px); padding: 6px; gap: 4px; transform: translateX(-50%); border: 1px solid var(--color-border); border-radius: 20px; background: var(--color-bg-elevated); box-shadow: var(--shadow-lg); backdrop-filter: blur(14px); }
+.bottom-nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 44px; padding: 8px 2px; border: 0; border-radius: 12px; background: transparent; color: var(--color-text-secondary); transition: all 0.2s ease; }
+.bottom-nav button span { font-size: clamp(0.56rem, 2.2vw, 0.68rem); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1; text-transform: uppercase; letter-spacing: 0.01em; }
 .bottom-nav button small { font-size: 0.6rem; white-space: nowrap; }
 .bottom-nav button.active { background: var(--color-primary); color: var(--color-primary-text); }
 @media (max-width: 430px) { .mini-app-shell { padding-inline: 14px; }.job-card, .milestone-card { align-items: stretch; flex-direction: column; }.job-card .btn-primary, .milestone-card .btn-primary { width: 100%; }.hero-action strong { font-size: 1.2rem; } }
@@ -1023,14 +1023,16 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
 .auth-panel input, .auth-panel select, .job-form input, .job-form select, .job-form textarea { margin: 0; background: var(--color-bg-subtle); border: 1px solid var(--color-border); }
 .auth-panel input { margin-top: 3px; }
 .segmented-control { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 3px; margin-bottom: 10px; border-radius: 10px; background: var(--color-bg-subtle); border: 1px solid var(--color-border); }
-.segmented-control button { padding: 8px; border: 0; border-radius: 7px; background: transparent; color: var(--color-text-secondary); cursor: pointer; font-weight: 600; font-size: 0.86rem; }
+.segmented-control--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.segmented-control button { padding: 8px 4px; border: 0; border-radius: 7px; background: transparent; color: var(--color-text-secondary); cursor: pointer; font-weight: 600; font-size: 0.84rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.auth-row-split { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 10px; margin-top: 4px; }
 .segmented-control button.selected { background: var(--color-primary); color: var(--color-primary-text); font-weight: 700; }
 .btn-primary.wide { width: 100%; margin-top: 12px; padding: 10px; font-size: 0.92rem; }
 .auth-switch { width: 100%; margin-top: 10px; border: 0; background: transparent; color: var(--color-primary); font-size: 0.86rem; font-weight: 600; cursor: pointer; }
 .auth-verify-hint { margin: 10px 0 0; font-size: 0.78rem; line-height: 1.5; color: var(--color-text-secondary); text-align: left; }
 .auth-footnote { margin-top: 16px; color: var(--color-text-tertiary); font-size: 0.82rem; text-align: center; }
 .form-error { padding: 8px 12px; margin-top: 8px; border: 1px solid var(--color-error); border-radius: 8px; background: var(--color-error-light); color: var(--color-error-text); font-size: 0.84rem; }
-@media (max-height: 650px) { .platform-auth { overflow-y: auto; height: auto; min-height: 100vh; scroll-timeline: --auth-scroll block; } }
+@media (max-height: 760px), (max-width: 1024px) { .platform-auth { overflow-y: auto; height: auto; min-height: 100dvh; max-height: none; scroll-timeline: --auth-scroll block; } }
 /* ── Platform Shell: browser-tab layout ───────────────────────── */
 .platform-shell {
   display: grid;
@@ -1327,15 +1329,17 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
 }
 
 @media (max-width: 640px) {
-  .platform-shell { display: flex; flex-direction: column; padding-bottom: 82px; }
+  .platform-shell { display: flex; flex-direction: column; padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
   /* Hide tab bar on mobile — use the bottom mobile nav instead */
   .platform-tab-bar { display: none; }
   .platform-topbar { padding: 20px 16px; }
   .platform-topbar h1 { font-size: 1.55rem; }
   .platform-content { padding: 20px 16px 35px; }
   .overview-hero, .wallet-hero, .job-platform-card { align-items: stretch; flex-direction: column; padding: 24px 18px; }
-  .platform-metrics { grid-template-columns: 1fr 1fr; }
-  .platform-metrics article:last-child { grid-column: 1 / -1; }
+  .platform-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .auth-row-split, .form-row-2 { grid-template-columns: 1fr !important; }
+  .auth-legal-footer { flex-direction: column; align-items: stretch; }
+  .auth-legal-footer > button { width: 100%; }
   .form-grid { grid-template-columns: 1fr; }
   .form-wide { grid-column: auto; }
   .payment-grid, .payment-grid-3, .withdraw-payment-grid, .browser-topup-fields, .withdraw-fields { grid-template-columns: 1fr !important; }
@@ -1351,7 +1355,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
     left: 0;
     display: flex;
     justify-content: stretch;
-    padding: 0;
+    padding: 0 0 env(safe-area-inset-bottom, 0px);
     border-top: 1px solid var(--color-border);
     border-radius: 0;
     background: var(--color-bg-elevated);
@@ -1895,8 +1899,17 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
   .staff-main { padding-inline: 24px; }
 }
 @media (max-width: 640px) {
-  .landing-chat-fab { right: 16px; bottom: 78px; }
+  .landing-chat-fab { right: 16px; bottom: max(20px, env(safe-area-inset-bottom, 0px)); }
   .landing-chat-fab span { display: none; }
+  .notification-popover {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: 64px;
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - 140px);
+  }
   .staff-shell { display: block; padding-bottom: 20px; }
   .staff-sidebar { display: none; }
   .staff-main { padding: 24px 16px 50px; }
@@ -2088,6 +2101,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
   width: min(100%, 380px);
   height: 520px;
   max-height: 80vh;
+  max-height: 80dvh;
   background: var(--color-bg);
   overflow: hidden;
 }
@@ -3607,13 +3621,50 @@ img, video, iframe, canvas {
   max-width: 100%;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px), (pointer: coarse) {
   /* Prevent iOS auto-zoom on form focus by ensuring >= 16px font size */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   select,
   textarea {
     font-size: max(16px, 1rem);
   }
+
+  .excel-tin-input,
+  .yk-fiscal-tin-input {
+    font-size: max(16px, 1rem) !important;
+    min-height: 44px !important;
+    height: auto !important;
+    width: 100% !important;
+    max-width: 180px;
+  }
+
+  .btn-primary,
+  .btn-secondary,
+  .tx-tab-btn,
+  .excel-chip-toggle,
+  .excel-btn-action,
+  .excel-btn-close,
+  .yk-fiscal-chip,
+  .yk-fiscal-action-btn,
+  .yk-fiscal-close-btn,
+  .bw-checkout-close-btn,
+  .segmented-control button,
+  .auth-inline-action,
+  .auth-pw-toggle,
+  .auth-consent-row button,
+  .auth-switch {
+    min-height: 44px;
+  }
+
+  .excel-btn-close,
+  .yk-fiscal-close-btn,
+  .bw-checkout-close-btn,
+  .auth-pw-toggle {
+    min-width: 44px;
+  }
+}
+
+@media (max-width: 768px) {
 
   /* Auth & Verification Responsive Stacking */
   .auth-panel {
@@ -3699,10 +3750,13 @@ dialog.yk-confirm-native-dialog::backdrop {
 
 .yk-confirm-dialog {
   width: min(100%, 480px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
   border-radius: 14px;
-  padding: 22px 24px;
+  padding: clamp(16px, 4vw, 22px) clamp(16px, 4vw, 24px);
   box-shadow: var(--shadow-xl);
   display: flex;
   flex-direction: column;
@@ -4422,7 +4476,10 @@ dialog.yk-confirm-native-dialog::backdrop {
   font-family: var(--font-mono);
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
+  word-break: break-all;
 }
 
 /* Actions Bar inside details modal */
@@ -5355,8 +5412,9 @@ dialog.yk-confirm-native-dialog::backdrop {
 
 .tx-modal-card {
   width: min(980px, 100%);
-  max-height: 92vh;
+  max-height: 90dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
   border-radius: 12px;
@@ -5364,7 +5422,7 @@ dialog.yk-confirm-native-dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 32px 36px;
+  padding: clamp(16px, 4vw, 32px) clamp(16px, 4vw, 36px);
 }
 
 .tx-modal-header {
@@ -5583,6 +5641,7 @@ dialog.bw-checkout-dialog {
   padding: 0;
   width: min(94vw, 520px);
   max-height: min(90vh, 680px);
+  max-height: min(90dvh, 680px);
   border: 1px solid var(--color-border);
   border-radius: 14px;
   background: var(--color-bg-elevated);
@@ -5607,6 +5666,7 @@ dialog.bw-checkout-dialog::backdrop {
   display: flex;
   flex-direction: column;
   max-height: min(90vh, 680px);
+  max-height: min(90dvh, 680px);
 }
 
 .bw-checkout-header {
@@ -5781,5 +5841,38 @@ dialog.bw-checkout-dialog::backdrop {
     width: 100%;
     min-height: 44px;
     justify-content: center;
+  }
+}
+
+@media (max-width: 640px) {
+  .tx-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px 12px;
+    padding: 12px;
+  }
+  .tx-amount-col {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    text-align: left;
+  }
+  .tx-actions-col {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .tx-actions-col > button,
+  .tx-actions-col > a {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .excel-sheet-top-actions {
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
+  .excel-tab-btn {
+    white-space: normal;
+    text-align: center;
   }
 }

@@ -768,12 +768,12 @@ function FullPlatformAppInner() {
   });
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(
-    () => typeof window !== "undefined" && window.innerWidth < 1024,
+    () => typeof window !== "undefined" && window.innerWidth <= 1024,
   );
 
   useEffect(() => {
     const onResize = () => {
-      const mobile = window.innerWidth < 1024;
+      const mobile = window.innerWidth <= 1024;
       setIsMobileViewport(mobile);
       if (!mobile) setMobileDrawerOpen(false);
     };
@@ -1879,7 +1879,7 @@ const loadWorkspace = async () => {
             </div>
           </div>
           {authMode === "register" && (
-            <div className="segmented-control" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+            <div className="segmented-control segmented-control--three">
               <button
                 type="button"
                 className={role === "CLIENT" ? "selected" : ""}
@@ -1927,20 +1927,12 @@ const loadWorkspace = async () => {
                     : copy.emailPlaceholder
                 }
                 required
-                style={{ padding: "8px 12px", marginTop: "3px", fontSize: "0.88rem", borderRadius: "8px" }}
+                style={{ padding: "8px 12px", marginTop: "3px", borderRadius: "8px" }}
               />
             </label>
           )}
           {authMode === "register" && (
-            <div
-              className="auth-row-split"
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1.15fr 0.85fr",
-                gap: "10px",
-                marginTop: "4px",
-              }}
-            >
+            <div className="auth-row-split">
               <label style={{ margin: 0, fontSize: "0.8rem", fontWeight: 600 }}>
                 {t.workspace.auth.phoneLabel}
                 <input
@@ -1948,7 +1940,7 @@ const loadWorkspace = async () => {
                   onChange={(event) => setPhone(event.target.value)}
                   placeholder="+251911223344"
                   required
-                  style={{ padding: "8px 12px", marginTop: "3px", fontSize: "0.88rem", borderRadius: "8px" }}
+                  style={{ padding: "8px 12px", marginTop: "3px", borderRadius: "8px" }}
                 />
               </label>
               <label style={{ margin: 0, fontSize: "0.8rem", fontWeight: 600 }}>
@@ -1958,7 +1950,7 @@ const loadWorkspace = async () => {
                   value={dateOfBirth}
                   onChange={(event) => setDateOfBirth(event.target.value)}
                   required
-                  style={{ padding: "8px 12px", marginTop: "3px", fontSize: "0.88rem", borderRadius: "8px" }}
+                  style={{ padding: "8px 12px", marginTop: "3px", borderRadius: "8px" }}
                 />
               </label>
             </div>
@@ -1972,7 +1964,7 @@ const loadWorkspace = async () => {
                 onChange={(event) => setResetToken(event.target.value)}
                 placeholder={copy.resetTokenPlaceholder}
                 required
-                style={{ padding: "8px 12px", marginTop: "3px", fontSize: "0.88rem", borderRadius: "8px" }}
+                style={{ padding: "8px 12px", marginTop: "3px", borderRadius: "8px" }}
               />
             </label>
           )}
@@ -2003,6 +1995,7 @@ const loadWorkspace = async () => {
                 {authMode === "login" && (
                   <button
                     type="button"
+                    className="auth-inline-action"
                     onClick={() => {
                       setAuthMode("forgot-password");
                       setError("");
@@ -2038,21 +2031,21 @@ const loadWorkspace = async () => {
                   style={{
                     width: "100%",
                     boxSizing: "border-box",
-                    paddingRight: "40px",
+                    paddingRight: "46px",
                     paddingLeft: "12px",
                     paddingTop: "9px",
                     paddingBottom: "9px",
                     margin: 0,
-                    fontSize: "0.88rem",
                     borderRadius: "8px",
                   }}
                 />
                 <button
                   type="button"
+                  className="auth-pw-toggle"
                   onClick={() => setShowPassword(!showPassword)}
                   style={{
                     position: "absolute",
-                    right: "12px",
+                    right: "4px",
                     top: "50%",
                     transform: "translateY(-50%)",
                     color: "var(--color-text-secondary)",
@@ -2082,10 +2075,12 @@ const loadWorkspace = async () => {
               }}
             >
               <div
+                className="auth-consent-row"
                 style={{
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
+                  flexWrap: "wrap",
                   gap: 8,
                   fontSize: "0.82rem",
                   color: "var(--color-text-secondary)",
@@ -2356,14 +2351,16 @@ const loadWorkspace = async () => {
             onClick={() => setLegalModal(null)}
           >
             <div
+              className="auth-legal-modal-card"
               style={{
                 background: "var(--color-bg-elevated)",
                 border: "1px solid var(--color-border)",
                 borderRadius: "16px",
                 width: "min(100%, 580px)",
-                maxHeight: "82vh",
+                maxHeight: "90dvh",
                 overflowY: "auto",
-                padding: "24px 28px",
+                overscrollBehavior: "contain",
+                padding: "clamp(16px, 4vw, 28px)",
                 boxShadow: "0 16px 36px rgba(0,0,0,0.3)",
               }}
               onClick={(e) => e.stopPropagation()}
@@ -2389,7 +2386,11 @@ const loadWorkspace = async () => {
                     border: "none",
                     color: "var(--color-text-secondary)",
                     cursor: "pointer",
-                    padding: 4,
+                    minWidth: 44,
+                    minHeight: 44,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
                   }}
                   aria-label={copy.closeModalAria}
                 >
@@ -2419,7 +2420,7 @@ const loadWorkspace = async () => {
                 </div>
               )}
 
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 20 }}>
+              <div className="auth-legal-footer" style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 20 }}>
                 <button
                   type="button"
                   className="btn-primary"
@@ -2427,7 +2428,7 @@ const loadWorkspace = async () => {
                     setTermsAccepted(true);
                     setLegalModal(null);
                   }}
-                  style={{ padding: "8px 18px", fontSize: "0.88rem" }}
+                  style={{ padding: "10px 18px", fontSize: "0.88rem", minHeight: 44 }}
                 >
                   {copy.agreeBtn}
                 </button>

@@ -41,7 +41,7 @@ export default function FeaturedTalent() {
           value={userId}
           onChange={(e) => setUserId(e.target.value)}
         />
-        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
           <input
             className="inp"
             placeholder="Category"

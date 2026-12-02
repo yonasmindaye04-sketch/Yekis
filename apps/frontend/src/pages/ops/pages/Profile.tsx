@@ -187,7 +187,7 @@ export default function ProfilePage() {
         title="My Profile"
         sub="How you appear to clients, and to other staff reviewing your account"
         right={
-          <div style={{ display: "flex", gap: 8 }}>
+          <div className="action-bar" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <button className="btn btn-ghost" onClick={() => void load()} disabled={saving}>
               <RefreshCw size={14} /> Refresh
             </button>
@@ -219,7 +219,7 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          <div className="grid g2" style={{ marginTop: 16, gap: 10 }}>
+          <div className="grid g2-kpi" style={{ marginTop: 16, gap: 10 }}>
             <Kv k="Profile completeness" v={`${completeness}%`} />
             <Kv k="Availability" v={draft.isAvailableForWork ? "Open to work" : "Not available"} />
           </div>
@@ -342,7 +342,7 @@ export default function ProfilePage() {
             </div>
           ) : null}
 
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
             <button
               className="btn btn-ghost"
               onClick={() => profile && setDraft(toDraft(profile))}

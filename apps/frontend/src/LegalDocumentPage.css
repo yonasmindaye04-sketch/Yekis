@@ -2,6 +2,7 @@
 
 .legal-page {
   min-height: 100vh;
+  min-height: 100dvh;
   padding-top: 112px;
   color: var(--color-text);
   background: var(--color-bg);
@@ -113,7 +114,7 @@
 .legal-toc {
   position: sticky;
   top: 112px;
-  max-height: calc(100vh - 136px);
+  max-height: calc(100dvh - 136px);
   overflow-y: auto;
   padding-right: 12px;
 }
@@ -369,5 +370,18 @@
 
   .legal-section h2 {
     gap: 10px;
+  }
+}
+
+@media (max-width: 1024px), (pointer: coarse) {
+  .legal-breadcrumbs button {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .legal-toc a {
+    min-height: 44px;
+    align-items: center;
   }
 }

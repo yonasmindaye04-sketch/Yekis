@@ -462,7 +462,7 @@ export function GigSellerDashboard() {
               />
             </label>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(115px, 1fr))", gap: 12 }}>
               <label className="gig-field">
                 <span>{gf.deliveryDaysLabel}</span>
                 <input
@@ -513,7 +513,7 @@ export function GigSellerDashboard() {
           </div>
         ))}
 
-        <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 20 }}>
           <button className="btn-primary" onClick={() => void save()} disabled={saving}>
             {saving
               ? copy.savingBtn
@@ -693,7 +693,7 @@ export function GigSellerDashboard() {
                       · {copy.packagesCount((g.packages ?? []).length)}
                     </span>
 
-                    <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+                    <span style={{ marginLeft: "auto", display: "flex", flexWrap: "wrap", gap: 8 }}>
                       <button className="btn-secondary" onClick={() => startEdit(g)}>
                         {gf.editBtn}
                       </button>

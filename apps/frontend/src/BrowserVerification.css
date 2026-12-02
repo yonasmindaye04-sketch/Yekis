@@ -961,7 +961,9 @@
   }
   .idv-header-side {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
+    gap: 8px;
     padding-top: 0;
   }
   .idv-grid {
@@ -977,6 +979,17 @@
   .idv-consent {
     max-width: none;
     text-align: center;
+  }
+}
+
+@media (max-width: 1024px), (pointer: coarse) {
+  .idv-file-actions .replace {
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+  .idv-file-actions .remove {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 

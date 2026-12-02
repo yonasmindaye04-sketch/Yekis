@@ -186,7 +186,7 @@ export function TelegramAuthPage({ onAuthed, botUsername }: TelegramAuthPageProp
         alignItems: "center",
         justifyContent: "center",
         background: "var(--color-bg)",
-        padding: "24px",
+        padding: "16px",
       }}
     >
       <div
@@ -195,7 +195,7 @@ export function TelegramAuthPage({ onAuthed, botUsername }: TelegramAuthPageProp
           background: "var(--color-bg-elevated)",
           border: "1px solid var(--color-border)",
           borderRadius: "20px",
-          padding: "36px 32px",
+          padding: "clamp(20px, 5vw, 36px) clamp(16px, 5vw, 32px)",
           boxShadow: "0 8px 32px rgba(0,0,0,0.12)",
           display: "flex",
           flexDirection: "column",
@@ -292,12 +292,13 @@ export function TelegramAuthPage({ onAuthed, botUsername }: TelegramAuthPageProp
               disabled={status === "loading"}
               style={{
                 width: "100%",
+                minHeight: 48,
                 padding: "13px 14px",
                 borderRadius: "12px",
                 border: "1.5px solid var(--color-border)",
                 background: "var(--color-bg)",
                 color: "var(--color-text)",
-                fontSize: "1.05rem",
+                fontSize: "max(16px, 1.05rem)",
                 letterSpacing: "0.12em",
                 textTransform: "uppercase",
                 textAlign: "center",
@@ -312,6 +313,7 @@ export function TelegramAuthPage({ onAuthed, botUsername }: TelegramAuthPageProp
               disabled={status === "loading" || !code.trim()}
               style={{
                 width: "100%",
+                minHeight: 48,
                 padding: "13px",
                 borderRadius: "12px",
                 border: "none",
@@ -337,6 +339,9 @@ export function TelegramAuthPage({ onAuthed, botUsername }: TelegramAuthPageProp
             style={{
               display: "inline-flex",
               alignItems: "center",
+              justifyContent: "center",
+              minHeight: 44,
+              padding: "8px 12px",
               gap: 7,
               color: "#24A1DE",
               fontWeight: 600,
