@@ -37,7 +37,12 @@
   box-shadow: 1px 0 0 rgba(0, 0, 0, 0.07);
   backdrop-filter: blur(16px) saturate(140%);
   background: var(--color-bg);
-  height: 100%;
+  /* The grid row stretches this panel to the card's height. `height: 100%`
+     used to cancel that stretch (a specified height opts out of grid stretch)
+     and then resolve against the auto-sized row as `auto`, so the thread list
+     collapsed to one clipped row. */
+  height: auto;
+  min-height: 0;
   min-width: 0;
   overflow: hidden;
 }
@@ -315,7 +320,9 @@
 .chat-window {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  /* Same as .chat-sidebar: stretch, do not opt out of it with a percentage. */
+  height: auto;
+  min-height: 0;
   background: var(--color-bg-elevated);
   position: relative;
   min-width: 0;

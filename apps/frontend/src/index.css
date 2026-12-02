@@ -1368,14 +1368,36 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
     min-height: 56px;
     flex: 1;
     border: 0;
-    border-top: 2px solid transparent;
     border-radius: 0;
     background: transparent;
     color: var(--color-text-secondary);
-    transition: color 0.15s ease, border-color 0.15s ease;
+    transition: color 0.15s ease;
+  }
+  /* Active indicator: the same short underline the Settings tab bar uses
+     (2px, inset from the tab edges, grows from the centre) instead of a
+     rounded top border that hugged the button's radius and read as a stray
+     arc. Drawn with a border, not a background: forced-colors mode drops
+     backgrounds and would leave the active tab unmarked. */
+  .platform-mobile-nav button::after {
+    content: "";
+    position: absolute;
+    inset-inline: 14%;
+    top: 0;
+    height: 0;
+    border-block-start: 2px solid var(--color-primary);
+    border-radius: 2px 2px 0 0;
+    transform: scaleX(0);
+    transform-origin: center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .platform-mobile-nav button::after {
+      transition: transform 220ms ease;
+    }
+  }
+  .platform-mobile-nav button.active::after {
+    transform: scaleX(1);
   }
   .platform-mobile-nav button.active {
-    border-top-color: var(--color-primary);
     color: var(--color-primary);
     background: transparent;
   }
@@ -1951,7 +1973,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
 .chat-empty h2 { font-size: 1.2rem; color: var(--color-text); }
 .chat-empty p { color: var(--color-text-secondary); font-size: 0.92rem; }
 .chat-error { position: absolute; right: 16px; bottom: 75px; left: 16px; padding: 9px 12px; border: 1px solid var(--color-error); border-radius: 7px; background: var(--color-error-light); color: var(--color-error-text); font-size: 0.90rem; }
-@media (max-width: 720px) { .chat-workspace { grid-template-columns: 1fr; min-height: 650px; }.chat-sidebar { max-height: 235px; overflow: auto; border-right: 0; border-bottom: 1px solid var(--color-border); }.chat-sidebar-heading { padding: 15px; }.chat-conversation { padding: 10px 15px; }.chat-thread { min-height: 400px; }.chat-message { max-width: 88%; } }
+@media (max-width: 720px) { .chat-workspace { grid-template-columns: 1fr; min-height: 650px; }/* One pane at a time on a phone (the other is display:none), so the thread list
+     fills the card and scrolls internally. The old `max-height: 235px` cap came
+     from a layout where both panes were stacked, and it clipped the list to a
+     single cut-off row. */
+  .chat-sidebar { overflow: hidden; border-right: 0; border-bottom: 1px solid var(--color-border); }.chat-sidebar-heading { padding: 15px; }.chat-conversation { padding: 10px 15px; }.chat-thread { min-height: 400px; }.chat-message { max-width: 88%; } }
 
 /* End-to-end marketplace workflow */
 .workflow-stack { display: grid; gap: 16px; }

@@ -2734,10 +2734,9 @@ const loadWorkspace = async () => {
             </div>
           </div>
 
-          <div
-            className="topbar-actions sh-topbar-right"
-            style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}
-          >
+          {/* Spacing/alignment lives in .sh-topbar-right (shadcn-dashboard.css) so
+              the phone and tablet breakpoints can retune the row's gap. */}
+          <div className="topbar-actions sh-topbar-right">
             <WorkspaceCommandPalette
               onNavigateView={(v) => navigateToView(v as View)}
               onSwitchRoleMode={basePlatformRole === "BOTH" ? switchDualRoleMode : undefined}
