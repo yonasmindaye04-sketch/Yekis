@@ -49,7 +49,7 @@ export default function Monitoring() {
           tone="b-red"
           icon={XCircle}
           strong="Ledger: MISMATCH"
-          rest={`— debits ${fmt(data.ledger.dr)} · credits ${fmt(data.ledger.cr)}`}
+          rest={`— debits ${fmt(data.ledger.dr)} · credits ${fmt(data.ledger.cr)} · discrepancy ${fmt(Math.abs(data.ledger.dr - data.ledger.cr))}`}
         />
       )}
       <div style={{ fontSize: 12, color: "var(--ops-text-3)", marginTop: 4, fontWeight: 600 }}>

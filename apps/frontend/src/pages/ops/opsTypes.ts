@@ -83,6 +83,22 @@ export interface FeeConfiguration {
   clientFeeRate: number;
   providerFeeRate: number;
   withholdingEnabled: boolean;
+  partialSplitEnabled?: boolean;
+}
+
+export interface DisputeSplitPreview {
+  disputedAmountMinor: number;
+  outcome: DisputeOutcome;
+  freelancerSharePct: number | null;
+  freelancerGrossMinor: number;
+  clientRefundMinor: number;
+  platformFeeMinor: number;
+  providerFeeMinor: number;
+  totalFeeMinor: number;
+  withholdingTaxMinor: number;
+  freelancerNetMinor: number;
+  freelancerFeeRate: number;
+  providerFeeRate: number;
 }
 
 export interface Payout {
@@ -233,15 +249,33 @@ export interface LedgerBundle {
   integrity: { dr: number; cr: number; bal: boolean; entries: number; journals: number };
 }
 
+export type ReconReason = "PAID_NOT_HELD" | "AMOUNT_VARIANCE" | "PENDING_OVERDUE";
+
 export interface ReconRow {
   id: string;
   txId: string;
   provider: Rail;
   amt: number;
+  expectedMinor?: number | null;
   rec: ReconStatus;
   diff: number | null;
+  reasons?: ReconReason[];
+  isException?: boolean;
   esc: MilestoneState;
   created?: string;
+}
+
+export interface ReconSummary {
+  totalCount: number;
+  matchedCount: number;
+  mismatchCount: number;
+  pendingCount: number;
+  failedCount: number;
+  exceptionCount: number;
+  totalAbsoluteVarianceMinor: number;
+  exceptions: ReconRow[];
+  staleThresholdHours: number;
+  computedAt: string;
 }
 
 export interface RiskFlag {
@@ -279,6 +313,7 @@ export interface ReportsBundle {
     refunded: number;
     payouts: number;
     fees: number;
+    disbursementFees?: number;
     wh: number;
     failPay: number;
     failPo: number;
@@ -292,9 +327,10 @@ export interface ReportsBundle {
     flags: number;
   };
   feeConfiguration?: FeeConfiguration;
+  reconSummary?: ReconSummary;
   series: {
     volume12: Series;
-    railMonthly: { labels: string[]; telebirr: number[]; cbe: number[]; mpesa: number[] };
+    railMonthly: { labels: string[]; telebirr: number[]; cbe: number[]; mpesa: number[]; legacy?: number[] };
     categoryDone: { label: string; value: number; volumeMinor?: number; color: string }[];
   };
 }
@@ -321,7 +357,7 @@ export interface ViewerDoc {
   id?: string;
   url?: string;
   t: string;
-  k: "id-front" | "id-back" | "tin" | "license" | "selfie" | "deliverable";
+  k: "id-front" | "id-back" | "tin" | "license" | "selfie" | "deliverable" | "receipt";
   name?: string;
   doc?: string;
   tin?: string;
@@ -378,7 +414,9 @@ export interface KycItem {
 export type KycDecision = "VERIFIED" | "REJECTED" | "CLEARER";
 
 export interface EvidenceMsg {
-  side: "client" | "freelancer";
+  side: "client" | "freelancer" | "mediator";
+  roleLabel?: string;
+  internal?: boolean;
   s: string;
   at: string;
 }
@@ -457,8 +495,24 @@ export interface ProfileReport {
 /* ── Aggregates ── */
 export interface OverviewBundle {
   metrics: Metrics;
+  restricted?: {
+    contracts?: boolean;
+    escrow?: boolean;
+    payouts?: boolean;
+    disputes?: boolean;
+    kyc?: boolean;
+    support?: boolean;
+    payments?: boolean;
+    topUps?: boolean;
+    audit?: boolean;
+    reconciliation?: boolean;
+    ledgerIntegrity?: boolean;
+  };
+  ledgerRestricted?: boolean;
   feeConfiguration?: FeeConfiguration;
   collectedFeesMinor?: number;
+  disbursementFeesMinor?: number;
+  reconSummary?: ReconSummary | null;
   activity: ActivityEvent[];
   health: HealthState;
   escrows: Escrow[];
@@ -496,3 +550,83 @@ export interface OpsBadges {
   /** Wallet top-ups pending receipt review. */
   receipts: number;
 }
+
+/* ── Telegram broadcasts ─────────────────────────────────────────────── */
+
+export type BroadcastAudience =
+  | "ALL"
+  | "CLIENTS"
+  | "FREELANCERS"
+  | "STAFF"
+  | "KYC_VERIFIED";
+
+export type BroadcastStatus =
+  | "DRAFT"
+  | "SENDING"
+  | "SENT"
+  | "PARTIAL"
+  | "FAILED"
+  | "CANCELLED";
+
+export interface BroadcastAudienceOption {
+  audience: BroadcastAudience;
+  label: string;
+  description: string;
+  /** Reachable members right now: linked chat, active, not a guest. */
+  recipients: number;
+}
+
+export interface BroadcastAuthor {
+  id: string;
+  email: string;
+  displayName: string | null;
+}
+
+export interface BroadcastDeliveryRow {
+  id: string;
+  userId: string;
+  chatId: string;
+  status: "SENT" | "FAILED";
+  error: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  user?: { id: string; email: string; displayName: string | null } | null;
+}
+
+export interface BroadcastSummary {
+  id: string;
+  name: string;
+  heading: string | null;
+  body: string;
+  imageUrl: string | null;
+  linkUrl: string | null;
+  linkLabel: string | null;
+  audience: BroadcastAudience;
+  status: BroadcastStatus;
+  recipientCount: number;
+  deliveredCount: number;
+  failedCount: number;
+  lastError: string | null;
+  queuedAt: string | null;
+  startedAt: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: BroadcastAuthor;
+  sentBy: BroadcastAuthor | null;
+}
+
+export interface BroadcastDetail extends BroadcastSummary {
+  deliveries: BroadcastDeliveryRow[];
+  /** Total failures, even beyond the 100 delivery rows carried above. */
+  failureCount: number;
+}
+
+export interface BroadcastList {
+  items: BroadcastSummary[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
+

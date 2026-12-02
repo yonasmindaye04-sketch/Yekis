@@ -5,7 +5,7 @@
    POST /admin/users/:id/suspend · /unsuspend · /force-kyc-rereview
    ──────────────────────────────────────────────────────────────────────── */
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -55,46 +55,54 @@ export default function UsersPage() {
   const [detailErr, setDetailErr] = useState<string | null>(null);
   const [suspendPromptOpen, setSuspendPromptOpen] = useState(false);
   const [suspendReason, setSuspendReason] = useState("");
+  const rowsRef = useRef(rows);
+  const detailIdRef = useRef(detailId);
+  useEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
+  useEffect(() => {
+    detailIdRef.current = detailId;
+  }, [detailId]);
 
-  const openDetail = useCallback(
-    async (id: string) => {
-      setDetailId(id);
+  const openDetail = useCallback(async (id: string) => {
+    const switchingUser = detailIdRef.current !== id;
+    setDetailId(id);
+    if (switchingUser) {
       setDetail(null);
-      setDetailBusy(true);
-      setDetailErr(null);
       setSuspendPromptOpen(false);
       setSuspendReason("");
-      try {
-        const raw = await opsApi.userDetail(id);
-        setDetailRaw(raw);
-        const row = rows.find((u) => u.id === id);
-        if (row) {
-          setDetail(withUserDetail(row, raw));
-        } else if (raw?.user) {
-          const fallbackRow: User = {
-            id: raw.user.id,
-            ucid: (raw.user as { ucid?: string }).ucid ?? `YEK-${raw.user.id.slice(-4).toUpperCase()}`,
-            email: raw.user.email,
-            phone: raw.user.phone,
-            name: raw.user.displayName ?? "",
-            role: (raw.user as { role?: User["role"] }).role ?? "FREELANCER",
-            kyc: "PENDING",
-            created: (raw.user as { createdAt?: string }).createdAt ?? new Date().toISOString(),
-            suspended: Boolean((raw.user as { isSuspended?: boolean }).isSuspended),
-            completeness: raw.user.profileCompleteness ?? 0,
-            wallet: 0,
-            act: { jobs: 0, props: 0, cClient: 0, cFree: 0, gigs: 0, orders: 0 },
-          };
-          setDetail(withUserDetail(fallbackRow, raw));
-        }
-      } catch (e) {
-        setDetailErr(e instanceof Error ? e.message : "Could not load profile");
-      } finally {
-        setDetailBusy(false);
+    }
+    setDetailBusy(true);
+    setDetailErr(null);
+    try {
+      const raw = await opsApi.userDetail(id);
+      setDetailRaw(raw);
+      const row = rowsRef.current.find((u) => u.id === id);
+      if (row) {
+        setDetail(withUserDetail(row, raw));
+      } else if (raw?.user) {
+        const fallbackRow: User = {
+          id: raw.user.id,
+          ucid: raw.user.ucid ?? `YEK-${raw.user.id.slice(-4).toUpperCase()}`,
+          email: raw.user.email,
+          phone: raw.user.phone,
+          name: raw.user.displayName ?? "",
+          role: raw.user.role ?? "FREELANCER",
+          kyc: "PENDING",
+          created: raw.user.createdAtIso ?? raw.user.createdAt ?? new Date().toISOString(),
+          suspended: Boolean(raw.user.isSuspended),
+          completeness: raw.user.profileCompleteness ?? 0,
+          wallet: 0,
+          act: { jobs: 0, props: 0, cClient: 0, cFree: 0, gigs: 0, orders: 0 },
+        };
+        setDetail(withUserDetail(fallbackRow, raw));
       }
-    },
-    [rows],
-  );
+    } catch (e) {
+      setDetailErr(e instanceof Error ? e.message : "Could not load profile");
+    } finally {
+      setDetailBusy(false);
+    }
+  }, []);
 
   const closeDetail = useCallback(() => {
     setDetailId(null);
@@ -130,7 +138,7 @@ export default function UsersPage() {
         );
       }
       reload();
-      if (detailId === u.id) void openDetail(u.id);
+      if (detailIdRef.current === u.id) await openDetail(u.id);
     } catch (e) {
       toast(e instanceof Error ? e.message : "Action failed");
     }

@@ -368,6 +368,13 @@ const EnvSchema = z.object({
     .default("false")
     .transform((v) => v === "true"),
 
+  // Containment feature flag for Partial Split dispute settlements (OPS-01).
+  // Defaults OFF until explicitly enabled.
+  PARTIAL_SPLIT_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+
   // Withholding tax thresholds/rates — confirm with accountant before changing
   WITHHOLDING_THRESHOLD_MINOR: z.coerce.number().default(1000000), // 10,000 ETB in cents
   WITHHOLDING_RATE_WITH_TIN: z.coerce.number().default(0.03),
@@ -396,6 +403,9 @@ const EnvSchema = z.object({
   PAYMENT_RECONCILE_STALE_MINUTES: z.coerce.number().default(5),
   PAYMENT_RECONCILE_GIVE_UP_HOURS: z.coerce.number().default(3),
   PAYMENT_RECONCILE_BATCH_SIZE: z.coerce.number().default(50),
+  // Hours after creation before a PENDING payment transaction is flagged as
+  // PENDING_OVERDUE in admin reconciliation summaries and queues.
+  PENDING_PAYMENT_STALE_HOURS: z.coerce.number().int().min(1).default(24),
 
   // SLA targets. Enforced server-side: the deadline is computed from the
   // item's creation time and the clock stops when the obligation is met, so
@@ -824,6 +834,14 @@ export function assertProductionSafety(
   if (cfg.TELEGRAM_POLLING_ENABLED === true && telegramEnv !== "dev") {
     violations.push(
       `TELEGRAM_POLLING_ENABLED is set but TELEGRAM_ENV="${telegramEnv}". Long polling is only permitted when TELEGRAM_ENV=dev.`,
+    );
+  }
+
+  // Containment gate: PARTIAL_SPLIT_ENABLED must stay fail-closed (false) in
+  // production until approved for rollout.
+  if (isProd && cfg.PARTIAL_SPLIT_ENABLED === true) {
+    violations.push(
+      "PARTIAL_SPLIT_ENABLED is true while NODE_ENV=production. Partial split containment requires PARTIAL_SPLIT_ENABLED to remain false in production.",
     );
   }
 

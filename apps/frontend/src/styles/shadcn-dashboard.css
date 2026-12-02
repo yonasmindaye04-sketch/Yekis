@@ -1639,6 +1639,7 @@
 .sh-topbar-right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   flex-shrink: 0;
 }
@@ -4245,18 +4246,38 @@ dialog.sh-kanban-dialog::backdrop {
     padding: 10px 12px !important;
   }
 
-  .sh-topbar {
-    padding: 10px 14px;
-    gap: 8px;
+  /*
+   * The frozen-topbar base rule above ships the four-class selector
+   * `.platform-shell.sh-shell .platform-topbar.sh-topbar`, so a bare
+   * `.sh-topbar` here lost the cascade and phones kept the desktop
+   * 12px/24px padding and 16px gap. Match the specificity, then lay the bar
+   * out as two deliberate rows: menu + view title, then one action row with
+   * the avatar pinned to the right edge.
+   */
+  .platform-shell.sh-shell .platform-topbar.sh-topbar,
+  .platform-topbar.sh-topbar {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    min-height: 56px;
+    padding: 10px 16px;
     position: sticky;
     top: 0;
     z-index: 80;
   }
 
+  .sh-topbar-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 8px;
+  }
+
   .sh-breadcrumb {
+    min-width: 0;
     font-size: 0.8rem;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .sh-breadcrumb-muted,
@@ -4264,13 +4285,30 @@ dialog.sh-kanban-dialog::backdrop {
     display: none;
   }
 
+  /*
+   * Actions sit on the title's line and only fold onto their own line when the
+   * controls genuinely do not fit. `0 1 auto` keeps the group at its natural
+   * width instead of claiming a full row, so on a tablet the icons fill the
+   * space to the right of the view title.
+   */
   .sh-topbar-right {
-    flex: 1 1 100%;
-    width: 100%;
+    flex: 0 1 auto;
+    width: auto;
     max-width: 100%;
     min-width: 0;
     gap: 6px;
-    justify-content: flex-start;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .sh-topbar-right > .sh-segmented {
+    flex: 0 0 auto;
+  }
+
+  /* Avatar closes the bar on the right, so the row reads as one unit rather
+     than an evenly scattered strip of icons. */
+  .sh-topbar-right > .sh-user-menu-wrap {
+    margin-left: auto;
   }
 
   .sh-topbar-right > select.sh-select {
@@ -4933,6 +4971,84 @@ dialog.sh-kanban-dialog::backdrop {
 
   .sh-card-header > div:first-child {
     flex: 0 0 auto;
+  }
+
+  /* Phone: tighten the bar and shrink the KYC pill to a 44px icon target so
+     the action row keeps one line beside the avatar. The text stays in the
+     accessibility tree via the visually-hidden pattern, not `display: none`. */
+  .platform-shell.sh-shell .platform-topbar.sh-topbar,
+  .platform-topbar.sh-topbar {
+    gap: 4px 8px;
+    min-height: 52px;
+    padding: 8px 12px;
+  }
+
+  .sh-topbar-left {
+    gap: 6px;
+  }
+
+  .sh-topbar-right {
+    gap: 4px;
+    justify-content: flex-start;
+  }
+
+  /* A dual-role switch is too wide to share the line, so it leads its own row
+     and the icons follow it. */
+  .sh-topbar-right > .sh-segmented {
+    flex: 1 1 100%;
+    order: -1;
+  }
+
+  /* Icon-only language trigger: the visible code is hidden but the button
+     keeps its own aria-label, so the row fits on a 320px screen. */
+  .platform-topbar .yk-lang-trigger {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .platform-topbar .yk-lang-trigger-label,
+  .platform-topbar .yk-lang-chevron {
+    display: none;
+  }
+
+  .sh-kyc-header-link {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .sh-kyc-header-link > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/*
+ * Two controls drop out of the bar on narrow phones so the rest fit on the
+ * title's line: the KYC shield (status only — the same state is the "Verification"
+ * item in the account menu) and, below 340px, the guide launcher.
+ */
+@media (max-width: 480px) {
+  .sh-topbar .sh-kyc-header-link {
+    display: none;
+  }
+}
+
+@media (max-width: 340px) {
+  .sh-topbar .yk-guide-header-wrap {
+    display: none;
   }
 }
 

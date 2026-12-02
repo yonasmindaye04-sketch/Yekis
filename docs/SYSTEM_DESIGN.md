@@ -758,6 +758,92 @@ sequenceDiagram
     API-->>TMA: HTTP 200 OK
 ```
 
+
+##### Flow 1c: The account's own address, verified from Settings
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Signed-in member
+    participant UI as Linked Accounts card (LinkedAccountsCard.tsx)
+    participant API as Auth Router (email-verification.routes.ts)
+    participant Svc as Email verification service
+    participant DB as PostgreSQL (Prisma)
+
+    UI->>API: POST /api/v1/auth/email/verification/start
+    Note over API: The address comes from the SIGNED-IN account,<br/>never from the request body.
+    API->>DB: SELECT email, emailVerified FROM User
+    alt already verified
+        API-->>UI: 409 EMAIL_ALREADY_VERIFIED
+    else placeholder address
+        API-->>UI: 409 EMAIL_NOT_USABLE
+    else
+        API->>Svc: requestEmailCode(email, userId)
+        Svc->>DB: INSERT EmailVerificationCode (salted SHA-256)
+        Svc-->>UI: 6-digit code by mail, 10-minute expiry
+        UI->>API: POST /api/v1/auth/email/verification/check { code }
+        API->>Svc: verifyEmailCode(email, code, userId)
+        Svc->>DB: stamp emailVerified + emailVerifiedAt
+        Svc->>API: ACCOUNT_EMAIL_VERIFIED audit row
+        API-->>UI: { verified: true }
+    end
+```
+
+The **onboarding** pair (`/email/code`, `/email/verify`) is deliberately unauthenticated: it runs before the account exists, which is why it refuses an address that is already registered — correct for signup, and exactly wrong for a member who is already signed in and has simply never proven the address on their own account. The pair above is the authenticated mirror of the same proof, and it proves the same thing: control of the address that is already on file.
+
+The address is read from the account and never from the body, so the browser cannot ask for a code to somebody else's inbox, and a code issued to one account cannot redeem against another. `User.email` is the login identifier and the destination of every transactional mail, so an unproven address is somebody else's inbox — and every receipt, reset link and dispute notice sent to it goes there.
+
+##### Flow 1d: Connecting a provider to an account that already exists
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Signed-in member
+    participant UI as Linked Accounts card
+    participant API as Auth Router
+    participant Redis as Redis
+    participant Bot as Telegram bot (grammy)
+
+    UI->>API: POST /api/v1/auth/telegram/link/start
+    API->>Redis: SET tg_link:{sid} = { userId } EX 300
+    API-->>UI: { sid, botUrl: https://t.me/<bot>?start=lk_{sid} }
+    UI->>Bot: open the deep link (the member presses Start)
+    Bot->>Redis: GET tg_link:{sid}
+    Bot->>Bot: completeTelegramLink(sid, telegramUserId)
+    Note over Bot: Refuses when the Telegram id already belongs<br/>to ANOTHER account — two accounts are never merged.
+    Bot->>Redis: SET tg_link:{sid} = linked EX 120
+    UI->>API: GET /api/v1/auth/telegram/link/{sid}/status (every 2s)
+    API-->>UI: { status: "linked" }
+    UI->>API: GET /api/v1/auth/identities
+    API-->>UI: { telegram: true }
+```
+
+Linking adds a **way in**; it never merges two accounts into one. The session id lives in Redis rather than in Prisma because it exists for minutes, is consumed once and is disposable — TTL is native to Redis and the row is worthless the moment the member either completes or walks away. The status endpoint answers `expired` to anybody but the member who started the link, so it cannot be used to fish for another member's session id.
+
+The provider list on the screen is a **registry**, not four hand-written rows: each provider declares the flow it uses to connect (`email_code`, `google_oauth`, `telegram_link`, or none). Adding a provider is one entry plus, at most, one new flow renderer — the row, the status pill, the busy state, the error copy and the accessibility wiring are shared.
+
+##### Flow 1e: Changing the account type
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Signed-in member
+    participant UI as Account type card (AccountTypeCard.tsx)
+    participant API as Auth Router (auth.routes.ts)
+    participant Svc as Auth service (auth.service.ts)
+    participant DB as PostgreSQL (Prisma)
+
+    UI->>API: POST /api/v1/auth/role { role }
+    Note over API: requireFreshAuth(180): the credential must be<br/>recent AND strong (password, TOTP, email OTP).
+    API->>Svc: switchUserRole(userId, role)
+    Svc->>DB: UPDATE User SET role
+    Svc->>DB: USER_ROLE_SWITCHED audit row
+    API->>API: re-mint the token pair, carrying auth_time and amr over
+    API-->>UI: { role, from, accessToken, refreshToken }
+    UI->>UI: adopt the new tokens, then re-read /auth/me
+```
+
+Registration asks one question — client, freelancer, or both — and the answer is what the account is **for**. People get it wrong honestly: a student signs up as a client to post one job, and a month later the same person picks up freelance work. Forcing a second account for that is how a marketplace ends up with duplicated identities, split ratings and money stranded on an account nobody checks. So the account type is a **changeable property of the account**, not a one-time answer.
+
+Two things it deliberately does not do. It does not **move** anything: contracts, proposals, jobs and escrow keep the type the member held when they were created, because rewriting history to match a new label is how a dispute becomes unanswerable. And it does not mint a fresh credential window: the re-minted token **carries `auth_time` and `amr` over** from the presented one, so a stolen session token does not become "strong and recent" the moment the role changes.
+
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
 |---|---|---|---|
@@ -771,6 +857,11 @@ sequenceDiagram
 | `POST` | `/api/v1/auth/refresh` | Public (Refresh Token) | Rotate expired access token using valid refresh token |
 | `POST` | `/api/v1/auth/telegram` | Public (`initData`) | Validate Telegram WebApp hash and issue JWT session |
 | `GET` | `/api/v1/auth/me` | Authenticated | Return authenticated user's record and current KYC status |
+| `POST` | `/api/v1/auth/role` | Authenticated + fresh strong session | Change the account type (`CLIENT` / `FREELANCER` / `BOTH`). No historic record is moved; the token pair is re-minted with the credential carried over |
+| `POST` | `/api/v1/auth/email/verification/start` | Authenticated | Send a 6-digit code to the address already on the account, so the member can prove it from Settings |
+| `POST` | `/api/v1/auth/email/verification/check` | Authenticated | Redeem that code and stamp `emailVerified` / `emailVerifiedAt` |
+| `POST` | `/api/v1/auth/telegram/link/start` | Authenticated | Mint the one-time bot handshake and return the deep link that connects the Telegram chat |
+| `GET` | `/api/v1/auth/telegram/link/:sid/status` | Authenticated | Poll the handshake: `pending` → `linked` → `expired` |
 
 * **Depends on:** `apps/backend/src/lib/prisma.ts`, `apps/backend/src/lib/audit.ts`, `apps/backend/src/config/env.ts`.
 * **Depended on by:** `apps/backend/src/middleware/auth.ts`, `apps/backend/src/modules/bot/bot.service.ts`.
@@ -1389,6 +1480,32 @@ Defined in `notification.service.ts:CRITICAL_NOTIFICATION_TYPES`:
 * **Owns:** Grammy bot instance, conversation scenes (`apps/backend/src/modules/bot/scenes/index.ts`).
 * **Webhook ingestion:** `POST /api/v1/telegram/webhook` authenticates Telegram's `X-Telegram-Bot-Api-Secret-Token` header with a constant-time comparison and fails closed when the secret is unset. Telegram authenticates the **header**, not the body, so the route parses JSON locally before handing the update to grammY's Express adapter. This route-local parser is required because the Telegram router is mounted before the application's global `express.json()` middleware; without it, `req.body` was `undefined`, every delivery failed with HTTP 500, and Telegram retried the update indefinitely while the bot remained silent.
 
+#### Broadcast Center
+
+Admins write Telegram announcements from the Operations Console (Administration → Telegram Bot → Broadcasts) and deliver them through the same grammY bot that serves members.
+
+* **Files:** `broadcast.message.ts` (audiences, HTML rendering, limits, 429 parsing — pure and unit-tested), `broadcast.service.ts` (CRUD, audience counts, dispatch, per-recipient delivery), `broadcast.routes.ts` (`/api/v1/broadcasts`), `apps/backend/src/queue/broadcast.worker.ts` (the `telegram-broadcasts` queue worker), `apps/frontend/src/pages/ops/pages/BroadcastCenter.tsx` (composer, preview, library, delivery log).
+* **Audience resolution:** `audienceWhere()` is the single filter for every audience. It always requires `isSuspended: false`, `isGuestContact: false` and `telegramChatId: { not: null }` before adding the audience clause (`role` for clients/freelancers, `staffRole: { not: null }` for staff, `cachedKycStatus: "VERIFIED"` for KYC). A member without a linked chat is unreachable by definition, and support-widget guest identities can never receive marketing.
+* **Rendering:** the message is always sent with `parse_mode: "HTML"`, but only the platform writes markup: `<b>${escapeTelegramHtml(heading)}</b>` followed by the escaped body. Admin text containing `<`, `>` or `&` therefore cannot produce Telegram’s “can not parse entities” failure. The optional button is an inline URL keyboard built only when `linkUrl` parses as an http(s) URL.
+* **Limits:** visible characters after entity parsing — 4,096 for text, 1,024 when an image makes the message a photo caption. `fitsTelegramLimits()` is checked on create/update, on send and on test, so an over-long row cannot be queued.
+
+| From | To | Trigger |
+|---|---|---|
+| (new) | `DRAFT` | `POST /broadcasts` (content validated) |
+| `DRAFT` | `SENDING` | `POST /:id/send` — conditional `updateMany` claim; records `recipientCount`, `queuedAt` and `sentById` (the worker refreshes the count when it resolves the audience) |
+| `SENDING` | `SENT` | Every resolved recipient delivered |
+| `SENDING` | `PARTIAL` | At least one failure, at least one success |
+| `SENDING` | `FAILED` | Zero deliveries or the job itself failed |
+| `SENDING` | `CANCELLED` | `POST /:id/cancel`; the worker re-checks the status before each batch |
+
+`DRAFT` is the only editable and sendable state. `SENDING`, `SENT`, `PARTIAL` and `CANCELLED` are read-only in the console; any of them can be duplicated into a fresh draft. Deleting is refused for `SENDING` (a run would lose its log), and for `SENT`/`PARTIAL` (the row is delivery evidence); `FAILED` and `CANCELLED` may be removed.
+
+The worker processes recipients in batches of 20 with a one-second pause, checks for cancellation before each batch, and writes one `TelegramBroadcastDelivery` per recipient (`@@unique([broadcastId, userId])`, `skipDuplicates`), updating `deliveredCount`/`failedCount` per batch. A Telegram 429 is retried once after `parameters.retry_after` (clamped to 1–60 s); other failures are stored as a bounded one-line reason and counted. Photo sends fall back to a text send if Telegram cannot fetch the image, unless the failure was a 429. Retries never re-send an already-recorded recipient.
+
+`POST /:id/send` and `POST /:id/cancel` are behind `requireFreshAuth(600)`; the console translates `REAUTH_REQUIRED` / `STEP_UP_REQUIRED` into a “sign in again” explanation instead of a generic failure. Every transition is audited (`broadcast.created`, `broadcast.updated`, `broadcast.duplicated`, `broadcast.deleted`, `broadcast.queued`, `broadcast.completed`, `broadcast.failed`, `broadcast.cancel_requested`, `broadcast.test_sent`).
+
+The in-bot `/broadcast` command and the `staff:broadcast` callback no longer open a dead scene: both check `bot.manage` and point staff at the console, where composing, previewing, testing and delivery history live.
+
 ---
 
 ### 3.13 Module: Gigs & Service Packages (`apps/backend/src/modules/gigs/`)
@@ -1494,12 +1611,13 @@ client is refunded the **full** charge including the client fee.
 
 #### The Chart of Accounts
 
-`CHART_OF_ACCOUNTS` (`ledger.service.ts:7-46`) — seven accounts, plus one generated account per user:
+`CHART_OF_ACCOUNTS` (`ledger.service.ts:7-46`) — eight accounts, plus one generated account per user:
 
 | Code | Name | Type |
 |---|---|---|
 | `1000-ASSET-TELEBIRR` | Telebirr Gateway Settlement Account | ASSET |
 | `1010-ASSET-CBE` | Commercial Bank of Ethiopia Settlement Account | ASSET |
+| `1020-ASSET-MPESA` | Safaricom M-Pesa Gateway Settlement Account *(accountant to confirm code and name)* | ASSET |
 | `2000-LIABILITY-ESCROW` | Customer Milestone Escrow Pool | LIABILITY |
 | `2050-LIABILITY-WITHHOLDING-ERA` | Withholding Tax Payable to ERA | LIABILITY |
 | `2060-LIABILITY-VAT-PAYABLE` | Value Added Tax Payable | LIABILITY |
@@ -1509,7 +1627,7 @@ client is refunded the **full** charge including the client fee.
 
 `2060-LIABILITY-VAT-PAYABLE` is **declared and never used** — VAT is not accrued anywhere, and `PlatformOperatingAccount.accumulatedVatMinor`, `env.VAT_RATE` and `env.VAT_REGISTERED` are likewise never written or read.
 
-`resolveSettlementAssetAccount(provider)` (`ledger.service.ts:62-66`) returns the CBE account **only** when `provider === "CBE_BIRR"`; the comment explains that an earlier version compared against the literal `"CBE"`, which the `PaymentProvider` enum never contains, so every CBE movement was collapsing into the Telebirr line.
+`resolveSettlementAssetAccount(provider)` (`ledger.service.ts`) is exhaustive over the active rails (`TELEBIRR`, `CBE_BIRR`, `M_PESA`) and throws `UnsupportedSettlementProviderError` on any removed or unknown provider (including legacy `CHAPA`) rather than silently falling back to `1000-ASSET-TELEBIRR`.
 
 #### The three pools
 
@@ -1564,7 +1682,7 @@ Hence three `FOR EACH STATEMENT` triggers with transition relations (`NEW TABLE 
 
 | What | Where | What it does |
 |---|---|---|
-| `listReconciliation` | `admin/operational.service.ts:14-88` | Derives `MATCHED` / `MISMATCH` / `PENDING` / `FAILED` per provider transaction by comparing the provider's status against the milestone's escrow state. `GET /api/v1/admin/reconciliation` |
+| `listReconciliation` & `getReconciliationSummary` | `admin/operational.service.ts` | Shared `classifyPaymentTransaction()` classifies `MATCHED` / `EXCEPTION` (`MISMATCH`, `PENDING_OVERDUE`, `FAILED`) per transaction using `PENDING_PAYMENT_STALE_HOURS` (default `24`) and counts each failing transaction once across Overview, Reports, Action Center, and `GET /api/v1/admin/reconciliation` |
 | `getFinanceReconciliation` | `finance.service.ts:23-70` | A read model over `escrowHeldMinor`, `totalReleasedMinor`, `platformFeeAccumulatedMinor`, `withholdingAccumulatedMinor`. `GET /api/v1/finance/reconciliation` |
 | `paymentReconcile.worker.ts` | `queue/` | A BullMQ sweep that polls the provider's status API for stuck `PENDING` transactions and replays them through the **same idempotent webhook handler** |
 
@@ -1654,7 +1772,7 @@ Two further guards apply to the Telebirr handler: the webhook is **idempotent** 
 
 `PERMISSIONS` (`permissions.ts:14-48`) is a list of 30 `domain.action` keys, with a documented action ladder: **VIEW < CREATE < EDIT < APPROVE < EXECUTE < MANAGE**.
 
-`requirePermission(key)` **re-reads `staffRole` from the database on every request** and never trusts the JWT claim, which can be stale after a role change. Failure is `403 {"error":"PERMISSION_DENIED","required":"<key>"}`. It is enforced across `/admin/*` as well as KYC (`kyc.review`), TMS (`tms.review`), wallet top-ups (`topups.review`), finance (`reconciliation.view`, `ledger.view`, `reports.view`), staff profile reports (`profiles.moderate`), featured talent (`featured.manage`), and Telegram bot management (`bot.manage`).
+`requirePermission(key)` **re-reads `staffRole` from the database on every request** and never trusts the JWT claim, which can be stale after a role change. Failure is `403 {"error":"PERMISSION_DENIED","required":"<key>"}`. It is enforced across `/admin/*` as well as KYC (`kyc.review`), TMS (`tms.review`), wallet top-ups (`topups.review`), finance (`reconciliation.view`, `ledger.view`, `reports.view`), staff profile reports (`profiles.moderate`, widened so `RESOLVED_PROFILE_BANNED` atomically suspends non-staff reported accounts, increments `sessionVersion` to revoke refresh tokens, and refuses staff targets with `403 CANNOT_SUSPEND_STAFF`), featured talent (`featured.manage`), and Telegram bot management (`bot.manage`).
 
 `requireStaffRole(...roles)` is reserved for support chat administration (`/chat/admin/*`, accepting `COMPLIANCE_OFFICER`, `ADMIN`, `SUPPORT`, `SUPER_ADMIN`, `OPERATIONS_ADMIN`, `COMPLIANCE_ADMIN`). It also re-reads from the database and treats `ADMIN` and `SUPER_ADMIN` as full-access exceptions.
 
@@ -1679,7 +1797,7 @@ Six keys are held by **nobody except `SUPER_ADMIN`/`ADMIN`**: `gigs.moderate`, `
 
 Eleven admin routes additionally require `requireFreshAuth(300)`: gig moderation, escrow release/hold/unhold, user suspend/unsuspend, force KYC re-review, staff role assignment, staff status change, payout settlement, and opening a breach incident.
 
-`requireFreshAuth` returns `401 REAUTH_REQUIRED` when the credential's `auth_time` is missing or older than 300 seconds, and `403 STEP_UP_REQUIRED` when the credential is recent but not "strong" — a Telegram or OAuth session is not sufficient for a step-up, only a password session is.
+`requireFreshAuth` returns `401 REAUTH_REQUIRED` when the credential's `auth_time` is missing or older than 300 seconds, and `403 STEP_UP_REQUIRED` when the credential is recent but not "strong" — a Telegram or OAuth session is not sufficient for a step-up, only a password session is. `POST /api/v1/auth/reauth` shares the `loginLimiter` IP rate limiter, verifies the current password, records `USER_REAUTHENTICATED` or `USER_REAUTH_FAILED` audit events, and issues fresh `auth_time` / `amr: ["pwd"]` tokens without clearing active console session state.
 
 #### The privileged actions
 
@@ -1897,7 +2015,7 @@ BullMQ manages **ten** dedicated Redis queues:
 | Queue Name | Worker File | Schedule / Trigger | Action | Cancellation Rule |
 |---|---|---|---|---|
 | `auto-release` | `autoRelease.handler.ts` + `autoRelease.worker.ts` | Scheduled with a 24-hour (warn) and 7-day (release) delay upon milestone delivery submission | Warns client 24 h before the deadline; auto-releases escrow to the freelancer at day 7 | Job is marked stale & skipped if the milestone leaves `SUBMITTED_FOR_REVIEW` (e.g. accepted or disputed) or if the contract is still inside its cooling-off window |
-| `gig-auto-release` | `gigAutoRelease.worker.ts` | Same pattern for gig orders | Auto-releases a gig escrow when the review window elapses | Cancelled when a revision is requested or a gig dispute is raised |
+| `gig-auto-release` | `gigAutoRelease.handler.ts` + `gigAutoRelease.worker.ts` | Same pattern for gig orders | Auto-releases a gig escrow when the review window elapses | Cancelled when a revision is requested or a gig dispute is raised |
 | `kyc-refresh` | `kycRefresh.worker.ts` | Cron `0 3 * * *` (Daily at 03:00 UTC) | Sweeps verified KYC records where `nextReviewDueAt <= now()` and sets `periodicReviewPending = true`, notifying the user | N/A (Recurring idempotent sweep) |
 | `notifications` | `notification.worker.ts` | Event-triggered by domain modules (`escrow-funded`, `dispute-raised`, `security-breach`, etc.) | Persists the in-app record first, then pushes over the socket, and fans out to SMS (critical types), email and Telegram | N/A (Immediate execution) |
 | `review-reveal` | `reviewReveal.worker.ts` | Recurring sweep / 14-day delay | Reveals blind **contract** reviews older than 14 days and recalculates Bayesian rating scores | Skipped if already revealed by mutual review submission. **Gig reviews are not covered** — `GigReview.revealedAt` is never written |
@@ -2649,6 +2767,7 @@ There are two distinct fallback mechanisms:
 
 - **Generic action endpoints & synthetic calculations removed**: `Contracts`, `Payments`, `Escrow`, `Reconciliation`, `Ledger`, `Reports`, `DisputeQueue`, `ReportsQueue`, `WithholdingReports`, and `EvidenceViewer` no longer call non-existent generic `/admin/*` endpoints, compute fake fee/tax/VAT ratios (`10%`, `3% WHT`, `15% VAT`, `4500000` fallbacks, fake `deriveLegs()` GL rows, `TB26101899201`, `SHA256-OK-*` seals, hardcoded deliverable file lists, or always-passing integrity badges), or submit unsupported `RESOLVED_WARNED`/`RESOLVED_ACCOUNT_RESTRICTED` or `SWITCH_RAIL`/`RETRY`/`HOLD` outcomes. Fees read `feeConfiguration` from `dashboard/summary`, `reports/summary`, and `contracts/:contractId`; journal drawers render real `entries[]` legs & `idempotencyKey`; reports render DB-derived trailing-6-month `months` / `rails` (`TELEBIRR`, `CBE_BIRR`, `M_PESA`) / `categories`; and SVG charts use minor units with adaptive `ETB`/`K`/`M` formatting (`unit="count"` on entity-count Donuts).
 - **Staff module permission & query alignment**: Backend guards on `tms`, `topups`, `finance`, `featured`, `bot`, and `staff/reports` were aligned onto `requirePermission(...)`, `profiles.moderate` was added to `COMPLIANCE_SET`, `listReconciliation` filters `recStatus` prior to pagination slicing, `listPayouts` & `getContractDetail` return real KYC tier/status fields, and `monitoring/health` reports `cbeConfigured` & `mpesaConfigured` checks alongside Telebirr.
+- **Phase B Ops Integrity, GL Truth & Queue Alert Routing (`OPS-03`, `OPS-05`, `OPS-09`, `OPS-10`, `OPS-11`, `OPS-13b`, `OPS-14`, `OPS-16`)**: `getDashboardSummary()` and `getReportsSummary()` compute platform fees (`4000-REVENUE-PLATFORM-FEES`), disbursement fees (`4010-REVENUE-DISBURSEMENT-FEES`), and withholding (`2050-LIABILITY-WITHHOLDING-ERA`) live from `LedgerEntry` with zero percentage fallbacks, share `getReconciliationSummary()` with `Overview`, `Reports`, `Reconciliation`, and `actionCenter.tsx`, and gate `ledgerIntegrity` strictly on `ledger.view || monitoring.view` (rendering `"Restricted"` for unauthorized roles while keeping `topups.review` Compliance-only and `FINANCE_ADMIN` without `monitoring.view`). `WithholdingReports` reads `res.items`, binds `withholdingEnabled` from `GET /api/v1/finance/withholding`, and references `Account 2050`; `Contracts` displays live `${feePctLabel} combined fee · Withholding deferred (0%)`; legacy `CHAPA` records roll into `legacy` / `"CHAPA (legacy)"` while `demoActivity.ts` uses active rails only; `Users.tsx` + `withUserDetail` preserve live KYC/suspension state without stale `[rows]` closures; `Payouts.tsx` disables settlement actions on `CONFIRMED | FAILED | REVERSED`; `/telegram/health` & `/telegram/info` share `probeBotDiagnostics()` returning HTTP `200` 5-state diagnostics (`not_configured | invalid_token | unreachable | degraded | ok`, never `500`); and `notifyStaffOfEvent()` (`staffAlerts.ts`) routes queue notifications strictly by `STAFF_ALERT_PERMISSIONS`.
 - **Native accessible dialogs (`OpsActionModal`, `CommandPalette`)**: Replaced all 9 `window.prompt()` / `window.confirm()` calls (`Risk`, `Receipts`, `DisputeQueue`, `Staff`, `BotOperations`) and `CommandPalette` with native `<dialog>` elements (`showModal()`, `closedby="any"` + pointer-bounds light-dismiss fallback, `overscroll-behavior: contain`), `scrollbar-gutter: stable`, interactive `<button type="button">` queue rows, and labeled inputs.
 - **Rule-compliant styling & Workspace parity**: Status indicators across all 23 console pages and `EvidenceViewer.tsx` render bold colored text via `<Pill>` (no translucent pill backgrounds), dark-mode rules remain color-only (with `.ev-bubble.internal` dark-safe variables), and `Overview.tsx` shares the `.sh-subnav-bar`, `.sh-kpi-card`, `.sh-card`, and smooth SVG Bezier chart visual language of `MarketplaceShadcnDashboard.tsx`.
 
@@ -3325,7 +3444,7 @@ All asynchronous processing runs via **BullMQ** queues backed by **Redis**. Work
 | Worker | File | What It Does |
 |---|---|---|
 | `autoRelease.handler.ts` / `autoRelease.worker.ts` | `queue/` | Listens on the `auto-release` queue. Fires a client warning notification 24 h before the deadline; auto-releases escrowed funds at day 7 if the client has not acted. Stale-checks the milestone state first, and skips the release while the contract is still inside its 7-day cooling-off window. |
-| `gigAutoRelease.worker.ts` | `queue/` | The same pattern for gig orders, keyed on `gigOrderId`. |
+| `gigAutoRelease.handler.ts` / `gigAutoRelease.worker.ts` | `queue/` | The same pattern for gig orders, keyed on `gigOrderId`. |
 | `kycRefresh.worker.ts` | `queue/` | Runs daily at 03:00 UTC (cron). Sweeps all `VERIFIED` KYC records where `nextReviewDueAt <= now()`, marks them `periodicReviewPending = true` and notifies the user that re-verification is due. |
 | `notification.worker.ts` | `queue/` | Processes notification events from all domain modules. Persists the in-app `Notification` record **first**, then pushes over the socket, then fans out to Telegram and the SMSEthiopia API for critical event types. |
 | `reviewReveal.worker.ts` | `queue/` | Recurring sweep. Sets `isBlind = false` on **contract** reviews older than 14 days. Recalculates Bayesian ratings for affected users. Gig reviews are not covered. |

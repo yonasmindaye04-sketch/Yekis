@@ -29,6 +29,7 @@ import {
   DisputeAlreadyClaimedError,
   DisputeAlreadyResolvedError,
   MilestoneNotSettleableError,
+  PartialSplitDisabledError,
 } from "./dispute.service.js";
 import { z } from "zod";
 
@@ -40,7 +41,16 @@ function handleKnownErrors(
   res: import("express").Response,
 ): boolean {
   if (err instanceof NotDisputePartyError) {
-    res.status(403).json({ error: "FORBIDDEN", message: err.message });
+    res.status(403).json({
+      error: "FORBIDDEN",
+      message:
+        err.message ||
+        "Only dispute parties or authorized mediation staff can perform this action.",
+    });
+    return true;
+  }
+  if (err instanceof PartialSplitDisabledError) {
+    res.status(403).json({ error: "FEATURE_DISABLED", message: err.message });
     return true;
   }
   if (
@@ -185,6 +195,7 @@ disputesRouter.post(
         userId: req.user!.id,
         disputeId: req.params.disputeId as string,
         statement: parsed.data.statement,
+        isInternal: parsed.data.isInternal,
       });
       return res.json(dispute);
     } catch (err) {
@@ -242,6 +253,7 @@ disputesRouter.post(
         outcome: parsed.data.outcome,
         recommendation: parsed.data.recommendation,
         freelancerShareMinor: parsed.data.freelancerShareMinor,
+        freelancerSharePct: parsed.data.freelancerSharePct,
       });
       return res.json(result);
     } catch (err) {

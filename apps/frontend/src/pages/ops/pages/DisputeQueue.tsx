@@ -7,7 +7,7 @@
    Hotkeys: ↑↓ navigate.
    ──────────────────────────────────────────────────────────────────────── */
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Clock,
   Eye,
@@ -20,7 +20,7 @@ import {
 import { dt, dts, fmt2, opsApi, opsListApi } from "../opsApi";
 import { useListPage } from "../opsList";
 import { DISPUTE_STAGES } from "../opsConst";
-import type { DisputeItem, DisputeOutcome } from "../opsTypes";
+import type { DisputeItem, DisputeOutcome, DisputeSplitPreview } from "../opsTypes";
 import {
   Banner,
   Card,
@@ -61,6 +61,9 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
   const [rec, setRec] = useState("");
   const [busy, setBusy] = useState(false);
   const [evidenceModalOpen, setEvidenceModalOpen] = useState(false);
+  const [splitPreview, setSplitPreview] = useState<DisputeSplitPreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   const list = useListPage<DisputeItem>(
     (p) => opsListApi.disputes({ ...p, status: stage }),
@@ -68,6 +71,9 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
     [stage],
   );
   const { rows, total, page, pages, loading, error, search, setSearch, setPage, reload } = list;
+  const partialSplitEnabled = Boolean(
+    (list.extra as { partialSplitEnabled?: boolean } | null)?.partialSplitEnabled,
+  );
 
   // The breach flag comes from the server (either clock missed). The
   // browser-side `slaH` is only the fallback for rows that predate the
@@ -77,6 +83,45 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
       ? rows.filter((d) => d.sla?.breached ?? d.slaH < 0)
       : rows;
   const sel = visibleRows.find((d) => d.id === selId) ?? rows.find((d) => d.id === selId) ?? null;
+
+  useEffect(() => {
+    if (!sel || !outcome) {
+      setSplitPreview(null);
+      setPreviewError(null);
+      setPreviewLoading(false);
+      return;
+    }
+    if (outcome === "PARTIAL_SPLIT" && !partialSplitEnabled) {
+      setSplitPreview(null);
+      setPreviewError("Partial split settlement is currently disabled.");
+      setPreviewLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setPreviewLoading(true);
+    setPreviewError(null);
+    void opsApi
+      .splitPreview(sel.id, {
+        outcome,
+        freelancerSharePct: outcome === "PARTIAL_SPLIT" ? split : undefined,
+      })
+      .then((res) => {
+        if (!cancelled) {
+          setSplitPreview(res);
+          setPreviewLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setSplitPreview(null);
+          setPreviewError(err instanceof Error ? err.message : "Failed to load preview");
+          setPreviewLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sel?.id, outcome, split, partialSplitEnabled]);
 
   useHotkeys(
     useCallback(
@@ -103,7 +148,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
     try {
       await opsApi.resolveDispute(sel.id, {
         outcome,
-        split: outcome === "PARTIAL_SPLIT" ? split : undefined,
+        splitPct: outcome === "PARTIAL_SPLIT" ? split : undefined,
         recommendation: rec.trim(),
       });
       toast(`Dispute resolved — ${outcome.replace(/_/g, " ").toLowerCase()}.`);
@@ -117,8 +162,24 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
     }
   };
 
-  /* Non-terminal case actions. Each maps to a real backend route; the server
-     rejects stage transitions that do not apply and says why. */
+  /* Non-terminal case actions. Each maps to a real backend route; the UI
+     disables transitions that do not apply to the active stage and the server
+     enforces the same stage & disputes.mediate rules. */
+  const staffRole = ui.account?.staffRole ?? "";
+  const hasAccount = Boolean(ui.account);
+  const canMediate =
+    !hasAccount ||
+    [
+      "SUPER_ADMIN",
+      "ADMIN",
+      "DISPUTE_MEDIATOR",
+      "COMPLIANCE_ADMIN",
+      "COMPLIANCE_OFFICER",
+    ].includes(staffRole);
+  const canResolve =
+    !hasAccount ||
+    ["SUPER_ADMIN", "ADMIN", "DISPUTE_MEDIATOR"].includes(staffRole);
+
   const workflow = async (kind: "claim" | "escalate" | "arbitration") => {
     if (!sel) return;
     setBusy(true);
@@ -134,6 +195,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
         toast("Dispute moved to stage 4 arbitration.");
       }
       reload();
+      ui.refreshBadges();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Action failed");
     } finally {
@@ -141,16 +203,27 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
     }
   };
 
-  const submitEvidenceNote = async ({ values }: { values: Record<string, string> }) => {
+  const submitEvidenceNote = async ({
+    values,
+    checked,
+  }: {
+    values: Record<string, string>;
+    checked: boolean;
+  }) => {
     if (!sel) return;
     setBusy(true);
     try {
-      await opsApi.submitDisputeEvidence(sel.id, values.statement);
-      toast("Evidence statement attached to the case.");
+      await opsApi.submitDisputeEvidence(sel.id, values.statement, checked);
+      toast(
+        checked
+          ? "Internal staff note attached (hidden from parties)."
+          : "Evidence statement attached to the case.",
+      );
       setEvidenceModalOpen(false);
       reload();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Action failed");
+      setEvidenceModalOpen(false);
     } finally {
       setBusy(false);
     }
@@ -159,20 +232,14 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
   if (loading && rows.length === 0) return <LoadingBox />;
   if (error && rows.length === 0) return <ErrorBox error={error} reload={reload} />;
 
-  /* settlement preview */
-  let fGross = 0, cRefund = 0;
-  if (sel && outcome === "RELEASE_TO_FREELANCER") fGross = sel.amt;
-  else if (sel && outcome === "REFUND_TO_CLIENT") cRefund = sel.amt;
-  else if (sel && outcome === "PARTIAL_SPLIT") {
-    fGross = Math.round((sel.amt * split) / 100);
-    cRefund = sel.amt - fGross;
-  }
-  // 7% platform commission + 0.5% payment/disbursement provider fee.
-  // The provider fee used to be taken at cash-out instead; it is now
-  // collected on the transaction, so the take is one number up front.
-  const fee = Math.round(fGross * 0.075);
-  const wh = 0;
-  const net = fGross - fee;
+  const fGross = splitPreview?.freelancerGrossMinor ?? 0;
+  const cRefund = splitPreview?.clientRefundMinor ?? 0;
+  const fee = splitPreview?.totalFeeMinor ?? 0;
+  const wh = splitPreview?.withholdingTaxMinor ?? 0;
+  const net = splitPreview?.freelancerNetMinor ?? 0;
+  const feePctLabel = splitPreview
+    ? ((splitPreview.freelancerFeeRate + splitPreview.providerFeeRate) * 100).toFixed(1)
+    : "7.5";
 
   return (
     <div className="fade">
@@ -378,7 +445,15 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                       sel.ev.map((ev, i) => (
                         <div className={`ev-bubble ${ev.side}`} key={i}>
                           <div className="ev-b-head">
-                            <strong>{ev.side === "client" ? "Client" : "Freelancer"}</strong>
+                            <strong>
+                              {ev.roleLabel ||
+                                (ev.side === "client"
+                                  ? "Client"
+                                  : ev.side === "freelancer"
+                                    ? "Freelancer"
+                                    : "Mediator")}
+                              {ev.internal ? " · Internal Only" : ""}
+                            </strong>
                             <span>{dts(ev.at)}</span>
                           </div>
                           <p>{ev.s}</p>
@@ -391,33 +466,63 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
 
               <div className="sec-title" style={{ marginTop: 22 }}>Mediation Resolution</div>
               <div className="outcome-row">
-                {OUTCOMES.map((o) => (
-                  <button
-                    key={o.id}
-                    className={`outcome-btn ${outcome === o.id ? "active" : ""}`}
-                    onClick={() => setOutcome(o.id)}
-                  >
-                    {o.label}
-                  </button>
-                ))}
+                {OUTCOMES.map((o) => {
+                  const disabled = o.id === "PARTIAL_SPLIT" && !partialSplitEnabled;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      disabled={disabled}
+                      title={
+                        disabled
+                          ? "Partial split is disabled by the server feature flag."
+                          : undefined
+                      }
+                      className={`outcome-btn ${outcome === o.id ? "active" : ""}`}
+                      onClick={() => setOutcome(o.id)}
+                    >
+                      {o.label}
+                    </button>
+                  );
+                })}
               </div>
-              {outcome === "PARTIAL_SPLIT" ? (
+              {outcome === "PARTIAL_SPLIT" && partialSplitEnabled ? (
                 <div style={{ marginBottom: 4 }}>
                   <div className="split-lbl">
-                    <span>Freelancer share: <b style={{ color: "var(--ops-primary)" }}>{split}%</b></span>
-                    <span>{fmt2(Math.round((sel.amt * split) / 100))}</span>
+                    <label htmlFor="dispute-partial-split-range">
+                      Freelancer share: <b style={{ color: "var(--ops-primary)" }}>{split}%</b>
+                    </label>
+                    <span>{splitPreview ? fmt2(fGross) : "…"}</span>
                   </div>
-                  <input type="range" min={0} max={100} value={split} onChange={(e) => setSplit(Number(e.target.value))} />
+                  <input
+                    id="dispute-partial-split-range"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={split}
+                    onChange={(e) => setSplit(Math.round(Number(e.target.value)))}
+                  />
                 </div>
               ) : null}
               {outcome ? (
                 <div className="calc">
                   <h5>Resolution Financial Preview</h5>
-                  <div className="calc-row"><span>Client receives (refund)</span><b>{fmt2(cRefund)}</b></div>
-                  <div className="calc-row"><span>Freelancer gross allocation</span><b>{fmt2(fGross)}</b></div>
-                  <div className="calc-row sub"><span>− Platform &amp; rail fee (7.5%)</span><span>{fmt2(fee)}</span></div>
-                  <div className="calc-row sub"><span>− Withholding tax (deferred / 0%)</span><span>{fmt2(wh)}</span></div>
-                  <div className="calc-row total"><span>Freelancer net receivable</span><b style={{ color: "var(--ops-green)" }}>{fmt2(net)}</b></div>
+                  {previewLoading ? (
+                    <div className="kbd-hint">Calculating authoritative split on server…</div>
+                  ) : previewError ? (
+                    <div className="kbd-hint" style={{ color: "var(--color-danger, #dc2626)" }}>
+                      {previewError}
+                    </div>
+                  ) : splitPreview ? (
+                    <>
+                      <div className="calc-row"><span>Client receives (refund)</span><b>{fmt2(cRefund)}</b></div>
+                      <div className="calc-row"><span>Freelancer gross allocation</span><b>{fmt2(fGross)}</b></div>
+                      <div className="calc-row sub"><span>− Platform &amp; rail fee ({feePctLabel}%)</span><span>{fmt2(fee)}</span></div>
+                      <div className="calc-row sub"><span>− Withholding tax (deferred / 0%)</span><span>{fmt2(wh)}</span></div>
+                      <div className="calc-row total"><span>Freelancer net receivable</span><b style={{ color: "var(--ops-green)" }}>{fmt2(net)}</b></div>
+                    </>
+                  ) : null}
                 </div>
               ) : null}
               <label className="lbl" style={{ marginTop: 10 }}>Mediator recommendation &amp; rationale</label>
@@ -428,52 +533,91 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                 onChange={(e) => setRec(e.target.value)}
               />
               <div style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                <Button disabled={!outcome || busy} onClick={() => void resolve()}>
+                <Button
+                  disabled={!outcome || busy || !canResolve || sel.stage === "RESOLVED"}
+                  title={!canResolve ? "Resolving disputes requires DISPUTE_MEDIATOR or SUPER_ADMIN permission" : undefined}
+                  onClick={() => void resolve()}
+                >
                   Confirm Final Resolution
                 </Button>
                 <span className="kbd-hint">
-                  {outcome ? `Outcome: ${outcome.replace(/_/g, " ")}` : "Select an outcome to preview the settlement math"}
+                  {!canResolve
+                    ? "View/mediation role only — final financial resolution requires DISPUTE_MEDIATOR or SUPER_ADMIN."
+                    : outcome
+                      ? `Outcome: ${outcome.replace(/_/g, " ")}`
+                      : "Select an outcome to preview the settlement math"}
                 </span>
               </div>
 
               <div className="sec-title" style={{ marginTop: 22 }}>Case workflow</div>
               <div className="kbd-hint" style={{ marginBottom: 8 }}>
-                Claiming assigns the case to you. Escalation and arbitration move it forward a
-                stage; both are rejected by the server once a case leaves the matching stage.
+                {canMediate
+                  ? "Claiming and arbitration apply in Stage 3 (Mediation); Escalate stage applies in Stage 1 (Negotiation). Mediator evidence notes can be attached in Stages 1–3."
+                  : "View-only role (disputes.view). Mediation workflow actions require DISPUTE_MEDIATOR, COMPLIANCE_ADMIN, or SUPER_ADMIN."}
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button
+                  type="button"
                   className="btn btn-ghost btn-sm"
-                  disabled={busy}
+                  disabled={busy || !canMediate || sel.stage !== "STAGE_3_MEDIATION"}
                   onClick={() => void workflow("claim")}
-                  title="Assign this mediation case to yourself"
+                  title={
+                    !canMediate
+                      ? "Requires disputes.mediate permission"
+                      : sel.stage !== "STAGE_3_MEDIATION"
+                        ? `Claiming is available only in Stage 3 Mediation (current: ${sel.stage})`
+                        : "Assign this mediation case to yourself"
+                  }
                 >
                   <HandHelping size={13} /> Claim case
                 </button>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  disabled={busy}
+                  disabled={
+                    busy ||
+                    !canMediate ||
+                    sel.stage === "STAGE_4_ARBITRATION" ||
+                    sel.stage === "RESOLVED"
+                  }
                   onClick={() => setEvidenceModalOpen(true)}
-                  title="Attach a mediator evidence statement to the case record"
+                  title={
+                    !canMediate
+                      ? "Requires disputes.mediate permission"
+                      : sel.stage === "STAGE_4_ARBITRATION" || sel.stage === "RESOLVED"
+                        ? `Evidence statements cannot be attached in stage ${sel.stage}`
+                        : "Attach a mediator evidence statement to the case record"
+                  }
                 >
                   <FileText size={13} /> Add evidence note
                 </button>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  disabled={busy}
+                  disabled={busy || !canMediate || sel.stage !== "STAGE_1_NEGOTIATION"}
                   onClick={() => void workflow("escalate")}
-                  title="Advance the dispute to the next negotiation stage"
+                  title={
+                    !canMediate
+                      ? "Requires disputes.mediate permission"
+                      : sel.stage !== "STAGE_1_NEGOTIATION"
+                        ? `Stage escalation applies only in Stage 1 Negotiation (current: ${sel.stage})`
+                        : "Advance the dispute to Stage 2 Evidence"
+                  }
                 >
                   <TrendingUp size={13} /> Escalate stage
                 </button>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  disabled={busy}
+                  disabled={busy || !canMediate || sel.stage !== "STAGE_3_MEDIATION"}
                   onClick={() => void workflow("arbitration")}
-                  title="Move the dispute into stage 4 arbitration"
+                  title={
+                    !canMediate
+                      ? "Requires disputes.mediate permission"
+                      : sel.stage !== "STAGE_3_MEDIATION"
+                        ? `Arbitration escalation applies only in Stage 3 Mediation (current: ${sel.stage})`
+                        : "Move the dispute into stage 4 arbitration"
+                  }
                 >
                   <Scale size={13} /> Send to arbitration
                 </button>
@@ -510,6 +654,11 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
             maxLength: 2000,
           },
         ]}
+        checkbox={{
+          label: "Internal staff-only note (hidden from client and freelancer)",
+          hint: "Internal notes are visible only in the Ops Console and excluded from party evidence views and bundles.",
+          defaultChecked: true,
+        }}
         onConfirm={submitEvidenceNote}
         onCancel={() => !busy && setEvidenceModalOpen(false)}
       />

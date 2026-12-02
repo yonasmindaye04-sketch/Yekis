@@ -24,7 +24,7 @@ import {
 import { dts, fmt, opsListApi } from "../opsApi";
 import { useListPage } from "../opsList";
 import { RECON_STATUSES, RAILS } from "../opsConst";
-import type { ReconRow } from "../opsTypes";
+import type { ReconRow, ReconSummary } from "../opsTypes";
 import {
   Banner,
   Button,
@@ -38,11 +38,19 @@ import {
   Pager,
   Pill,
   Rail,
+  formatRailText,
   isTyping,
   useHotkeys,
 } from "../components/ui";
 import { useOpsUi } from "../opsUiContext";
 import { toCsv, downloadCsv } from "../opsExport";
+
+function clearingAccountLabel(provider: string): string {
+  if (provider === "TELEBIRR") return "1000-ASSET-TELEBIRR · Telebirr Clearing";
+  if (provider === "M_PESA") return "1020-ASSET-MPESA · M-Pesa Clearing";
+  if (provider === "CBE_BIRR") return "1010-ASSET-CBE · CBE Birr Clearing";
+  return "Legacy CHAPA (Discontinued)";
+}
 
 export default function Reconciliation() {
   const ui = useOpsUi();
@@ -89,10 +97,21 @@ export default function Reconciliation() {
   if (loading && rows.length === 0) return <LoadingBox />;
   if (error && rows.length === 0) return <ErrorBox error={error} reload={reload} />;
 
-  const mism = rows.filter((r) => r.rec === "MISMATCH");
-  const totalVarianceMinor = rows.reduce((s, r) => s + Math.abs(r.diff ?? 0), 0);
+  const summary = (list.extra as { summary?: ReconSummary } | null)?.summary;
+  const pageExceptions = rows.filter((r) => r.isException ?? r.rec === "MISMATCH");
+  const exceptionCount = summary ? summary.exceptionCount : pageExceptions.length;
+  const matchedCount = summary
+    ? summary.matchedCount
+    : rows.filter((r) => r.rec === "MATCHED").length;
+  const pendingCount = summary
+    ? summary.pendingCount
+    : rows.filter((r) => r.rec === "PENDING").length;
+  const totalVarianceMinor = summary
+    ? summary.totalAbsoluteVarianceMinor
+    : pageExceptions.reduce((s, r) => s + Math.abs(r.diff ?? 0), 0);
 
-  const internalExpectedMinor = sel && sel.diff != null ? sel.amt - sel.diff : null;
+  const internalExpectedMinor =
+    sel?.expectedMinor ?? (sel && sel.diff != null ? sel.amt - sel.diff : null);
 
   const openReconEvidence = (idx: number) => {
     if (!sel) return;
@@ -156,45 +175,45 @@ export default function Reconciliation() {
 
       <div className="grid g4" style={{ marginBottom: 12 }}>
         <Kv
-          k="Mismatches on page"
-          v={String(mism.length)}
-          warn={mism.length > 0}
-          active={recStatus === "MISMATCH"}
-          title="Filter to mismatched settlement rows"
-          onClick={() => setRecStatus((s) => (s === "MISMATCH" ? "" : "MISMATCH"))}
+          k="Exceptions"
+          v={String(exceptionCount)}
+          warn={exceptionCount > 0}
+          active={recStatus === "EXCEPTION"}
+          title="Filter to reconciliation exceptions (variances, unheld successes, stale pending)"
+          onClick={() => setRecStatus((s) => (s === "EXCEPTION" ? "" : "EXCEPTION"))}
         />
         <Kv
-          k="Matched on page"
-          v={String(rows.filter((r) => r.rec === "MATCHED").length)}
+          k="Matched"
+          v={String(matchedCount)}
           active={recStatus === "MATCHED"}
           title="Filter to reconciled matched rows"
           onClick={() => setRecStatus((s) => (s === "MATCHED" ? "" : "MATCHED"))}
         />
         <Kv
-          k="Awaiting settlement"
-          v={String(rows.filter((r) => r.rec === "PENDING").length)}
+          k="Pending settlement"
+          v={String(pendingCount)}
           active={recStatus === "PENDING"}
           title="Filter to pending settlement rows"
           onClick={() => setRecStatus((s) => (s === "PENDING" ? "" : "PENDING"))}
         />
         <Kv
-          k="Absolute variance"
+          k="Exception variance"
           v={fmt(totalVarianceMinor)}
           warn={totalVarianceMinor > 0}
-          title="Focus first mismatched transaction"
+          title="Filter to reconciliation exceptions"
           onClick={() => {
-            setRecStatus("MISMATCH");
-            if (mism[0]) setSelId(mism[0].id);
+            setRecStatus("EXCEPTION");
+            if (pageExceptions[0]) setSelId(pageExceptions[0].id);
           }}
         />
       </div>
 
-      {mism.length ? (
+      {exceptionCount > 0 ? (
         <Banner
           tone="b-red"
           icon={TriangleAlert}
-          strong={`${mism.length} variance mismatch(es) detected (${fmt(totalVarianceMinor)} total discrepancy).`}
-          rest="Select a mismatched item below to compare provider settlement figures and post a balancing adjustment or force-match."
+          strong={`${exceptionCount} reconciliation exception(s) detected (${fmt(totalVarianceMinor)} total variance).`}
+          rest="Select an exception below to inspect reason flags, expected charge, and ledger posting status."
         />
       ) : null}
 
@@ -262,6 +281,12 @@ export default function Reconciliation() {
                     ) : (
                       <span style={{ color: "var(--ops-green)", fontWeight: 600 }}>Zero variance</span>
                     )}
+                    {(r.reasons ?? []).map((reason) => (
+                      <span key={reason} style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                        <span>·</span>
+                        <Pill s={reason} />
+                      </span>
+                    ))}
                   </div>
                 </button>
               );
@@ -284,6 +309,9 @@ export default function Reconciliation() {
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <Rail p={sel.provider} />
                     <Pill s={sel.rec} />
+                    {(sel.reasons ?? []).map((reason) => (
+                      <Pill key={reason} s={reason} />
+                    ))}
                     <Pill s={sel.esc} />
                     <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
                       {sel.id}
@@ -301,8 +329,8 @@ export default function Reconciliation() {
                     {sel.txId}
                   </h3>
                   <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
-                    {sel.provider.replace(/_/g, " ")} ·{" "}
-                    {sel.created ? `Recorded ${dts(sel.created)}` : "Automated ledger check"}
+                    {formatRailText(sel.provider)}{" "}
+                    · {sel.created ? `Recorded ${dts(sel.created)}` : "Automated ledger check"}
                   </div>
                 </div>
 
@@ -347,11 +375,7 @@ export default function Reconciliation() {
                 <div className="info-cell">
                   <div className="k">Clearing Account Code</div>
                   <div className="v mono">
-                    {sel.provider === "TELEBIRR"
-                      ? "1010 · Telebirr Clearing"
-                      : sel.provider === "M_PESA"
-                        ? "1030 · M-Pesa Clearing"
-                        : "1020 · CBE Birr Clearing"}
+                    {clearingAccountLabel(sel.provider)}
                   </div>
                 </div>
                 <div className="info-cell">

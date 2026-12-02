@@ -26,10 +26,11 @@ Shared payloads are defined in `packages/schemas`; some multipart and route-loca
 | `POST` | `/api/v1/auth/register` | Public | Register with age gate, role, password, and consents. `phone` is **optional** — an account created from an address alone gets the reserved `+2510…` placeholder number the federated sign-ins use. Returns `202` for new accounts, `409 {"error":"EMAIL_IN_USE"}` when the **address** is already registered, `409 {"error":"PHONE_IN_USE"}` when the **number** is already registered to another account, `403 AGE_RESTRICTED`, `400 VALIDATION_ERROR` |
 | `POST` | `/api/v1/auth/email/code` | Public | Issue a 6-digit email OTP for the onboarding step. The code is proven **before** the account exists, so the route is unauthenticated. Returns `409 EMAIL_IN_USE` when an unauthenticated signup targets an already-registered email, `429` when throttled, `503` when mail cannot be delivered. **The code itself is never in the response** — only on a developer machine or in the test suite (`NODE_ENV=development` / `test`); on a reachable host the response carries only `sent`, `expiresAt` and `retryAfterSec` |
 | `POST` | `/api/v1/auth/email/verify` | Public | Check a 6-digit email OTP. `400 INVALID_CODE` for both "no such code" and "wrong code", `410 CODE_EXPIRED`, `429 TOO_MANY_ATTEMPTS` |
-| `POST` | `/api/v1/auth/phone/code` | Public | Issue a 6-digit SMS OTP. Same shape as the email route; used for the payout number and for withdrawal approval. **The code itself is never in the response** outside a developer machine or the test suite; on a reachable host the response carries only `sent`, `expiresAt`, `retryAfterSec` and the `channel` it was delivered through |
-| `POST` | `/api/v1/auth/phone/verify` | Public | Check a 6-digit SMS OTP |
+| `POST` | `/api/v1/auth/phone/code` | Public (optional Auth) | Issue a 6-digit SMS OTP (`optionalAuth` associates signed-in users). Same shape as the email route; used for the payout number and for withdrawal approval. **The code itself is never in the response** outside a developer machine or the test suite; on a reachable host the response carries only `sent`, `expiresAt`, `retryAfterSec` and the `channel` it was delivered through |
+| `POST` | `/api/v1/auth/phone/verify` | Public (optional Auth) | Check a 6-digit SMS OTP; when called with a valid session whose `phone` matches, stamps `phoneVerifiedAt` |
 | `GET` | `/api/v1/auth/verification/channels` | Public | Capability discovery: which verification channels can actually deliver on this host (`email.available`, `phone.available`). The booleans are derived from the **configuration** — the mail transport, the SMS key, the Telegram bot — and never from the environment name, so a host with no mail transport reports `email.available:false` instead of advertising a channel that answers `503` |
 | `POST` | `/api/v1/auth/login` | Public | Return access/refresh JWTs and user. The identifier may be an **address or a number**: `identifier`, `email` and `phone` are all accepted, and a number is normalised to `+251…` first, so `0911223344`, `251911223344` and `+251911223344` reach the same account |
+| `POST` | `/api/v1/auth/reauth` | Bearer JWT (`requireAuth`) | Verify current password (`{ password }`) for a signed-in user and mint fresh access/refresh tokens (`authMethods: ["pwd"]`) without clearing active session state or form input (`401 INVALID_CREDENTIALS`, `403 STEP_UP_REQUIRED` when no password is set). |
 | `POST` | `/api/v1/auth/refresh` | Public (valid refresh token) | Exchange a valid refresh token for a new access+refresh pair. Suspended accounts are refused here too â€” a suspension takes effect at the next silent refresh. |
 | `POST` | `/api/v1/auth/telegram` | Public | Verify Telegram Mini App `initData` and authenticate/upsert. `503 TELEGRAM_NOT_CONFIGURED` when the host has no bot token — the signature cannot be checked without it |
 
@@ -226,7 +227,7 @@ The 7-day cooling-off cancellation right may only be exercised by the client whi
 | `POST` | `/api/v1/escrow/milestones/:milestoneId/accept` | Contract client | Accept delivery and release funds |
 | `GET` | `/api/v1/escrow/wallet` | Authenticated | Return `balanceMinor` |
 | `POST` | `/api/v1/escrow/wallet/withdraw/otp` | Tier 1 verified (Tier 2 if TIN enabled) | Send the SMS code that approves one payout. `503 SMS_UNAVAILABLE` when no provider can deliver it. **The code itself is never in the response** outside a developer machine or the test suite — on a reachable host the payout approval code is only ever sent over SMS or Telegram |
-| `POST` | `/api/v1/escrow/wallet/withdraw` | Tier 1 verified (Tier 2 if TIN enabled) | Request payout to provider account. Requires `otpCode` |
+| `POST` | `/api/v1/escrow/wallet/withdraw` | Tier 1 verified (Tier 2 if TIN enabled) | Request payout to provider account. Requires `otpCode`. Returns `502 PAYOUT_RAIL_REJECTED` or `503 PAYOUT_RAIL_UNAVAILABLE` (with wallet rollback) when the payout rail rejects or is unavailable |
 | `GET` | `/api/v1/escrow/wallet/transactions` | Authenticated | Return user transaction movements & double-entry ledger history |
 | `GET` | `/api/v1/escrow/transactions` | Authenticated | Alias for wallet transactions |
 
@@ -424,14 +425,14 @@ The secured mounted API uses these paths; legacy `/raise`, `/contract/:id`, and 
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/disputes` | Authenticated | List disputes for current user's contracts |
+| `GET` | `/api/v1/disputes` | Authenticated | List disputes for current user's contracts (`isInternal: true` staff notes omitted) |
 | `POST` | `/api/v1/disputes` | Contract party | Raise a dispute for a submitted milestone |
-| `GET` | `/api/v1/disputes/:disputeId` | Dispute party | Get dispute and evidence |
-| `POST` | `/api/v1/disputes/:disputeId/escalate` | Dispute party | Move negotiation to evidence |
-| `POST` | `/api/v1/disputes/:disputeId/evidence` | Dispute party | Add evidence statement and progress when ready |
-| `POST` | `/api/v1/disputes/:disputeId/arbitration` | Dispute party | Escalate mediation to arbitration |
-| `GET` | `/api/v1/disputes/staff/queue` | Staff | List mediation/arbitration queue. Each row carries an `sla` object (first-response and resolution clocks, computed server-side) |
-| `POST` | `/api/v1/disputes/:disputeId/resolve` | Staff | Release, refund, or partially split |
+| `GET` | `/api/v1/disputes/:disputeId` | Dispute party or staff (`disputes.view`) | Get dispute and evidence (`isInternal: true` staff notes hidden from parties; each item includes `submittedByRole` and `isInternal`) |
+| `POST` | `/api/v1/disputes/:disputeId/escalate` | Dispute party or staff (`disputes.mediate`) | Move `STAGE_1_NEGOTIATION` to `STAGE_2_EVIDENCE` |
+| `POST` | `/api/v1/disputes/:disputeId/evidence` | Dispute party (Stage 1–2) or staff (`disputes.mediate`, Stage 1–3) | Add evidence statement or optional staff-only `{ isInternal: true }` note with `submittedByRole` and audit attribution |
+| `POST` | `/api/v1/disputes/:disputeId/arbitration` | Dispute party or staff (`disputes.mediate`) | Escalate `STAGE_3_MEDIATION` to `STAGE_4_ARBITRATION` |
+| `GET` | `/api/v1/disputes/staff/queue` | Staff | List mediation/arbitration queue. Each row carries `disputedAmountMinor`, `disputedMilestone`, and an `sla` object (all computed server-side); response includes `partialSplitEnabled` |
+| `POST` | `/api/v1/disputes/:disputeId/resolve` | Staff | Release, refund, or partially split (when `PARTIAL_SPLIT_ENABLED=true`, accepts unambiguous `freelancerSharePct` or `freelancerShareMinor`) |
 
 Raise body:
 
@@ -585,7 +586,7 @@ All staged behind `requirePermission(...)` or narrower staff roles.
 
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/admin/audit-logs` | `audit.view` | Immutable audit log viewer |
+| `GET` | `/api/v1/admin/audit-logs` | `audit.view` | Immutable audit log viewer (`?userId=` matches actor `userId` as well as target `entityId` / `metadata.targetUserId` / `metadata.creditedTo`) |
 | `GET` | `/api/v1/admin/users/search` | `users.view` | Search users by email/phone/UCID/display name |
 | `POST` | `/api/v1/admin/users/:id/suspend` | `users.suspend` | Suspend an account (writes USER_SUSPENDED audit) |
 | `POST` | `/api/v1/admin/users/:id/unsuspend` | `users.suspend` | Reactivate a suspended account |
@@ -604,12 +605,48 @@ All staged behind `requirePermission(...)` or narrower staff roles.
 | `GET` | `/api/v1/admin/ledger` | `ledger.view` | Chart-of-accounts balances + double-entry integrity audit |
 | `GET` | `/api/v1/admin/ledger/journals` | `ledger.view` | Paginated journal entries (referenceType, q search) |
 | `GET` | `/api/v1/admin/reconciliation` | `reconciliation.view` | Provider vs internal escrow state (MATCHED / MISMATCH / PENDING / FAILED + amounts) |
+| `POST` | `/api/v1/admin/disputes/:disputeId/split-preview` | `disputes.view` | Compute authoritative disputed-milestone split and single-rounded fee preview (`403 FEATURE_DISABLED` for `PARTIAL_SPLIT` unless `PARTIAL_SPLIT_ENABLED=true`) |
 | `GET` | `/api/v1/admin/reports/summary` | `reports.view` | Financial + marketplace aggregates, active `feeConfiguration`, and real trailing-6-month `series` (`months`, `rails`, `categories`) |
 | `GET` | `/api/v1/admin/sla/summary` | `reports.view` | SLA breach counts for the open support and dispute queues (server-computed; see `docs/SYSTEM_DESIGN.md` §3.19) |
 | `GET` | `/api/v1/admin/dashboard/summary` | `dashboard.view` | Overview metrics, collected fees, active `feeConfiguration`, + recent activity feed |
 | `GET` | `/api/v1/admin/monitoring/health` | `monitoring.view` | DB / Redis / object-store / rail-config checks + ledger balance |
 | `POST` | `/api/v1/admin/incidents/breach` | `incidents.manage` | Open a data-breach incident: revokes the sessions of the affected users, alerts staff by SMS/Telegram, notifies the affected users, and returns the ECA notification template plus the 72-hour deadline |
 | `GET` | `/api/v1/admin/incidents/breaches` | `incidents.manage` | List open breach incidents with the ECA filing deadline and whether it is still inside the 72-hour window |
+
+### Telegram Broadcasts (`/api/v1/broadcasts`)
+
+Mounted at `/api/v1/broadcasts`. Every route requires `requireAuth` and the `bot.manage` permission (`SUPER_ADMIN` and `ADMIN`). `POST /:id/send` and `POST /:id/cancel` additionally call `requireFreshAuth(600)`: a session older than ten minutes is refused with `401 REAUTH_REQUIRED` (no session) or `403 STEP_UP_REQUIRED` (authenticated but stale), so a hijacked console session cannot message the whole user base.
+
+| Method | Path | Input | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/broadcasts/audiences` | — | Recipient counts for every audience (`ALL`, `CLIENTS`, `FREELANCERS`, `STAFF`, `KYC_VERIFIED`), counted against linked, active, non-guest accounts |
+| `GET` | `/api/v1/broadcasts` | `page`, `limit` (≤100), `status`, `q` | Content library: paginated broadcasts with author and sender, newest first |
+| `POST` | `/api/v1/broadcasts` | content body | Create a `DRAFT` |
+| `GET` | `/api/v1/broadcasts/:id` | — | Detail plus the first 100 delivery rows and `failureCount` |
+| `PATCH` | `/api/v1/broadcasts/:id` | content body | Edit a `DRAFT` only (`409 BROADCAST_NOT_EDITABLE` otherwise) |
+| `DELETE` | `/api/v1/broadcasts/:id` | — | Delete a draft; refused for `SENDING`, and for `SENT`/`PARTIAL` because the row is delivery evidence |
+| `POST` | `/api/v1/broadcasts/:id/duplicate` | — | Copy any broadcast into a new `DRAFT` |
+| `POST` | `/api/v1/broadcasts/:id/test` | — | Send the saved content to the caller’s own linked Telegram chat; `400 TEST_RECIPIENT_NOT_LINKED` when the admin has no chat |
+| `POST` | `/api/v1/broadcasts/:id/send` | — | Claim a `DRAFT`, record the audience count, enqueue one `telegram-broadcasts` job, return the row in `SENDING` |
+| `POST` | `/api/v1/broadcasts/:id/cancel` | — | Move `SENDING` to `CANCELLED`; batches already in flight still complete |
+
+Content body (Zod `contentSchema`):
+
+```json
+{
+  "name": "March payout notice",
+  "heading": "Payouts move to Tuesday",
+  "body": "Telebirr payouts are processed on Tuesdays from 4 March.",
+  "imageUrl": "https://cdn.yekis.com/announcements/payouts.png",
+  "linkUrl": "https://yekis.com/help/payouts",
+  "linkLabel": "Payout guide",
+  "audience": "FREELANCERS"
+}
+```
+
+`name` is internal and never delivered. `heading` (≤200) is rendered as the platform’s own `<b>` line, so no admin-supplied markup or `parse_mode` is trusted. The body is escaped for Telegram HTML; `linkLabel` is used only when `linkUrl` is also set. Limits are checked against **visible** characters — 4,096 for text, 1,024 when `imageUrl` makes the message a photo caption. The audience is resolved again when the worker starts and `recipientCount` is refreshed to that resolved set — the queue-time count is what the confirmation named, and the run records who it actually reached.
+
+Error codes: `BROADCAST_NOT_FOUND` (404), `BROADCAST_INVALID` / `BROADCAST_AUDIENCE_EMPTY` / `TEST_RECIPIENT_NOT_LINKED` (400), `BROADCAST_NOT_EDITABLE` / `BROADCAST_NOT_SENDABLE` (409), `BOT_UNAVAILABLE` / `QUEUE_UNAVAILABLE` (503). The delivery worker records `SENT`/`PARTIAL`/`FAILED`, writes `broadcast.completed` or `broadcast.failed` to the audit log, and `broadcast.queued`, `broadcast.cancel_requested` and `broadcast.test_sent` are written by the routes’ services.
 
 Staff queue and moderation routers (`kyc`, `tms`, `topups`, `finance`, `featured`, `bot`, `staff/reports`) enforce granular `requirePermission(...)` guards aligned with the RBAC matrix.
 
@@ -697,9 +734,9 @@ All administrative surfaces are protected by router-level `requireAuth` and gran
 - **Authentication:** `Bearer <JWT>` required for all routes via `adminRouter.use(requireAuth)`.
 - **Permissions:** Validated on every call via database-backed `requirePermission(key)` checks against the role matrix (`SUPER_ADMIN`, `ADMIN`, `OPERATIONS_ADMIN`, `FINANCE_ADMIN`, `COMPLIANCE_ADMIN`, `DISPUTE_MEDIATOR`, `SUPPORT`).
 - **Overview & reporting**
-  - `GET /api/v1/admin/dashboard/summary` — `dashboard.view`. Operations metrics (`totalUsers`, `activeContracts`, `fundsInEscrowMinor`, `pendingPayouts`, `openDisputes`, `pendingIdentity`, `openSupportTickets`, `pendingPayments`, `pendingTopUps`), `collectedFeesMinor`, `feeConfiguration`, and 12 most recent `recentActivity` audit events.
+  - `GET /api/v1/admin/dashboard/summary` — `dashboard.view`. Operations metrics (`totalUsers`, `activeContracts`, `fundsInEscrowMinor`, `pendingPayouts`, `openDisputes`, `pendingIdentity`, `openSupportTickets`, `pendingPayments`, `pendingTopUps`), live GL 4000 `collectedFeesMinor`, `feeConfiguration`, `reconciliationSummary` (gated by `reconciliation.view`), `ledgerIntegrity` (`debitsMinor`, `creditsMinor`, `discrepancyMinor`, `isBalanced`, gated by `ledger.view || monitoring.view`; `null` when restricted), and 12 most recent `recentActivity` audit events.
   - `GET /api/v1/admin/monitoring/health` — `monitoring.view`. Checks for `database`, `redis`, `objectStore`, `telebirrConfigured`, `cbeConfigured`, `mpesaConfigured` plus ledger debit/credit balance and `checkedAt`.
-  - `GET /api/v1/admin/reports/summary` — `reports.view`. Financial totals (volume, released, refunded, payouts, fees, withholding, failure counts), `feeConfiguration`, marketplace totals (clients, freelancers, contracts by status, open disputes, open risk flags), and real DB-derived `series` (`months`, `rails`, `categories`).
+  - `GET /api/v1/admin/reports/summary` — `reports.view`. Financial totals (volume, released, refunded, payouts, live GL `4000` `platformFeesMinor`, live GL `4010` `disbursementFeesMinor`, live GL `2050` `withholdingMinor`, failure counts), `feeConfiguration`, `reconciliationSummary`, marketplace totals (clients, freelancers, contracts by status, open disputes, open risk flags), and real DB-derived `series` (`months`, `rails` with `CHAPA` rolled into `legacy`, `categories`).
   - `GET /api/v1/admin/audit-logs` — `audit.view`. Paginated `{ items, total, page, limit }`. Query: `page`, `limit`, `eventType`, `entityType`, `entityId`, `userId`. **No date filter exists.**
 - **Identity & access**
   - `GET /api/v1/admin/permissions/matrix` — `dashboard.view`. `{ permissions: string[], roles: Record<role, string[]> }`. This is the source of truth for client-side nav gating.
@@ -708,7 +745,7 @@ All administrative surfaces are protected by router-level `requireAuth` and gran
 - **Users & contracts**
   - `GET /api/v1/admin/users` — `users.view`. Query `page`, `limit`, `role`, `q` (≥2 chars). `{ items, total, page, pageSize }`.
   - `GET /api/v1/admin/users/search` — `users.view`. Same data but a different envelope (`limit` not `pageSize`) and no `ucid` in the select.
-  - `GET /api/v1/admin/users/:userId` — `users.view`. User + KYC + wallet balance + activity counters.
+  - `GET /api/v1/admin/users/:userId` — `users.view`. User (`ucid`, `role`, `staffRole`, `isSuspended`, `cachedKycTier`, `cachedKycStatus`) + `kyc` + wallet balance + activity counters + recent audits/conversations.
   - `POST /api/v1/admin/users/:id/suspend` / `/unsuspend` — `users.suspend`.
   - `POST /api/v1/admin/users/:id/force-kyc-rereview` — `kyc.review`.
   - `GET /api/v1/admin/contracts`, `GET /api/v1/admin/contracts/:contractId` — `contracts.view`. Detail adds milestones, party KYC fields (`cachedKycTier`, `cachedKycStatus`), `feeConfiguration`, payments, disputes, review and per-contract audit entries.
@@ -718,7 +755,7 @@ All administrative surfaces are protected by router-level `requireAuth` and gran
   - `GET /api/v1/admin/payouts` — `payouts.view`. Includes `user.cachedKycTier` / `cachedKycStatus` and `pendingPayouts`.
   - `POST /api/v1/admin/payouts/:payoutId/settle` — `payouts.settle`. Body `{ decision: "CONFIRMED" | "FAILED", providerPayoutId?, failureReason? }`. Returns the updated payout row.
   - `GET /api/v1/admin/ledger`, `GET /api/v1/admin/ledger/journals` — `ledger.view`. Summary carries `accounts[]` and an `integrity` block; journals carry `entries[]` (account legs), `idempotencyKey`, and `totalDebitsMinor`/`totalCreditsMinor`.
-  - `GET /api/v1/admin/reconciliation` — `reconciliation.view`. Adds `reconciliationStatus` and `differenceMinor` per transaction, filtering `recStatus` prior to pagination so `total` reflects matching rows.
+  - `GET /api/v1/admin/reconciliation` — `reconciliation.view`. Uses shared `classifyPaymentTransaction()` and `getReconciliationSummary()` to emit `reconciliationStatus`, `anomalyReasons`, and `differenceMinor` per transaction (counting each anomalous transaction once across `PENDING_OVERDUE` >`PENDING_PAYMENT_STALE_HOURS`, `AMOUNT_VARIANCE`, `PAID_NOT_HELD`, and `FAILED_PAYMENT`), filtering `recStatus` prior to pagination so `total` reflects matching rows.
 
 ### Other staff surfaces (not under `/admin`)
 Staff module routers enforce matching granular `requirePermission(...)` guards so roles like `COMPLIANCE_ADMIN` and `FINANCE_ADMIN` match the matrix directly (`chat/admin` retains `requireStaffRole` covering all support-capable staff roles):
@@ -727,7 +764,7 @@ Staff module routers enforce matching granular `requirePermission(...)` guards s
 - **KYC status semantics**: `PENDING` = registered, never uploaded a document (nothing to review, so excluded from the `pendingIdentity` KPI); `UNDER_REVIEW` = document submitted, a human must decide (the only actionable status); `VERIFIED`/`REJECTED` = decided.
 - **Transaction monitoring** (`/api/v1/tms`, permission `tms.review`): `GET /queue`, `POST /:flagId/file-str`, `POST /:flagId/dismiss`, `GET /activity`, `POST /users/:userId/lift-hold`.
 - **Disputes** (`/api/v1/disputes`): `GET /staff/queue`, `POST /:disputeId/resolve` with `{ outcome, recommendation, freelancerShareMinor? }`, plus `/claim`, `/arbitration-award`, `/escalate`, `/evidence`.
-- **Profile reports** (`/api/v1/staff/reports`, permission `profiles.moderate`): `GET /` supports `status` (`OPEN`, `ALL`, enum), `reason`, and `search`, returning joined subject/reporter KYC, prior report count, active contract count, and escrow exposure `{ data, pagination }`; resolve with `PATCH /:reportId` and `{ status, staffNotes }` (`RESOLVED_NO_ACTION`, `RESOLVED_PROFILE_HIDDEN`, `RESOLVED_PROFILE_BANNED`). *There is no `/api/v1/admin/profile-reports` route.*
+- **Profile reports** (`/api/v1/staff/reports`, permission `profiles.moderate`): `GET /` supports `status` (`OPEN`, `ALL`, enum), `reason`, and `search`, returning joined subject/reporter KYC, prior report count, active contract count, and escrow exposure `{ data, pagination }`; resolve with `PATCH /:reportId` and `{ status, staffNotes }` (`RESOLVED_NO_ACTION`, `RESOLVED_PROFILE_HIDDEN`, `RESOLVED_PROFILE_BANNED` — which atomically suspends non-staff subjects, increments `sessionVersion`, logs `USER_SUSPENDED` + `RESOLVE_REPORT`, and returns `{ accountSuspended: true }`). *There is no `/api/v1/admin/profile-reports` route.*
 - **Wallet top-ups** (`/api/v1/wallet/topups/queue`, permission `topups.review`): `approve`, `reject` (`{ rejectionReason }`), `flag` (`{ reason }`) are three separate routes; `GET /:topUpId/receipt-url` returns a 300s signed URL.
 - **Featured talent** (`/api/v1/featured`, permission `featured.manage` on `/staff/pin` & `/staff/refresh`): `POST /staff/refresh` recomputes the carousel. *There is no `/api/v1/profiles/featured/refresh` route.*
 
@@ -751,14 +788,20 @@ The following routes are in `auth.routes.ts` and all mount under `/api/v1/auth`:
 | `POST` | `/api/v1/auth/register` | Public | Register with age gate, role, password, and consents. `phone` is **optional** — an account created from an address alone gets the reserved `+2510…` placeholder number the federated sign-ins use. Returns `202` for new accounts, `409 {"error":"EMAIL_IN_USE"}` when the **address** is already registered, `409 {"error":"PHONE_IN_USE"}` when the **number** is already registered to another account, `403 AGE_RESTRICTED`, `400 VALIDATION_ERROR` |
 | `POST` | `/api/v1/auth/email/code` | Public | Issue a 6-digit email OTP for the onboarding step. The code is proven **before** the account exists, so the route is unauthenticated. Returns `409 EMAIL_IN_USE` when an unauthenticated signup targets an already-registered email, `429` when throttled, `503` when mail cannot be delivered. **The code itself is never in the response** — only on a developer machine or in the test suite (`NODE_ENV=development` / `test`); on a reachable host the response carries only `sent`, `expiresAt` and `retryAfterSec` |
 | `POST` | `/api/v1/auth/email/verify` | Public | Check a 6-digit email OTP. `400 INVALID_CODE` for both "no such code" and "wrong code", `410 CODE_EXPIRED`, `429 TOO_MANY_ATTEMPTS` |
-| `POST` | `/api/v1/auth/phone/code` | Public | Issue a 6-digit SMS OTP. Same shape as the email route; used for the payout number and for withdrawal approval. **The code itself is never in the response** outside a developer machine or the test suite; on a reachable host the response carries only `sent`, `expiresAt`, `retryAfterSec` and the `channel` it was delivered through |
-| `POST` | `/api/v1/auth/phone/verify` | Public | Check a 6-digit SMS OTP |
+| `POST` | `/api/v1/auth/phone/code` | Public (optional Auth) | Issue a 6-digit SMS OTP (`optionalAuth` associates signed-in users). Same shape as the email route; used for the payout number and for withdrawal approval. **The code itself is never in the response** outside a developer machine or the test suite; on a reachable host the response carries only `sent`, `expiresAt`, `retryAfterSec` and the `channel` it was delivered through |
+| `POST` | `/api/v1/auth/phone/verify` | Public (optional Auth) | Check a 6-digit SMS OTP; when called with a valid session whose `phone` matches, stamps `phoneVerifiedAt` |
 | `GET` | `/api/v1/auth/verification/channels` | Public | Capability discovery: which verification channels can actually deliver on this host (`email.available`, `phone.available`). The booleans are derived from the **configuration** — the mail transport, the SMS key, the Telegram bot — and never from the environment name, so a host with no mail transport reports `email.available:false` instead of advertising a channel that answers `503` |
 | `POST` | `/api/v1/auth/login` | Public | Return access/refresh JWTs and user. The identifier may be an **address or a number**: `identifier`, `email` and `phone` are all accepted, and a number is normalised to `+251…` first, so `0911223344`, `251911223344` and `+251911223344` reach the same account |
 | `POST` | `/api/v1/auth/refresh` | Public (valid refresh token) | Exchange refresh token for new access+refresh pair. Suspended accounts refused. |
+| `POST` | `/api/v1/auth/reauth` | Authenticated | Re-verify current account password (`{ password }`) to mint fresh `auth_time`/`amr` tokens for `requireFreshAuth` routes without clearing session state (`401 INVALID_CREDENTIALS`, `403 STEP_UP_REQUIRED` for passwordless accounts) |
 | `POST` | `/api/v1/auth/logout` | Authenticated | Invalidates the current session |
 | `GET` | `/api/v1/auth/me` | Authenticated | Returns current user profile |
 | `GET` | `/api/v1/auth/identities` | Authenticated | What this account can sign in with — `email`, `emailVerified`, `passwordSet`, `google`, `apple`, `facebook`, `telegram`, `phoneVerified`. **Booleans only**: the provider ids are never sent to the browser, because they are the handle a member is impersonated by at the provider |
+| `POST` | `/api/v1/auth/role` | Authenticated + fresh strong session (≤180s) | Change the account type of the signed-in member (`CLIENT` \| `FREELANCER` \| `BOTH`). The same row is used — only `User.role` changes — and **no historic record is moved**: contracts, proposals and jobs keep the type the member held when they were created. Returns the new role, the previous role, and a **fresh access/refresh pair**, because the role travels inside the token: the caller must adopt the new tokens or the next request would still carry the old role. `401 REAUTH_REQUIRED` when the credential is too old, `403 STEP_UP_REQUIRED` when it is recent but weak (Telegram/OAuth only), `403 ACCOUNT_SUSPENDED`, `400 VALIDATION_ERROR` for a role the platform does not have. Switching to the type already held is a no-op and writes **no** audit row |
+| `POST` | `/api/v1/auth/email/verification/start` | Authenticated | Send a 6-digit code to the address **already on the account**, so the member can prove control of it from **Settings → Linked Accounts**. The address is read from the signed-in account and never from the request body, so the browser cannot ask for a code to somebody else's inbox. `409 EMAIL_ALREADY_VERIFIED` when the address is already proven, `409 EMAIL_NOT_USABLE` when the account carries a placeholder address (a federated or Mini App sign-up). `429` when throttled, `503` when mail cannot be delivered. **The code itself is never in the response** outside a developer machine or the test suite |
+| `POST` | `/api/v1/auth/email/verification/check` | Authenticated | Redeem the code issued by the route above and stamp `User.emailVerified` / `User.emailVerifiedAt`, with an `ACCOUNT_EMAIL_VERIFIED` audit row. The code must have been issued **for this account's own address**. `400 INVALID_CODE` for both "no such code" and "wrong code", `410 CODE_EXPIRED`, `429 TOO_MANY_ATTEMPTS` |
+| `POST` | `/api/v1/auth/telegram/link/start` | Authenticated | Start the **bot handshake** that connects a Telegram chat to the signed-in account. Mints a one-time session id (5-minute TTL, held in Redis) and returns the deep link `https://t.me/<bot>?start=lk_<sid>` that the dashboard opens. `503 TELEGRAM_NOT_CONFIGURED` when the host has no bot token or username |
+| `GET` | `/api/v1/auth/telegram/link/:sid/status` | Authenticated | Poll the handshake: `pending` → `linked` → `expired`. **Only the member who started the link may read it**; anybody else is answered `expired`, so the endpoint cannot be used to fish for another member's session id |
 | `POST` | `/api/v1/auth/telegram` | Public | Verify Telegram Mini App `initData` and authenticate/upsert. `503 TELEGRAM_NOT_CONFIGURED` when the host has no bot token — the signature cannot be checked without it |
 | `POST` | `/api/v1/auth/telegram/miniapp` | Public | Alias for Mini App login |
 | `POST` | `/api/v1/auth/telegram/miniapp/register` | Public | Register a new account via Telegram Mini App |
@@ -797,7 +840,7 @@ All finance routes require `requireAuth` + granular `requirePermission(...)` (`r
 |---|---|---|
 | `GET` | `/api/v1/finance/reconciliation` | Platform-wide finance reconciliation. Optional `periodMonth` query param (`YYYY-MM`) |
 | `GET` | `/api/v1/finance/ledger/fees` | Paginated platform fee credit ledger (`page`, `limit`) |
-| `GET` | `/api/v1/finance/withholding` | Paginated monthly withholding tax remittance reports (`page`, `limit`) |
+| `GET` | `/api/v1/finance/withholding` | Paginated monthly withholding tax remittance reports (`{ items, total, page, pageSize, withholdingEnabled }`) |
 | `POST` | `/api/v1/finance/withholding/:reportId/file` | Mark a withholding report as filed with the Ethiopian Revenue Authority (ERA); body: `{ eraReferenceNumber: string }` |
 
 ## Gigs — Corrected Route Access
@@ -817,8 +860,8 @@ All bot management routes require `requireAuth` + `requirePermission("bot.manage
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | `POST` | `/api/v1/telegram/webhook` | Public (secret-token header auth) | Receives Telegram updates. Authenticates the secret-token header before parsing the route-local JSON body; fails closed if `TELEGRAM_WEBHOOK_SECRET` is unset. Handled update failures are acknowledged with a safe plain-text reply rather than returned as retryable HTTP 500 responses |
-| `GET` | `/api/v1/telegram/health` | Public | Returns bot status, transport mode (webhook/polling), pending update count, last error |
-| `GET` | `/api/v1/telegram/info` | Admin staff | Returns bot identity (id, username) |
+| `GET` | `/api/v1/telegram/health` | Public | Always returns HTTP `200` with structured diagnostic status (`not_configured` \| `invalid_token` \| `unreachable` \| `degraded` \| `ok`), transport mode (`webhook` \| `polling` \| `null`), pending update count, last error, and remediation hint — never `500` |
+| `GET` | `/api/v1/telegram/info` | Admin staff | Always returns HTTP `200` with `{ status, bot, transport, error?, hint?, timestamp }` sharing the 5-state classification — never `500` |
 | `POST` | `/api/v1/telegram/set-webhook` | Admin staff + fresh session | Sets the webhook URL. Must be a public HTTPS URL pointing at this deployment's origin (`API_PUBLIC_URL`). `secretToken` from request body is refused — server-only config |
 | `POST` | `/api/v1/telegram/delete-webhook` | Admin staff | Deletes the webhook registration |
 | `POST` | `/api/v1/telegram/start-polling` | Admin staff | Starts polling mode (dev-only; blocked in production) |

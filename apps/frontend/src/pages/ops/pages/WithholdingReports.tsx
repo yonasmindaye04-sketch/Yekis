@@ -44,6 +44,7 @@ export default function WithholdingReports() {
   const toast = useToast();
 
   const [rows, setRows] = useState<WithholdingReport[]>([]);
+  const [whtEnabled, setWhtEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selId, setSelId] = useState<string | null>(null);
   const [eraRefInput, setEraRefInput] = useState("");
@@ -52,9 +53,15 @@ export default function WithholdingReports() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = (await opsApi.withholdingReports({ limit: 50 })) as { data?: WithholdingReport[] };
-      const items = (res.data ?? []) as WithholdingReport[];
+      const res = (await opsApi.withholdingReports({ limit: 50 })) as {
+        items?: WithholdingReport[];
+        withholdingEnabled?: boolean;
+      };
+      const items = (res.items ?? []) as WithholdingReport[];
       setRows(items);
+      if (typeof res.withholdingEnabled === "boolean") {
+        setWhtEnabled(res.withholdingEnabled);
+      }
       if (items.length > 0 && (!selId || !items.some((r) => r.id === selId))) {
         setSelId(items[0].id);
       }
@@ -107,7 +114,11 @@ export default function WithholdingReports() {
     <div className="fade">
       <PageHead
         title="ERCA Withholding Tax (WHT)"
-        sub="Monthly 3% / 30% Ethiopian Revenues & Customs Authority remittances and return filings"
+        sub={
+          whtEnabled
+            ? "Monthly Ethiopian Revenues & Customs Authority remittances and return filings"
+            : "Monthly Ethiopian Revenues & Customs Authority remittances — withholding currently deferred (0%)"
+        }
         right={
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <Button
@@ -151,7 +162,7 @@ export default function WithholdingReports() {
         <Kv
           k="Total WHT Liability"
           v={fmt(totalLiability)}
-          title="Inspect Account 2030 in Ledger"
+          title="Inspect Account 2050 in Ledger"
           onClick={() => ui.navigate("ledger")}
         />
         <Kv
@@ -260,7 +271,7 @@ export default function WithholdingReports() {
                     className="btn btn-ghost btn-sm"
                     onClick={() => ui.navigate("ledger")}
                   >
-                    <ExternalLink size={13} /> Account 2030 Ledger
+                    <ExternalLink size={13} /> Account 2050 Ledger
                   </button>
                   <button
                     type="button"
@@ -278,11 +289,13 @@ export default function WithholdingReports() {
                   <div className="v mono">{fmt(sel.totalWithholdingMinor)}</div>
                 </div>
                 <div className="info-cell">
-                  <div className="k">Withholding Tax Base</div>
+                  <div className="k">Withholding Tax Regime</div>
                   <div className="v mono">
                     {sel.totalWithholdingMinor > 0
-                      ? fmt(Math.round(sel.totalWithholdingMinor / 0.03))
-                      : "ETB 0 (WHT deferred)"}
+                      ? `${fmt(sel.totalWithholdingMinor)} withheld (GL 2050)`
+                      : whtEnabled
+                        ? "ETB 0 withheld in period"
+                        : "ETB 0 (Withholding deferred, 0%)"}
                   </div>
                 </div>
                 <div className="info-cell">
@@ -300,7 +313,7 @@ export default function WithholdingReports() {
               </div>
               <div className="checks-row">
                 <span className="check pass">
-                  <ShieldCheck size={13} /> Aggregated from Account 2030 Remittances
+                  <ShieldCheck size={13} /> Aggregated from Account 2050 Remittances
                 </span>
                 <span className={`check ${sel.filedAt ? "pass" : "warn"}`}>
                   {sel.filedAt ? <CheckCircle2 size={13} /> : <TriangleAlert size={13} />}

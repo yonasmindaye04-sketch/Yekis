@@ -45,10 +45,13 @@
    ──────────────────────────────────────────────────────────────────────── */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../../api/client";
+import { api, type TelegramBroadcastInput } from "../../api/client";
 import type { ListFetchParams } from "./opsList";
 import type {
   ActivityEvent,
+  BroadcastAudienceOption,
+  BroadcastDetail,
+  BroadcastList,
   Contract,
   DisputeItem,
   DisputeOutcome,
@@ -63,6 +66,7 @@ import type {
   Payout,
   ProfileReport,
   ReconRow,
+  ReconSummary,
   ReportsBundle,
   ReportResolution,
   RiskFlag,
@@ -92,6 +96,7 @@ import type {
   RawPermissionMatrix,
   RawProfileReportPage,
   RawReconRow,
+  RawReconSummary,
   RawReportsSummary,
   RawRiskFlag,
   RawStaffRow,
@@ -367,10 +372,18 @@ const toRecon = (r: RawReconRow): ReconRow => ({
   txId: r.providerTransactionId,
   provider: r.provider,
   amt: r.amountMinor,
+  expectedMinor: r.expectedPaymentMinor ?? null,
   rec: r.reconciliationStatus,
   diff: r.differenceMinor,
+  reasons: r.reasons ?? [],
+  isException: Boolean(r.isException ?? (r.reconciliationStatus === "MISMATCH")),
   esc: r.milestone ? escrowState(r.milestone.escrowState) : "PENDING",
   created: r.createdAt,
+});
+
+const toReconSummary = (s: RawReconSummary): ReconSummary => ({
+  ...s,
+  exceptions: (s.exceptions ?? []).map(toRecon),
 });
 
 const toContract = (r: RawContractRow): Contract => ({
@@ -430,12 +443,19 @@ const toUser = (r: RawUserRow): User => ({
   act: { jobs: 0, props: 0, cClient: 0, cFree: 0, gigs: 0, orders: 0 },
 });
 
-/** Folds an on-demand user summary into a list row. */
+/** Folds an on-demand user summary into a list row (always preferring fresh server state). */
 export const withUserDetail = (row: User, d: RawUserSummary): User => ({
   ...row,
+  ucid: d.user?.ucid ?? row.ucid,
+  email: d.user?.email ?? row.email,
+  phone: d.user?.phone ?? row.phone,
+  name: d.user?.displayName ?? row.name,
+  role: d.user?.role ?? row.role,
+  suspended: d.user?.isSuspended ?? row.suspended,
   wallet: d.walletBalance ?? 0,
-  kyc: kycState(d.user?.cachedKycStatus),
-  completeness: d.user?.profileCompleteness ?? 0,
+  kyc: kycState(d.kyc?.status ?? d.user?.cachedKycStatus ?? row.kyc),
+  completeness: d.user?.profileCompleteness ?? row.completeness,
+  created: d.user?.createdAtIso ?? d.user?.createdAt ?? row.created,
   act: {
     jobs: d.activity?.jobsPosted ?? 0,
     props: d.activity?.proposalsSubmitted ?? 0,
@@ -478,9 +498,21 @@ const toKyc = (r: RawKycItem): KycItem => ({
   history: [],
 });
 
-const toDispute = (r: RawDisputeItem): DisputeItem => {
-  const ms = r.contract?.milestones ?? [];
-  const deliverable = ms.find((m) => Boolean(m.deliverableUrl)) ?? null;
+export const toDispute = (r: RawDisputeItem): DisputeItem => {
+  const allMs = r.contract?.milestones ?? [];
+  const linkedMs =
+    r.disputedMilestone ??
+    (r.milestoneId ? allMs.find((m) => m.id === r.milestoneId) ?? null : null);
+  const disputedList = linkedMs
+    ? [linkedMs]
+    : allMs.filter((m) => m.escrowState === "DISPUTED");
+  const amt =
+    typeof r.disputedAmountMinor === "number"
+      ? r.disputedAmountMinor
+      : disputedList.reduce((s, m) => s + m.amountMinor, 0);
+  const deliverable = linkedMs?.deliverableUrl
+    ? linkedMs
+    : disputedList.find((m) => Boolean(m.deliverableUrl)) ?? null;
   return {
     id: r.id,
     cat: r.category,
@@ -488,9 +520,9 @@ const toDispute = (r: RawDisputeItem): DisputeItem => {
     job: r.contract?.job.title ?? "—",
     clientId: r.contract?.client.id ?? "—",
     scope: r.description,
-    ms: ms.map((m) => m.title).join(", ") || "—",
-    amt: ms.reduce((s, m) => s + m.amountMinor, 0),
-    hasDel: ms.some((m) => Boolean(m.deliverableUrl)),
+    ms: linkedMs?.title || disputedList.map((m) => m.title).join(", ") || "—",
+    amt,
+    hasDel: Boolean(deliverable?.deliverableUrl),
     deliverableUrl: deliverable?.deliverableUrl ?? null,
     // The server computes the SLA (the Roadmap's "disputes within 3 business
     // days" first-response clock). The mediation deadline is a different,
@@ -501,11 +533,32 @@ const toDispute = (r: RawDisputeItem): DisputeItem => {
       : hoursUntil(r.mediationDeadlineAt),
     sla: r.sla ?? null,
     created: r.createdAt,
-    ev: r.evidence.map((e) => ({
-      side: e.submittedByUserId === r.contract?.freelancer.id ? ("freelancer" as const) : ("client" as const),
-      s: e.statement,
-      at: e.createdAt,
-    })),
+    ev: r.evidence.map((e) => {
+      const rawRole = e.submittedByRole;
+      const isFreelancer =
+        rawRole === "FREELANCER" ||
+        e.submittedByUserId === r.contract?.freelancer.id;
+      const isClient =
+        rawRole === "CLIENT" ||
+        e.submittedByUserId === r.contract?.client.id;
+      const isMediator =
+        !isFreelancer && !isClient && Boolean(rawRole && rawRole !== "PARTY");
+      return {
+        side: isMediator
+          ? ("mediator" as const)
+          : isFreelancer
+            ? ("freelancer" as const)
+            : ("client" as const),
+        roleLabel: isMediator
+          ? `Staff (${rawRole})`
+          : isFreelancer
+            ? "Freelancer"
+            : "Client",
+        internal: Boolean(e.isInternal),
+        s: e.statement,
+        at: e.createdAt,
+      };
+    }),
   };
 };
 
@@ -638,12 +691,28 @@ async function loadOverview(): Promise<OverviewBundle> {
     openSupportTickets: 0,
   };
 
+  const reconSummaryRaw = dash?.reconSummary ?? reportsSummary?.reconciliationSummary ?? null;
+  const reconSummary = reconSummaryRaw ? toReconSummary(reconSummaryRaw) : null;
+  const mappedHealth = health ? toHealth(health) : { ...EMPTY_HEALTH };
+  if (dash?.ledgerIntegrity) {
+    mappedHealth.ledger = {
+      dr: dash.ledgerIntegrity.debitsMinor,
+      cr: dash.ledgerIntegrity.creditsMinor,
+      bal: dash.ledgerIntegrity.isBalanced,
+    };
+  }
+  const ledgerRestricted = !health && !dash?.ledgerIntegrity;
+
   return {
     metrics,
+    restricted: dash?.restricted,
+    ledgerRestricted,
     feeConfiguration: dash?.feeConfiguration ?? reportsSummary?.feeConfiguration,
     collectedFeesMinor: reportsSummary?.financial.platformFeesMinor,
+    disbursementFeesMinor: reportsSummary?.financial.disbursementFeesMinor,
+    reconSummary,
     activity: (dash?.recentActivity ?? []).map(toActivity),
-    health: health ? toHealth(health) : EMPTY_HEALTH,
+    health: mappedHealth,
     escrows: escrows.items.map(toEscrow),
     payments: payments.items.map(toPayment),
     recon: recon.items.map(toRecon),
@@ -673,19 +742,22 @@ async function loadBadges(): Promise<OpsBadges> {
   const dash = await soft(rDashboard(), null, true);
   if (!dash) return EMPTY_BADGES;
   const m = dash.metrics;
-  const [flags, reports, tickets] = await Promise.all([
+  const [flags, reports, tickets, health] = await Promise.all([
     soft(rFlags(), { items: [] as RawRiskFlag[] }, true),
     soft(rProfileReports({ status: "OPEN" }), null, true),
     soft(rConversations("OPEN"), { items: [], total: 0, page: 1, pageSize: 0 }, true),
+    dash.ledgerIntegrity ? Promise.resolve(null) : soft(rHealth(), null, true),
   ]);
+  const ledgerBalanced =
+    dash.ledgerIntegrity?.isBalanced ?? health?.ledger.isBalanced ?? true;
   return {
     payouts: m.pendingPayouts,
     kyc: m.pendingIdentity,
     disputes: m.openDisputes,
     reports: reports?.pagination?.total ?? (reports?.data ?? []).filter((r) => reportStatus(r.status) === "OPEN").length,
     risk: flags.items.filter((f) => flagStatus(f.status) === "OPEN").length,
-    recon: m.pendingPayments,
-    monitoring: 0,
+    recon: dash.reconSummary ? dash.reconSummary.exceptionCount : 0,
+    monitoring: ledgerBalanced ? 0 : 1,
     tickets: tickets.total,
     receipts: m.pendingTopUps,
   };
@@ -704,6 +776,7 @@ async function loadReports(): Promise<ReportsBundle> {
         refunded: raw.financial.refundedFundsMinor,
         payouts: raw.financial.payoutsMinor,
         fees: raw.financial.platformFeesMinor,
+        disbursementFees: raw.financial.disbursementFeesMinor ?? 0,
         wh: raw.financial.withholdingMinor,
         failPay: raw.financial.failedPaymentCount,
         failPo: raw.financial.failedPayoutCount,
@@ -717,6 +790,7 @@ async function loadReports(): Promise<ReportsBundle> {
         flags: raw.marketplace.openRiskFlags,
       },
       feeConfiguration: raw.feeConfiguration,
+      reconSummary: raw.reconciliationSummary ? toReconSummary(raw.reconciliationSummary) : undefined,
       series: {
         volume12: {
           labels,
@@ -727,6 +801,7 @@ async function loadReports(): Promise<ReportsBundle> {
           telebirr: raw.months.map((m) => m.telebirrMinor),
           cbe: raw.months.map((m) => m.cbeBirrMinor),
           mpesa: raw.months.map((m) => m.mpesaMinor),
+          legacy: raw.months.map((m) => m.legacyMinor ?? 0),
         },
         categoryDone: (raw.categories ?? []).map((c, i) => ({
           label: c.category.replace(/_/g, " "),
@@ -783,6 +858,7 @@ async function loadReports(): Promise<ReportsBundle> {
       refunded: f.refundedFundsMinor,
       payouts: f.payoutsMinor,
       fees: f.platformFeesMinor,
+      disbursementFees: f.disbursementFeesMinor ?? 0,
       wh: f.withholdingMinor,
       failPay: f.failedPaymentCount,
       failPo: f.failedPayoutCount,
@@ -919,12 +995,24 @@ export const opsListApi = {
       limit,
       provider: provider || undefined,
       recStatus: recStatus || undefined,
-    })) as { items: RawReconRow[]; total: number; page: number; pageSize: number };
+    })) as {
+      items: RawReconRow[];
+      total: number;
+      page: number;
+      pageSize: number;
+      summary?: RawReconSummary;
+    };
     const needle = q.trim().toLowerCase();
     const rows = r.items
       .filter((x) => !needle || x.providerTransactionId.toLowerCase().includes(needle))
       .map(toRecon);
-    return { rows, total: needle ? rows.length : r.total, page: r.page, pageSize: r.pageSize };
+    return {
+      rows,
+      total: needle ? rows.length : r.total,
+      page: r.page,
+      pageSize: r.pageSize,
+      extra: r.summary ? { summary: toReconSummary(r.summary) } : undefined,
+    };
   },
 
   contracts: async ({ page, limit, q, status }: ListFilters) => {
@@ -1044,12 +1132,14 @@ export const opsListApi = {
       total: number;
       page: number;
       pageSize: number;
+      partialSplitEnabled?: boolean;
     };
     return {
       rows: r.items.map(toDispute),
       total: r.total,
       page: r.page,
       pageSize: r.pageSize,
+      extra: { partialSplitEnabled: Boolean(r.partialSplitEnabled) },
     };
   },
 
@@ -1269,14 +1359,31 @@ export const opsApi = {
     const r = await soft(rDisputes(), null);
     return r ? r.items.map(toDispute) : [];
   },
+  splitPreview: (
+    id: string,
+    body: {
+      outcome: DisputeOutcome;
+      freelancerSharePct?: number;
+      freelancerShareMinor?: number;
+    },
+  ) => api.previewDisputeSplit(id, body),
   resolveDispute: (
     id: string,
-    body: { outcome: DisputeOutcome; split?: number; recommendation: string },
+    body: {
+      outcome: DisputeOutcome;
+      splitPct?: number;
+      freelancerShareMinor?: number;
+      recommendation: string;
+    },
   ) =>
     api.resolveDispute(id, {
       outcome: body.outcome,
       recommendation: body.recommendation,
-      freelancerShareMinor: body.split,
+      ...(body.outcome === "PARTIAL_SPLIT"
+        ? body.splitPct !== undefined
+          ? { freelancerSharePct: body.splitPct }
+          : { freelancerShareMinor: body.freelancerShareMinor }
+        : {}),
     }),
 
   profileReports: async () => (await rProfileReports()).data.map(toProfileReport),
@@ -1309,8 +1416,8 @@ export const opsApi = {
   claimDispute: (id: string) => api.claimDispute(id),
   escalateDispute: (id: string) => api.escalateDispute(id),
   escalateToArbitration: (id: string) => api.escalateDisputeToArbitration(id),
-  submitDisputeEvidence: (id: string, statement: string) =>
-    api.submitDisputeEvidence(id, statement),
+  submitDisputeEvidence: (id: string, statement: string, isInternal?: boolean) =>
+    api.submitDisputeEvidence(id, statement, isInternal),
   awardDispute: (
     id: string,
     input: {
@@ -1352,6 +1459,25 @@ export const opsApi = {
   deleteBotWebhook: () => api.deleteBotWebhook(),
   startBotPolling: () => api.startBotPolling(),
   stopBot: () => api.stopBot(),
+
+  /* Broadcasts. The payloads are the API's own shapes (see opsTypes.ts); the
+     console renders counts and per-recipient failures directly from them. */
+  broadcastAudiences: () =>
+    api.listBroadcastAudiences() as Promise<{ audiences: BroadcastAudienceOption[] }>,
+  broadcasts: (params?: { page?: number; limit?: number; status?: string; q?: string }) =>
+    api.listBroadcasts(params) as Promise<BroadcastList>,
+  broadcast: (id: string) => api.getBroadcast(id) as Promise<BroadcastDetail>,
+  createBroadcast: (input: TelegramBroadcastInput) =>
+    api.createBroadcast(input) as Promise<BroadcastDetail>,
+  updateBroadcast: (id: string, input: TelegramBroadcastInput) =>
+    api.updateBroadcast(id, input) as Promise<BroadcastDetail>,
+  deleteBroadcast: (id: string) => api.deleteBroadcast(id),
+  duplicateBroadcast: (id: string) =>
+    api.duplicateBroadcast(id) as Promise<BroadcastDetail>,
+  testBroadcast: (id: string) =>
+    api.testBroadcast(id) as Promise<{ sent: boolean }>,
+  sendBroadcast: (id: string) => api.sendBroadcast(id) as Promise<BroadcastDetail>,
+  cancelBroadcast: (id: string) => api.cancelBroadcast(id) as Promise<BroadcastDetail>,
   withholdingReports: (params?: { page?: number; limit?: number }) => api.getWithholdingReports(params),
   fileWithholdingReport: (id: string, ref: string) => api.fileWithholdingReport(id, ref),
 };

@@ -59,3 +59,5 @@ apps/backend/test-webhook.js
 scratch/
 
 docs/client-ux-phase3/
+# Binary QA screenshots (400+ PNGs, ~41 MB) stay local; QA_REPORT.md is tracked.
+test-evidence/**/*.png

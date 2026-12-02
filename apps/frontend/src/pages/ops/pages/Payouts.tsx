@@ -531,14 +531,24 @@ export default function Payouts() {
                 <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
                   <button
                     className="btn btn-success"
-                    disabled={busy || sel.status === "CONFIRMED"}
+                    disabled={
+                      busy ||
+                      sel.status === "CONFIRMED" ||
+                      sel.status === "FAILED" ||
+                      sel.status === "REVERSED"
+                    }
                     onClick={() => void executeSettle("CONFIRMED")}
                   >
                     <Check size={14} /> Confirm Disbursement
                   </button>
                   <button
                     className="btn btn-danger"
-                    disabled={busy || sel.status === "CONFIRMED" || sel.status === "FAILED"}
+                    disabled={
+                      busy ||
+                      sel.status === "CONFIRMED" ||
+                      sel.status === "FAILED" ||
+                      sel.status === "REVERSED"
+                    }
                     onClick={() => void executeSettle("FAILED")}
                   >
                     <X size={14} /> Fail & Re-Credit Wallet

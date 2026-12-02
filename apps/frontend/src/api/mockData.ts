@@ -5411,8 +5411,8 @@ class MockStore {
 
     if (cleanPath === "/telegram/health") {
       return {
-        status: "HEALTHY",
-        transport: "LONG_POLLING (Dev Mode)",
+        status: "ok",
+        transport: "polling",
         webhook: {
           pendingUpdateCount: 0,
           lastErrorMessage: "No reported delivery error",

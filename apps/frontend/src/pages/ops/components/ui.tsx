@@ -96,6 +96,7 @@ const PILL: Record<string, string> = {
   ACCEPTED: "p-green", TIER_2: "p-green", LIVE: "p-green", FILED: "p-green",
   POSTED: "p-green", RECONCILED: "p-green", PAID: "p-green",
   ESCROW_HELD: "p-sky", WORK_IN_PROGRESS: "p-sky", WALLET_TOPUP: "p-sky",
+  SENDING: "p-sky", SENT: "p-green", PARTIAL: "p-amber",
   SHORTLISTED: "p-sky", TIER_1: "p-sky", PARTIAL_RELEASE: "p-sky", FORCE_MATCHED: "p-sky",
   PENDING: "p-amber", PROCESSING: "p-amber", SUBMITTED_FOR_REVIEW: "p-amber",
   OPEN: "p-amber", UNDER_REVIEW: "p-amber", STAGE_1_NEGOTIATION: "p-amber",
@@ -107,12 +108,16 @@ const PILL: Record<string, string> = {
   SUPER_ADMIN: "p-violet", WITHDRAWAL_PAYOUT: "p-violet",
   STAGE_2_EVIDENCE: "p-blue", MEDIUM: "p-blue", FREELANCER: "p-blue",
   ESCROW_FUND: "p-blue", OPERATIONS_ADMIN: "p-blue", ADJUSTED: "p-blue",
-  FAILED: "p-red", SUSPENDED: "p-red", TERMINATED: "p-red", MISMATCH: "p-red",
+  FAILED: "p-red", SUSPENDED: "p-red", TERMINATED: "p-red", MISMATCH: "p-red", EXCEPTION: "p-red",
+  PAID_NOT_HELD: "p-red", AMOUNT_VARIANCE: "p-red", PENDING_OVERDUE: "p-amber",
   DISPUTED: "p-red", CRITICAL: "p-red", REJECTED: "p-red", RESOLVED_PROFILE_BANNED: "p-red",
+  DISCREPANCY: "p-red", RESTRICTED: "p-gray",
   ESCALATED: "p-red", REVERSED: "p-red", OVERDUE: "p-red",
   CANCELLED: "p-gray", REFUNDED: "p-gray", NONE: "p-gray",
   RESOLVED_NO_ACTION: "p-gray", ADMIN: "p-gray", DRAFT: "p-gray",
   ARCHIVED: "p-gray", WITHDRAWN: "p-gray", TIER_0: "p-gray",
+  OK: "p-green", HEALTHY: "p-green", DEGRADED: "p-amber", NOT_CONFIGURED: "p-gray",
+  INVALID_TOKEN: "p-red", UNREACHABLE: "p-red",
   CLIENT: "p-green", FINANCE_ADMIN: "p-green", MILESTONE_RELEASE: "p-green", LOW: "p-green",
   SUPPORT: "p-amber", COMPLIANCE_ADMIN: "p-sky", DISPUTE_MEDIATOR: "p-violet",
   RESOLVED_WARNED: "p-blue", RESOLVED_ACCOUNT_RESTRICTED: "p-violet",
@@ -178,6 +183,8 @@ const URGENT_STATUSES = new Set([
   "PASS_THROUGH",
   "VELOCITY",
   "VELOCITIES",
+  "INVALID_TOKEN",
+  "UNREACHABLE",
 ]);
 
 export function isUrgentStatus(s: string | null | undefined): boolean {
@@ -199,11 +206,19 @@ export function Pill({ s, dict }: { s: string; dict?: Record<string, string> }) 
   );
 }
 
+export function formatRailLabel(p: string): string {
+  return p === "CHAPA" || p === "LEGACY" ? "CHAPA (legacy)" : p;
+}
+
+export function formatRailText(p: string): string {
+  return p === "CHAPA" || p === "LEGACY" ? "CHAPA (legacy)" : p.replace(/_/g, " ");
+}
+
 export function Rail({ p }: { p: RailT | string }) {
   return (
     <span className={`rail ${p === "TELEBIRR" ? "rail-tele" : "rail-cbe"}`}>
       <i />
-      {p}
+      {formatRailLabel(p)}
     </span>
   );
 }
@@ -975,6 +990,7 @@ export interface OpsActionModalProps {
   cancelLabel?: string;
   tone?: "primary" | "danger";
   busy?: boolean;
+  disableSubmitUntilValid?: boolean;
   onConfirm: (result: { values: Record<string, string>; checked: boolean }) => void | Promise<void>;
   onCancel: () => void;
 }
@@ -989,6 +1005,7 @@ export function OpsActionModal({
   cancelLabel = "Cancel",
   tone = "primary",
   busy = false,
+  disableSubmitUntilValid = false,
   onConfirm,
   onCancel,
 }: OpsActionModalProps) {
@@ -1073,6 +1090,13 @@ export function OpsActionModal({
   };
 
   const isDestructiveConfirmOnly = tone === "danger" && fields.length === 0;
+  const isFormValid = fields.every((f) => {
+    const val = (values[f.name] ?? "").trim();
+    if (f.required && !val) return false;
+    if (f.minLength && val.length < f.minLength) return false;
+    if (f.maxLength && val.length > f.maxLength) return false;
+    return true;
+  });
 
   return (
     <dialog
@@ -1190,7 +1214,7 @@ export function OpsActionModal({
           <button
             type="submit"
             className={`btn ${tone === "danger" ? "btn-red" : "btn-primary"}`}
-            disabled={busy}
+            disabled={busy || (disableSubmitUntilValid && !isFormValid)}
           >
             {busy ? "Processing…" : confirmLabel}
           </button>

@@ -13,6 +13,7 @@ import type {
   Payout,
   ProfileReport,
   ReconRow,
+  ReconSummary,
   RiskFlag,
 } from "../opsTypes";
 import { RISK_LEVEL } from "../opsTypes";
@@ -31,7 +32,10 @@ export interface ActionSource {
   disputes: DisputeItem[];
   riskFlags: RiskFlag[];
   health: HealthState;
+  ledgerRestricted?: boolean;
+  canMonitor?: boolean;
   recon: ReconRow[];
+  reconSummary?: ReconSummary | null;
   payouts: Payout[];
   kyc: KycItem[];
   reports: ProfileReport[];
@@ -79,6 +83,17 @@ export function buildActionItems(d: ActionSource): ActionItem[] {
       });
     });
 
+  if (!d.ledgerRestricted && !d.health.ledger.bal) {
+    const disc = Math.abs(d.health.ledger.dr - d.health.ledger.cr);
+    A.push({
+      sev: 3,
+      tag: "LEDGER",
+      t: "Double-entry ledger out of balance",
+      why: `Debits ${fmt(d.health.ledger.dr)} vs credits ${fmt(d.health.ledger.cr)} (discrepancy ${fmt(disc)}) — freeze releases and investigate immediately.`,
+      page: d.canMonitor === false ? "ledger" : "monitoring",
+    });
+  }
+
   Object.entries(d.health.checks).forEach(([n, c]) => {
     if (!c.ok)
       A.push({
@@ -90,17 +105,28 @@ export function buildActionItems(d: ActionSource): ActionItem[] {
       });
   });
 
-  d.recon
-    .filter((r) => r.rec === "MISMATCH")
-    .forEach((r) =>
-      A.push({
-        sev: 2,
-        tag: "RECON",
-        t: `Reconcile ${r.txId}`,
-        why: `Rail and ledger differ by ${fmt(r.diff ?? 0)} — clear before the next settlement run.`,
-        page: "reconciliation",
-      }),
-    );
+  const reconExceptions = d.reconSummary
+    ? d.reconSummary.exceptions
+    : d.recon.filter((r) => r.isException ?? r.rec === "MISMATCH");
+
+  reconExceptions.forEach((r) => {
+    const reasonText =
+      r.reasons && r.reasons.length > 0
+        ? r.reasons.map((x) => x.replace(/_/g, " ")).join(" + ")
+        : "Variance detected";
+    const diffText =
+      r.diff != null && r.diff !== 0
+        ? `Variance ${fmt(r.diff)}`
+        : `Tx ${fmt(r.amt)}`;
+    A.push({
+      sev: 2,
+      tag: "RECON",
+      t: `Reconcile ${r.txId}`,
+      why: `${reasonText} · ${diffText} — clear before the next settlement run.`,
+      page: "reconciliation",
+      refId: r.id,
+    });
+  });
 
   const pendPo = d.payouts.filter(
     (p) => p.status === "PENDING" || p.status === "PROCESSING",

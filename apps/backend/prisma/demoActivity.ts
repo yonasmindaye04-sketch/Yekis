@@ -362,7 +362,7 @@ export const DEMO_CONTRACTS: DemoContract[] = [
 export const DEMO_PAYMENTS: Array<{
   id: string;
   milestoneId: string;
-  provider: "TELEBIRR" | "CHAPA" | "CBE_BIRR" | "M_PESA";
+  provider: "TELEBIRR" | "CBE_BIRR" | "M_PESA";
   providerTransactionId: string;
   amountMinor: number;
   status: "PENDING" | "SUCCESS" | "FAILED";
@@ -398,7 +398,7 @@ export const DEMO_PAYMENTS: Array<{
   {
     id: "seed-pay-brand-1",
     milestoneId: "seed-ms-brand-1",
-    provider: "CHAPA",
+    provider: "CBE_BIRR",
     providerTransactionId: "DEMO-PAY-0004",
     amountMinor: 1_800_000,
     status: "SUCCESS",
@@ -443,7 +443,7 @@ export const DEMO_PAYMENTS: Array<{
   {
     id: "seed-pay-pending",
     milestoneId: "seed-ms-brand-4",
-    provider: "CHAPA",
+    provider: "TELEBIRR",
     providerTransactionId: "DEMO-PAY-0009",
     amountMinor: 3_500_000,
     status: "PENDING",
@@ -465,7 +465,7 @@ export const DEMO_PAYOUTS: Array<{
   userEmail: string;
   amountMinor: number;
   feeMinor: number;
-  provider: "TELEBIRR" | "CHAPA" | "CBE_BIRR" | "M_PESA";
+  provider: "TELEBIRR" | "CBE_BIRR" | "M_PESA";
   providerPayoutId?: string;
   payoutAccountIdentifier: string;
   status: "PENDING" | "PROCESSING" | "CONFIRMED" | "FAILED" | "REVERSED";
@@ -545,7 +545,7 @@ export const DEMO_PAYOUTS: Array<{
 export const DEMO_TOP_UPS: Array<{
   id: string;
   userEmail: string;
-  provider: "TELEBIRR" | "CHAPA" | "CBE_BIRR" | "M_PESA";
+  provider: "TELEBIRR" | "CBE_BIRR" | "M_PESA";
   amountMinor: number;
   referenceNumber: string;
   receiptImagePath?: string;

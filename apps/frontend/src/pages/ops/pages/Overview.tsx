@@ -149,12 +149,15 @@ export default function Overview() {
       disputes: data.queues.disputes,
       riskFlags: data.riskFlags,
       health: data.health,
+      ledgerRestricted: data.ledgerRestricted,
+      canMonitor: ui.can("monitoring"),
       recon: data.recon,
+      reconSummary: data.reconSummary,
       payouts: data.queues.payouts,
       kyc: data.queues.kyc,
       reports: data.queues.reports,
     });
-  }, [data]);
+  }, [data, ui]);
 
   const seriesData = useMemo(() => {
     if (!data) return null;
@@ -202,23 +205,14 @@ export default function Overview() {
     const hasPayoutSeries =
       payoutSettledBuckets.some((v) => v > 0) || payoutFailedBuckets.some((v) => v > 0);
 
-    const feeRate = data.feeConfiguration
-      ? data.feeConfiguration.freelancerFeeRate + data.feeConfiguration.providerFeeRate
-      : 0.075;
-
     return {
       labels: buckets.map((b) => b.label),
       paymentValues: paymentBuckets,
       hasVolume,
       successCount,
       totalSuccessMinor,
-      estimatedFeeMinor:
-        typeof data.collectedFeesMinor === "number" && data.collectedFeesMinor > 0
-          ? data.collectedFeesMinor
-          : Math.round(totalSuccessMinor * feeRate),
-      feePctLabel: `${(feeRate * 100).toFixed(1).replace(/\.0$/, "")}%`,
-      usingCollectedTotal:
-        typeof data.collectedFeesMinor === "number" && data.collectedFeesMinor > 0,
+      collectedFeesMinor: data.collectedFeesMinor,
+      disbursementFeesMinor: data.disbursementFeesMinor,
       payoutSettledBuckets,
       payoutFailedBuckets,
       hasPayoutSeries,
@@ -467,15 +461,29 @@ export default function Overview() {
   const breachedDisputesCount = data.queues.disputes.filter((d) => d.slaH < 0).length;
   const failedPayoutsCount = data.queues.payouts.filter((p) => p.status === "FAILED").length;
   const complianceTotal = m.pendingIdentity + m.openSupportTickets + openRiskCount + m.pendingTopUps;
-  const reconExceptions = (data.recon as ReconRow[]).filter(
-    (r) => r.rec !== "MATCHED" || (r.diff !== null && r.diff !== 0),
-  ).length;
+  const reconExceptions = data.reconSummary
+    ? data.reconSummary.exceptionCount
+    : (data.recon as ReconRow[]).filter(
+        (r) => r.isException ?? r.rec === "MISMATCH",
+      ).length;
 
   const handleActionOpen = (item: ActionItem) => {
     ui.navigate(item.page, item.refId);
   };
 
   const healthEntries = Object.entries(data.health.checks);
+
+  const canEscrow = ui.can("escrow") && !data.restricted?.escrow;
+  const canDisputes = ui.can("dispute-queue") && !data.restricted?.disputes;
+  const canPayouts = ui.can("payouts") && !data.restricted?.payouts;
+  const canCompliance =
+    ui.can("kyc") || ui.can("risk") || ui.can("support") || ui.can("receipts");
+  const canMonitoring = ui.can("monitoring");
+  const canLedger = ui.can("ledger");
+  const isLedgerRestricted = Boolean(
+    data.ledgerRestricted || data.restricted?.ledgerIntegrity || (!canMonitoring && !canLedger),
+  );
+  const canAudit = ui.can("audit") && !data.restricted?.audit;
 
   const toggleKpi = (id: KpiId) => {
     setExpandedKpi((cur) => (cur === id ? null : id));
@@ -600,31 +608,45 @@ export default function Overview() {
                 <span className="sh-kpi-label">Funds in Escrow</span>
                 <Shield size={15} />
               </div>
-              <div className="sh-kpi-value mono">{fmt(m.fundsInEscrowMinor)}</div>
+              <div className="sh-kpi-value mono">
+                {canEscrow ? fmt(m.fundsInEscrowMinor) : "Restricted"}
+              </div>
               <div className="sh-kpi-foot">
                 <span className="sh-trend-delta neutral">
-                  {heldEscrowsCount} active · {adminHoldCount} admin hold
+                  {canEscrow
+                    ? `${heldEscrowsCount} active · ${adminHoldCount} admin hold`
+                    : "Requires escrow.view"}
                 </span>
                 <ChevronDown size={14} className="sh-kpi-chev" />
               </div>
               {expandedKpi === "escrow" && (
                 <div className="sh-kpi-drawer" onClick={(e) => e.stopPropagation()}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                    <span style={{ color: "var(--ops-text-2)" }}>Active contracts</span>
-                    <span className="mono">{m.activeContracts}</span>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                    <span style={{ color: "var(--ops-text-2)" }}>Recon exceptions</span>
-                    <span className="mono">{reconExceptions}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-xs"
-                    style={{ marginTop: 4 }}
-                    onClick={() => ui.navigate("escrow")}
-                  >
-                    Open Escrow Oversight <ArrowRight size={12} />
-                  </button>
+                  {canEscrow ? (
+                    <>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+                        <span style={{ color: "var(--ops-text-2)" }}>Active contracts</span>
+                        <span className="mono">{ui.can("contracts") ? m.activeContracts : "Restricted"}</span>
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+                        <span style={{ color: "var(--ops-text-2)" }}>Recon exceptions</span>
+                        <span className="mono">
+                          {ui.can("reconciliation") ? reconExceptions : "Restricted"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-xs"
+                        style={{ marginTop: 4 }}
+                        onClick={() => ui.navigate("escrow")}
+                      >
+                        Open Escrow Oversight <ArrowRight size={12} />
+                      </button>
+                    </>
+                  ) : (
+                    <div style={{ fontSize: 12, color: "var(--ops-text-2)" }}>
+                      Escrow custody metrics are restricted for your role.
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -646,51 +668,63 @@ export default function Overview() {
                 <span className="sh-kpi-label">Open Disputes</span>
                 <Scale size={15} />
               </div>
-              <div className="sh-kpi-value mono">{m.openDisputes}</div>
+              <div className="sh-kpi-value mono">
+                {canDisputes ? m.openDisputes : "Restricted"}
+              </div>
               <div className="sh-kpi-foot">
                 <span
                   className={`sh-trend-delta ${
-                    breachedDisputesCount > 0 ? "negative" : "neutral"
+                    canDisputes && breachedDisputesCount > 0 ? "negative" : "neutral"
                   }`}
                 >
-                  {breachedDisputesCount > 0
-                    ? `${breachedDisputesCount} SLA breached`
-                    : m.openDisputes > 0
-                      ? "Within SLA window"
-                      : "Queue clear"}
+                  {!canDisputes
+                    ? "Requires disputes.view"
+                    : breachedDisputesCount > 0
+                      ? `${breachedDisputesCount} SLA breached`
+                      : m.openDisputes > 0
+                        ? "Within SLA window"
+                        : "Queue clear"}
                 </span>
                 <ChevronDown size={14} className="sh-kpi-chev" />
               </div>
               {expandedKpi === "disputes" && (
                 <div className="sh-kpi-drawer" onClick={(e) => e.stopPropagation()}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                    <span style={{ color: "var(--ops-text-2)" }}>In arbitration</span>
-                    <span className="mono">
-                      {
-                        data.queues.disputes.filter(
-                          (d) => d.stage === "STAGE_4_ARBITRATION",
-                        ).length
-                      }
-                    </span>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                    <span style={{ color: "var(--ops-text-2)" }}>Due within 24h</span>
-                    <span className="mono">
-                      {
-                        data.queues.disputes.filter(
-                          (d) => d.slaH >= 0 && d.slaH < 24,
-                        ).length
-                      }
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-xs"
-                    style={{ marginTop: 4 }}
-                    onClick={() => ui.navigate("dispute-queue")}
-                  >
-                    Open Dispute Mediation <ArrowRight size={12} />
-                  </button>
+                  {canDisputes ? (
+                    <>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+                        <span style={{ color: "var(--ops-text-2)" }}>In arbitration</span>
+                        <span className="mono">
+                          {
+                            data.queues.disputes.filter(
+                              (d) => d.stage === "STAGE_4_ARBITRATION",
+                            ).length
+                          }
+                        </span>
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+                        <span style={{ color: "var(--ops-text-2)" }}>Due within 24h</span>
+                        <span className="mono">
+                          {
+                            data.queues.disputes.filter(
+                              (d) => d.slaH >= 0 && d.slaH < 24,
+                            ).length
+                          }
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-xs"
+                        style={{ marginTop: 4 }}
+                        onClick={() => ui.navigate("dispute-queue")}
+                      >
+                        Open Dispute Mediation <ArrowRight size={12} />
+                      </button>
+                    </>
+                  ) : (
+                    <div style={{ fontSize: 12, color: "var(--ops-text-2)" }}>
+                      Dispute metrics are restricted for your role.
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -712,37 +746,49 @@ export default function Overview() {
                 <span className="sh-kpi-label">Pending Payouts</span>
                 <Wallet size={15} />
               </div>
-              <div className="sh-kpi-value mono">{m.pendingPayouts}</div>
+              <div className="sh-kpi-value mono">
+                {canPayouts ? m.pendingPayouts : "Restricted"}
+              </div>
               <div className="sh-kpi-foot">
                 <span
                   className={`sh-trend-delta ${
-                    failedPayoutsCount > 0 ? "negative" : "neutral"
+                    canPayouts && failedPayoutsCount > 0 ? "negative" : "neutral"
                   }`}
                 >
-                  {failedPayoutsCount > 0
-                    ? `${failedPayoutsCount} failed rail`
-                    : fmt(seriesData.payoutPendingMinor)}
+                  {!canPayouts
+                    ? "Requires payouts.view"
+                    : failedPayoutsCount > 0
+                      ? `${failedPayoutsCount} failed rail`
+                      : fmt(seriesData.payoutPendingMinor)}
                 </span>
                 <ChevronDown size={14} className="sh-kpi-chev" />
               </div>
               {expandedKpi === "payouts" && (
                 <div className="sh-kpi-drawer" onClick={(e) => e.stopPropagation()}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                    <span style={{ color: "var(--ops-text-2)" }}>Queued net volume</span>
-                    <span className="mono">{fmt(seriesData.payoutPendingMinor)}</span>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                    <span style={{ color: "var(--ops-text-2)" }}>Pending wallet topups</span>
-                    <span className="mono">{m.pendingTopUps}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-xs"
-                    style={{ marginTop: 4 }}
-                    onClick={() => ui.navigate("payouts")}
-                  >
-                    Open Payouts Workbench <ArrowRight size={12} />
-                  </button>
+                  {canPayouts ? (
+                    <>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+                        <span style={{ color: "var(--ops-text-2)" }}>Queued net volume</span>
+                        <span className="mono">{fmt(seriesData.payoutPendingMinor)}</span>
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+                        <span style={{ color: "var(--ops-text-2)" }}>Pending wallet topups</span>
+                        <span className="mono">{ui.can("receipts") ? m.pendingTopUps : "Restricted"}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-xs"
+                        style={{ marginTop: 4 }}
+                        onClick={() => ui.navigate("payouts")}
+                      >
+                        Open Payouts Workbench <ArrowRight size={12} />
+                      </button>
+                    </>
+                  ) : (
+                    <div style={{ fontSize: 12, color: "var(--ops-text-2)" }}>
+                      Payout metrics are restricted for your role.
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -764,14 +810,18 @@ export default function Overview() {
                 <span className="sh-kpi-label">Compliance Queues</span>
                 <ShieldAlert size={15} />
               </div>
-              <div className="sh-kpi-value mono">{complianceTotal}</div>
+              <div className="sh-kpi-value mono">
+                {canCompliance ? complianceTotal : "Restricted"}
+              </div>
               <div className="sh-kpi-foot">
                 <span
                   className={`sh-trend-delta ${
-                    openRiskCount > 0 ? "negative" : "neutral"
+                    canCompliance && openRiskCount > 0 ? "negative" : "neutral"
                   }`}
                 >
-                  {m.pendingIdentity} KYC · {openRiskCount} AML · {m.openSupportTickets} Help
+                  {canCompliance
+                    ? `${ui.can("kyc") ? m.pendingIdentity : "—"} KYC · ${ui.can("risk") ? openRiskCount : "—"} AML · ${ui.can("support") ? m.openSupportTickets : "—"} Help`
+                    : "Restricted"}
                 </span>
                 <ChevronDown size={14} className="sh-kpi-chev" />
               </div>
@@ -779,20 +829,22 @@ export default function Overview() {
                 <div className="sh-kpi-drawer" onClick={(e) => e.stopPropagation()}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
                     <span style={{ color: "var(--ops-text-2)" }}>KYC review queue</span>
-                    <span className="mono">{m.pendingIdentity}</span>
+                    <span className="mono">{ui.can("kyc") ? m.pendingIdentity : "Restricted"}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
                     <span style={{ color: "var(--ops-text-2)" }}>Profile reports</span>
-                    <span className="mono">{data.queues.reports.length}</span>
+                    <span className="mono">{ui.can("reports-queue") ? data.queues.reports.length : "Restricted"}</span>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-xs"
-                    style={{ marginTop: 4 }}
-                    onClick={() => ui.navigate("kyc")}
-                  >
-                    Open KYC Verification <ArrowRight size={12} />
-                  </button>
+                  {ui.can("kyc") ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-xs"
+                      style={{ marginTop: 4 }}
+                      onClick={() => ui.navigate("kyc")}
+                    >
+                      Open KYC Verification <ArrowRight size={12} />
+                    </button>
+                  ) : null}
                 </div>
               )}
             </div>
@@ -834,12 +886,22 @@ export default function Overview() {
                     <span>
                       <strong>{seriesData.successCount}</strong> successful transactions
                     </span>
-                    <span>
-                      {seriesData.usingCollectedTotal
-                        ? "Ledger platform fees collected:"
-                        : `Est. fee (${seriesData.feePctLabel}):`}{" "}
-                      <strong className="mono">{fmt(seriesData.estimatedFeeMinor)}</strong>
-                    </span>
+                    {seriesData.collectedFeesMinor !== undefined ? (
+                      <span>
+                        Platform fees (4000):{" "}
+                        <strong className="mono">{fmt(seriesData.collectedFeesMinor)}</strong>
+                        {seriesData.disbursementFeesMinor !== undefined ? (
+                          <>
+                            {" · "}Disbursement fees (4010):{" "}
+                            <strong className="mono">{fmt(seriesData.disbursementFeesMinor)}</strong>
+                          </>
+                        ) : null}
+                      </span>
+                    ) : (
+                      <span>
+                        Platform fees (4000): <strong>Restricted</strong>
+                      </span>
+                    )}
                   </div>
                 </>
               ) : (
@@ -890,15 +952,22 @@ export default function Overview() {
                   <h2 className="sh-card-title">Escrow Custody Allocation</h2>
                   <p className="sh-card-desc">Milestone funds across active lifecycle states</p>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs"
-                  onClick={() => ui.navigate("escrow")}
-                >
-                  Inspect <ArrowRight size={12} />
-                </button>
+                {canEscrow ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={() => ui.navigate("escrow")}
+                  >
+                    Inspect <ArrowRight size={12} />
+                  </button>
+                ) : null}
               </div>
-              {escrowSegments.length > 0 ? (
+              {!canEscrow ? (
+                <div className="sh-chart-empty">
+                  <strong>Restricted</strong>
+                  <span>Requires escrow.view permission.</span>
+                </div>
+              ) : escrowSegments.length > 0 ? (
                 <Donut centerSub="Milestones" segs={escrowSegments} />
               ) : (
                 <div className="sh-chart-empty">
@@ -939,18 +1008,50 @@ export default function Overview() {
                   <h2 className="sh-card-title">Infrastructure &amp; Ledger Integrity</h2>
                   <p className="sh-card-desc">Checked {dts(data.health.checkedAt)}</p>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs"
-                  onClick={() => ui.navigate("monitoring")}
-                >
-                  Monitoring <ArrowRight size={12} />
-                </button>
+                {canMonitoring ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={() => ui.navigate("monitoring")}
+                  >
+                    Monitoring <ArrowRight size={12} />
+                  </button>
+                ) : canLedger ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={() => ui.navigate("ledger")}
+                  >
+                    Ledger <ArrowRight size={12} />
+                  </button>
+                ) : null}
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {healthEntries.map(([name, chk]) => (
+                {healthEntries.length > 0 ? (
+                  healthEntries.map(([name, chk]) => (
+                    <div
+                      key={name}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        padding: "8px 10px",
+                        border: "1px solid var(--ops-border-soft)",
+                        borderRadius: "var(--sh-radius)",
+                        fontSize: 12.5,
+                      }}
+                    >
+                      <div>
+                        <strong style={{ textTransform: "capitalize" }}>
+                          {name.replace(/_/g, " ")}
+                        </strong>
+                        <div style={{ fontSize: 11.5, color: "var(--ops-text-3)" }}>{chk.d}</div>
+                      </div>
+                      <Pill s={chk.ok ? "CONFIRMED" : "FAILED"} />
+                    </div>
+                  ))
+                ) : (
                   <div
-                    key={name}
                     style={{
                       display: "flex",
                       justifyContent: "space-between",
@@ -962,14 +1063,14 @@ export default function Overview() {
                     }}
                   >
                     <div>
-                      <strong style={{ textTransform: "capitalize" }}>
-                        {name.replace(/_/g, " ")}
-                      </strong>
-                      <div style={{ fontSize: 11.5, color: "var(--ops-text-3)" }}>{chk.d}</div>
+                      <strong>Infrastructure Checks</strong>
+                      <div style={{ fontSize: 11.5, color: "var(--ops-text-3)" }}>
+                        Requires monitoring.view
+                      </div>
                     </div>
-                    <Pill s={chk.ok ? "CONFIRMED" : "FAILED"} />
+                    <Pill s="RESTRICTED" />
                   </div>
-                ))}
+                )}
                 <div
                   style={{
                     display: "flex",
@@ -984,10 +1085,20 @@ export default function Overview() {
                   <div>
                     <strong>Double-Entry Trial Balance</strong>
                     <div className="mono" style={{ fontSize: 11.5, color: "var(--ops-text-3)" }}>
-                      DR {fmt(data.health.ledger.dr)} / CR {fmt(data.health.ledger.cr)}
+                      {isLedgerRestricted
+                        ? "Restricted — requires ledger.view or monitoring.view"
+                        : `DR ${fmt(data.health.ledger.dr)} / CR ${fmt(data.health.ledger.cr)}`}
                     </div>
                   </div>
-                  <Pill s={data.health.ledger.bal ? "MATCHED" : "DISCREPANCY"} />
+                  <Pill
+                    s={
+                      isLedgerRestricted
+                        ? "RESTRICTED"
+                        : data.health.ledger.bal
+                          ? "MATCHED"
+                          : "DISCREPANCY"
+                    }
+                  />
                 </div>
               </div>
             </section>
@@ -998,15 +1109,22 @@ export default function Overview() {
                   <h2 className="sh-card-title">Recent Audit Activity</h2>
                   <p className="sh-card-desc">Latest administrative &amp; automated ledger events</p>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs"
-                  onClick={() => ui.navigate("audit")}
-                >
-                  Audit Log <ArrowRight size={12} />
-                </button>
+                {canAudit ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={() => ui.navigate("audit")}
+                  >
+                    Audit Log <ArrowRight size={12} />
+                  </button>
+                ) : null}
               </div>
-              {data.activity.length === 0 ? (
+              {!canAudit ? (
+                <div className="sh-chart-empty">
+                  <strong>Restricted</strong>
+                  <span>Requires audit.view permission.</span>
+                </div>
+              ) : data.activity.length === 0 ? (
                 <div className="sh-chart-empty">
                   <strong>No recent audit activity returned</strong>
                   <span>Inspect the full audit trail in Audit Logs.</span>

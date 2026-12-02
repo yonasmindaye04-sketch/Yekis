@@ -48,7 +48,7 @@ export const HELD_STATES: readonly PrismaEscrowState[] = [
 export const REFUND_STATES: readonly PrismaEscrowState[] = ["REFUNDED", "PARTIAL_REFUND"];
 
 /** Reconciliation outcome derived server-side per transaction. */
-export const RECON_STATUSES = ["MATCHED", "MISMATCH", "PENDING", "FAILED"] as const;
+export const RECON_STATUSES = ["EXCEPTION", "MATCHED", "MISMATCH", "PENDING", "FAILED"] as const;
 
 /** ContractStatus. */
 export const CONTRACT_STATUSES = ["ACTIVE", "COMPLETED", "TERMINATED", "CANCELLED"] as const;

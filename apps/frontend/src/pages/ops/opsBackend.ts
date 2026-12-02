@@ -98,6 +98,7 @@ export interface RawMetrics {
   openSupportTickets: number;
   pendingPayments: number;
   pendingTopUps: number;
+  reconExceptions?: number;
 }
 export interface RawActivityEvent {
   id: string;
@@ -114,9 +115,43 @@ export interface RawFeeConfiguration {
   clientFeeRate: number;
   providerFeeRate: number;
   withholdingEnabled: boolean;
+  partialSplitEnabled?: boolean;
+}
+export type RawReconReason = "PAID_NOT_HELD" | "AMOUNT_VARIANCE" | "PENDING_OVERDUE";
+export interface RawReconSummary {
+  totalCount: number;
+  matchedCount: number;
+  mismatchCount: number;
+  pendingCount: number;
+  failedCount: number;
+  exceptionCount: number;
+  totalAbsoluteVarianceMinor: number;
+  exceptions: RawReconRow[];
+  staleThresholdHours: number;
+  computedAt: string;
 }
 export interface RawDashboardSummary {
   metrics: RawMetrics;
+  restricted?: {
+    contracts?: boolean;
+    escrow?: boolean;
+    payouts?: boolean;
+    disputes?: boolean;
+    kyc?: boolean;
+    support?: boolean;
+    payments?: boolean;
+    topUps?: boolean;
+    audit?: boolean;
+    reconciliation?: boolean;
+    ledgerIntegrity?: boolean;
+  };
+  ledgerIntegrity?: {
+    debitsMinor: number;
+    creditsMinor: number;
+    discrepancyMinor: number;
+    isBalanced: boolean;
+  } | null;
+  reconSummary?: RawReconSummary | null;
   feeConfiguration?: RawFeeConfiguration;
   recentActivity: RawActivityEvent[];
 }
@@ -143,9 +178,11 @@ export interface RawReportMonthPoint {
   telebirrMinor: number;
   cbeBirrMinor: number;
   mpesaMinor: number;
+  legacyMinor?: number;
 }
 export interface RawReportRailSummary {
-  provider: PrismaProvider;
+  provider: PrismaProvider | "LEGACY";
+  label?: string;
   volumeMinor: number;
   payoutMinor: number;
   count: number;
@@ -163,7 +200,19 @@ export interface RawReportsSummary {
     refundedFundsMinor: number;
     payoutsMinor: number;
     platformFeesMinor: number;
+    disbursementFeesMinor?: number;
     withholdingMinor: number;
+    ledgerReconciliation?: {
+      gl4000Minor: number;
+      gl4010Minor: number;
+      gl2050Minor: number;
+      platformFeeCreditFeeMinor: number;
+      poaFeeMinor: number;
+      platformFeeCreditWhtMinor: number;
+      poaWithholdingMinor: number;
+      feesAligned: boolean;
+      whtAligned: boolean;
+    };
     failedPaymentCount: number;
     failedPayoutCount: number;
   };
@@ -179,6 +228,7 @@ export interface RawReportsSummary {
   months?: RawReportMonthPoint[];
   rails?: RawReportRailSummary[];
   categories?: RawReportCategorySummary[];
+  reconciliationSummary?: RawReconSummary;
   generatedAt: string;
 }
 
@@ -287,11 +337,14 @@ export interface RawReconRow {
   provider: PrismaProvider;
   providerTransactionId: string;
   amountMinor: number;
+  expectedPaymentMinor?: number | null;
   status: string;
   createdAt: string;
   reconciliationStatus: "PENDING" | "FAILED" | "MATCHED" | "MISMATCH";
   differenceMinor: number | null;
-  milestone: { escrowState: PrismaEscrowState } | null;
+  reasons?: RawReconReason[];
+  isException?: boolean;
+  milestone: { escrowState: PrismaEscrowState; amountMinor?: number } | null;
 }
 
 /* ── contracts ── */
@@ -348,13 +401,24 @@ export interface RawUserRow {
 export interface RawUserSummary {
   user: {
     id: string;
+    ucid?: string;
     email: string;
     phone: string;
     displayName: string | null;
+    role?: PrismaUserRole;
+    staffRole?: PrismaStaffRole | null;
+    isSuspended?: boolean;
     cachedKycTier: PrismaKycTier | null;
     cachedKycStatus: PrismaKycStatus | null;
+    createdAt?: string;
+    createdAtIso?: string;
     profileCompleteness: number;
   };
+  kyc?: {
+    tier: PrismaKycTier;
+    status: PrismaKycStatus;
+    nextReviewDueAt: string | null;
+  } | null;
   walletBalance: number;
   activity: {
     jobsPosted: number;
@@ -411,12 +475,21 @@ export interface RawKycHistory {
 /* ── disputes ── */
 export interface RawDisputeItem {
   id: string;
+  milestoneId?: string | null;
   category: string;
   stage: PrismaDisputeStage;
   description: string;
   negotiationDeadlineAt: string | null;
   mediationDeadlineAt: string | null;
   createdAt: string;
+  disputedAmountMinor?: number;
+  disputedMilestone?: {
+    id: string;
+    title: string;
+    amountMinor: number;
+    escrowState: PrismaEscrowState;
+    deliverableUrl: string | null;
+  } | null;
   /**
    * SLA state, computed server-side (see modules/sla/sla.service.ts). The
    * Roadmap's "disputes within 3 business days" is the FIRST RESPONSE clock
@@ -430,6 +503,8 @@ export interface RawDisputeItem {
   evidence: Array<{
     id: string;
     submittedByUserId: string;
+    submittedByRole?: string;
+    isInternal?: boolean;
     statement: string;
     createdAt: string;
   }>;
@@ -442,6 +517,7 @@ export interface RawDisputeItem {
       id: string;
       title: string;
       amountMinor: number;
+      escrowState?: PrismaEscrowState;
       deliverableUrl: string | null;
     }>;
   } | null;

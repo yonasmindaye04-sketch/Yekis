@@ -8,7 +8,10 @@ import type { Prisma } from "@prisma/client";
 import { telebirrClient } from "./providers/telebirr.client.js";
 import { cbeClient } from "./providers/cbe.client.js";
 import { mpesaClient } from "./providers/mpesa.client.js";
-import type { PaymentProviderClient } from "./providers/paymentProvider.interface.js";
+import {
+  PaymentProviderUnavailableError,
+  type PaymentProviderClient,
+} from "./providers/paymentProvider.interface.js";
 import { env } from "../../config/env.js";
 import { logger } from "../../lib/logger.js";
 import { sendInvoiceReceiptEmail } from "../../lib/email/email.service.js";
@@ -32,6 +35,7 @@ import {
   recordMilestoneReleaseLedger,
   recordDisputeRefundLedger,
   recordWithdrawalDisbursementLedger,
+  resolveClientFeeAtRelease,
   getUserAccountCode,
 } from "../finance/ledger.service.js";
 
@@ -42,8 +46,14 @@ export class ContractNotFullyExecutedError extends Error {}
 export class InsufficientBalanceError extends Error {}
 export class ActiveContractWithdrawalBlockedError extends Error {}
 export class EscrowAdminHoldError extends Error {}
+/** Persisted rail transaction amount diverges from expected milestone charge. */
+export class PaymentAmountMismatchError extends Error {}
 /** The payout destination (user.phone) has never been proven by SMS. */
 export class PhoneNotVerifiedError extends Error {}
+/** Payout rail is not available or does not support automated disbursement. */
+export class PayoutRailUnavailableError extends Error {}
+/** Payout rail rejected the disbursement after wallet rollback. */
+export class PayoutRailRejectedError extends Error {}
 /** Thrown when a concurrent release path (explicit accept / auto-release /
  * dispute resolution) already claimed the milestone. Treated as a benign no-op. */
 export class MilestoneReleaseClaimLostError extends Error {
@@ -492,6 +502,53 @@ export async function handlePaymentWebhook(params: {
       totalChargedMinor: transaction.amountMinor,
     });
 
+    if (funded) {
+      const freelancerKyc = await tx.kycRecord.findUnique({
+        where: { userId: transaction.milestone.contract.freelancerId },
+        select: { tin: true },
+      });
+      const expectedFees = calculateFees({
+        milestoneAmountMinor: transaction.milestone.amountMinor,
+        freelancerHasTin: Boolean(freelancerKyc?.tin),
+      });
+      // Guard against posting an unbalanced or fabricated journal if the stored
+      // transaction amount diverges from expected milestone charge + client fee.
+      const clientFeeActual =
+        transaction.amountMinor - transaction.milestone.amountMinor;
+      if (
+        transaction.amountMinor !== expectedFees.clientTotalChargeMinor &&
+        clientFeeActual < 0
+      ) {
+        throw new PaymentAmountMismatchError(
+          `Payment transaction ${transaction.id} amount (${transaction.amountMinor}) is below milestone amount (${transaction.milestone.amountMinor}).`,
+        );
+      }
+      if (transaction.amountMinor !== expectedFees.clientTotalChargeMinor) {
+        logger.error(
+          {
+            transactionId: transaction.id,
+            providerTransactionId: params.providerTransactionId,
+            milestoneId: transaction.milestoneId,
+            transactionAmountMinor: transaction.amountMinor,
+            expectedChargeMinor: expectedFees.clientTotalChargeMinor,
+          },
+          "Rail payment amount does not match expected milestone charge — refusing to post unbalanced funding journal",
+        );
+        throw new PaymentAmountMismatchError(
+          `Payment transaction ${transaction.id} amount (${transaction.amountMinor}) does not match expected charge (${expectedFees.clientTotalChargeMinor}).`,
+        );
+      }
+
+      await recordEscrowFundingLedger(tx, {
+        clientId: transaction.milestone.contract.clientId,
+        milestoneId: transaction.milestoneId,
+        totalChargedMinor: transaction.amountMinor,
+        milestoneGrossMinor: transaction.milestone.amountMinor,
+        platformFeeFromClientMinor: expectedFees.platformFeeFromClientMinor,
+        fundingSource: { kind: "RAIL", provider: params.provider },
+      });
+    }
+
     if (!funded) {
       // The money is real and recorded on the transaction; the milestone is not
       // in a state to hold it. Refusing silently would leave a known payment
@@ -500,12 +557,13 @@ export async function handlePaymentWebhook(params: {
       // whose destination is in doubt, and this is the path a duplicate or
       // out-of-order delivery would take.
       await recordAuditEvent({
-        userId: transaction.milestone.contract.clientId,
+        actorRole: "SYSTEM",
         eventType: "ESCROW_FUNDING_ORPHANED",
         entityType: "Milestone",
         entityId: transaction.milestoneId,
         amountMinor: transaction.amountMinor,
         metadata: {
+          targetUserId: transaction.milestone.contract.clientId,
           transactionId: transaction.id,
           provider: params.provider,
           observedEscrowState: transaction.milestone.escrowState,
@@ -902,9 +960,21 @@ export async function releaseMilestoneFunds(
       data: { totalEarnedNetMinor: { increment: fees.freelancerNetMinor } },
     });
 
-    // Platform-side ledger entries â€” without these, platform revenue and
-    // withholding remittance reports would permanently read zero.
-    await recordPlatformEarnings(tx, fees, milestoneId);
+    // Platform-side ledger entries — without these, platform revenue and
+    // withholding remittance reports would permanently read zero. Derive the
+    // client-side fee from the ESCROW_FUND journal (interim pre-snapshot path)
+    // so mid-flight rate changes cannot skew PlatformFeeCredit/POA vs GL 4000.
+    const effectiveClientFeeMinor = await resolveClientFeeAtRelease(
+      tx,
+      milestoneId,
+      fees.platformFeeFromClientMinor,
+      "releaseMilestoneFunds",
+    );
+    await recordPlatformEarnings(
+      tx,
+      { ...fees, platformFeeFromClientMinor: effectiveClientFeeMinor },
+      milestoneId,
+    );
 
     // Double-entry general ledger posting
     await recordMilestoneReleaseLedger(tx, {
@@ -1177,23 +1247,24 @@ export async function withdrawFromWallet(params: {
     });
   });
 
+  const rollbackFailedWithdrawal = async (reason: string) => {
+    await prisma.$transaction(async (tx) => {
+      await tx.wallet.update({
+        where: { userId: params.userId },
+        data: { balanceMinor: { increment: params.amountMinor } },
+      });
+      await tx.payoutTransaction.update({
+        where: { id: payout.id },
+        data: { status: "FAILED", errorMessage: reason },
+      });
+    });
+  };
+
   const providerClient = getProviderClient(params.provider);
   if (!providerClient.initiateDisbursement) {
-    // Provider does not support automated disbursements â€” roll back wallet
-    await prisma.wallet.update({
-      where: { userId: params.userId },
-      data: { balanceMinor: { increment: params.amountMinor } },
-    });
-    await prisma.payoutTransaction.update({
-      where: { id: payout.id },
-      data: {
-        status: "FAILED",
-        errorMessage: `Provider ${params.provider} does not support automated disbursements.`,
-      },
-    });
-    throw new Error(
-      `Provider ${params.provider} does not support automated disbursements.`,
-    );
+    const reason = `Provider ${params.provider} does not support automated disbursements.`;
+    await rollbackFailedWithdrawal(reason);
+    throw new PayoutRailUnavailableError(reason);
   }
 
   let disbursementResult;
@@ -1205,6 +1276,10 @@ export async function withdrawFromWallet(params: {
       referenceId: payout.id,
     });
   } catch (err) {
+    if (err instanceof PaymentProviderUnavailableError) {
+      await rollbackFailedWithdrawal(err.message);
+      throw new PayoutRailUnavailableError(err.message);
+    }
     logger.error(
       { err, payoutId: payout.id },
       "Disbursement request threw unhandled error",
@@ -1217,19 +1292,9 @@ export async function withdrawFromWallet(params: {
   }
 
   if (disbursementResult.status === "FAILED") {
-    // Roll back the wallet debit immediately on provider rejection
-    await prisma.wallet.update({
-      where: { userId: params.userId },
-      data: { balanceMinor: { increment: params.amountMinor } },
-    });
-    await prisma.payoutTransaction.update({
-      where: { id: payout.id },
-      data: {
-        status: "FAILED",
-        errorMessage:
-          disbursementResult.errorMessage || "Provider rejected disbursement",
-      },
-    });
+    const reason =
+      disbursementResult.errorMessage || "Provider rejected disbursement";
+    await rollbackFailedWithdrawal(reason);
     await recordAuditEvent({
       userId: params.userId,
       eventType: "WALLET_WITHDRAWAL_FAILED",
@@ -1237,9 +1302,7 @@ export async function withdrawFromWallet(params: {
       entityId: payout.id,
       metadata: { reason: disbursementResult.errorMessage },
     });
-    throw new Error(
-      `Withdrawal failed: ${disbursementResult.errorMessage || "Provider rejected disbursement"}`,
-    );
+    throw new PayoutRailRejectedError(`Withdrawal failed: ${reason}`);
   }
 
   if (disbursementResult.status === "CONFIRMED") {

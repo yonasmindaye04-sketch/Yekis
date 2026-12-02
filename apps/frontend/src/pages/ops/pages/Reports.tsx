@@ -75,14 +75,19 @@ export default function Reports() {
 
   const cohorts = useMemo<LiveQueueCohort[]>(() => {
     if (!data) return [];
-    const { ov } = data;
+    const { ov, rep } = data;
     const pendingPayouts = ov.queues.payouts.filter(
       (p) => p.status === "PENDING" || p.status === "PROCESSING" || p.status === "FAILED",
     );
     const openDisputes = ov.queues.disputes.filter((d) => d.stage !== "RESOLVED");
-    const reconExceptions = ov.recon.filter(
-      (r) => r.rec !== "MATCHED" || (r.diff !== null && r.diff !== 0),
-    );
+    const reconSummary = ov.reconSummary ?? rep.reconSummary;
+    const reconExceptions = reconSummary
+      ? reconSummary.exceptions
+      : ov.recon.filter((r) => r.isException ?? r.rec === "MISMATCH");
+    const reconCount = reconSummary ? reconSummary.exceptionCount : reconExceptions.length;
+    const reconExposureMinor = reconSummary
+      ? reconSummary.totalAbsoluteVarianceMinor
+      : reconExceptions.reduce((s, r) => s + Math.abs(r.diff ?? 0), 0);
     const heldEscrows = ov.escrows.filter((e) => e.held || e.state === "DISPUTED");
     const openRisks = ov.riskFlags.filter(
       (f) => f.status === "OPEN" || f.status === "REVIEWING",
@@ -111,20 +116,23 @@ export default function Reports() {
       },
       {
         id: "recon",
-        title: "Reconciliation Exceptions & Pending Matches",
-        sub: "Gateway settlement variances or T+1 matches not yet closed",
+        title: "Reconciliation Exceptions",
+        sub: "Amount variances, unheld successes, and overdue pending rail transactions",
         targetTab: "reconciliation",
-        count: reconExceptions.length,
-        exposureMinor: reconExceptions.reduce((s, r) => s + Math.abs(r.diff ?? r.amt), 0),
+        count: reconCount,
+        exposureMinor: reconExposureMinor,
         status: reconExceptions.some((r) => r.rec === "MISMATCH")
           ? "MISMATCH"
-          : reconExceptions.length > 0
+          : reconCount > 0
             ? "PENDING"
             : "MATCHED",
         items: reconExceptions.slice(0, 8).map((r) => ({
           id: r.txId,
           party: r.provider,
-          detail: r.diff ? `Diff: ${fmt(r.diff)}` : `State: ${r.esc}`,
+          detail: [
+            ...(r.reasons ?? []).map((x) => x.replace(/_/g, " ")),
+            r.diff ? `Diff: ${fmt(r.diff)}` : `State: ${r.esc}`,
+          ].join(" · "),
           amountMinor: r.amt,
           status: r.rec,
         })),
@@ -200,7 +208,8 @@ export default function Reports() {
   const hasRailMonthly =
     rep.series.railMonthly.telebirr.some((v) => v > 0) ||
     rep.series.railMonthly.cbe.some((v) => v > 0) ||
-    rep.series.railMonthly.mpesa.some((v) => v > 0);
+    rep.series.railMonthly.mpesa.some((v) => v > 0) ||
+    Boolean(rep.series.railMonthly.legacy?.some((v) => v > 0));
   const bucketMonths = rep.series.volume12.labels.length || 6;
   const whtEnabled = Boolean(rep.feeConfiguration?.withholdingEnabled);
 
@@ -233,7 +242,8 @@ export default function Reports() {
                       ["Escrow Released", etb(fin.released), "Completed milestones settled to freelancers"],
                       ["Escrow Refunded", etb(fin.refunded), "Disputes & cancellations returned to clients"],
                       ["Confirmed Payouts", etb(fin.payouts), "Telebirr / CBE / M-Pesa disbursements"],
-                      ["Platform Fee Revenue", etb(fin.fees), "Service fees earned across settlements"],
+                      ["Platform fees (4000)", etb(fin.fees), "GL 4000 commission & client fees earned"],
+                      ["Disbursement fees (4010)", etb(fin.disbursementFees ?? 0), "GL 4010 provider payout fees earned"],
                       [
                         "Withholding Tax Remitted",
                         etb(fin.wh),
@@ -262,7 +272,8 @@ export default function Reports() {
         <Kv k="Settled Payment Volume" v={fmt(fin.vol)} title="Inspect inbound payments" onClick={() => ui.navigate("payments")} />
         <Kv k="Escrow Released" v={fmt(fin.released)} title="Open escrow oversight" onClick={() => ui.navigate("escrow")} />
         <Kv k="Confirmed Payouts" v={fmt(fin.payouts)} title="Open payouts workbench" onClick={() => ui.navigate("payouts")} />
-        <Kv k="Platform Commission Fees" v={fmt(fin.fees)} title="Inspect double-entry ledger" onClick={() => ui.navigate("ledger")} />
+        <Kv k="Platform fees (4000)" v={fmt(fin.fees)} title="Inspect GL 4000 in ledger" onClick={() => ui.navigate("ledger")} />
+        <Kv k="Disbursement fees (4010)" v={fmt(fin.disbursementFees ?? 0)} title="Inspect GL 4010 in ledger" onClick={() => ui.navigate("ledger")} />
         <Kv k="Escrow Refunded" v={fmt(fin.refunded)} />
         <Kv
           k={whtEnabled ? "Withholding Remitted" : "Withholding (Deferred)"}
@@ -308,6 +319,9 @@ export default function Reports() {
                 { name: "Telebirr", color: "#16a34a" },
                 { name: "CBE Birr", color: "#0d9488" },
                 { name: "M-Pesa", color: "#64748b" },
+                ...(rep.series.railMonthly.legacy?.some((v) => v > 0)
+                  ? [{ name: "CHAPA (legacy)", color: "#94a3b8" }]
+                  : []),
               ]}
             />
           </div>
@@ -318,6 +332,9 @@ export default function Reports() {
                 { name: "Telebirr", values: rep.series.railMonthly.telebirr, color: "#16a34a" },
                 { name: "CBE Birr", values: rep.series.railMonthly.cbe, color: "#0d9488" },
                 { name: "M-Pesa", values: rep.series.railMonthly.mpesa, color: "#64748b" },
+                ...(rep.series.railMonthly.legacy?.some((v) => v > 0)
+                  ? [{ name: "CHAPA (legacy)", values: rep.series.railMonthly.legacy, color: "#94a3b8" }]
+                  : []),
               ]}
             />
           ) : (

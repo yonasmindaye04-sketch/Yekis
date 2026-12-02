@@ -28,6 +28,17 @@ export interface TelegramAuthResponse {
   };
 }
 
+/** Content of an admin Telegram broadcast, as the API accepts it. */
+export interface TelegramBroadcastInput {
+  name: string;
+  heading?: string | null;
+  body: string;
+  imageUrl?: string | null;
+  linkUrl?: string | null;
+  linkLabel?: string | null;
+  audience: "ALL" | "CLIENTS" | "FREELANCERS" | "STAFF" | "KYC_VERIFIED";
+}
+
 export interface PaginatedResponse<T> {
   items: T[];
   total: number;
@@ -655,10 +666,12 @@ export interface StaffProfileReportPage {
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
 
 // === MAIN FUNCTIONS ===
-class ApiClient {
+export class ApiClient {
   private accessToken: string | null = typeof window !== "undefined" ? window.localStorage.getItem("yekis-api-token") : null;
   private refreshToken: string | null = typeof window !== "undefined" ? window.localStorage.getItem("yekis-refresh-token") : null;
   private refreshPromise: Promise<void> | null = null;
+  private reauthHandler: (() => Promise<boolean>) | null = null;
+  private reauthPromise: Promise<boolean> | null = null;
   private unauthorizedListeners = new Set<() => void>();
 
   onUnauthorized(listener: () => void): () => void {
@@ -668,13 +681,49 @@ class ApiClient {
     };
   }
 
+  /**
+   * Registers an interactive step-up password prompt invoked when an endpoint
+   * responds `401 REAUTH_REQUIRED`, keeping session tokens and in-progress form
+   * inputs intact instead of signing the user out.
+   */
+  setReauthHandler(handler: (() => Promise<boolean>) | null): () => void {
+    this.reauthHandler = handler;
+    return () => {
+      if (this.reauthHandler === handler) {
+        this.reauthHandler = null;
+      }
+    };
+  }
+
+  private async isReauthRequiredResponse(res: Response): Promise<boolean> {
+    if (res.status !== 401) return false;
+    try {
+      const body = (await res.clone().json()) as { error?: string; code?: string };
+      return body?.error === "REAUTH_REQUIRED" || body?.code === "REAUTH_REQUIRED";
+    } catch {
+      return false;
+    }
+  }
+
+  private promptReauth(): Promise<boolean> {
+    if (!this.reauthHandler) return Promise.resolve(false);
+    if (!this.reauthPromise) {
+      this.reauthPromise = this.reauthHandler().finally(() => {
+        this.reauthPromise = null;
+      });
+    }
+    return this.reauthPromise;
+  }
+
   private canRefreshAuthForPath(path: string): boolean {
     if (!path.includes("/auth/")) return true;
     return (
       path.startsWith("/api/v1/auth/me") ||
       path.startsWith("/api/v1/auth/identities") ||
       path.startsWith("/api/v1/auth/telegram/link") ||
-      path.startsWith("/api/v1/auth/oauth/google/link")
+      path.startsWith("/api/v1/auth/oauth/google/link") ||
+      path.startsWith("/api/v1/auth/email/verification") ||
+      path.startsWith("/api/v1/auth/role")
     );
   }
 
@@ -761,6 +810,7 @@ class ApiClient {
       clean.startsWith("/api/v1/disputes/staff/") ||
       clean.startsWith("/api/v1/chat/admin/") ||
       clean.startsWith("/api/v1/bot/") ||
+      clean.startsWith("/api/v1/broadcasts") ||
       clean.startsWith("/api/v1/featured/staff/")
     );
   }
@@ -854,9 +904,20 @@ class ApiClient {
       ) as T;
     }
 
-    // Access token expired -> attempt a silent refresh, then retry the request
-    // once. Refresh itself never goes through this branch to avoid a loop.
+    // Step-up freshness failure (`401 REAUTH_REQUIRED`): prompt for password
+    // re-authentication and retry without clearing the session or form state.
     if (
+      response.status === 401 &&
+      path !== "/api/v1/auth/reauth" &&
+      (await this.isReauthRequiredResponse(response))
+    ) {
+      const reauthenticated = await this.promptReauth();
+      if (reauthenticated) {
+        response = await performRequest(this.accessToken);
+      }
+    } else if (
+      // Access token expired -> attempt a silent refresh, then retry the request
+      // once. Refresh itself never goes through this branch to avoid a loop.
       response.status === 401 &&
       this.refreshToken &&
       this.canRefreshAuthForPath(path)
@@ -871,7 +932,10 @@ class ApiClient {
     }
 
     if (response.status === 401) {
-      this.handleUnauthorized(path);
+      const isReauth = await this.isReauthRequiredResponse(response);
+      if (!isReauth && path !== "/api/v1/auth/reauth") {
+        this.handleUnauthorized(path);
+      }
     }
 
     if (response.headers.get("x-yekis-offline") === "1") {
@@ -936,8 +1000,26 @@ class ApiClient {
           options.body,
         ) as T;
       }
+      const friendlyStepUp =
+        response.status === 403 &&
+        (error.error === "STEP_UP_REQUIRED" || (error as { code?: string }).code === "STEP_UP_REQUIRED")
+          ? error.message ||
+            "Password verification is required for this sensitive action. Sign in with password authentication to continue."
+          : response.status === 401 &&
+              (error.error === "REAUTH_REQUIRED" || (error as { code?: string }).code === "REAUTH_REQUIRED")
+            ? error.message ||
+              "Password confirmation cancelled or expired. Your session and entered details remain intact."
+            : undefined;
+      const fallbackForbidden =
+        response.status === 403 && !error.message && error.error === "FORBIDDEN"
+          ? "You do not have permission to perform this action on this record."
+          : undefined;
       const thrown = new Error(
-        error.message || error.error || `HTTP ${response.status}`,
+        friendlyStepUp ||
+          error.message ||
+          fallbackForbidden ||
+          error.error ||
+          `HTTP ${response.status}`,
       ) as Error & {
         code?: string;
         status?: number;
@@ -1140,6 +1222,15 @@ class ApiClient {
       return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
     }
 
+    if (response.status === 401 && await this.isReauthRequiredResponse(response)) {
+      const reauthenticated = await this.promptReauth();
+      if (reauthenticated) {
+        response = await performUpload(this.accessToken);
+      } else {
+        throw new Error('Re-authentication required. Your session and form input were preserved.');
+      }
+    }
+
     if (response.status === 401 && this.refreshToken && this.canRefreshAuthForPath(path)) {
       try {
         await this.tryRefresh();
@@ -1174,8 +1265,26 @@ class ApiClient {
       } catch {
         return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
       }
+      const friendlyStepUp =
+        response.status === 403 &&
+        (error.error === "STEP_UP_REQUIRED" || (error as { code?: string }).code === "STEP_UP_REQUIRED")
+          ? error.message ||
+            "Password verification is required for this sensitive action. Sign in with password authentication to continue."
+          : response.status === 401 &&
+              (error.error === "REAUTH_REQUIRED" || (error as { code?: string }).code === "REAUTH_REQUIRED")
+            ? error.message ||
+              "Password confirmation cancelled or expired. Your session and entered details remain intact."
+            : undefined;
+      const fallbackForbidden =
+        response.status === 403 && !error.message && error.error === "FORBIDDEN"
+          ? "You do not have permission to perform this action on this record."
+          : undefined;
       const thrown = new Error(
-        error.message || error.error || `HTTP ${response.status}`,
+        friendlyStepUp ||
+          error.message ||
+          fallbackForbidden ||
+          error.error ||
+          `HTTP ${response.status}`,
       ) as Error & { code?: string; status?: number };
       thrown.code = error.error;
       thrown.status = response.status;
@@ -1392,6 +1501,88 @@ class ApiClient {
     return this.request(
       "/api/v1/auth/oauth/google/link",
       { method: "DELETE" },
+      { strictHttpErrors: true },
+    );
+  }
+
+  /**
+   * Starts the Telegram deep-link handshake for the signed-in account.
+   *
+   * The member is already signed in on the web; this mints a one-time session
+   * id and returns the bot URL that carries it. Opening that URL lands the
+   * member in the bot's `/start` handler, which binds the Telegram chat to
+   * this account. The web side then polls `getTelegramLinkStatus` until the
+   * status flips to "linked".
+   *
+   * The Telegram id itself never crosses this boundary: the browser only ever
+   * holds `true`/`false`, exactly like the other providers.
+   */
+  async startTelegramLink(): Promise<{ sid: string; botUrl: string }> {
+    return this.request(
+      "/api/v1/auth/telegram/link/start",
+      { method: "POST", body: JSON.stringify({}) },
+      { strictHttpErrors: true },
+    );
+  }
+
+  /** Polls the handshake started by `startTelegramLink`. */
+  async getTelegramLinkStatus(
+    sid: string,
+  ): Promise<{ status: "pending" | "linked" | "expired" }> {
+    return this.request(
+      `/api/v1/auth/telegram/link/${encodeURIComponent(sid)}/status`,
+      { method: "GET" },
+      { strictHttpErrors: true },
+    );
+  }
+
+  /**
+   * Asks the server to send a verification code to the address already on the
+   * account. The address is read server-side from the signed-in account, so
+   * the browser cannot ask for a code to somebody else's inbox.
+   */
+  async startAccountEmailVerification(): Promise<{
+    sent: boolean;
+    email: string;
+    expiresAt: string;
+    retryAfterSec: number;
+    devCode?: string;
+  }> {
+    return this.request(
+      "/api/v1/auth/email/verification/start",
+      { method: "POST", body: JSON.stringify({}) },
+      { strictHttpErrors: true },
+    );
+  }
+
+  /** Redeems the six-digit code sent by `startAccountEmailVerification`. */
+  async checkAccountEmailVerification(
+    code: string,
+  ): Promise<{ verified: boolean; email: string }> {
+    return this.request(
+      "/api/v1/auth/email/verification/check",
+      { method: "POST", body: JSON.stringify({ code }) },
+      { strictHttpErrors: true },
+    );
+  }
+
+  /**
+   * Changes the account type (CLIENT / FREELANCER / BOTH) for the signed-in
+   * member.
+   *
+   * The server answers with a new access/refresh pair stamped with the new
+   * role, because the role travels in the token — the caller must adopt the
+   * new tokens or the next request would still carry the old role.
+   */
+  async switchAccountRole(role: "CLIENT" | "FREELANCER" | "BOTH"): Promise<{
+    role: "CLIENT" | "FREELANCER" | "BOTH";
+    from: "CLIENT" | "FREELANCER" | "BOTH";
+    accessToken: string;
+    refreshToken: string;
+  }> {
+    return this.request(
+      "/api/v1/auth/role",
+      { method: "POST", body: JSON.stringify({ role }) },
       { strictHttpErrors: true },
     );
   }
@@ -1728,7 +1919,42 @@ class ApiClient {
     return this.request(`/api/v1/disputes/staff/queue?${searchParams.toString()}`);
   }
 
-  async resolveDispute(disputeId: string, input: { outcome: "RELEASE_TO_FREELANCER" | "REFUND_TO_CLIENT" | "PARTIAL_SPLIT"; recommendation: string; freelancerShareMinor?: number }): Promise<Dispute> {
+  async previewDisputeSplit(
+    disputeId: string,
+    input: {
+      outcome: "RELEASE_TO_FREELANCER" | "REFUND_TO_CLIENT" | "PARTIAL_SPLIT";
+      freelancerShareMinor?: number;
+      freelancerSharePct?: number;
+    },
+  ): Promise<{
+    disputedAmountMinor: number;
+    outcome: "RELEASE_TO_FREELANCER" | "REFUND_TO_CLIENT" | "PARTIAL_SPLIT";
+    freelancerSharePct: number | null;
+    freelancerGrossMinor: number;
+    clientRefundMinor: number;
+    platformFeeMinor: number;
+    providerFeeMinor: number;
+    totalFeeMinor: number;
+    withholdingTaxMinor: number;
+    freelancerNetMinor: number;
+    freelancerFeeRate: number;
+    providerFeeRate: number;
+  }> {
+    return this.request(`/api/v1/admin/disputes/${disputeId}/split-preview`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async resolveDispute(
+    disputeId: string,
+    input: {
+      outcome: "RELEASE_TO_FREELANCER" | "REFUND_TO_CLIENT" | "PARTIAL_SPLIT";
+      recommendation: string;
+      freelancerShareMinor?: number;
+      freelancerSharePct?: number;
+    },
+  ): Promise<Dispute> {
     return this.request(`/api/v1/disputes/${disputeId}/resolve`, { method: "POST", body: JSON.stringify(input) });
   }
 
@@ -1754,6 +1980,22 @@ class ApiClient {
   }
   async getTmsActivity(): Promise<Array<AuditLogRow & { user: { id: string; email: string; staffRole: string | null } }>> {
     return this.request("/api/v1/tms/activity");
+  }
+
+  async reauthenticate(password: string): Promise<{ accessToken: string; refreshToken: string; user: AuthUser }> {
+    const res = await this.request<{ accessToken: string; refreshToken: string; user: AuthUser }>(
+      "/api/v1/auth/reauth",
+      {
+        method: "POST",
+        body: JSON.stringify({ password }),
+      },
+      { strictHttpErrors: true },
+    );
+    this.setSession({
+      accessToken: res.accessToken,
+      refreshToken: res.refreshToken,
+    });
+    return res;
   }
 
   /**
@@ -2306,8 +2548,18 @@ class ApiClient {
   async escalateDispute(disputeId: string): Promise<Dispute> {
     return this.request(`/api/v1/disputes/${disputeId}/escalate`, { method: "POST" });
   }
-  async submitDisputeEvidence(disputeId: string, statement: string): Promise<Dispute> {
-    return this.request(`/api/v1/disputes/${disputeId}/evidence`, { method: "POST", body: JSON.stringify({ statement }) });
+  async submitDisputeEvidence(
+    disputeId: string,
+    statement: string,
+    isInternal?: boolean,
+  ): Promise<Dispute> {
+    return this.request(`/api/v1/disputes/${disputeId}/evidence`, {
+      method: "POST",
+      body: JSON.stringify({
+        statement,
+        ...(typeof isInternal === "boolean" ? { isInternal } : {}),
+      }),
+    });
   }
   async escalateDisputeToArbitration(disputeId: string): Promise<Dispute> {
     return this.request(`/api/v1/disputes/${disputeId}/arbitration`, { method: "POST" });
@@ -2468,6 +2720,49 @@ class ApiClient {
   async deleteBotWebhook(): Promise<unknown> { return this.request("/api/v1/telegram/delete-webhook", { method: "POST" }); }
   async startBotPolling(): Promise<unknown> { return this.request("/api/v1/telegram/start-polling", { method: "POST" }); }
   async stopBot(): Promise<unknown> { return this.request("/api/v1/telegram/stop", { method: "POST" }); }
+
+  // --- Telegram broadcasts (admin) ---
+  async listBroadcastAudiences(): Promise<unknown> {
+    return this.request("/api/v1/broadcasts/audiences");
+  }
+  async listBroadcasts(params?: {
+    page?: number;
+    limit?: number;
+    status?: string;
+    q?: string;
+  }): Promise<unknown> {
+    const qs = new URLSearchParams();
+    if (params?.page) qs.set("page", String(params.page));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.status) qs.set("status", params.status);
+    if (params?.q) qs.set("q", params.q);
+    const query = qs.toString();
+    return this.request("/api/v1/broadcasts" + (query ? "?" + query : ""));
+  }
+  async getBroadcast(id: string): Promise<unknown> {
+    return this.request(`/api/v1/broadcasts/${id}`);
+  }
+  async createBroadcast(input: TelegramBroadcastInput): Promise<unknown> {
+    return this.request("/api/v1/broadcasts", { method: "POST", body: JSON.stringify(input) });
+  }
+  async updateBroadcast(id: string, input: TelegramBroadcastInput): Promise<unknown> {
+    return this.request(`/api/v1/broadcasts/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+  }
+  async deleteBroadcast(id: string): Promise<unknown> {
+    return this.request(`/api/v1/broadcasts/${id}`, { method: "DELETE" });
+  }
+  async duplicateBroadcast(id: string): Promise<unknown> {
+    return this.request(`/api/v1/broadcasts/${id}/duplicate`, { method: "POST" });
+  }
+  async testBroadcast(id: string): Promise<unknown> {
+    return this.request(`/api/v1/broadcasts/${id}/test`, { method: "POST" });
+  }
+  async sendBroadcast(id: string): Promise<unknown> {
+    return this.request(`/api/v1/broadcasts/${id}/send`, { method: "POST" });
+  }
+  async cancelBroadcast(id: string): Promise<unknown> {
+    return this.request(`/api/v1/broadcasts/${id}/cancel`, { method: "POST" });
+  }
   
   // --- Reviews ---
   async submitReview(contractId: string, rating: number, comment: string): Promise<unknown> {
@@ -2548,7 +2843,7 @@ class ApiClient {
     if (params?.search) qs.set("search", params.search);
     return this.request(`/api/v1/staff/reports?${qs.toString()}`);
   }
-  async resolveProfileReport(reportId: string, status: string, staffNotes: string): Promise<unknown> {
+  async resolveProfileReport(reportId: string, status: string, staffNotes: string): Promise<{ status: string; accountSuspended?: boolean }> {
     return this.request(`/api/v1/staff/reports/${reportId}`, { method: "PATCH", body: JSON.stringify({ status, staffNotes }) });
   }
 

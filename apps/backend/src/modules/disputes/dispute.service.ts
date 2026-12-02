@@ -12,21 +12,46 @@ import {
   releaseMilestoneFunds,
   refundMilestoneToClient,
 } from "../escrow/escrow.service.js";
+import { calculateFees, getEscrowFeeConfig } from "../escrow/fees.js";
+import { env } from "../../config/env.js";
 import { checkAndUpdateContractCompletion } from "../contracts/contracts.service.js";
 import { recordDisputeRefundLedger } from "../finance/ledger.service.js";
 import { uploadEvidenceBundle } from "../../lib/objectStore.js";
 import { logger } from "../../lib/logger.js";
 import { createHash } from "node:crypto";
 import { disputeSla } from "../sla/sla.service.js";
+import { hasPermission } from "../admin/permissions.js";
 
 // === MAIN FUNCTIONS ===
-export class DisputeNotFoundError extends Error {}
-export class NotDisputePartyError extends Error {}
+export class DisputeNotFoundError extends Error {
+  constructor(message = "Dispute not found.") {
+    super(message);
+    this.name = "DisputeNotFoundError";
+  }
+}
+export class NotDisputePartyError extends Error {
+  constructor(
+    message = "Only dispute parties or authorized mediation staff can perform this action.",
+  ) {
+    super(message);
+    this.name = "NotDisputePartyError";
+  }
+}
 export class InvalidDisputeStageError extends Error {}
-export class MilestoneNotFoundError extends Error {}
+export class MilestoneNotFoundError extends Error {
+  constructor(message = "Milestone not found.") {
+    super(message);
+    this.name = "MilestoneNotFoundError";
+  }
+}
 export class InvalidEscrowStateForDisputeError extends Error {}
 export class MutualWithdrawalOutcomeMismatchError extends Error {}
-export class DisputeAlreadyClaimedError extends Error {}
+export class DisputeAlreadyClaimedError extends Error {
+  constructor(message = "Dispute has already been claimed.") {
+    super(message);
+    this.name = "DisputeAlreadyClaimedError";
+  }
+}
 /**
  * F-04 â€” the dispute was already resolved by someone else, either a concurrent
  * resolution or an earlier one. Thrown BEFORE any money moves, so a losing
@@ -40,6 +65,123 @@ export class DisputeAlreadyResolvedError extends Error {}
  * released to the other party.
  */
 export class MilestoneNotSettleableError extends Error {}
+/** Partial-split dispute resolution is gated behind PARTIAL_SPLIT_ENABLED. */
+export class PartialSplitDisabledError extends Error {}
+
+export interface ComputedDisputeSplit {
+  disputedAmountMinor: number;
+  outcome: DisputeResolutionOutcome;
+  freelancerSharePct: number | null;
+  freelancerGrossMinor: number;
+  clientRefundMinor: number;
+  platformFeeMinor: number;
+  providerFeeMinor: number;
+  totalFeeMinor: number;
+  withholdingTaxMinor: number;
+  freelancerNetMinor: number;
+  freelancerFeeRate: number;
+  providerFeeRate: number;
+}
+
+/**
+ * Single authoritative dispute split & fee calculator shared by
+ * `previewDisputeSplit` and `resolveDispute`. Computes integer minor units
+ * from the disputed milestone amount and applies fee rounding once.
+ */
+export function computeDisputeSplit(params: {
+  disputedAmountMinor: number;
+  outcome: DisputeResolutionOutcome;
+  freelancerSharePct?: number;
+  freelancerShareMinor?: number;
+  freelancerHasTin?: boolean;
+}): ComputedDisputeSplit {
+  const total = params.disputedAmountMinor;
+  if (!Number.isInteger(total) || total < 0) {
+    throw new InvalidDisputeStageError("Invalid disputed milestone amount.");
+  }
+
+  let freelancerGrossMinor = 0;
+  let clientRefundMinor = 0;
+  let resolvedPct: number | null = null;
+
+  if (params.outcome === "RELEASE_TO_FREELANCER") {
+    freelancerGrossMinor = total;
+    clientRefundMinor = 0;
+    resolvedPct = 100;
+  } else if (params.outcome === "REFUND_TO_CLIENT") {
+    freelancerGrossMinor = 0;
+    clientRefundMinor = total;
+    resolvedPct = 0;
+  } else {
+    const hasPct = params.freelancerSharePct !== undefined;
+    const hasMinor = params.freelancerShareMinor !== undefined;
+    if (hasPct === hasMinor) {
+      throw new InvalidDisputeStageError(
+        "A PARTIAL_SPLIT requires exactly one of freelancerSharePct or freelancerShareMinor.",
+      );
+    }
+
+    if (hasPct) {
+      const pct = params.freelancerSharePct!;
+      if (!Number.isInteger(pct) || pct < 0 || pct > 100) {
+        throw new InvalidDisputeStageError(
+          "freelancerSharePct must be an integer between 0 and 100.",
+        );
+      }
+      resolvedPct = pct;
+      freelancerGrossMinor = Math.round((total * pct) / 100);
+    } else {
+      const share = params.freelancerShareMinor!;
+      if (!Number.isInteger(share) || share < 0) {
+        throw new InvalidDisputeStageError(
+          "A PARTIAL_SPLIT resolution requires a non-negative integer freelancerShareMinor.",
+        );
+      }
+      if (share > total) {
+        throw new InvalidDisputeStageError(
+          "Freelancer share cannot exceed the milestone amount.",
+        );
+      }
+      freelancerGrossMinor = share;
+      resolvedPct = total > 0 ? Math.round((share / total) * 100) : 0;
+    }
+
+    clientRefundMinor = total - freelancerGrossMinor;
+    if (
+      freelancerGrossMinor < 0 ||
+      clientRefundMinor < 0 ||
+      freelancerGrossMinor + clientRefundMinor !== total
+    ) {
+      throw new InvalidDisputeStageError(
+        "Freelancer and client split amounts must sum to the disputed milestone amount.",
+      );
+    }
+  }
+
+  const fees = calculateFees({
+    milestoneAmountMinor: freelancerGrossMinor,
+    freelancerHasTin: params.freelancerHasTin,
+  });
+  const totalFeeMinor =
+    fees.platformFeeFromFreelancerMinor +
+    fees.paymentProviderFeeMinor;
+  const cfg = getEscrowFeeConfig();
+
+  return {
+    disputedAmountMinor: total,
+    outcome: params.outcome,
+    freelancerSharePct: resolvedPct,
+    freelancerGrossMinor,
+    clientRefundMinor,
+    platformFeeMinor: fees.platformFeeFromFreelancerMinor,
+    providerFeeMinor: fees.paymentProviderFeeMinor,
+    totalFeeMinor,
+    withholdingTaxMinor: fees.withholdingTaxMinor,
+    freelancerNetMinor: fees.freelancerNetMinor,
+    freelancerFeeRate: cfg.freelancerPlatformFeeRate,
+    providerFeeRate: cfg.paymentProviderFeeRate,
+  };
+}
 
 /**
  * F-04 â€” escrow states from which a dispute resolution can still move money.
@@ -90,7 +232,9 @@ export async function raiseDispute(params: {
   const isParty =
     milestone.contract.clientId === params.raisedByUserId ||
     milestone.contract.freelancerId === params.raisedByUserId;
-  if (!isParty) throw new NotDisputePartyError();
+  if (!isParty) {
+    throw new NotDisputePartyError("Only contract parties can raise a dispute.");
+  }
 
   if (
     !["ESCROW_HELD", "WORK_IN_PROGRESS", "SUBMITTED_FOR_REVIEW"].includes(
@@ -165,7 +309,11 @@ export async function escalateToEvidence(params: {
   userId: string;
   disputeId: string;
 }) {
-  const dispute = await getDisputeForParty(params.disputeId, params.userId);
+  const { dispute, isParty, isAuthorizedStaff } = await getDisputeForActor(
+    params.disputeId,
+    params.userId,
+    "disputes.mediate",
+  );
 
   if (dispute.stage !== "STAGE_1_NEGOTIATION") {
     throw new InvalidDisputeStageError(
@@ -173,6 +321,8 @@ export async function escalateToEvidence(params: {
     );
   }
   if (
+    isParty &&
+    !isAuthorizedStaff &&
     dispute.negotiationDeadlineAt &&
     dispute.negotiationDeadlineAt > new Date()
   ) {
@@ -191,72 +341,108 @@ export async function escalateToEvidence(params: {
     eventType: "DISPUTE_ESCALATED_TO_EVIDENCE",
     entityType: "Dispute",
     entityId: dispute.id,
+    metadata: { viaStaffMediation: isAuthorizedStaff && !isParty },
   });
 
   return updated;
 }
 
 /**
- * Stage 2. Either party attaches a written statement. Submitting evidence
- * auto-advances to Stage 3 and compiles the evidence bundle (contract terms,
- * all statements, message log if available).
+ * Stage 2 (or Stage 3 for authorized mediation staff). Either party attaches a
+ * written statement to advance into Stage 3, while staff with `disputes.mediate`
+ * may also append mediator evidence statements in Stage 3 without getting
+ * rejected as non-party.
  */
 export async function submitEvidence(params: {
   userId: string;
   disputeId: string;
   statement: string;
+  isInternal?: boolean;
 }) {
-  const dispute = await getDisputeForParty(params.disputeId, params.userId);
+  const { dispute, isParty, isAuthorizedStaff, actorRole } =
+    await getDisputeForActor(params.disputeId, params.userId, "disputes.mediate");
 
-  if (
-    dispute.stage !== "STAGE_2_EVIDENCE" &&
-    dispute.stage !== "STAGE_1_NEGOTIATION"
-  ) {
+  if (params.isInternal && (!isAuthorizedStaff || isParty)) {
+    throw new NotDisputePartyError(
+      "Only non-party mediation staff can create internal mediation notes.",
+    );
+  }
+
+  const allowedStages = isAuthorizedStaff
+    ? ["STAGE_1_NEGOTIATION", "STAGE_2_EVIDENCE", "STAGE_3_MEDIATION"]
+    : ["STAGE_1_NEGOTIATION", "STAGE_2_EVIDENCE"];
+
+  if (!allowedStages.includes(dispute.stage)) {
     throw new InvalidDisputeStageError(
       `Cannot submit evidence at stage ${dispute.stage}.`,
     );
   }
 
+  const submittedByRole =
+    isAuthorizedStaff && !isParty
+      ? actorRole ?? "STAFF"
+      : dispute.contract
+        ? params.userId === dispute.contract.clientId
+          ? "CLIENT"
+          : "FREELANCER"
+        : params.userId === dispute.gigOrder?.clientId
+          ? "CLIENT"
+          : "FREELANCER";
+
   await prisma.disputeEvidence.create({
     data: {
       disputeId: dispute.id,
       submittedByUserId: params.userId,
+      submittedByRole,
+      isInternal: Boolean(params.isInternal),
       statement: params.statement,
     },
   });
 
-  const mediationDeadline = daysFromNow(MEDIATION_WINDOW_DAYS);
+  const keepStageUnchanged = Boolean(params.isInternal) || dispute.stage === "STAGE_3_MEDIATION";
+  const nextStage = params.isInternal ? dispute.stage : "STAGE_3_MEDIATION";
+  const mediationDeadline = keepStageUnchanged
+    ? dispute.mediationDeadlineAt
+    : daysFromNow(MEDIATION_WINDOW_DAYS);
 
   const updated = await prisma.dispute.update({
     where: { id: dispute.id },
     data: {
-      stage: "STAGE_3_MEDIATION",
-      mediationDeadlineAt: mediationDeadline,
+      stage: nextStage,
+      ...(mediationDeadline !== undefined ? { mediationDeadlineAt: mediationDeadline } : {}),
     },
   });
 
   await recordAuditEvent({
     userId: params.userId,
+    actorRole,
     eventType: "DISPUTE_EVIDENCE_SUBMITTED",
     entityType: "Dispute",
     entityId: dispute.id,
+    metadata: {
+      staffMediationNote: isAuthorizedStaff && !isParty,
+      isInternal: Boolean(params.isInternal),
+      submittedByRole,
+      stage: updated.stage,
+    },
   });
 
-  // T2-G: Compile evidence bundle asynchronously â€” do not block the evidence
-  // submission response if the object-store upload fails. The mediator queue
-  // shows cases even without a compiled bundle; bundle just enriches the view.
-  compileEvidenceBundle(dispute.id).catch((err) =>
-    logger.error(
-      { err, disputeId: dispute.id },
-      "Evidence bundle compilation failed â€” mediator will see raw statements only",
-    ),
-  );
+  // T2-G: Compile evidence bundle asynchronously — internal staff notes are
+  // excluded from the party-visible bundle.
+  if (!params.isInternal) {
+    compileEvidenceBundle(dispute.id).catch((err) =>
+      logger.error(
+        { err, disputeId: dispute.id },
+        "Evidence bundle compilation failed — mediator will see raw statements only",
+      ),
+    );
+  }
 
   return updated;
 }
 
 /**
- * T2-G: Pulls contract terms, all DisputeEvidence statements, milestone detail,
+ * T2-G: Pulls contract terms, all public DisputeEvidence statements, milestone detail,
  * and the direct message thread (if it exists for this job) into a single JSON
  * document, uploads it to the object store, and sets evidenceBundlePath.
  * Called from submitEvidence(); also safe to call standalone for recompilation.
@@ -265,7 +451,10 @@ export async function compileEvidenceBundle(disputeId: string): Promise<void> {
   const dispute = await prisma.dispute.findUnique({
     where: { id: disputeId },
     include: {
-      evidence: { orderBy: { createdAt: "asc" } },
+      evidence: {
+        where: { isInternal: false },
+        orderBy: { createdAt: "asc" },
+      },
       contract: {
         include: {
           job: true,
@@ -350,7 +539,52 @@ export async function compileEvidenceBundle(disputeId: string): Promise<void> {
   logger.info({ disputeId, storageKey }, "Evidence bundle compiled and stored");
 }
 
-/** Compliance Officer / mediator dashboard â€” everything awaiting a decision. */
+/**
+ * OPS-02: Compute disputed milestone metadata & amount from the milestone(s)
+ * actually under dispute — never summing unrelated RELEASED or WIP milestones
+ * on the contract.
+ */
+export function extractDisputedMilestoneContext<
+  M extends {
+    id: string;
+    title: string;
+    amountMinor: number;
+    escrowState: string;
+    deliverableUrl: string | null;
+  },
+>(dispute: { milestoneId: string | null; contract: { milestones: M[] } | null }) {
+  const milestones = dispute.contract?.milestones ?? [];
+  const linked = dispute.milestoneId
+    ? milestones.find((m) => m.id === dispute.milestoneId) ?? null
+    : null;
+  const disputedSet = linked
+    ? [linked]
+    : milestones.filter((m) => m.escrowState === "DISPUTED");
+  const disputedAmountMinor = disputedSet.reduce(
+    (sum, m) => sum + m.amountMinor,
+    0,
+  );
+  const disputedMilestone = linked
+    ? {
+        id: linked.id,
+        title: linked.title,
+        amountMinor: linked.amountMinor,
+        escrowState: linked.escrowState,
+        deliverableUrl: linked.deliverableUrl,
+      }
+    : disputedSet[0]
+      ? {
+          id: disputedSet[0].id,
+          title: disputedSet[0].title,
+          amountMinor: disputedSet[0].amountMinor,
+          escrowState: disputedSet[0].escrowState,
+          deliverableUrl: disputedSet[0].deliverableUrl,
+        }
+      : null;
+  return { disputedAmountMinor, disputedMilestone };
+}
+
+/** Compliance Officer / mediator dashboard — everything awaiting a decision. */
 export async function getMediationQueue(params?: {
   page?: number;
   limit?: number;
@@ -406,6 +640,7 @@ export async function getMediationQueue(params?: {
   return {
     items: items.map((d) => ({
       ...d,
+      ...extractDisputedMilestoneContext(d),
       // SLA is computed and attached server-side, so the console does not
       // have to redraw the clock and a breach is the same fact everywhere.
       sla: disputeSla(d),
@@ -413,7 +648,51 @@ export async function getMediationQueue(params?: {
     total,
     page,
     pageSize: limit,
+    partialSplitEnabled: env.PARTIAL_SPLIT_ENABLED,
   };
+}
+
+/**
+ * Authoritative financial preview for resolving or splitting a dispute.
+ * Uses the exact same `computeDisputeSplit()` calculation as `resolveDispute()`.
+ */
+export async function previewDisputeSplit(params: {
+  disputeId: string;
+  outcome: DisputeResolutionOutcome;
+  freelancerSharePct?: number;
+  freelancerShareMinor?: number;
+}): Promise<ComputedDisputeSplit> {
+  if (params.outcome === "PARTIAL_SPLIT" && !env.PARTIAL_SPLIT_ENABLED) {
+    throw new PartialSplitDisabledError(
+      "Partial split dispute settlement is currently disabled.",
+    );
+  }
+  const dispute = await prisma.dispute.findUnique({
+    where: { id: params.disputeId },
+    include: { contract: true },
+  });
+  if (!dispute) throw new DisputeNotFoundError();
+  if (!dispute.contract || !dispute.milestoneId) {
+    throw new InvalidDisputeStageError(
+      "Split preview requires a milestone-backed contract dispute.",
+    );
+  }
+  const [milestone, freelancerKyc] = await Promise.all([
+    prisma.milestone.findUnique({ where: { id: dispute.milestoneId } }),
+    prisma.kycRecord.findUnique({
+      where: { userId: dispute.contract.freelancerId },
+      select: { tin: true },
+    }),
+  ]);
+  if (!milestone) throw new MilestoneNotFoundError();
+
+  return computeDisputeSplit({
+    disputedAmountMinor: milestone.amountMinor,
+    outcome: params.outcome,
+    freelancerSharePct: params.freelancerSharePct,
+    freelancerShareMinor: params.freelancerShareMinor,
+    freelancerHasTin: Boolean(freelancerKyc?.tin),
+  });
 }
 
 /**
@@ -425,7 +704,13 @@ export async function resolveDispute(params: {
   outcome: DisputeResolutionOutcome;
   recommendation: string;
   freelancerShareMinor?: number;
+  freelancerSharePct?: number;
 }) {
+  if (params.outcome === "PARTIAL_SPLIT" && !env.PARTIAL_SPLIT_ENABLED) {
+    throw new PartialSplitDisabledError(
+      "Partial split dispute settlement is currently disabled.",
+    );
+  }
   const dispute = await prisma.dispute.findUnique({
     where: { id: params.disputeId },
     include: { contract: true },
@@ -444,30 +729,27 @@ export async function resolveDispute(params: {
     );
   }
 
-  const milestone = await prisma.milestone.findUniqueOrThrow({
-    where: { id: dispute.milestoneId },
-  });
+  const [milestone, freelancerKyc] = await Promise.all([
+    prisma.milestone.findUniqueOrThrow({
+      where: { id: dispute.milestoneId },
+    }),
+    prisma.kycRecord.findUnique({
+      where: { userId: dispute.contract.freelancerId },
+      select: { tin: true },
+    }),
+  ]);
 
-  // F-05 â€” validate the PARTIAL_SPLIT share before the claim, so a malformed
-  // award is rejected while the dispute is still open and nothing has moved.
-  // Routed input is a `number | undefined`; here it must be a real integer
-  // inside the escrow amount, or the split is undefined and paying it would
-  // either lose money or create it.
-  let validatedFreelancerShare: number | undefined;
-  if (params.outcome === "PARTIAL_SPLIT") {
-    const share = params.freelancerShareMinor;
-    if (typeof share !== "number" || !Number.isInteger(share) || share < 0) {
-      throw new InvalidDisputeStageError(
-        "A PARTIAL_SPLIT resolution requires a non-negative integer freelancerShareMinor.",
-      );
-    }
-    if (share > milestone.amountMinor) {
-      throw new InvalidDisputeStageError(
-        "Freelancer share cannot exceed the milestone amount.",
-      );
-    }
-    validatedFreelancerShare = share;
-  }
+  // F-05 — derive and validate the split BEFORE the claim, so a malformed
+  // or ambiguous award is rejected while the dispute is still open.
+  const split = computeDisputeSplit({
+    disputedAmountMinor: milestone.amountMinor,
+    outcome: params.outcome,
+    freelancerSharePct: params.freelancerSharePct,
+    freelancerShareMinor: params.freelancerShareMinor,
+    freelancerHasTin: Boolean(freelancerKyc?.tin),
+  });
+  const validatedFreelancerShare =
+    params.outcome === "PARTIAL_SPLIT" ? split.freelancerGrossMinor : undefined;
 
   // Captured into a local so the non-null narrowing survives the transaction
   // callback below, which is a fresh closure scope.
@@ -514,7 +796,7 @@ try {
             resolvedByStaffId: params.staffUserId,
             resolutionOutcome: params.outcome,
             mediatorRecommendation: params.recommendation,
-            freelancerShareMinor: params.freelancerShareMinor ?? null,
+            freelancerShareMinor: validatedFreelancerShare ?? null,
             resolvedAt: new Date(),
             // The recommendation IS the mediator's answer. If the dispute was
             // never claimed, recording the recommendation is still the first
@@ -677,8 +959,12 @@ export async function escalateToArbitration(params: {
   userId: string;
   disputeId: string;
 }) {
-  const dispute = await getDisputeForParty(params.disputeId, params.userId);
-  // F-04 â€” only a dispute that is genuinely still open may be escalated. This
+  const { dispute, isParty, isAuthorizedStaff } = await getDisputeForActor(
+    params.disputeId,
+    params.userId,
+    "disputes.mediate",
+  );
+  // F-04 — only a dispute that is genuinely still open may be escalated. This
   // edge used to accept RESOLVED, which let a settled dispute be pushed back
   // to arbitration and then resolved (and paid) a second time.
   if (dispute.stage === "RESOLVED" || dispute.resolvedAt) {
@@ -703,7 +989,8 @@ export async function escalateToArbitration(params: {
     entityType: "Dispute",
     entityId: dispute.id,
     metadata: {
-      note: "AACCSA filing is a manual, human step â€” not automated by this platform.",
+      note: "AACCSA filing is a manual, human step — not automated by this platform.",
+      escalatedByStaff: isAuthorizedStaff && !isParty,
     },
   });
 
@@ -725,6 +1012,7 @@ export async function applyArbitrationAward(params: {
   outcome: DisputeResolutionOutcome;
   recommendation: string;
   freelancerShareMinor?: number;
+  freelancerSharePct?: number;
 }) {
   const dispute = await prisma.dispute.findUnique({
     where: { id: params.disputeId },
@@ -766,6 +1054,7 @@ export async function applyArbitrationAward(params: {
     outcome: params.outcome,
     recommendation: params.recommendation,
     freelancerShareMinor: params.freelancerShareMinor,
+    freelancerSharePct: params.freelancerSharePct,
   });
 
   const updated = await prisma.dispute.update({
@@ -856,7 +1145,16 @@ export async function withdrawDisputeMutually(params: {
   proposedOutcome: DisputeResolutionOutcome;
   proposedFreelancerShareMinor?: number;
 }) {
-  const dispute = await getDisputeForParty(params.disputeId, params.userId);
+  const { dispute, isParty } = await getDisputeForActor(
+    params.disputeId,
+    params.userId,
+    "disputes.mediate",
+  );
+  if (!isParty) {
+    throw new NotDisputePartyError(
+      "Only contract or order parties can mutually withdraw a dispute.",
+    );
+  }
 
   if (
     !["STAGE_1_NEGOTIATION", "STAGE_2_EVIDENCE", "STAGE_3_MEDIATION"].includes(
@@ -951,10 +1249,19 @@ export async function withdrawDisputeMutually(params: {
   return resolved;
 }
 
-async function getDisputeForParty(disputeId: string, userId: string) {
+async function getDisputeForActor<TIncludeEvidence extends boolean = false>(
+  disputeId: string,
+  userId: string,
+  requiredStaffPermission: "disputes.mediate" | "disputes.view" = "disputes.mediate",
+  includeEvidence = false as TIncludeEvidence,
+) {
   const dispute = await prisma.dispute.findUnique({
     where: { id: disputeId },
-    include: { contract: true, gigOrder: { include: { gig: true } } },
+    include: {
+      ...(includeEvidence ? { evidence: true } : {}),
+      contract: true,
+      gigOrder: { include: { gig: true } },
+    },
   });
   if (!dispute) throw new DisputeNotFoundError();
 
@@ -968,35 +1275,35 @@ async function getDisputeForParty(disputeId: string, userId: string) {
     dispute.gigOrder &&
     (dispute.gigOrder.clientId === userId ||
       dispute.gigOrder.gig.freelancerId === userId);
+  const isParty = Boolean(isContractParty || isGigParty);
 
-  if (!isContractParty && !isGigParty) {
-    throw new NotDisputePartyError();
+  const actor = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { staffRole: true },
+  });
+  const actorRole = actor?.staffRole ?? null;
+  const isAuthorizedStaff = hasPermission(actorRole, requiredStaffPermission);
+
+  if (!isParty && !isAuthorizedStaff) {
+    throw new NotDisputePartyError(
+      `Only dispute parties or staff with ${requiredStaffPermission} permission can perform this action.`,
+    );
   }
-  return dispute;
+  return { dispute, isParty, isAuthorizedStaff, actorRole };
 }
 
 export async function getDispute(userId: string, disputeId: string) {
-  const dispute = await prisma.dispute.findUnique({
-    where: { id: disputeId },
-    include: {
-      evidence: true,
-      contract: true,
-      gigOrder: { include: { gig: true } },
-    },
-  });
-  if (!dispute) throw new DisputeNotFoundError();
-
-  const isContractParty =
-    dispute.contract &&
-    (dispute.contract.clientId === userId ||
-      dispute.contract.freelancerId === userId);
-  const isGigParty =
-    dispute.gigOrder &&
-    (dispute.gigOrder.clientId === userId ||
-      dispute.gigOrder.gig.freelancerId === userId);
-
-  if (!isContractParty && !isGigParty) {
-    throw new NotDisputePartyError();
+  const { dispute, isAuthorizedStaff } = await getDisputeForActor(
+    disputeId,
+    userId,
+    "disputes.view",
+    true,
+  );
+  if (!isAuthorizedStaff && Array.isArray(dispute.evidence)) {
+    return {
+      ...dispute,
+      evidence: dispute.evidence.filter((e) => !e.isInternal),
+    };
   }
   return dispute;
 }
@@ -1014,7 +1321,10 @@ export async function getDisputesForUser(userId: string) {
       ],
     },
     include: {
-      evidence: true,
+      evidence: {
+        where: { isInternal: false },
+        orderBy: { createdAt: "asc" },
+      },
       contract: {
         select: {
           id: true,

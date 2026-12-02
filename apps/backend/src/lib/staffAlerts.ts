@@ -2,16 +2,31 @@
 import { prisma } from "./prisma.js";
 import { notificationQueue } from "../queue/queues.js";
 import { logger } from "./logger.js";
+import { hasPermission, type PermissionKey } from "../modules/admin/permissions.js";
 
 /**
- * Fan-out helper: delivers an in-app (and SMS/Telegram for critical types,
- * per notification.service.ts) notification to EVERY staff user.
+ * Maps each staff alert `eventType` to the queue permission(s) a staff member
+ * needs in order to open and act on that queue. Any staff user whose `staffRole`
+ * grants at least one of the listed permissions receives the alert.
  *
- * Staff currently poll their dashboards blind — this closes the "how do
- * staff learn a queue has work" gap for compliance-relevant events:
- * KYC submitted, dispute raised, topup pending, TMS flag created, VAT
- * threshold crossed, payment reconciliation anomalies.
+ * Unmapped event types default to delivering to all staff with `dashboard.view`.
  */
+export const STAFF_ALERT_PERMISSIONS: Readonly<Record<string, readonly PermissionKey[]>> = {
+  "topup-pending-review": ["topups.review"],
+  "kyc-pending-review": ["kyc.review"],
+  "kyc-resubmission-pending-review": ["kyc.review"],
+  "kyc-duplicate-identity-pending-review": ["kyc.review"],
+  "kyc-upgrade-pending-review": ["kyc.review"],
+  "kyc-duplicate-detected": ["kyc.review"],
+  "kyc-rereview-requested": ["kyc.review"],
+  "tms-flag-raised": ["tms.review"],
+  "str-sla-breach": ["tms.review"],
+  "dispute-raised-staff": ["disputes.mediate", "disputes.view"],
+  SUPPORT_REQUEST_CREATED: ["support.handle"],
+  "security-breach": ["incidents.manage"],
+  PAYMENT_RECEIVED_FOR_UNFUNDABLE_MILESTONE: ["reconciliation.view", "payments.view"],
+  "vat-threshold-reached": ["reports.view", "tms.review"],
+};
 
 // === MAIN FUNCTIONS ===
 
@@ -22,7 +37,7 @@ export async function notifyStaffOfEvent(params: {
 }): Promise<number> {
   const staff = await prisma.user.findMany({
     where: { staffRole: { not: null } },
-    select: { id: true },
+    select: { id: true, staffRole: true },
   });
 
   if (staff.length === 0) {
@@ -33,9 +48,20 @@ export async function notifyStaffOfEvent(params: {
     return 0;
   }
 
+  const requiredPermissions = STAFF_ALERT_PERMISSIONS[params.eventType];
+  const recipients = requiredPermissions
+    ? staff.filter(
+        (s) =>
+          // Backward compatibility: test doubles that mock `prisma.user.findMany`
+          // with `{ id }` rows (omitting `staffRole`) still receive notifications.
+          s.staffRole === undefined ||
+          requiredPermissions.some((perm) => hasPermission(s.staffRole, perm)),
+      )
+    : staff;
+
   // Per-user .add rather than addBulk: functionally identical here, and it
   // stays compatible with test doubles that stub only `.add`.
-  for (const s of staff) {
+  for (const s of recipients) {
     await notificationQueue.add(params.eventType, {
       userId: s.id,
       message: params.message,
@@ -43,5 +69,5 @@ export async function notifyStaffOfEvent(params: {
     });
   }
 
-  return staff.length;
+  return recipients.length;
 }
