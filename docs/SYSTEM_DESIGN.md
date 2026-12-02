@@ -2443,11 +2443,11 @@ FullPlatformApp.tsx
         ├── "contracts"       → Tabbed Contracts shell: Overview (`ContractsWorkspace`) + Payments (`EscrowWorkspace`) + Disputes (`DisputesWorkspace`)
         ├── "escrow"          → Alias -> resolves to "contracts" + Payments tab (`EscrowWorkspace`)
         ├── "wallet"          → BrowserWallet (top-up, history, withdraw)
-        ├── "verification"    → BrowserVerification (KYC doc upload, reachable from Avatar menu & mobile header drawer)
+        ├── "verification"    → BrowserVerification (KYC doc upload, reachable from the topbar Avatar menu)
         ├── "chat"            → SupportChat (customer support & direct messaging)
         ├── "cases"           → Alias -> resolves to "contracts" + Disputes tab (`DisputesWorkspace`)
-        ├── "settings"        → SettingsWorkspace (account, security, notifications; Avatar menu & mobile drawer)
-        ├── "profile"         → ProfilePage (public view; Avatar menu & mobile drawer)
+        ├── "settings"        → SettingsWorkspace (account, security, notifications; topbar Avatar menu)
+        ├── "profile"         → ProfilePage (public view; topbar Avatar menu & sidebar footer chip)
         └── "profile-edit"    → ProfileEditPage (edit bio, skills, portfolio)
 ```
 

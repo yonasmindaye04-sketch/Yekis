@@ -111,20 +111,18 @@ describe("Client UX Phase 2 navigation consolidation", () => {
     });
     expect(freelancerDesktop).toContain("my-gigs");
 
-    // Header menu drawer on 360px mobile keeps Services, Profile, Identity verification, and Settings reachable
-    const clientMobileDrawer = getSidebarVisibleViews({
-      canWork: false,
-      isStaff: false,
-      isMobileViewport: true,
-    });
-    expect(clientMobileDrawer).toEqual(
-      expect.arrayContaining([
-        "gigs",
-        "profile",
-        "verification",
-        "settings",
-      ]),
-    );
+ // The mobile drawer matches the desktop sidebar exactly: Account rows never
+// appear there, because the topbar avatar menu already carries Profile,
+// Identity verification and Settings at every viewport width.
+ const clientMobileDrawer = getSidebarVisibleViews({
+ canWork: false,
+ isStaff: false,
+ isMobileViewport: true,
+ });
+ expect(clientMobileDrawer).toEqual(clientDesktop);
+ expect(clientMobileDrawer).not.toContain("profile");
+ expect(clientMobileDrawer).not.toContain("verification");
+ expect(clientMobileDrawer).not.toContain("settings");
 
     expect(MOBILE_BOTTOM_NAV_VIEWS).toEqual([
       "overview",

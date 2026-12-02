@@ -116,33 +116,28 @@ export function getActiveGuideModule(state: {
 }
 
 /**
- * Returns the sidebar / drawer views visible for the current role and viewport.
- * Desktop Client sidebar shows 6 core items; Account links move into the avatar menu
- * on desktop while staying available inside the 360px header menu drawer on mobile.
+ * Returns the sidebar / drawer views visible for the current role.
+ * The Client sidebar shows its 6 core items and nothing else — on desktop and in
+ * the mobile drawer alike. Account links (My Profile, Identity verification,
+ * Settings) never become sidebar rows: they live in the topbar avatar menu,
+ * which renders at every viewport width. The user chip at the foot of the
+ * sidebar still opens the profile.
  */
 export function getSidebarVisibleViews(options: {
-  canWork: boolean;
-  isStaff: boolean;
-  isMobileViewport: boolean;
+ canWork: boolean;
+ isStaff: boolean;
+ isMobileViewport: boolean;
 }): WorkspaceView[] {
-  const core: WorkspaceView[] = [
-    "overview",
-    "jobs",
-    "gigs",
-    ...(options.canWork ? (["my-gigs"] as const) : []),
-    "contracts",
-    "wallet",
-    "chat",
-  ];
-  if (!options.isMobileViewport) {
-    return core;
-  }
-  return [
-    ...core,
-    "profile",
-    ...(options.isStaff ? ([] as const) : (["verification"] as const)),
-    "settings",
-  ];
+ const core: WorkspaceView[] = [
+ "overview",
+ "jobs",
+ "gigs",
+ ...(options.canWork ? (["my-gigs"] as const) : []),
+ "contracts",
+ "wallet",
+ "chat",
+ ];
+ return core;
 }
 
 /**
