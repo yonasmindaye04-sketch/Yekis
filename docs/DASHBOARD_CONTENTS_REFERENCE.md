@@ -35,11 +35,11 @@ The active dashboard mode (`dashboardVariant`: `"dashboard-1"` or `"dashboard-2"
 
 ### 2.1 What It Shows
 - **Left Group**:
-  - **Mode Switcher (`role="tablist"`)**: Toggles between **Overview** (`dashboard-1`) and **Pipeline** (`dashboard-2`).
+  - **Mode Switcher (`role="tablist"`, `.sh-mode-capsule`)**: Compact pill-capsule switcher toggling between **Overview** (`dashboard-1`) and **Pipeline** (`dashboard-2`).
   - **Pipeline Sub-Tab Switcher** (shown only when `dashboardVariant === "dashboard-2"`): Switches between **List** (`opsSubTab === "table"`), **Board** (`opsSubTab === "kanban"`), and **Calendar** (`opsSubTab === "calendar"`), omitting `(0)` count clutter when empty. (Help remains in the topbar `GlobalHelpMenu`, without a duplicate `?` trigger in the Pipeline sub-header.)
 - **Right Group**:
-  - **Quick Jump (`⌘K` on macOS / `Ctrl+K` otherwise)** button opening `WorkspaceCommandPalette`.
-  - **Refresh** icon button (`onRefresh`, spins while `isRefreshing`) paired with Addis Ababa `Updated HH:MM` timestamp (`tabular-nums`).
+  - **Quick Jump (`⌘K` on macOS / `Ctrl+K` otherwise; shortcut badge hidden on `<= 640px` mobile)** button opening `WorkspaceCommandPalette`.
+  - **Refresh** icon button (`onRefresh`, spins while `isRefreshing`, with `Updated HH:MM` in its `title` tooltip rather than inline sub-header text).
   - **Role-Specific Actions**:
     - Verified `CLIENT` (`canHire && kycVerified`): single primary CTA **Post a job** -> switches to `jobs`, plus secondary text action **Browse services** (shown once across the page when `FirstRunChecklist` is not mounted).
     - Unverified `CLIENT` (`canHire && !kycVerified`): single primary CTA **Verify identity** -> routes to `verification`.
@@ -67,12 +67,12 @@ The active dashboard mode (`dashboardVariant`: `"dashboard-1"` or `"dashboard-2"
 ## 4. Mode 1: Overview (`dashboard-1`)
 
 ### 4.1 Zero-State Client Home (`hasActivity === false`)
-- **`FirstRunChecklist`** is the first section under the sub-header:
+- **`FirstRunChecklist`** is the first section under the sub-header (4 steps):
   1. **Verify identity** (`kycStatus === "UNDER_REVIEW"` renders bold amber **Under review** + `"We will notify you once reviewed."`)
   2. **Post a job** (locked when unverified with explanation and inline **"Verify identity to unlock"** link routing to `verification`)
-  3. **Add funds (before you hire)** (only marks **Done** once wallet funds or an `APPROVED` top-up exist; pending-only top-ups render bold amber **Waiting for approval** + pending amount once + `"We will notify you once approved."`)
-  4. **Review proposals**
-  5. **Fund your first milestone** (**View payments** button + `"How escrow protects you"` native `<dialog>`).
+  3. **Review proposals**
+  4. **Fund your first milestone** (**View payments** button + `"How escrow protects you"` native `<dialog>`).
+  *(Pending wallet top-ups, when present, render in the single `.sh-pending-banner` above the checklist.)*
 - **Featured Freelancers** renders below in compact mode (`hideWhenEmpty`).
 
 ### 4.2 Active Client Home (`hasActivity === true`)

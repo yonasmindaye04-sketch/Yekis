@@ -1611,9 +1611,7 @@
   min-height: 60px;
   padding: 12px 24px;
   border-bottom: 1px solid var(--color-border);
-  background: color-mix(in srgb, var(--color-bg-elevated) 92%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--color-bg-elevated);
   box-sizing: border-box;
 }
 
@@ -1716,6 +1714,36 @@
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
+.sh-segmented.sh-mode-capsule {
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9999px;
+}
+
+.sh-segmented.sh-mode-capsule .sh-seg-btn {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 11px;
+  gap: 5px;
+  font-size: 0.75rem;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .sh-segmented.sh-mode-capsule .sh-seg-btn::after {
+    content: "";
+    position: absolute;
+    inset: -7px 0;
+  }
+}
+
 .sh-btn {
   display: inline-flex;
   align-items: center;
@@ -1807,6 +1835,8 @@
 .sh-kbd {
   display: inline-flex;
   align-items: center;
+  width: fit-content;
+  align-self: flex-start;
   padding: 1px 5px;
   font-family: var(--font-mono);
   font-size: 0.68rem;
@@ -4388,29 +4418,63 @@ dialog.sh-kanban-dialog::backdrop {
   }
 
   .sh-dashboard-wrap {
-    padding: 14px 12px 32px;
-    gap: 14px;
+    padding: 12px 12px 32px;
+    gap: 12px;
   }
 
   .sh-subnav-bar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .sh-subnav-left,
-  .sh-subnav-right {
-    width: 100%;
+    flex-direction: row;
     flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
 
-  .sh-subnav-left .sh-segmented {
+  .sh-subnav-left {
+    flex: 1 1 auto;
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .sh-subnav-right {
+    flex: 0 1 auto;
+    width: auto;
+    max-width: 100%;
+    margin-left: auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .sh-subnav-right .sh-kbd {
+    display: none;
+  }
+
+  .sh-subnav-right .sh-btn {
+    min-height: 36px;
+    height: 36px;
+    padding: 0 11px;
+    font-size: 0.78rem;
+  }
+
+  .sh-subnav-right .sh-icon-only-btn {
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+  }
+
+  .sh-subnav-left .sh-segmented:not(.sh-mode-capsule) {
     width: 100%;
     display: flex;
     flex-wrap: wrap;
     height: auto;
   }
 
-  .sh-subnav-left .sh-seg-btn {
+  .sh-subnav-left .sh-segmented:not(.sh-mode-capsule) .sh-seg-btn {
     flex: 1 1 auto;
     min-width: 96px;
     justify-content: center;
@@ -4418,6 +4482,25 @@ dialog.sh-kanban-dialog::backdrop {
     text-align: center;
     line-height: 1.25;
     padding: 8px 10px;
+  }
+
+  .sh-subnav-left .sh-segmented.sh-mode-capsule .sh-seg-btn {
+    height: 30px;
+    min-height: 30px;
+    padding: 0 11px;
+    font-size: 0.75rem;
+  }
+
+  .sh-pending-banner {
+    align-items: flex-start;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .sh-pending-banner > button {
+    width: 100%;
+    justify-content: center;
+    min-height: 44px;
   }
 
   .sh-kpi-grid,
@@ -5247,18 +5330,25 @@ dialog.sh-kanban-dialog::backdrop {
 .sh-pending-banner {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 12px 14px;
   border-radius: var(--sh-radius, 10px);
-  border: 1px solid var(--sh-border);
-  background: var(--sh-card);
+  border: 1px solid var(--sh-border-color, var(--color-border));
+  background: var(--sh-surface-muted, var(--color-bg-subtle));
   color: var(--color-text);
   font-size: 0.875rem;
+  line-height: 1.45;
 }
 
 .sh-pending-banner > svg {
   color: var(--color-warning, #b45309);
   flex-shrink: 0;
+}
+
+.sh-pending-banner > span {
+  flex: 1 1 200px;
+  min-width: 0;
 }
 
 .sh-first-run-card {
@@ -5324,7 +5414,7 @@ dialog.sh-kanban-dialog::backdrop {
   gap: 12px;
   padding: 10px 12px;
   border-radius: var(--sh-radius-control, 8px);
-  border: 1px solid var(--sh-border);
+  border: 1px solid var(--sh-border-color, var(--color-border));
   background: var(--color-bg-subtle);
 }
 
@@ -5515,7 +5605,7 @@ dialog.sh-kanban-dialog::backdrop {
   gap: 8px;
   padding: 6px 10px;
   border-radius: var(--sh-radius-sm, 8px);
-  border: 1px solid var(--sh-border);
+  border: 1px solid var(--sh-border-color, var(--color-border));
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
@@ -5654,7 +5744,7 @@ dialog.sh-kanban-dialog::backdrop {
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: var(--sh-border);
+  background: var(--sh-border-color, var(--color-border));
   flex-shrink: 0;
 }
 
@@ -5806,15 +5896,38 @@ dialog.sh-kanban-dialog::backdrop {
     font-size: 0.58rem;
   }
 
+  .sh-first-run-card {
+    gap: 12px;
+  }
+
+  .sh-first-run-head {
+    gap: 10px;
+  }
+
+  .sh-first-run-links {
+    gap: 6px 10px;
+  }
+
   .sh-first-run-step {
-    flex-wrap: wrap;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 6px 10px;
+    padding: 11px 12px;
+  }
+
+  .sh-first-run-step-icon {
+    margin-top: 2px;
   }
 
   .sh-first-run-step > button {
-    width: 100%;
+    grid-column: 2;
+    justify-self: start;
+    width: auto;
+    min-height: 40px;
+    padding: 0 12px;
+    margin-top: 2px;
     justify-content: center;
-    min-height: 44px;
   }
 }
 
@@ -5823,7 +5936,7 @@ dialog.sh-kanban-dialog::backdrop {
   gap: 8px;
   padding: 10px;
   border-radius: var(--sh-radius-sm, 8px);
-  border: 1px solid var(--sh-border);
+  border: 1px solid var(--sh-border-color, var(--color-border));
   background: var(--color-bg-subtle);
 }
 

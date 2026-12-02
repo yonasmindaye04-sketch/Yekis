@@ -67,16 +67,13 @@ describe("P5 redesign CI guards & parity", () => {
     }
   });
 
-  it("renders FirstRunChecklist steps in Decision 5 order with Browse services and escrow dialog", () => {
+  it("renders FirstRunChecklist steps in 4-step order with Browse services and escrow dialog", () => {
     const html = renderToStaticMarkup(
       <LanguageProvider>
         <FirstRunChecklist
           kycVerified={true}
           kycStatus="VERIFIED"
           hasBriefs={false}
-          hasFundsOrPending={false}
-          hasPendingTopUpOnly={false}
-          pendingTopUpEtb={0}
           hasProposals={false}
           hasFundedMilestone={false}
           onNavigateView={() => {}}
@@ -88,30 +85,27 @@ describe("P5 redesign CI guards & parity", () => {
 
     const kycPos = html.indexOf("Verify identity");
     const briefPos = html.indexOf("Post a job");
-    const fundsPos = html.indexOf("Add funds (before you hire)");
     const proposalsPos = html.indexOf("Review proposals");
     const fundMsPos = html.indexOf("Fund your first milestone");
 
     expect(kycPos).toBeGreaterThan(-1);
     expect(briefPos).toBeGreaterThan(kycPos);
-    expect(fundsPos).toBeGreaterThan(briefPos);
-    expect(proposalsPos).toBeGreaterThan(fundsPos);
+    expect(proposalsPos).toBeGreaterThan(briefPos);
     expect(fundMsPos).toBeGreaterThan(proposalsPos);
+    expect(html).not.toContain("Add funds (before you hire)");
+    expect(html).toContain("1 of 4 completed");
     expect(html).toContain("How escrow protects you");
     expect(html).toContain("Browse services");
     expect(html).not.toContain("Browse talent");
   });
 
-  it("shows bold amber Waiting for approval (not Done) when only pending top-up exists and links locked step to KYC", () => {
+  it("shows Under review and Verify identity to unlock when KYC is under review", () => {
     const html = renderToStaticMarkup(
       <LanguageProvider>
         <FirstRunChecklist
           kycVerified={false}
           kycStatus="UNDER_REVIEW"
           hasBriefs={false}
-          hasFundsOrPending={true}
-          hasPendingTopUpOnly={true}
-          pendingTopUpEtb={2500}
           hasProposals={false}
           hasFundedMilestone={false}
           onNavigateView={() => {}}
@@ -123,9 +117,6 @@ describe("P5 redesign CI guards & parity", () => {
 
     expect(html).toContain("Under review");
     expect(html).toContain("Verify identity to unlock");
-    expect(html).toContain("Waiting for approval");
-    expect(html).toContain("ETB 2,500 top-up submitted");
-    expect(html).toContain("We will notify you once approved");
     expect(html).not.toContain("sh-first-run-done-label");
   });
 

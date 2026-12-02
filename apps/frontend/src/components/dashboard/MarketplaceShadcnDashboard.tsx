@@ -812,7 +812,7 @@ export function MarketplaceShadcnDashboard({
       <div className="sh-subnav-bar">
         <div className="sh-subnav-left">
           <div
-            className="sh-segmented"
+            className="sh-segmented sh-mode-capsule"
             role="tablist"
             aria-label={copy.modeAria}
             data-tour="dashboard-mode-switcher"
@@ -909,16 +909,6 @@ export function MarketplaceShadcnDashboard({
               className={isRefreshing ? "refresh-spin" : undefined}
             />
           </button>
-          {lastUpdatedAt && (
-            <span className="sh-cell-meta sh-tabular">
-              {extra.updatedAtPrefix}{" "}
-              {lastUpdatedAt.toLocaleTimeString("en-GB", {
-                hour: "2-digit",
-                minute: "2-digit",
-                timeZone: "Africa/Addis_Ababa",
-              })}
-            </span>
-          )}
 
           {canHire && !isFirstRunClient && (
             <button
@@ -976,8 +966,8 @@ export function MarketplaceShadcnDashboard({
         </div>
       )}
 
-      {/* Pending Top-Up Verification Notice (shown once here when checklist is not active) */}
-      {pendingTopUpTotalMinor > 0 && !isZeroStateClientHome && (
+      {/* Pending Top-Up Verification Notice */}
+      {pendingTopUpTotalMinor > 0 && (
         <div className="sh-pending-banner" role="status" aria-live="polite">
           <Clock size={16} aria-hidden="true" />
           <span style={{ flex: 1 }}>
@@ -1008,18 +998,6 @@ export function MarketplaceShadcnDashboard({
               kycVerified={kycVerified}
               kycStatus={kycStatus}
               hasBriefs={(myJobs?.length ?? 0) > 0 || proposalsCount > 0 || effectiveMilestones.length > 0}
-              hasFundsOrPending={
-                effectiveWallet.balanceMinor > 0 ||
-                hasApprovedTopUp ||
-                escrowSecuredMinor > 0 ||
-                releasedMinor > 0
-              }
-              hasPendingTopUpOnly={
-                effectiveWallet.balanceMinor === 0 &&
-                !hasApprovedTopUp &&
-                pendingTopUpTotalMinor > 0
-              }
-              pendingTopUpEtb={Math.round(pendingTopUpTotalMinor / 100)}
               hasProposals={proposalsCount > 0 || effectiveMilestones.length > 0}
               hasFundedMilestone={hasFundedMilestone}
               onNavigateView={onNavigateView}

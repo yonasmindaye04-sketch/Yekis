@@ -17,9 +17,6 @@ export interface FirstRunChecklistProps {
   kycVerified: boolean;
   kycStatus?: string;
   hasBriefs: boolean;
-  hasFundsOrPending: boolean;
-  hasPendingTopUpOnly: boolean;
-  pendingTopUpEtb: number;
   hasProposals: boolean;
   hasFundedMilestone: boolean;
   onNavigateView: (view: string) => void;
@@ -46,9 +43,6 @@ export function FirstRunChecklist({
   kycVerified,
   kycStatus,
   hasBriefs,
-  hasFundsOrPending,
-  hasPendingTopUpOnly,
-  pendingTopUpEtb,
   hasProposals,
   hasFundedMilestone,
   onNavigateView,
@@ -83,9 +77,6 @@ export function FirstRunChecklist({
         ? s.kycRejectedHint
         : s.kycDefaultHint;
 
-  // Step 3 is never marked Done while only an unapproved pending top-up exists.
-  const fundsConfirmed = hasFundsOrPending && !hasPendingTopUpOnly;
-
   const steps: ChecklistStep[] = [
     {
       id: "kyc",
@@ -112,22 +103,8 @@ export function FirstRunChecklist({
       onAction: () => onNavigateView("jobs"),
     },
     {
-      id: "funds",
-      order: 3,
-      title: s.fundsTitle,
-      hint: hasPendingTopUpOnly
-        ? s.fundsPendingHint(pendingTopUpEtb.toLocaleString())
-        : s.fundsDefaultHint,
-      done: fundsConfirmed,
-      pending: hasPendingTopUpOnly,
-      pendingLabel: hasPendingTopUpOnly ? extra.waitingApprovalBadge : undefined,
-      locked: false,
-      actionLabel: s.fundsAction,
-      onAction: () => onNavigateView("wallet"),
-    },
-    {
       id: "proposals",
-      order: 4,
+      order: 3,
       title: s.proposalsTitle,
       hint: s.proposalsHint,
       done: hasProposals,
@@ -137,7 +114,7 @@ export function FirstRunChecklist({
     },
     {
       id: "fund-milestone",
-      order: 5,
+      order: 4,
       title: s.fundMilestoneTitle,
       hint: s.fundMilestoneHint,
       done: hasFundedMilestone,
@@ -166,7 +143,7 @@ export function FirstRunChecklist({
         <div className="sh-first-run-links">
           <button
             type="button"
-            className="sh-btn sh-btn-secondary"
+            className="sh-btn sh-btn-secondary sh-btn-compact"
             onClick={() => setEscrowModalOpen(true)}
           >
             <Info size={14} aria-hidden="true" /> {copy.howEscrowBtn}

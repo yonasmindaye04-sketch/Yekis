@@ -93,7 +93,7 @@ describe("Client UX simplification Phase 1", () => {
     expect(html).toContain("Your open jobs");
   });
 
-  it("keeps zero-state Home with pending top-up shown once in checklist step 3 (not Done)", () => {
+  it("renders zero-state Home with 4-step checklist, capsule mode switcher, no Updated text, and pending top-up banner once", () => {
     const pendingTopUp: TopUpRequest = {
       id: "tu-pending-1",
       method: "TELEBIRR",
@@ -106,12 +106,16 @@ describe("Client UX simplification Phase 1", () => {
       kycVerified: true,
       kycStatus: "VERIFIED",
       topUps: [pendingTopUp],
+      lastUpdatedAt: new Date("2026-12-02T09:16:00Z"),
     });
 
     expect(html).toContain("Your first protected hire on Yekis");
-    expect(html).toContain("Waiting for approval");
-    expect(html).toContain("We will notify you once approved");
-    expect(html).not.toContain("sh-pending-banner");
+    expect(html).toContain("1 of 4 completed");
+    expect(html).toContain("sh-mode-capsule");
+    expect(html).not.toContain("Add funds (before you hire)");
+    expect(html).not.toContain(">Updated ");
+    expect(html).toContain("sh-pending-banner");
+    expect(html).toContain("waiting for approval");
     expect(html).not.toContain('data-tour="dashboard-kpis"');
   });
 

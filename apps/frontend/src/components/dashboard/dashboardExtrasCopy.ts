@@ -73,10 +73,6 @@ export interface DashboardExtrasCopy {
       briefLockedHint: string;
       briefUnlockLink: string;
       briefAction: string;
-      fundsTitle: string;
-      fundsPendingHint: (etb: string) => string;
-      fundsDefaultHint: string;
-      fundsAction: string;
       proposalsTitle: string;
       proposalsHint: string;
       proposalsAction: string;
@@ -171,10 +167,6 @@ export const DASHBOARD_EXTRAS_COPY: Record<Language, DashboardExtrasCopy> = {
         briefLockedHint: "Unlocks once your identity is verified.",
         briefUnlockLink: "Verify identity to unlock",
         briefAction: "Post a job",
-        fundsTitle: "Add funds (before you hire)",
-        fundsPendingHint: (etb) => `ETB ${etb} top-up submitted. We will notify you once approved.`,
-        fundsDefaultHint: "Top up via Manual Transfer or Instant Checkout so milestones can be funded smoothly.",
-        fundsAction: "Open Wallet",
         proposalsTitle: "Review proposals",
         proposalsHint: "Compare freelancer quotes, timelines, and proposed milestones, then create a contract.",
         proposalsAction: "Review proposals",
@@ -268,10 +260,6 @@ export const DASHBOARD_EXTRAS_COPY: Record<Language, DashboardExtrasCopy> = {
         briefLockedHint: "ማንነትዎ ሲረጋገጥ ይከፈታል።",
         briefUnlockLink: "ለመክፈት ማንነትን ያረጋግጡ",
         briefAction: "ሥራ ይለጥፉ",
-        fundsTitle: "ገንዘብ ያስገቡ (ከመቅጠርዎ በፊት)",
-        fundsPendingHint: (etb) => `${etb} ብር መሙላት ቀርቧል። ሲጸድቅ እናሳውቅዎታለን።`,
-        fundsDefaultHint: "ምዕራፎችን በቀላሉ ለመክፈል በማንዋል ዝውውር ወይም ቼክአውት ገንዘብ ያስገቡ።",
-        fundsAction: "ዋሌት ክፈት",
         proposalsTitle: "ፕሮፖዛሎችን ይገምግሙ",
         proposalsHint: "የባለሙያዎችን ዋጋ እና የጊዜ ሰሌዳ ያነጻጽሩና ውል ይፍጠሩ።",
         proposalsAction: "ፕሮፖዛሎችን ይመልከቱ",
@@ -365,10 +353,6 @@ export const DASHBOARD_EXTRAS_COPY: Record<Language, DashboardExtrasCopy> = {
         briefLockedHint: "Akkuma eenyummaan kee mirkanaa'een ni banama.",
         briefUnlockLink: "Banuuf eenyummaa mirkaneessi",
         briefAction: "Hojii maxxansi",
-        fundsTitle: "Maallaqa dabali (osoo hin qaxarin)",
-        fundsPendingHint: (etb) => `Daballiin ETB ${etb} ergameera. Yeroo hayyamamu isin beeksifna.`,
-        fundsDefaultHint: "Boqonnaawwan salphaatti kaffaluuf dursii boorsaa kee guuti.",
-        fundsAction: "Boorsaa Bani",
         proposalsTitle: "Yaadota dorgommii ilaali",
         proposalsHint: "Gatii fi yeroo hojjettoota bilisaa walbira qabii waliigaltee uumi.",
         proposalsAction: "Yaadota ilaali",
@@ -462,10 +446,6 @@ export const DASHBOARD_EXTRAS_COPY: Record<Language, DashboardExtrasCopy> = {
         briefLockedHint: "መንነትካ ምስ ተረጋገጸ ብቐጥታ ይኽፈት።",
         briefUnlockLink: "ንምኽፋት መንነት ኣረጋግጽ",
         briefAction: "ስራሕ ለጥፍ",
-        fundsTitle: "ገንዘብ ወስኽ (ቅድሚ ምቑጻር)",
-        fundsPendingHint: (etb) => `${etb} ብር ምምላእ ተላኢኹ። ምስ ጸደቐ ክንሕብረኩም ኢና።`,
-        fundsDefaultHint: "ብርክታት ብቐሊሉ ንምኽፋል ቅድሚኡ ቦርሳኻ ምላእ።",
-        fundsAction: "ቦርሳ ክፈት",
         proposalsTitle: "ፕሮፖዛላት ገምግም",
         proposalsHint: "ዋጋታትን ግዜን ኣነጻጺርካ ውዕል ፍጠር።",
         proposalsAction: "ፕሮፖዛላት ርአ",
