@@ -1744,6 +1744,81 @@
   }
 }
 
+/* Workspace-mode dropdown for an account that is both client and
+   freelancer. It replaces the two-button segmented switch and the copy the
+   drawer used to carry: a native <select> states the current mode and keeps
+   the other one a single tap away. Shown in the topbar above 640px; the
+   phone sub-header carries the same control below it. */
+/* The native arrow is dropped so the control reads as a pill; the chevron
+   below is drawn as a sibling span and never intercepts the tap. */
+.sh-workspace-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  width: fit-content;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  position: relative;
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sh-workspace-mode-label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.sh-workspace-mode-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: transparent;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.sh-workspace-mode-value {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.sh-workspace-mode-chevron {
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.sh-workspace-mode:has(> .sh-workspace-mode-select:focus-visible) {
+  outline: 2px solid var(--color-accent, #0d9488);
+  outline-offset: 2px;
+}
+
+/* Phone sub-header copy: hidden until the 640px block enables it there and
+   hides the topbar one, so the mode control never appears twice. */
+.sh-workspace-mode--subnav {
+  display: none;
+}
+
 .sh-btn {
   display: inline-flex;
   align-items: center;
@@ -4014,14 +4089,6 @@ dialog.sh-kanban-dialog::backdrop {
   z-index: 125;
 }
 
-.sh-mobile-drawer-role-switch {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--color-border);
-}
 
 .sh-mobile-view-switcher {
   display: none;
@@ -4372,8 +4439,10 @@ dialog.sh-kanban-dialog::backdrop {
     justify-content: flex-end;
   }
 
+  /* The dual-role switch is too wide for a phone header, and the drawer
+     behind the menu button already carries it as Workspace Mode. */
   .sh-topbar-right > .sh-segmented {
-    flex: 0 0 auto;
+    display: none;
   }
 
   /* Avatar closes the bar on the right, so the row reads as one unit rather
@@ -5136,14 +5205,164 @@ dialog.sh-kanban-dialog::backdrop {
     justify-content: flex-start;
   }
 
-  /* A dual-role switch is too wide to share the line, so it leads its own row
-     and the icons follow it. */
-  .sh-topbar-right > .sh-segmented {
-    flex: 1 1 100%;
-    order: -1;
+  /* One header row: the actions sit beside the title, the title truncates
+     rather than pushing them down, and the actions never wrap or shrink. */
+  .platform-shell.sh-shell .platform-topbar.sh-topbar,
+  .platform-topbar.sh-topbar {
+    flex-wrap: nowrap;
   }
 
-  /* Icon-only language trigger: the visible code is hidden but the button
+  .sh-topbar-right {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
+
+  .sh-topbar-left {
+    min-width: 0;
+  }
+
+  .sh-breadcrumb {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .sh-breadcrumb-current {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* A primary action (Post a job, or Verify first before KYC) shares the mode
+   capsule's line so the sub-header keeps the reference two rows. The groups
+   are unwrapped only when that action exists, so a home without one keeps
+   its current order. */
+.sh-subnav-bar:has(> .sh-subnav-right > .sh-btn-primary) > .sh-subnav-left,
+.sh-subnav-bar:has(> .sh-subnav-right > .sh-btn-primary) > .sh-subnav-right {
+  display: contents;
+}
+
+.sh-subnav-bar:has(> .sh-subnav-right > .sh-btn-primary) > .sh-subnav-left > .sh-mode-capsule {
+  order: 1;
+}
+
+/* Refresh climbs to the capsule's line, into the gap before the primary
+   action, so the row below holds only the mode dropdown and the secondary
+   actions. */
+.sh-subnav-bar:has(> .sh-subnav-right > .sh-btn-primary) > .sh-subnav-right > .sh-icon-only-btn {
+  order: 2;
+  margin-left: auto;
+}
+
+.sh-subnav-bar:has(> .sh-subnav-right > .sh-btn-primary) > .sh-subnav-right > .sh-btn-primary {
+  order: 3;
+}
+
+.sh-subnav-bar:has(> .sh-subnav-right > .sh-btn-primary) > .sh-subnav-left > .sh-subtabs-wrap {
+  order: 4;
+  flex: 1 1 100%;
+}
+
+/* The workspace-mode dropdown opens the second row; the secondary actions
+   stay right-aligned behind it. */
+.sh-subnav-bar:has(> .sh-subnav-right > .sh-btn-primary) > .sh-workspace-mode {
+  order: 5;
+}
+
+.sh-subnav-bar:has(> .sh-subnav-right > .sh-btn-primary) > .sh-subnav-right > :not(.sh-btn-primary):not(.sh-icon-only-btn) {
+  order: 6;
+}
+
+.sh-subnav-bar:has(> .sh-subnav-right > .sh-btn-primary) > .sh-subnav-right > .sh-text-action + .sh-btn-secondary {
+  margin-left: auto;
+}
+
+/* Row two reads dropdown - text action - secondary button, with the action
+   taking the trailing edge whenever it is the last item on its row. */
+.sh-subnav-bar:has(> .sh-subnav-right > .sh-btn-primary) > .sh-subnav-right > .sh-text-action {
+  order: 6;
+  margin-left: auto;
+}
+
+.sh-subnav-bar:has(> .sh-subnav-right > .sh-btn-primary) > .sh-subnav-right > .sh-btn-secondary {
+  order: 7;
+}
+
+/* Compact pill actions: the sub-header buttons drop to a 30px pill with a
+     13px glyph, matching the capsule's shape instead of a tall rectangle. */
+  .sh-subnav-right .sh-btn {
+    min-height: 30px;
+    height: 30px;
+    padding: 0 12px;
+    font-size: 0.75rem;
+    border-radius: 999px;
+  }
+
+  /* index.css floors every icon button at 44px !important below 768px; the
+     higher-specificity important here keeps the pill compact while the
+     coarse-pointer overlay below restores the target. */
+  .sh-subnav-right .sh-icon-only-btn {
+    min-width: 30px !important;
+    min-height: 30px !important;
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+  }
+
+  .sh-subnav-right .sh-btn > svg,
+  .sh-subnav-right .sh-icon-only-btn > svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  /* The visual shrinks but the touch target does not: on a coarse pointer a
+     transparent overlay grows each pill back to 44px without overlapping the
+     neighbours, which sit 6px apart on the row. */
+  @media (pointer: coarse) {
+    .sh-subnav-right .sh-btn,
+    .sh-subnav-right .sh-icon-only-btn {
+      position: relative;
+    }
+
+    .sh-subnav-right .sh-btn::after,
+    .sh-subnav-right .sh-icon-only-btn::after {
+      content: "";
+      position: absolute;
+      inset: -7px 0;
+    }
+  }
+
+  /* Workspace-mode dropdown in the sub-header: 30px pill, label dropped so
+  the row still fits beside Quick Jump, and a coarse-pointer overlay that
+  takes its hit area to 44px. The select inside already covers the pill, so
+  the overlay is click-through. */
+.sh-workspace-mode--topbar {
+  display: none;
+}
+
+.sh-subnav-bar > .sh-workspace-mode {
+  display: inline-flex;
+  height: 30px;
+  padding: 0 9px 0 10px;
+}
+
+.sh-subnav-bar > .sh-workspace-mode .sh-workspace-mode-label {
+  display: none;
+}
+
+
+@media (pointer: coarse) {
+  .sh-subnav-bar > .sh-workspace-mode {
+    position: relative;
+  }
+
+  .sh-subnav-bar > .sh-workspace-mode::before {
+    content: "";
+    position: absolute;
+    inset: -7px -4px;
+    pointer-events: none;
+  }
+}
+/* Icon-only language trigger: the visible code is hidden but the button
      keeps its own aria-label, so the row fits on a 320px screen. */
   .platform-topbar .yk-lang-trigger {
     width: 44px;

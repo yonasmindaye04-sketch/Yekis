@@ -517,6 +517,58 @@ function AuthVisualAnimation() {
   );
 }
 
+/**
+ * Workspace-mode control for an account that is both client and freelancer.
+ *
+ * A native <select> replaces the two-button segmented switch: on a phone the
+ * segmented version needed a full row of its own (plus a second copy in the
+ * drawer), while a dropdown states the current mode and keeps the other one
+ * a single tap away.
+ */
+function WorkspaceModeSelect({
+  mode,
+  onSwitch,
+  label,
+  ariaLabel,
+  title,
+  clientLabel,
+  freelancerLabel,
+  className = "",
+}: {
+  mode: "CLIENT" | "FREELANCER";
+  onSwitch: (mode: "CLIENT" | "FREELANCER") => void;
+  label: string;
+  ariaLabel: string;
+  title: string;
+  clientLabel: string;
+  freelancerLabel: string;
+  className?: string;
+}) {
+  return (
+    <label className={`sh-workspace-mode ${className}`.trim()} title={title}>
+      <span className="sh-workspace-mode-label">{label}</span>
+      <span className="sh-workspace-mode-value">
+        {mode === "CLIENT" ? clientLabel : freelancerLabel}
+      </span>
+      {/* Drawn as a sibling: a control inside a <label> is one inline-block, so a
+          pseudo-element on the label would take its margins and pad the pill.
+          pointer-events: none keeps taps on the select underneath. */}
+      <span className="sh-workspace-mode-chevron" aria-hidden="true" />
+      <select
+        className="sh-workspace-mode-select"
+        aria-label={ariaLabel}
+        value={mode}
+        onChange={(event) =>
+          onSwitch(event.target.value as "CLIENT" | "FREELANCER")
+        }
+      >
+        <option value="CLIENT">{clientLabel}</option>
+        <option value="FREELANCER">{freelancerLabel}</option>
+      </select>
+    </label>
+  );
+}
+
 export function FullPlatformApp() {
   return (
     <ShadcnLayoutProvider>
@@ -1553,7 +1605,7 @@ const loadWorkspace = async () => {
     view: View;
     iconKey: string;
     label: string;
-    group: "HIRE" | "MONEY" | "TALK" | "ACCOUNT";
+    group: "HIRE" | "MONEY" | "TALK";
   };
 
   const unreadMessagesCount = useMemo(
@@ -1578,6 +1630,7 @@ const loadWorkspace = async () => {
     const jobsIconKey = canWork ? "find-work" : "jobs";
     const servicesLabel = !canWork && canHire ? copy.servicesNavLabel : t.workspace.nav.gigs;
     const walletLabel = !canWork && canHire ? copy.walletClientNavLabel : t.nav.wallet;
+    // My Profile, Identity verification and Settings live in the topbar avatar menu and the sidebar footer chip.
     const allItems: SidebarNavItem[] = [
       { view: "overview", iconKey: "overview", label: t.nav.dashboard, group: "HIRE" },
       { view: "jobs", iconKey: jobsIconKey, label: jobsLabel, group: "HIRE" },
@@ -1586,9 +1639,6 @@ const loadWorkspace = async () => {
       { view: "contracts", iconKey: "contracts", label: t.nav.contracts, group: "HIRE" },
       { view: "wallet", iconKey: "wallet", label: walletLabel, group: "MONEY" },
       { view: "chat", iconKey: "chat", label: t.workspace.nav.chat, group: "TALK" },
-      { view: "profile", iconKey: "profile", label: t.workspace.nav.profile, group: "ACCOUNT" },
-      { view: "verification", iconKey: "verification", label: t.nav.kyc, group: "ACCOUNT" },
-      { view: "settings", iconKey: "settings", label: t.nav.settings, group: "ACCOUNT" },
     ];
     const allowedViews = new Set(
       getSidebarVisibleViews({ canWork, isStaff, isMobileViewport }),
@@ -1596,11 +1646,10 @@ const loadWorkspace = async () => {
     return allItems.filter((item) => allowedViews.has(item.view));
   }, [canHire, canWork, copy.servicesNavLabel, copy.walletClientNavLabel, isMobileViewport, isStaff, t]);
 
-  const navGroupLabels: Record<"HIRE" | "MONEY" | "TALK" | "ACCOUNT", string> = {
+  const navGroupLabels: Record<"HIRE" | "MONEY" | "TALK", string> = {
     HIRE: canWork && !canHire ? "Work" : "Hire",
     MONEY: "Money",
     TALK: "Talk",
-    ACCOUNT: "Account",
   };
 
   const mobileBottomNavItems = useMemo(() => {
@@ -2546,33 +2595,8 @@ const loadWorkspace = async () => {
             )}
           </button>
         </div>
-        {isMobileViewport && basePlatformRole === "BOTH" && (
-          <div className="sh-mobile-drawer-role-switch">
-            <span className="sh-customizer-label">{copy.workspaceModeLabel}</span>
-            <div className="sh-segmented" role="group" aria-label={copy.switchModeAria} style={{ width: "100%" }}>
-              <button
-                type="button"
-                className={`sh-seg-btn ${dualRoleMode === "CLIENT" ? "active" : ""}`}
-                aria-pressed={dualRoleMode === "CLIENT"}
-                style={{ flex: 1 }}
-                onClick={() => switchDualRoleMode("CLIENT")}
-              >
-                {t.workspace.roles.modeClient}
-              </button>
-              <button
-                type="button"
-                className={`sh-seg-btn ${dualRoleMode === "FREELANCER" ? "active" : ""}`}
-                aria-pressed={dualRoleMode === "FREELANCER"}
-                style={{ flex: 1 }}
-                onClick={() => switchDualRoleMode("FREELANCER")}
-              >
-                {t.workspace.roles.modeFreelancer}
-              </button>
-            </div>
-          </div>
-        )}
         <nav className="sidebar-nav" aria-label="Workspace navigation">
-          {(["HIRE", "MONEY", "TALK", "ACCOUNT"] as const).map((groupKey) => {
+          {(["HIRE", "MONEY", "TALK"] as const).map((groupKey) => {
             const groupItems = navItems.filter((item) => item.group === groupKey);
             if (groupItems.length === 0) return null;
             return (
@@ -2747,31 +2771,18 @@ const loadWorkspace = async () => {
               currentRole={platformRole}
             />
 
-            {basePlatformRole === "BOTH" && (
-              <div
-                className="sh-segmented"
-                role="group"
-                aria-label={copy.switchModeAria}
-                title={copy.switchModeTitle}
-              >
-                <button
-                  type="button"
-                  className={`sh-seg-btn ${dualRoleMode === "CLIENT" ? "active" : ""}`}
-                  aria-pressed={dualRoleMode === "CLIENT"}
-                  onClick={() => switchDualRoleMode("CLIENT")}
-                >
-                  {t.workspace.roles.modeClient}
-                </button>
-                <button
-                  type="button"
-                  className={`sh-seg-btn ${dualRoleMode === "FREELANCER" ? "active" : ""}`}
-                  aria-pressed={dualRoleMode === "FREELANCER"}
-                  onClick={() => switchDualRoleMode("FREELANCER")}
-                >
-                  {t.workspace.roles.modeFreelancer}
-                </button>
-              </div>
-            )}
+      {basePlatformRole === "BOTH" && (
+        <WorkspaceModeSelect
+          mode={dualRoleMode}
+          onSwitch={switchDualRoleMode}
+          label={copy.workspaceModeLabel}
+          ariaLabel={copy.switchModeAria}
+          title={copy.switchModeTitle}
+          clientLabel={t.workspace.roles.client}
+          freelancerLabel={t.workspace.roles.freelancer}
+          className="sh-workspace-mode--topbar"
+        />
+      )}
 
             <LanguageSelector variant="dropdown" />
             <button
@@ -3021,6 +3032,20 @@ const loadWorkspace = async () => {
               }
               isRefreshing={isRefreshing}
               onRefresh={() => void refreshDashboard()}
+                    workspaceModeControl={
+                      basePlatformRole === "BOTH" ? (
+                        <WorkspaceModeSelect
+                          mode={dualRoleMode}
+                          onSwitch={switchDualRoleMode}
+                          label={copy.workspaceModeLabel}
+                          ariaLabel={copy.switchModeAria}
+                          title={copy.switchModeTitle}
+                          clientLabel={t.workspace.roles.client}
+                          freelancerLabel={t.workspace.roles.freelancer}
+                          className="sh-workspace-mode--subnav"
+                        />
+                      ) : null
+                    }
               onNavigateView={(v) => navigateToView(v as View)}
               onOpenEscrow={(milestoneId) => {
                 if (milestoneId) {

@@ -36,10 +36,11 @@ The active dashboard mode (`dashboardVariant`: `"dashboard-1"` or `"dashboard-2"
 ### 2.1 What It Shows
 - **Left Group**:
   - **Mode Switcher (`role="tablist"`, `.sh-mode-capsule`)**: Compact pill-capsule switcher toggling between **Overview** (`dashboard-1`) and **Pipeline** (`dashboard-2`).
+- **Workspace Mode Slot (`workspaceModeControl`, `BOTH` accounts only)**: Rendered before the sub-tabs, from `FullPlatformApp.tsx`. Above `640px` the control lives in the topbar and this slot is empty; below `640px` it is the first pill of the second row (`Client ▾` / `Freelancer ▾`, `30px` tall, label hidden), followed by the text action and then the secondary button. Ordering is explicit (`order: 1` capsule, `2` refresh, `3` primary CTA, `5` workspace mode, `6` text action, `7` secondary button) so a home without a primary action keeps the older stacking.
   - **Pipeline Sub-Tab Switcher** (shown only when `dashboardVariant === "dashboard-2"`): Switches between **List** (`opsSubTab === "table"`), **Board** (`opsSubTab === "kanban"`), and **Calendar** (`opsSubTab === "calendar"`), omitting `(0)` count clutter when empty. (Help remains in the topbar `GlobalHelpMenu`, without a duplicate `?` trigger in the Pipeline sub-header.)
 - **Right Group**:
   - **Quick Jump (`⌘K` on macOS / `Ctrl+K` otherwise; shortcut badge hidden on `<= 640px` mobile)** button opening `WorkspaceCommandPalette`.
-  - **Refresh** icon button (`onRefresh`, spins while `isRefreshing`, with `Updated HH:MM` in its `title` tooltip rather than inline sub-header text).
+  - **Refresh** icon button (`onRefresh`, spins while `isRefreshing`, with `Updated HH:MM` in its `title` tooltip rather than inline sub-header text). On `<= 640px` it is a `30px` circle that moves up to the capsule row, between the `Overview | Pipeline` switcher and the primary CTA.
   - **Role-Specific Actions**:
     - Verified `CLIENT` (`canHire && kycVerified`): single primary CTA **Post a job** -> switches to `jobs`, plus secondary text action **Browse services** (shown once across the page when `FirstRunChecklist` is not mounted).
     - Unverified `CLIENT` (`canHire && !kycVerified`): single primary CTA **Verify identity** -> routes to `verification`.

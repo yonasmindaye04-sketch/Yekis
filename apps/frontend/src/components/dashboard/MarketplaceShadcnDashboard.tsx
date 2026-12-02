@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   TrendingUp,
   TrendingDown,
@@ -103,6 +103,8 @@ interface MarketplaceShadcnDashboardProps {
   onFundMilestone?: (milestoneId: string) => Promise<void> | void;
   onSelectProfile?: (userId: string) => void;
   onOpenChat?: (userId: string, userName?: string) => void;
+  /** Workspace-mode dropdown, rendered only for accounts that are both client and freelancer. */
+  workspaceModeControl?: ReactNode;
 }
 
 /** The window the KPI trend cards compare against. */
@@ -187,6 +189,7 @@ export function MarketplaceShadcnDashboard({
   onFundMilestone,
   onSelectProfile,
   onOpenChat,
+  workspaceModeControl,
 }: MarketplaceShadcnDashboardProps) {
   const {
     dashboardVariant,
@@ -810,6 +813,7 @@ export function MarketplaceShadcnDashboard({
     <section className="sh-dashboard-wrap">
       {/* Top Sub-Header: Dashboard Mode Switcher + Primary Actions */}
       <div className="sh-subnav-bar">
+        {workspaceModeControl}
         <div className="sh-subnav-left">
           <div
             className="sh-segmented sh-mode-capsule"
