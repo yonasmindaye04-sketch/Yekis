@@ -50,6 +50,7 @@ import type { ListFetchParams } from "./opsList";
 import type {
   ActivityEvent,
   BroadcastAudienceOption,
+ BroadcastChannels,
   BroadcastDetail,
   BroadcastList,
   Contract,
@@ -1464,6 +1465,8 @@ export const opsApi = {
      console renders counts and per-recipient failures directly from them. */
   broadcastAudiences: () =>
     api.listBroadcastAudiences() as Promise<{ audiences: BroadcastAudienceOption[] }>,
+ broadcastChannels: () =>
+ api.listBroadcastChannels() as Promise<BroadcastChannels>,
   broadcasts: (params?: { page?: number; limit?: number; status?: string; q?: string }) =>
     api.listBroadcasts(params) as Promise<BroadcastList>,
   broadcast: (id: string) => api.getBroadcast(id) as Promise<BroadcastDetail>,

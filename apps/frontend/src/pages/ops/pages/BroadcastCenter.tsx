@@ -26,6 +26,7 @@ import { dts, opsApi } from "../opsApi";
 import type {
   BroadcastAudience,
   BroadcastAudienceOption,
+ BroadcastChannels,
   BroadcastDetail,
   BroadcastList,
   BroadcastSummary,
@@ -71,6 +72,9 @@ interface FormState {
   linkUrl: string;
   linkLabel: string;
   audience: BroadcastAudience;
+ sendToUsers: boolean;
+ /** Empty string means no channel; the API stores null. */
+ channelTarget: string;
 }
 
 const EMPTY_FORM: FormState = {
@@ -81,6 +85,8 @@ const EMPTY_FORM: FormState = {
   linkUrl: "",
   linkLabel: "",
   audience: "ALL",
+ sendToUsers: true,
+ channelTarget: "",
 };
 
 const trimmed = (value: string) => value.trim();
@@ -95,6 +101,8 @@ function fromDetail(broadcast: BroadcastDetail): FormState {
     linkUrl: broadcast.linkUrl ?? "",
     linkLabel: broadcast.linkLabel ?? "",
     audience: broadcast.audience,
+ sendToUsers: broadcast.sendToUsers,
+ channelTarget: broadcast.channelTarget ?? "",
   };
 }
 
@@ -107,6 +115,8 @@ function toInput(form: FormState): TelegramBroadcastInput {
     linkUrl: orNull(form.linkUrl),
     linkLabel: form.linkUrl.trim() ? orNull(form.linkLabel) : null,
     audience: form.audience,
+ sendToUsers: form.sendToUsers,
+ channelTarget: form.channelTarget || null,
   };
 }
 
@@ -140,6 +150,7 @@ function canDelete(status: BroadcastSummary["status"]): boolean {
 export default function BroadcastCenter() {
   const toast = useToast();
   const [audiences, setAudiences] = useState<BroadcastAudienceOption[]>([]);
+ const [channels, setChannels] = useState<BroadcastChannels | null>(null);
   const [list, setList] = useState<BroadcastList | null>(null);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -185,6 +196,21 @@ export default function BroadcastCenter() {
   useEffect(() => {
     void loadList();
   }, [loadList, reloadToken]);
+
+ useEffect(() => {
+ let alive = true;
+ opsApi
+ .broadcastChannels()
+ .then((result) => {
+ if (alive) setChannels(result);
+ })
+ .catch(() => {
+ /* Channel publishing is optional; keep the composer member-only. */
+ });
+ return () => {
+ alive = false;
+ };
+ }, [reloadToken]);
 
   useEffect(() => {
     let alive = true;
@@ -273,6 +299,14 @@ export default function BroadcastCenter() {
   };
 
   const handleSave = async () => {
+ if (!form.sendToUsers && !form.channelTarget) {
+ setFormError("Choose at least one destination: bot users, a channel, or both.");
+ return;
+ }
+ if (form.channelTarget && !channelPublishing) {
+ setFormError("That channel is not available on this server. Pick another destination.");
+ return;
+ }
     if (composedLength(form) > draftLimit(form)) {
       setFormError(
         `The message is ${composedLength(form)} characters. Telegram accepts ${draftLimit(form)} with ${form.imageUrl.trim() ? "an image" : "text only"}. Shorten the body and save again.`
@@ -335,7 +369,13 @@ export default function BroadcastCenter() {
         setSelected(detail);
         setEditingId(detail.id);
         setForm(fromDetail(detail));
-        toast(`Delivery started for ${detail.recipientCount.toLocaleString()} members.`);
+        toast(
+ detail.channelTarget && detail.sendToUsers
+ ? `Delivery started for ${detail.recipientCount.toLocaleString()} members and ${detail.channelTarget}.`
+ : detail.channelTarget
+ ? `Delivery started for ${detail.channelTarget}.`
+ : `Delivery started for ${detail.recipientCount.toLocaleString()} members.`
+);
       } else if (kind === "cancel") {
         const detail = await opsApi.cancelBroadcast(id);
         setSelected(detail);
@@ -380,6 +420,16 @@ export default function BroadcastCenter() {
   const reach = audienceOption?.recipients ?? null;
   const editable = !selected || selected.status === "DRAFT";
   const overLimit = composedLength(form) > draftLimit(form);
+ const channelOptions = channels?.channels ?? [];
+ const channelPublishing = Boolean(channels?.publishingEnabled && channelOptions.length > 0);
+
+ const destinationsLabel = (broadcast: BroadcastSummary) => {
+ const parts: string[] = [];
+ if (broadcast.sendToUsers) parts.push(audienceLabel(broadcast.audience));
+ if (broadcast.channelTarget) parts.push(broadcast.channelTarget);
+ return parts.join(" + ");
+ };
+
 
   const dirty = useMemo(() => {
     if (!selected) return Boolean(form.name || form.heading || form.body);
@@ -396,17 +446,37 @@ export default function BroadcastCenter() {
   const confirmView = (() => {
     if (!confirm) return null;
     if (confirm.kind === "send") {
-      const count =
-        audiences.find((option) => option.audience === selected?.audience)?.recipients ??
-        selected?.recipientCount ??
-        0;
-      return {
-        title: "Send this broadcast?",
-        description: `This queues one Telegram message for each of ${count.toLocaleString()} reachable ${audienceLabel(selected?.audience ?? form.audience).toLowerCase()}. Delivery starts immediately and cannot be recalled. Send a test first if you have not.`,
-        confirmLabel: count > 0 ? `Send to ${count.toLocaleString()}` : "Send now",
-      };
-    }
-    if (confirm.kind === "cancel") {
+ const toUsers = selected?.sendToUsers ?? form.sendToUsers;
+ const target = selected?.channelTarget ?? (form.channelTarget || null);
+ const count = toUsers
+ ? audiences.find((option) => option.audience === selected?.audience)?.recipients ??
+ selected?.recipientCount ??
+ 0
+ : 0;
+ const parts: string[] = [];
+ if (toUsers) {
+ parts.push(
+ `one Telegram message to each of ${count.toLocaleString()} reachable ${audienceLabel(selected?.audience ?? form.audience).toLowerCase()}`
+ );
+ }
+ if (target) parts.push(`one post in ${target}`);
+ return {
+ title:
+ toUsers && target
+ ? "Send to members and the channel?"
+ : target
+ ? "Post to the channel?"
+ : "Send this broadcast?",
+ description: `This sends ${parts.join(" and ")}. Delivery starts immediately and cannot be recalled. Send a test first if you have not.`,
+ confirmLabel:
+ target && !toUsers
+ ? "Post now"
+ : count > 0
+ ? `Send to ${count.toLocaleString()}`
+ : "Send now",
+ };
+ }
+  if (confirm.kind === "cancel") {
       return {
         title: "Cancel this broadcast?",
         description:
@@ -476,8 +546,87 @@ export default function BroadcastCenter() {
                 </p>
               </div>
 
-              <div className="field">
-                <label className="field-l" htmlFor="bc-audience">
+              <fieldset className="field bc-dest" disabled={!editable}>
+  <legend className="field-l">
+    <span>Destinations</span>
+  </legend>
+  <div className="bc-dest-list">
+    <label className="bc-dest-opt" htmlFor="bc-send-users">
+      <input
+        id="bc-send-users"
+        name="sendToUsers"
+        type="checkbox"
+        checked={form.sendToUsers}
+        onChange={(event) => {
+          setFormError(null);
+          setForm((prev) => ({ ...prev, sendToUsers: event.target.checked }));
+        }}
+      />
+      <span>
+        <strong>Bot users</strong>
+        <small>
+          {reach !== null
+            ? reach.toLocaleString() + " reachable now"
+            : "Direct messages to the audience below"}
+        </small>
+      </span>
+    </label>
+    <label className="bc-dest-opt" htmlFor="bc-send-channel">
+      <input
+        id="bc-send-channel"
+        name="postToChannel"
+        type="checkbox"
+        checked={form.channelTarget !== ""}
+        disabled={!channelPublishing}
+        onChange={(event) => {
+          setFormError(null);
+          setForm((prev) => ({
+            ...prev,
+            channelTarget: event.target.checked ? channelOptions[0]?.id ?? "" : "",
+          }));
+        }}
+      />
+      <span>
+        <strong>Telegram channel</strong>
+        <small>
+          {channelPublishing
+            ? "One post in the selected channel"
+            : "No channel is allow-listed on this server"}
+        </small>
+      </span>
+    </label>
+  </div>
+  {form.channelTarget ? (
+    <div className="bc-channel-pick">
+      <label className="field-l" htmlFor="bc-channel">
+        <span>Channel</span>
+      </label>
+      <select
+        id="bc-channel"
+        name="channelTarget"
+        className="sel"
+        value={form.channelTarget}
+        onChange={(event) => {
+          setFormError(null);
+          setForm((prev) => ({ ...prev, channelTarget: event.target.value }));
+        }}
+      >
+        {channelOptions.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <p className="hint">
+        The list comes from PUBLISHING_ALLOWED_CHANNELS. The bot must be an
+        administrator of the channel.
+      </p>
+    </div>
+  ) : null}
+</fieldset>
+
+<div className="field">
+ <label className="field-l" htmlFor="bc-audience">
                   <span>Audience</span>
                 </label>
                 <select
@@ -514,7 +663,9 @@ export default function BroadcastCenter() {
                   ))}
                 </select>
                 <p className="hint">
-                  {audienceOption?.description ??
+                  {!form.sendToUsers
+ ? "Audience is ignored while Bot users is off."
+ : audienceOption?.description ??
                     "Only members with a linked Telegram chat, an active account and a non-guest role receive broadcasts."}
                 </p>
               </div>
@@ -673,7 +824,7 @@ export default function BroadcastCenter() {
                     onClick={() => void handleSendRequest()}
                   >
                     <Send size={14} />
-                    {reach !== null ? ` Send to ${reach.toLocaleString()}` : " Send broadcast"}
+                    {form.sendToUsers && reach !== null ? ` Send to ${reach.toLocaleString()}` : form.channelTarget ? " Post broadcast" : " Send broadcast"}
                   </button>
                 ) : null}
                 <button type="button" className="btn btn-ghost" disabled={busy !== null} onClick={startNew}>
@@ -724,11 +875,19 @@ export default function BroadcastCenter() {
             <h2 className="sec-title">
               <Users size={16} /> Reach
             </h2>
-            <span className="eyebrow">{audienceLabel(form.audience)}</span>
-            <div className="bc-reach">
-              <strong>{reach === null ? "—" : reach.toLocaleString()}</strong>
-              <span className="hint">members can receive this now</span>
-            </div>
+            <span className="eyebrow">
+ {form.sendToUsers ? audienceLabel(form.audience) : "Bot users off"}
+ </span>
+ <div className="bc-reach">
+ <strong>
+ {!form.sendToUsers ? "—" : reach === null ? "—" : reach.toLocaleString()}
+ </strong>
+ <span className="hint">
+ {form.sendToUsers
+ ? "members can receive this now"
+ : "this broadcast does not message bot users"}
+ </span>
+ </div>
             <p className="hint">
               Counted at the moment the page loads: active accounts with a linked Telegram chat, excluding guests. The audience is resolved again when the send runs.
             </p>
@@ -748,37 +907,73 @@ export default function BroadcastCenter() {
             <div>
               <strong>{selected.name}</strong>
               <p className="hint">
-                {audienceLabel(selected.audience)} · {selected.sentAt ? `finished ${dts(selected.sentAt)}` : selected.queuedAt ? `queued ${dts(selected.queuedAt)}` : `created ${dts(selected.createdAt)}`}
+                {destinationsLabel(selected)} · {selected.sentAt ? `finished ${dts(selected.sentAt)}` : selected.queuedAt ? `queued ${dts(selected.queuedAt)}` : `created ${dts(selected.createdAt)}`}
                 {selected.createdBy ? ` · by ${selected.createdBy.displayName ?? selected.createdBy.email}` : ""}
               </p>
             </div>
             <Pill s={selected.status} />
           </div>
           <div className="bc-stats">
-            <div className="bc-stat">
-              <span className="eyebrow">Recipients</span>
-              <strong>{selected.recipientCount.toLocaleString()}</strong>
-            </div>
-            <div className="bc-stat">
-              <span className="eyebrow">Delivered</span>
-              <strong>{selected.deliveredCount.toLocaleString()}</strong>
-            </div>
-            <div className="bc-stat">
-              <span className="eyebrow">Failed</span>
-              <strong>{selected.failedCount.toLocaleString()}</strong>
-            </div>
-            <div className="bc-stat">
-              <span className="eyebrow">Remaining</span>
-              <strong>
-                {Math.max(
-                  0,
-                  selected.recipientCount - selected.deliveredCount - selected.failedCount
-                ).toLocaleString()}
-              </strong>
-            </div>
-          </div>
+ <div className="bc-stat">
+ <span className="eyebrow">Members</span>
+ <strong>{selected.sendToUsers ? selected.recipientCount.toLocaleString() : "—"}</strong>
+ </div>
+ <div className="bc-stat">
+ <span className="eyebrow">Delivered</span>
+ <strong>{selected.sendToUsers ? selected.deliveredCount.toLocaleString() : "—"}</strong>
+ </div>
+ <div className="bc-stat">
+ <span className="eyebrow">Failed</span>
+ <strong>{selected.sendToUsers ? selected.failedCount.toLocaleString() : "—"}</strong>
+ </div>
+ <div className="bc-stat">
+ <span className="eyebrow">Remaining</span>
+ <strong>
+ {selected.sendToUsers
+ ? Math.max(
+ 0,
+ selected.recipientCount - selected.deliveredCount - selected.failedCount
+ ).toLocaleString()
+ : "—"}
+ </strong>
+ </div>
+ </div>
 
-          {selected.status === "SENDING" ? (
+ {selected.channelTarget ? (
+ <div
+ className={
+ selected.channelStatus === "FAILED"
+ ? "bc-channel-state is-bad"
+ : "bc-channel-state"
+ }
+ >
+ <div>
+ <span className="eyebrow">Channel</span>
+ <strong>{selected.channelTarget}</strong>
+ </div>
+ <span className="hint">
+ {selected.channelStatus === "SENT"
+ ? `Posted ${selected.channelSentAt ? dts(selected.channelSentAt) : ""}`
+ : selected.channelStatus === "FAILED"
+ ? selected.channelError ?? "Telegram refused the post."
+ : selected.status === "SENDING"
+ ? "Posting…"
+ : "Not posted"}
+ </span>
+ {selected.channelMessageId && selected.channelTarget.startsWith("@") ? (
+ <a
+ className="btn btn-ghost btn-sm"
+ href={`https://t.me/${selected.channelTarget.slice(1)}/${selected.channelMessageId}`}
+ target="_blank"
+ rel="noreferrer"
+ >
+ Open post
+ </a>
+ ) : null}
+ </div>
+ ) : null}
+
+{selected.status === "SENDING" ? (
             <p className="hint">
               Delivery is running in the background. This log refreshes every few seconds; leaving the page does not stop the run.
             </p>
@@ -790,7 +985,7 @@ export default function BroadcastCenter() {
             </p>
           ) : null}
 
-          {failures.length > 0 ? (
+          {selected.sendToUsers && failures.length > 0 ? (
             <>
               <h2 className="sec-title" style={{ marginTop: 16 }}>
                 <AlertTriangle size={15} /> Failed deliveries
@@ -952,17 +1147,23 @@ export default function BroadcastCenter() {
                       {broadcast.heading ?? broadcast.body.slice(0, 70)}
                     </p>
                   </td>
-                  <td>{audienceLabel(broadcast.audience)}</td>
+                  <td>{destinationsLabel(broadcast)}</td>
                   <td>
                     <Pill s={broadcast.status} />
                   </td>
                   <td className="mono">
-                    {broadcast.deliveredCount.toLocaleString()}/
-                    {broadcast.recipientCount.toLocaleString()}
-                    {broadcast.failedCount > 0 ? (
-                      <span className="hint"> · {broadcast.failedCount.toLocaleString()} failed</span>
-                    ) : null}
-                  </td>
+ {broadcast.sendToUsers ? (
+ <>
+ {broadcast.deliveredCount.toLocaleString()}/
+ {broadcast.recipientCount.toLocaleString()}
+ {broadcast.failedCount > 0 ? (
+ <span className="hint"> · {broadcast.failedCount.toLocaleString()} failed</span>
+ ) : null}
+ </>
+ ) : (
+ <span className="hint">{broadcast.channelStatus ?? "channel"}</span>
+ )}
+ </td>
                   <td className="hint">{dts(broadcast.createdAt)}</td>
                   <td>
                     <span className="bc-row-actions">

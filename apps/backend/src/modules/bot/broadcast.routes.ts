@@ -20,6 +20,7 @@ import {
   duplicateBroadcast,
   getBroadcast,
   listAudiences,
+ listDestinations,
   listBroadcasts,
   queueBroadcast,
   sendBroadcastTest,
@@ -37,6 +38,8 @@ const contentSchema = z.object({
   linkUrl: z.string().trim().url().max(500).nullish(),
   linkLabel: z.string().trim().max(60).nullish(),
   audience: z.enum(BROADCAST_AUDIENCES),
+ sendToUsers: z.boolean().default(true),
+ channelTarget: z.string().trim().max(100).nullish(),
 });
 
 const listSchema = z.object({
@@ -102,6 +105,15 @@ broadcastRouter.get(
     } catch (error) {
       return handleError(res, error, "GET /broadcasts/audiences failed", "Failed to count audiences");
     }
+  },
+);
+
+broadcastRouter.get(
+  "/channels",
+  requireAuth,
+  requirePermission("bot.manage"),
+  (_req: AuthedRequest, res: Response) => {
+    return res.json(listDestinations());
   },
 );
 

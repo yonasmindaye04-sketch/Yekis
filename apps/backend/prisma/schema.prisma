@@ -1547,6 +1547,18 @@ model TelegramBroadcast {
   linkLabel String? @db.VarChar(60)
   audience BroadcastAudience @default(ALL)
   status BroadcastStatus @default(DRAFT)
+  /// Whether this broadcast is delivered as DMs to the audience as well.
+  /// False makes it a channel-only post; at least one destination is required.
+  sendToUsers Boolean @default(true)
+  /// Configured channel target (for example `@yekis_channel`), when selected.
+  /// Restricted to PUBLISHING_ALLOWED_CHANNELS so a draft cannot be pointed at
+  /// an arbitrary chat.
+  channelTarget String? @db.VarChar(100)
+  /// Result of the single channel post, independent of the DM fan-out.
+  channelStatus BroadcastDeliveryStatus?
+  channelMessageId String? @db.VarChar(32)
+  channelError String? @db.Text
+  channelSentAt DateTime?
 
   createdById String
   createdBy User @relation("BroadcastAuthor", fields: [createdById], references: [id])

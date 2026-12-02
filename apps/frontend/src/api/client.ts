@@ -37,6 +37,10 @@ export interface TelegramBroadcastInput {
   linkUrl?: string | null;
   linkLabel?: string | null;
   audience: "ALL" | "CLIENTS" | "FREELANCERS" | "STAFF" | "KYC_VERIFIED";
+ /** Default true so older callers keep their member-only behaviour. */
+ sendToUsers?: boolean;
+ /** One allow-listed channel target; null for a members-only send. */
+ channelTarget?: string | null;
 }
 
 export interface PaginatedResponse<T> {
@@ -2722,7 +2726,10 @@ export class ApiClient {
   async stopBot(): Promise<unknown> { return this.request("/api/v1/telegram/stop", { method: "POST" }); }
 
   // --- Telegram broadcasts (admin) ---
-  async listBroadcastAudiences(): Promise<unknown> {
+  async listBroadcastChannels(): Promise<unknown> {
+ return this.request("/api/v1/broadcasts/channels");
+ }
+ async listBroadcastAudiences(): Promise<unknown> {
     return this.request("/api/v1/broadcasts/audiences");
   }
   async listBroadcasts(params?: {

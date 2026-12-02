@@ -1482,9 +1482,10 @@ Defined in `notification.service.ts:CRITICAL_NOTIFICATION_TYPES`:
 
 #### Broadcast Center
 
-Admins write Telegram announcements from the Operations Console (Administration → Telegram Bot → Broadcasts) and deliver them through the same grammY bot that serves members.
+Admins write Telegram announcements from the Operations Console (Administration → Telegram Bot → Broadcasts) and deliver them through the same grammY bot that serves members. Each broadcast chooses one or both destinations: direct messages to a resolved audience and a single post in an allow-listed channel.
 
 * **Files:** `broadcast.message.ts` (audiences, HTML rendering, limits, 429 parsing — pure and unit-tested), `broadcast.service.ts` (CRUD, audience counts, dispatch, per-recipient delivery), `broadcast.routes.ts` (`/api/v1/broadcasts`), `apps/backend/src/queue/broadcast.worker.ts` (the `telegram-broadcasts` queue worker), `apps/frontend/src/pages/ops/pages/BroadcastCenter.tsx` (composer, preview, library, delivery log).
+* **Destinations:** `sendToUsers` (default true) gates the audience send. `channelTarget` is optional and must match `PUBLISHING_ALLOWED_CHANNELS` while `PUBLISHING_ENABLED=true`; `GET /broadcasts/channels` exposes that allow-list to the composer. At least one destination is required, and a channel-only broadcast may have zero reachable members. The channel post is tracked on the broadcast row (`channelStatus`, `channelMessageId`, `channelError`, `channelSentAt`) rather than in `TelegramBroadcastDelivery`, whose rows require a `userId`.
 * **Audience resolution:** `audienceWhere()` is the single filter for every audience. It always requires `isSuspended: false`, `isGuestContact: false` and `telegramChatId: { not: null }` before adding the audience clause (`role` for clients/freelancers, `staffRole: { not: null }` for staff, `cachedKycStatus: "VERIFIED"` for KYC). A member without a linked chat is unreachable by definition, and support-widget guest identities can never receive marketing.
 * **Rendering:** the message is always sent with `parse_mode: "HTML"`, but only the platform writes markup: `<b>${escapeTelegramHtml(heading)}</b>` followed by the escaped body. Admin text containing `<`, `>` or `&` therefore cannot produce Telegram’s “can not parse entities” failure. The optional button is an inline URL keyboard built only when `linkUrl` parses as an http(s) URL.
 * **Limits:** visible characters after entity parsing — 4,096 for text, 1,024 when an image makes the message a photo caption. `fitsTelegramLimits()` is checked on create/update, on send and on test, so an over-long row cannot be queued.
@@ -1493,14 +1494,14 @@ Admins write Telegram announcements from the Operations Console (Administration 
 |---|---|---|
 | (new) | `DRAFT` | `POST /broadcasts` (content validated) |
 | `DRAFT` | `SENDING` | `POST /:id/send` — conditional `updateMany` claim; records `recipientCount`, `queuedAt` and `sentById` (the worker refreshes the count when it resolves the audience) |
-| `SENDING` | `SENT` | Every resolved recipient delivered |
-| `SENDING` | `PARTIAL` | At least one failure, at least one success |
-| `SENDING` | `FAILED` | Zero deliveries or the job itself failed |
+| `SENDING` | `SENT` | Every requested destination succeeded: all resolved recipients delivered and/or the channel post was accepted |
+| `SENDING` | `PARTIAL` | Both member and channel delivery were requested and exactly one succeeded |
+| `SENDING` | `FAILED` | No requested destination succeeded, including a channel-only post Telegram refused |
 | `SENDING` | `CANCELLED` | `POST /:id/cancel`; the worker re-checks the status before each batch |
 
 `DRAFT` is the only editable and sendable state. `SENDING`, `SENT`, `PARTIAL` and `CANCELLED` are read-only in the console; any of them can be duplicated into a fresh draft. Deleting is refused for `SENDING` (a run would lose its log), and for `SENT`/`PARTIAL` (the row is delivery evidence); `FAILED` and `CANCELLED` may be removed.
 
-The worker processes recipients in batches of 20 with a one-second pause, checks for cancellation before each batch, and writes one `TelegramBroadcastDelivery` per recipient (`@@unique([broadcastId, userId])`, `skipDuplicates`), updating `deliveredCount`/`failedCount` per batch. A Telegram 429 is retried once after `parameters.retry_after` (clamped to 1–60 s); other failures are stored as a bounded one-line reason and counted. Photo sends fall back to a text send if Telegram cannot fetch the image, unless the failure was a 429. Retries never re-send an already-recorded recipient.
+The worker processes recipients in batches of 20 with a one-second pause, checks for cancellation before each batch, and writes one `TelegramBroadcastDelivery` per recipient (`@@unique([broadcastId, userId])`, `skipDuplicates`), updating `deliveredCount`/`failedCount` per batch. A Telegram 429 is retried once after `parameters.retry_after` (clamped to 1–60 s); other failures are stored as a bounded one-line reason and counted. Photo sends fall back to a text send if Telegram cannot fetch the image, unless the failure was a 429. Retries never re-send an already-recorded recipient. When `channelTarget` is set, the worker posts the same rendered content once (no batching, one 429 retry) and records the outcome before finalising the status; a channel-only run skips the member batches and does not fail on an empty audience. `resolveBroadcastStatus()` combines the two outcomes: `SENT` only when every requested side succeeded, `PARTIAL` when exactly one of two requested sides succeeded, `FAILED` when neither did.
 
 `POST /:id/send` and `POST /:id/cancel` are behind `requireFreshAuth(600)`; the console translates `REAUTH_REQUIRED` / `STEP_UP_REQUIRED` into a “sign in again” explanation instead of a generic failure. Every transition is audited (`broadcast.created`, `broadcast.updated`, `broadcast.duplicated`, `broadcast.deleted`, `broadcast.queued`, `broadcast.completed`, `broadcast.failed`, `broadcast.cancel_requested`, `broadcast.test_sent`).
 

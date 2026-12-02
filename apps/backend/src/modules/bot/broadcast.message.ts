@@ -84,6 +84,88 @@ export function audienceWhere(audience: BroadcastAudience): Prisma.UserWhereInpu
   }
 }
 
+// === CHANNEL TARGETS ===
+/** Longest channel target the API stores (a username or a numeric chat id). */
+export const CHANNEL_TARGET_LIMIT = 100;
+
+/**
+ * True for a public channel username (`@name`) or a numeric channel chat id.
+ *
+ * The allow-list is operator configuration, so a typo must be dropped rather
+ * than become a target the bot posts to. Private invite links are deliberately
+ * unsupported: they cannot be addressed by a bot send.
+ */
+export function isChannelTarget(value: string): boolean {
+  return /^@[A-Za-z][A-Za-z0-9_]{4,31}$/.test(value) || /^-100\d{6,}$/.test(value);
+}
+
+/**
+ * Parses PUBLISHING_ALLOWED_CHANNELS into a deduplicated allow-list.
+ *
+ * Usernames are case-insensitive on Telegram; the first spelling is kept for
+ * display and comparison is canonicalised below.
+ */
+export function parseChannelTargets(raw: string | undefined): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const targets: string[] = [];
+  for (const part of raw.split(",")) {
+    const candidate = part.trim();
+    if (!isChannelTarget(candidate)) continue;
+    const key = canonicalChannelTarget(candidate);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    targets.push(candidate);
+  }
+  return targets;
+}
+
+/** Comparison form for a target (usernames are case-insensitive). */
+export function canonicalChannelTarget(target: string): string {
+  return target.startsWith("@") ? target.toLowerCase() : target;
+}
+
+/** The allow-listed spelling of `target`, or null when it is not configured. */
+export function findChannelTarget(target: string, allowed: readonly string[]): string | null {
+  const key = canonicalChannelTarget(target.trim());
+  return allowed.find((candidate) => canonicalChannelTarget(candidate) === key) ?? null;
+}
+
+// === FINAL STATUS ===
+export type BroadcastFinalStatus = "SENT" | "PARTIAL" | "FAILED";
+
+/**
+ * Combines the direct-message and channel results into the one status the
+ * console shows.
+ *
+ * A broadcast that asked for both destinations is PARTIAL when only one landed;
+ * reporting SENT would hide a failed channel post, and FAILED would hide the
+ * members who did receive it.
+ */
+export function resolveBroadcastStatus(input: {
+  sendToUsers: boolean;
+  delivered: number;
+  failed: number;
+  channelTarget: string | null;
+  channelStatus: "SENT" | "FAILED" | null;
+}): BroadcastFinalStatus {
+  const usersOk = input.delivered > 0;
+  const channelOk = input.channelStatus === "SENT";
+
+  if (input.channelTarget) {
+    if (input.sendToUsers) {
+      if (usersOk && channelOk) return "SENT";
+      if (usersOk || channelOk) return "PARTIAL";
+      return "FAILED";
+    }
+    return channelOk ? "SENT" : "FAILED";
+  }
+
+  if (input.failed === 0 && usersOk) return "SENT";
+  if (usersOk) return "PARTIAL";
+  return "FAILED";
+}
+
 // === MESSAGE RENDERING ===
 /**
  * Escapes text for Telegram HTML parse mode.

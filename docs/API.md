@@ -620,6 +620,7 @@ Mounted at `/api/v1/broadcasts`. Every route requires `requireAuth` and the `bot
 | Method | Path | Input | Purpose |
 |---|---|---|---|
 | `GET` | `/api/v1/broadcasts/audiences` | — | Recipient counts for every audience (`ALL`, `CLIENTS`, `FREELANCERS`, `STAFF`, `KYC_VERIFIED`), counted against linked, active, non-guest accounts |
+| `GET` | `/api/v1/broadcasts/channels` | — | Destinations the bot may post to: `{ publishingEnabled, channels: [{ id, label }] }`, read from `PUBLISHING_ENABLED` and `PUBLISHING_ALLOWED_CHANNELS`. Empty when publishing is off |
 | `GET` | `/api/v1/broadcasts` | `page`, `limit` (≤100), `status`, `q` | Content library: paginated broadcasts with author and sender, newest first |
 | `POST` | `/api/v1/broadcasts` | content body | Create a `DRAFT` |
 | `GET` | `/api/v1/broadcasts/:id` | — | Detail plus the first 100 delivery rows and `failureCount` |
@@ -640,9 +641,13 @@ Content body (Zod `contentSchema`):
   "imageUrl": "https://cdn.yekis.com/announcements/payouts.png",
   "linkUrl": "https://yekis.com/help/payouts",
   "linkLabel": "Payout guide",
-  "audience": "FREELANCERS"
+  "audience": "FREELANCERS",
+ "sendToUsers": true,
+ "channelTarget": "@yekis_channel"
 }
 ```
+
+`sendToUsers` (default `true`) controls direct messages; `channelTarget` is one allow-listed channel from `GET /channels`, or `null`/`undefined` for a members-only broadcast. At least one destination is required: a request with `sendToUsers: false` and no `channelTarget` is refused with `BROADCAST_INVALID`. A channel target that is no longer allow-listed is refused on save and again when the run is queued. The channel post is sent once per run and tracked separately (`channelStatus`, `channelMessageId`, `channelError`, `channelSentAt`); it is not a `TelegramBroadcastDelivery` row because it has no `userId`.
 
 `name` is internal and never delivered. `heading` (≤200) is rendered as the platform’s own `<b>` line, so no admin-supplied markup or `parse_mode` is trusted. The body is escaped for Telegram HTML; `linkLabel` is used only when `linkUrl` is also set. Limits are checked against **visible** characters — 4,096 for text, 1,024 when `imageUrl` makes the message a photo caption. The audience is resolved again when the worker starts and `recipientCount` is refreshed to that resolved set — the queue-time count is what the confirmation named, and the run records who it actually reached.
 

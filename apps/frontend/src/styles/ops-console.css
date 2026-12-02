@@ -2101,6 +2101,51 @@
 .ops-root .bc-fail span { overflow-wrap: anywhere; }
 .ops-root .bc-row-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 
+.ops-root .bc-dest { margin: 0; padding: 0; border: 0; min-width: 0; }
+.ops-root .bc-dest > legend { padding: 0; margin-bottom: 6px; }
+.ops-root .bc-dest-list { display: grid; gap: 8px; }
+.ops-root .bc-dest-opt {
+ display: flex;
+ align-items: flex-start;
+ gap: 10px;
+ min-height: 44px;
+ padding: 8px 10px;
+ border: 1px solid var(--ops-border);
+ border-radius: calc(var(--ops-radius) - 1px);
+ cursor: pointer;
+}
+.ops-root .bc-dest-opt:has(input:checked) { border-color: var(--ops-primary); background: var(--ops-primary-soft); }
+.ops-root .bc-dest-opt:has(input:focus-visible) { outline: 2px solid var(--ops-primary); outline-offset: 2px; }
+.ops-root .bc-dest-opt input {
+ width: 18px;
+ height: 18px;
+ margin-top: 2px;
+ flex: none;
+ accent-color: var(--ops-primary);
+}
+.ops-root .bc-dest-opt span { display: grid; gap: 1px; }
+.ops-root .bc-dest-opt strong { font-size: 12.5px; font-weight: 800; }
+.ops-root .bc-dest-opt small { color: var(--ops-text-3); font-size: 11.5px; line-height: 1.4; }
+.ops-root .bc-dest:disabled .bc-dest-opt { cursor: not-allowed; opacity: 0.7; }
+.ops-root .bc-channel-pick { display: grid; gap: 6px; margin-top: 10px; }
+.ops-root .bc-channel-pick .field-l { margin: 0; }
+.ops-root .bc-channel-state {
+ display: flex;
+ flex-wrap: wrap;
+ align-items: center;
+ gap: 10px;
+ margin-bottom: 12px;
+ padding: 10px 12px;
+ border: 1px solid var(--ops-border);
+ border-radius: calc(var(--ops-radius) - 1px);
+ background: var(--ops-head-bg);
+}
+.ops-root .bc-channel-state > div { display: grid; gap: 2px; flex: 1; min-width: 160px; }
+.ops-root .bc-channel-state strong { font-size: 13px; font-weight: 800; overflow-wrap: anywhere; }
+.ops-root .bc-channel-state.is-bad { border-color: var(--ops-red); }
+.ops-root .bc-channel-state.is-bad strong { color: var(--ops-red); }
+.ops-root .bc-channel-state .hint { margin: 0; flex: 1 1 200px; }
+
 @media (max-width: 980px) {
   .ops-root .bc-grid { grid-template-columns: 1fr; }
 }

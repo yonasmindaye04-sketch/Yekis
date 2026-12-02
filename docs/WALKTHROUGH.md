@@ -1421,21 +1421,23 @@ Evidence is genuinely real: the viewer exchanges a `KycDocument` id for a 300-se
 
 ---
 
-## Telegram Broadcast Center (added 2026-12-01)
+## Telegram Broadcast Center (added 2026-12-01; channel publishing 2026-12-02)
 
 Staff with `bot.manage` (SUPER_ADMIN or ADMIN) open **Administration → Telegram Bot**. The page is now two tabs. **Status** keeps the telemetry cards and the Start polling / Stop bot / Delete webhook controls. **Broadcasts** is the new composer.
 
+Every broadcast chooses one or both **destinations**: **Bot users** (the audience below), a **Telegram channel**, or both. At least one destination is required. The channel list is the server’s `PUBLISHING_ALLOWED_CHANNELS` allow-list and only appears when `PUBLISHING_ENABLED=true`; the bot must be an administrator of the channel.
+
 ### Writing and checking a message
-1. The composer starts empty. The internal **name** is only for the library; members never see it. Choose an **audience** — Everyone, Clients, Freelancers, Staff or KYC verified — and the reach card shows how many linked, active accounts that resolves to right now. Members without a linked Telegram chat, suspended accounts and support-widget guest identities are never counted.
+1. The composer starts empty. The internal **name** is only for the library; members never see it. Choose an **audience** — Everyone, Clients, Freelancers, Staff or KYC verified — and the reach card shows how many linked, active accounts that resolves to right now. Members without a linked Telegram chat, suspended accounts and support-widget guest identities are never counted. Clearing **Bot users** dims the audience selector and ignores it; clearing both destinations is refused when saving.
 2. Write an optional **heading** (rendered bold by the platform) and the **body**. The character counter measures visible text: 4,096 characters normally, 1,024 once an image URL is set, because Telegram treats an image message as a caption.
 3. Optionally paste an **image URL** and one **button URL/label**. The preview bubble updates as you type and shows the heading, the line breaks, the image and the button in the order Telegram will render them.
 4. **Save draft** creates the row (`DRAFT`). **Send test to me** saves pending edits first, then sends the persisted content to the signed-in admin’s own linked chat. If that account has no linked chat, the console says so and points at Settings; it does not silently send to somebody else.
 
 ### Sending, watching, stopping
-- **Send** saves, then opens a confirmation naming the recipient count and stating that delivered messages cannot be recalled. Confirming claims the draft (`SENDING`), records the audience count and queues one job on the `telegram-broadcasts` worker; the worker resolves the audience again and refreshes `recipientCount` when it starts. The route requires a sign-in within the last ten minutes; a stale session is explained as “sign in again”, not as a generic failure.
-- The delivery log shows recipients, delivered, failed and remaining, plus the first failed recipients and Telegram’s reason for each. While the run is `SENDING` the panel polls every four seconds.
+- **Send** saves, then opens a confirmation naming the recipient count and stating that delivered messages cannot be recalled. Confirming claims the draft (`SENDING`), records the audience count and queues one job on the `telegram-broadcasts` worker. A channel-only broadcast records zero member recipients and posts once; a broadcast with both destinations posts to the channel as part of the same run. The confirmation names both destinations. the worker resolves the audience again and refreshes `recipientCount` when it starts. The route requires a sign-in within the last ten minutes; a stale session is explained as “sign in again”, not as a generic failure.
+- The delivery log shows members, delivered, failed and remaining (dashes for a channel-only run), the channel outcome and an **Open post** link when Telegram returned a message id, plus the first failed recipients and Telegram’s reason for each. While the run is `SENDING` the panel polls every four seconds.
 - **Cancel** stops after the batch already in flight; messages already delivered stay delivered and the row ends `CANCELLED` with its counters intact. **Duplicate** turns any row into a fresh `DRAFT` for editing. **Delete** is offered only for drafts, cancelled runs and failed runs — a sent or partial broadcast is delivery evidence and is refused by the API.
-- A finished run is `SENT` when every resolved recipient accepted the message, `PARTIAL` when some failed, and `FAILED` when none succeeded or the job died. All transitions write audit events.
+- A finished run is `SENT` when every requested destination succeeded, `PARTIAL` when only one of two requested destinations succeeded (members delivered but the channel post failed, or the channel post succeeded with no member deliveries), and `FAILED` when neither succeeded or the job died. A channel-only run is `SENT` or `FAILED` from the channel result. All transitions write audit events.
 
 ### In the bot
 `/broadcast` and the staff **Broadcasts** button previously opened a stub. They now check `bot.manage` and reply with a pointer to the console, because composing a long message, previewing it and reading the delivery log needs the web editor. The member-facing bot is unchanged.

@@ -239,6 +239,20 @@ const EnvSchema = z.object({
   // Served to the client so the login widget and deep links always target the
   // deployed bot. Without it the frontend falls back to a hardcoded handle.
   TELEGRAM_BOT_USERNAME: z.string().optional(),
+  /**
+   * Channel delivery for the broadcast center. Disabled by default: the console
+   * then shows no channel target and refuses a broadcast that selects one.
+   */
+  PUBLISHING_ENABLED: z
+    .string()
+    .optional()
+    .transform((v) => v === "true"),
+  /**
+   * Comma-separated allow-list of channels the bot may post to, for example
+   * `@yekis_channel` or a numeric `-100...` chat id. This is the only set of
+   * targets the API accepts; the bot must be an administrator of each one.
+   */
+  PUBLISHING_ALLOWED_CHANNELS: z.string().optional(),
   // Social sign-in (oauth.service.ts). Each provider independently gated:
   // unset = button hidden client-side + endpoint returns 503.
   APPLE_CLIENT_ID: z.string().optional(),

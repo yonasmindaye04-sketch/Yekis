@@ -8,6 +8,10 @@ import {
   describeSendError,
   escapeTelegramHtml,
   fitsTelegramLimits,
+ findChannelTarget,
+ isChannelTarget,
+ parseChannelTargets,
+ resolveBroadcastStatus,
   retryAfterSeconds,
 } from "../src/modules/bot/broadcast.message.js";
 
@@ -144,4 +148,118 @@ describe("describeSendError", () => {
     expect(long.length).toBe(300);
     expect(long.endsWith("...")).toBe(true);
   });
+});
+
+
+describe("channel targets", () => {
+ it("accepts public usernames and numeric channel ids", () => {
+ expect(isChannelTarget("@yekis_channel")).toBe(true);
+ expect(isChannelTarget("-1001234567890")).toBe(true);
+ });
+
+ it("rejects invite links, bare names and malformed ids", () => {
+ expect(isChannelTarget("https://t.me/yekis_channel")).toBe(false);
+ expect(isChannelTarget("yekis_channel")).toBe(false);
+ expect(isChannelTarget("@ab")).toBe(false);
+ expect(isChannelTarget("-10012")).toBe(false);
+ });
+
+ it("deduplicates the allow-list case-insensitively and keeps the first spelling", () => {
+ expect(
+ parseChannelTargets("@Yekis_Channel, @yekis_channel, -1001234567890, nope"),
+ ).toEqual(["@Yekis_Channel", "-1001234567890"]);
+ expect(parseChannelTargets(undefined)).toEqual([]);
+ });
+
+ it("matches a requested target case-insensitively", () => {
+ const allowed = ["@Yekis_Channel"];
+ expect(findChannelTarget("@yekis_channel", allowed)).toBe("@Yekis_Channel");
+ expect(findChannelTarget("@other", allowed)).toBeNull();
+ });
+});
+
+describe("resolveBroadcastStatus", () => {
+ it("is SENT only when every requested destination succeeded", () => {
+ expect(
+ resolveBroadcastStatus({
+ sendToUsers: true,
+ delivered: 3,
+ failed: 0,
+ channelTarget: "@yekis_channel",
+ channelStatus: "SENT",
+ }),
+ ).toBe("SENT");
+ expect(
+ resolveBroadcastStatus({
+ sendToUsers: true,
+ delivered: 3,
+ failed: 0,
+ channelTarget: null,
+ channelStatus: null,
+ }),
+ ).toBe("SENT");
+ });
+
+ it("is PARTIAL when one of two requested destinations failed", () => {
+ expect(
+ resolveBroadcastStatus({
+ sendToUsers: true,
+ delivered: 3,
+ failed: 0,
+ channelTarget: "@yekis_channel",
+ channelStatus: "FAILED",
+ }),
+ ).toBe("PARTIAL");
+ expect(
+ resolveBroadcastStatus({
+ sendToUsers: true,
+ delivered: 0,
+ failed: 3,
+ channelTarget: "@yekis_channel",
+ channelStatus: "SENT",
+ }),
+ ).toBe("PARTIAL");
+ });
+
+ it("is FAILED when nothing reached either destination", () => {
+ expect(
+ resolveBroadcastStatus({
+ sendToUsers: true,
+ delivered: 0,
+ failed: 2,
+ channelTarget: "@yekis_channel",
+ channelStatus: "FAILED",
+ }),
+ ).toBe("FAILED");
+ expect(
+ resolveBroadcastStatus({
+ sendToUsers: true,
+ delivered: 0,
+ failed: 2,
+ channelTarget: null,
+ channelStatus: null,
+ }),
+ ).toBe("FAILED");
+ });
+
+ it("lets a channel-only broadcast be SENT or FAILED without member counts", () => {
+ expect(
+ resolveBroadcastStatus({
+ sendToUsers: false,
+ delivered: 0,
+ failed: 0,
+ channelTarget: "@yekis_channel",
+ channelStatus: "SENT",
+ }),
+ ).toBe("SENT");
+ expect(
+ resolveBroadcastStatus({
+ sendToUsers: false,
+ delivered: 0,
+ failed: 0,
+ channelTarget: "@yekis_channel",
+ channelStatus: "FAILED",
+ }),
+ ).toBe("FAILED");
+ });
 });

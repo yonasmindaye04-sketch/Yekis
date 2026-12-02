@@ -9,12 +9,16 @@ import type { BotContext } from "./types.js";
 import type { Bot } from "grammy";
 import { isPublishableWebUrl } from "./utils/deepLink.js";
 import { telegramBroadcastQueue } from "../../queue/queues.js";
+import { env } from "../../config/env.js";
 import {
   AUDIENCE_COPY,
   audienceWhere,
   composeBroadcastHtml,
   describeSendError,
   fitsTelegramLimits,
+ findChannelTarget,
+ parseChannelTargets,
+ resolveBroadcastStatus,
   retryAfterSeconds,
   type BroadcastAudience,
   type BroadcastContent,
@@ -36,6 +40,10 @@ export interface BroadcastInput {
   linkUrl?: string | null;
   linkLabel?: string | null;
   audience: BroadcastAudience;
+ /** Deliver direct messages to the selected audience (default true). */
+ sendToUsers?: boolean;
+ /** One allow-listed channel target, or null for a members-only send. */
+ channelTarget?: string | null;
 }
 
 // === ERRORS ===
@@ -47,6 +55,28 @@ export class BroadcastAudienceEmptyError extends Error {}
 export class BroadcastBotUnavailableError extends Error {}
 export class BroadcastQueueUnavailableError extends Error {}
 export class BroadcastRecipientNotLinkedError extends Error {}
+
+// === DESTINATIONS ===
+export interface ChannelTarget {
+ id: string;
+ label: string;
+}
+
+export interface BroadcastDestinations {
+ publishingEnabled: boolean;
+ channels: ChannelTarget[];
+}
+
+/** Configured channel allow-list, exposed so the composer can offer it. */
+export function listDestinations(): BroadcastDestinations {
+ const allowed = env.PUBLISHING_ENABLED
+ ? parseChannelTargets(env.PUBLISHING_ALLOWED_CHANNELS)
+ : [];
+ return {
+ publishingEnabled: env.PUBLISHING_ENABLED,
+ channels: allowed.map((id) => ({ id, label: id })),
+ };
+}
 
 // === CONTENT ===
 function normalise(input: BroadcastInput) {
@@ -73,7 +103,29 @@ function normalise(input: BroadcastInput) {
   const limits = fitsTelegramLimits({ heading, body, imageUrl });
   if (!limits.ok) throw new BroadcastValidationError(limits.reason ?? "Message is too long.");
 
-  return { name, body, heading, imageUrl, linkUrl, linkLabel };
+  const sendToUsers = input.sendToUsers ?? true;
+ const requestedChannel = input.channelTarget?.trim() || null;
+ let channelTarget: string | null = null;
+ if (requestedChannel) {
+ const allowed = env.PUBLISHING_ENABLED
+ ? parseChannelTargets(env.PUBLISHING_ALLOWED_CHANNELS)
+ : [];
+ channelTarget = findChannelTarget(requestedChannel, allowed);
+ if (!channelTarget) {
+ throw new BroadcastValidationError(
+ env.PUBLISHING_ENABLED
+ ? "That channel is not in PUBLISHING_ALLOWED_CHANNELS. Add it to the server allow-list before selecting it."
+ : "Channel posting is not enabled on this server (PUBLISHING_ENABLED)."
+ );
+ }
+ }
+ if (!sendToUsers && !channelTarget) {
+ throw new BroadcastValidationError(
+ "Choose at least one destination: bot users, a channel, or both."
+ );
+ }
+
+ return { name, body, heading, imageUrl, linkUrl, linkLabel, sendToUsers, channelTarget };
 }
 
 function contentOf(broadcast: BroadcastContent): BroadcastContent {
@@ -187,7 +239,12 @@ export async function createBroadcast(actorId: string, input: BroadcastInput) {
     eventType: "broadcast.created",
     entityType: "TelegramBroadcast",
     entityId: broadcast.id,
-    metadata: { name: broadcast.name, audience: broadcast.audience },
+    metadata: {
+ name: broadcast.name,
+ audience: broadcast.audience,
+ sendToUsers: broadcast.sendToUsers,
+ channelTarget: broadcast.channelTarget,
+ },
   });
   return getBroadcast(broadcast.id);
 }
@@ -211,8 +268,18 @@ export async function updateBroadcast(actorId: string, id: string, input: Broadc
     eventType: "broadcast.updated",
     entityType: "TelegramBroadcast",
     entityId: id,
-    previousState: { name: existing.name, audience: existing.audience },
-    newState: { name: data.name, audience: input.audience },
+    previousState: {
+ name: existing.name,
+ audience: existing.audience,
+ sendToUsers: existing.sendToUsers,
+ channelTarget: existing.channelTarget,
+ },
+    newState: {
+ name: data.name,
+ audience: input.audience,
+ sendToUsers: data.sendToUsers,
+ channelTarget: data.channelTarget,
+ },
   });
   return getBroadcast(id);
 }
@@ -230,6 +297,8 @@ export async function duplicateBroadcast(actorId: string, id: string) {
       linkUrl: source.linkUrl,
       linkLabel: source.linkLabel,
       audience: source.audience,
+ sendToUsers: source.sendToUsers,
+ channelTarget: source.channelTarget,
       createdById: actorId,
     },
   });
@@ -340,6 +409,65 @@ async function deliverOne(
 }
 
 /**
+ * Posts one message to the selected channel and records its message id.
+ *
+ * Uses the same rendering and photo-to-text fallback as the member send, so
+ * the channel and the direct messages cannot drift apart.
+ */
+async function deliverToChannel(
+ bot: Bot<BotContext>,
+ broadcast: {
+ heading: string | null;
+ body: string;
+ imageUrl: string | null;
+ linkUrl: string | null;
+ linkLabel: string | null;
+ },
+ chatId: string,
+): Promise<{ status: "SENT" | "FAILED"; messageId: string | null; error: string | null }> {
+ const text = composeBroadcastHtml(contentOf(broadcast));
+ const keyboard = replyMarkup(broadcast);
+
+ const send = async (): Promise<number> => {
+ if (broadcast.imageUrl) {
+ try {
+ const message = await bot.api.sendPhoto(chatId, broadcast.imageUrl, {
+ caption: text,
+ parse_mode: "HTML",
+ reply_markup: keyboard,
+ });
+ return message.message_id;
+ } catch (error) {
+ if (retryAfterSeconds(error) !== null) throw error;
+ logger.warn(
+ { chatId, err: describeSendError(error) },
+ "Channel photo failed; falling back to a text post",
+ );
+ }
+ }
+ const message = await bot.api.sendMessage(chatId, text, {
+ parse_mode: "HTML",
+ reply_markup: keyboard,
+ });
+ return message.message_id;
+ };
+
+ for (let tries = 0; ; tries += 1) {
+ try {
+ const messageId = await send();
+ return { status: "SENT", messageId: String(messageId), error: null };
+ } catch (error) {
+ const retry = retryAfterSeconds(error);
+ if (retry !== null && tries < MAX_RETRIES_PER_RECIPIENT) {
+ await sleep(retry * 1_000);
+ continue;
+ }
+ return { status: "FAILED", messageId: null, error: describeSendError(error) };
+ }
+ }
+}
+
+/**
  * Runs a queued broadcast to completion.
  *
  * Called by the queue worker. Deliberately tolerant: a broadcast that cannot
@@ -370,7 +498,7 @@ export async function runBroadcast(broadcastId: string): Promise<void> {
     where: audienceWhere(broadcast.audience),
     select: { id: true, telegramChatId: true },
   });
-  const reachable = recipients.flatMap((user) =>
+  const reachable = !broadcast.sendToUsers ? [] : recipients.flatMap((user) =>
     user.telegramChatId ? [{ userId: user.id, chatId: user.telegramChatId }] : [],
   );
 
@@ -379,7 +507,7 @@ export async function runBroadcast(broadcastId: string): Promise<void> {
     data: { recipientCount: reachable.length, startedAt: new Date() },
   });
 
-  if (reachable.length === 0) {
+  if (reachable.length === 0 && !broadcast.channelTarget) {
     await finishBroadcast(
       broadcastId,
       0,
@@ -435,7 +563,28 @@ export async function runBroadcast(broadcastId: string): Promise<void> {
     }
   }
 
-  if (cancelled) {
+  if (broadcast.channelTarget) {
+ const latest = await prisma.telegramBroadcast.findUnique({
+ where: { id: broadcastId },
+ select: { status: true },
+ });
+ if (!latest || latest.status !== "SENDING") {
+ cancelled = true;
+ } else {
+ const outcome = await deliverToChannel(bot, broadcast, broadcast.channelTarget);
+ await prisma.telegramBroadcast.update({
+ where: { id: broadcastId },
+ data: {
+ channelStatus: outcome.status,
+ channelMessageId: outcome.messageId,
+ channelError: outcome.error,
+ channelSentAt: outcome.status === "SENT" ? new Date() : null,
+ },
+ });
+ }
+ }
+
+ if (cancelled) {
     logger.info({ broadcastId, delivered, failed }, "Broadcast cancelled mid-run");
     await recordAuditEvent({
       userId: broadcast.sentById ?? broadcast.createdById,
@@ -457,19 +606,38 @@ async function finishBroadcast(
   failed: number,
   error?: string,
 ): Promise<void> {
-  const total = delivered + failed;
-  const status = error || total === 0
-    ? "FAILED"
-    : failed === 0
-      ? "SENT"
-      : delivered === 0
-        ? "FAILED"
-        : "PARTIAL";
-  const reason = error ?? (failed > 0 && delivered === 0
-    ? "Telegram refused every message in this broadcast."
-    : failed > 0
-      ? `${failed} of ${total} deliveries failed. See the per-recipient log.`
-      : null);
+  const state = await prisma.telegramBroadcast.findUnique({
+ where: { id: broadcastId },
+ select: {
+ sendToUsers: true,
+ channelTarget: true,
+ channelStatus: true,
+ channelError: true,
+ recipientCount: true,
+ },
+ });
+ const status = resolveBroadcastStatus({
+ sendToUsers: state?.sendToUsers ?? true,
+ delivered,
+ failed,
+ channelTarget: state?.channelTarget ?? null,
+ channelStatus: state?.channelStatus ?? null,
+ });
+ const total = delivered + failed;
+ const reasons: string[] = [];
+ if (error) reasons.push(error);
+ if (state?.channelStatus === "FAILED" && state.channelError) {
+ reasons.push(`Channel post failed: ${state.channelError}`);
+ }
+ if (state?.sendToUsers && state.recipientCount === 0 && state.channelTarget) {
+ reasons.push("No linked member matched the selected audience, so only the channel received this broadcast.");
+ }
+ if (state?.sendToUsers && failed > 0 && delivered === 0) {
+ reasons.push("Telegram refused every direct message in this broadcast.");
+ } else if (failed > 0) {
+ reasons.push(`${failed} of ${total} direct messages failed. See the per-recipient log.`);
+ }
+ const reason = reasons.length > 0 ? reasons.join(" ") : null;
 
   await prisma.telegramBroadcast.update({
     where: { id: broadcastId },
@@ -484,7 +652,15 @@ async function finishBroadcast(
 
   const row = await prisma.telegramBroadcast.findUnique({
     where: { id: broadcastId },
-    select: { name: true, audience: true, sentById: true, createdById: true },
+    select: {
+ name: true,
+ audience: true,
+ sentById: true,
+ createdById: true,
+ sendToUsers: true,
+ channelTarget: true,
+ channelStatus: true,
+ },
   });
 
   await recordAuditEvent({
@@ -495,6 +671,9 @@ async function finishBroadcast(
     metadata: {
       name: row?.name,
       audience: row?.audience,
+ sendToUsers: row?.sendToUsers,
+ channelTarget: row?.channelTarget,
+ channelStatus: row?.channelStatus,
       status,
       delivered,
       failed,
@@ -544,8 +723,16 @@ export async function queueBroadcast(actorId: string, id: string) {
     );
   }
 
-  const recipients = await countAudience(broadcast.audience);
-  if (recipients === 0) {
+  if (broadcast.channelTarget) {
+ const allowed = parseChannelTargets(env.PUBLISHING_ALLOWED_CHANNELS);
+ if (!env.PUBLISHING_ENABLED || !findChannelTarget(broadcast.channelTarget, allowed)) {
+ throw new BroadcastValidationError(
+ "The selected channel is no longer in this server's allow-list. Edit the draft and choose a configured channel."
+ );
+ }
+ }
+ const recipients = broadcast.sendToUsers ? await countAudience(broadcast.audience) : 0;
+  if (broadcast.sendToUsers && recipients === 0 && !broadcast.channelTarget) {
     throw new BroadcastAudienceEmptyError(
       "Nobody matches this audience right now, so there is nothing to send.",
     );
@@ -573,7 +760,13 @@ export async function queueBroadcast(actorId: string, id: string) {
     eventType: "broadcast.queued",
     entityType: "TelegramBroadcast",
     entityId: id,
-    metadata: { name: broadcast.name, audience: broadcast.audience, recipients },
+    metadata: {
+ name: broadcast.name,
+ audience: broadcast.audience,
+ sendToUsers: broadcast.sendToUsers,
+ channelTarget: broadcast.channelTarget,
+ recipients,
+ },
   });
 
   try {

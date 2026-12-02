@@ -576,6 +576,13 @@ export interface BroadcastAudienceOption {
   recipients: number;
 }
 
+export interface BroadcastChannels {
+ /** PUBLISHING_ENABLED on the API. */
+ publishingEnabled: boolean;
+ /** Allow-listed targets the bot may post to. */
+ channels: Array<{ id: string; label: string }>;
+}
+
 export interface BroadcastAuthor {
   id: string;
   email: string;
@@ -601,6 +608,14 @@ export interface BroadcastSummary {
   imageUrl: string | null;
   linkUrl: string | null;
   linkLabel: string | null;
+ /** Whether direct messages go to the audience as well. */
+ sendToUsers: boolean;
+ /** Configured channel target, when this broadcast also posts there. */
+ channelTarget: string | null;
+ channelStatus: "SENT" | "FAILED" | null;
+ channelMessageId: string | null;
+ channelError: string | null;
+ channelSentAt: string | null;
   audience: BroadcastAudience;
   status: BroadcastStatus;
   recipientCount: number;
