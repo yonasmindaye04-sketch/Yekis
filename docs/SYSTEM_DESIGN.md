@@ -740,6 +740,8 @@ The consequence is honest and worth stating: such an account can use the platfor
 
 **Sign-in takes an address or a number.** The login route accepts `identifier`, `email` and `phone`, and `normalizeLoginIdentifier` turns a number into `+251…` before the lookup — so `0911223344`, `251911223344` and `+251911223344` all reach the same account. The sign-in form used to be `type="email"`, which made the browser's own validation refuse a number before the request was ever sent; the field now takes either, and sends the value as `identifier`.
 
+**The sign-in budget counts failures, not successes.** `POST /api/v1/auth/login` — and `POST /api/v1/auth/reauth`, which shares the same `loginLimiter` — is capped at 10 requests per 15 minutes per IP. `skipSuccessfulRequests: true` refunds a request that authenticates correctly, so only wrong passwords spend the budget. That distinction is the difference between brute-force protection and a self-lockout: before the flag was set every successful sign-in counted, so switching between four accounts and then signing back in after a reload exhausted the budget, and the API answered `429 TOO_MANY_LOGIN_ATTEMPTS` to a **correct** password until the window expired. The client gives that 429 its own wording ("Too many failed sign-in attempts…") because the generic rate-limit text implied the password was the problem.
+
 ##### Flow 2: Telegram Mini App Authentication
 ```mermaid
 sequenceDiagram
@@ -1433,8 +1435,8 @@ Defined in `notification.service.ts:CRITICAL_NOTIFICATION_TYPES`:
 
 ### 3.10 Module: Support Chat & Direct Messaging (`apps/backend/src/modules/chat/`)
 
-* **Purpose:** Provides authenticated and guest customer support ticketing with staff auto-assignment, as well as direct messaging threads protected by regex anti-circumvention filters (blocking off-platform phone numbers, Telegram handles, and external payment prompts).
-* **Owns Models:** `Conversation`, `ConversationParticipant`, `ChatMessage`.
+* **Purpose:** Provides authenticated and guest customer support ticketing (`Conversation.type = SUPPORT`) with staff auto-assignment, as well as isolated 1-on-1 direct messaging (`Conversation.type = DIRECT`) protected by regex anti-circumvention filters (blocking off-platform phone numbers, Telegram handles, and external payment prompts). Private `DIRECT` member chats are strictly participant-only across `getConversationAccess`, WebSocket subscriptions (`lib/socket.ts`), `broadcastToStaff`, `listStaffConversations`, `slaSummary`, `getDashboardSummary().metrics.openSupportTickets`, and `getUserSummary().recentConversations`; staff claim/assign/status endpoints refuse `DIRECT` threads.
+* **Owns Models:** `Conversation` (`ConversationType`: `SUPPORT | DIRECT`), `ConversationParticipant`, `ChatMessage`.
 
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
@@ -3067,13 +3069,14 @@ This section provides a plain-English description of every user-facing section o
 
 **How it works:**
 - Served by `FullPlatformApp.tsx` when the user is unauthenticated and `showLanding = true`.
-- `LandingPage.tsx` is a static React component with no API calls — it renders hardcoded marketing content.
+- `LandingPageV2.tsx` (imported as `LandingPage` in `FullPlatformApp.tsx`) renders the public landing experience (Hero, Escrow, Fees, regrouped 4-card 2x2 Expertise grid with concise `.stk-card` surfaces, 4-direction scroll-driven convergence animations, ETB milestone ranges/role counts, and compact `Let's Build` outro band below, plus About, Final CTA, and Footer V2) without an inline FAQ block; FAQs live on the dedicated `FAQPage.tsx` subpage reachable via the header, footer, and direct `#/faq` / `/faq` / `#faq` routes.
 - `MarketingHeader.tsx` renders a fixed opaque bar with a Space Grotesk wordmark, underline navigation, the current-page state, language and theme controls, and authentication actions. At 1024px and below, navigation and the secondary preferences move into a 290px right drawer.
+- `FAQPage.tsx` renders a compact hero, unified live search (`/` shortcut), topic filter buttons (`All`, `Getting Started`, `Escrow & Safety`, `Payouts & Fees`, `Disputes`, `Fayda & Tax`), live result count, expand/collapse-all control, cross-category empty-state recovery, and non-exclusive native `<details>`/`<summary>` accordions (supporting browser Find-in-page), followed by SLA covenants and live support / signup CTAs.
 - `PrivacyPage.tsx` and `TermsPage.tsx` define the complete version 1.1 legal content and delegate layout to `LegalDocumentPage.tsx`. The shared shell provides breadcrumbs, document metadata, a linked table of contents, numbered sections, and responsive layouts. The text is grounded in the implemented seven-day release and cooling-off windows, 7%/0% fee model, consent-aware analytics, data-subject export/erasure, and ten-year retention for the records law requires. External counsel approval remains outstanding.
 - Includes a `CookieBanner.tsx` for GDPR-style consent and a `MobileCTA.tsx` encouraging mobile users to open the Telegram Mini App.
-- Navigation to sub-pages (FAQ, Fees, etc.) changes `marketingPage` state without any URL routing.
+- Navigation to sub-pages (FAQ, Fees, About, Case Studies, Privacy, Terms) updates `marketingPage` state and synchronizes URL hash routes (`#/faq`, `#/fees`, etc.) via `HashRouter` so direct links, reloads, and browser Back/Forward navigation work cleanly.
 
-**Files:** `MarketingHeader.tsx`, `LandingPage.tsx`, `FAQPage.tsx`, `FeesPage.tsx`, `LegalDocumentPage.tsx`, `PrivacyPage.tsx`, `TermsPage.tsx`, `AboutPage.tsx`, `CaseStudiesPage.tsx`, `CookieBanner.tsx`, `MobileCTA.tsx`
+**Files:** `MarketingHeader.tsx`, `LandingPageV2.tsx`, `LandingPage.tsx`, `FAQPage.tsx`, `FeesPage.tsx`, `LegalDocumentPage.tsx`, `PrivacyPage.tsx`, `TermsPage.tsx`, `AboutPage.tsx`, `CaseStudiesPage.tsx`, `CookieBanner.tsx`, `MobileCTA.tsx`
 
 ---
 

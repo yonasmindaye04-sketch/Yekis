@@ -565,3 +565,306 @@ export const LANDING_V2_EXTRA: Record<Language, LandingV2ExtraCopy> = {
     backToTopAria: "ናብ ላዕሊ ተመለስ",
   },
 };
+
+export type ExpertiseCorner = "tl" | "tr" | "bl" | "br";
+
+export type ExpertiseCardId =
+  | "engineering-data"
+  | "design-creative"
+  | "marketing-growth"
+  | "content-language";
+
+export type ExpertiseCardContent = {
+  id: ExpertiseCardId;
+  num: string;
+  corner: ExpertiseCorner;
+  kicker: string;
+  title1: string;
+  title2: string;
+  budgetLine: string;
+  roles: string;
+  tag: string;
+  bg: string;
+  ac: string;
+  glow: string;
+};
+
+export type ExpertiseSectionCopy = {
+  title: string;
+  subtitle: string;
+  cards: [
+    ExpertiseCardContent,
+    ExpertiseCardContent,
+    ExpertiseCardContent,
+    ExpertiseCardContent,
+  ];
+  outroTitle: string;
+  outroSubtitle: string;
+};
+
+export const EXPERTISE_COPY: Record<Language, ExpertiseSectionCopy> = {
+  en: {
+    title: "Find the right expertise.",
+    subtitle:
+      "All six specialties regrouped into four scannable cards with typical ETB budgets and escrow protection on every brief.",
+    cards: [
+      {
+        id: "engineering-data",
+        num: "01",
+        corner: "tl",
+        kicker: "01 / Engineering & Data",
+        title1: "Web, Mobile",
+        title2: "& Data Systems",
+        budgetLine: "15,000 – 250,000 ETB · 3–21 days",
+        roles: "236 open roles",
+        tag: "Full‑stack · API · Data",
+        bg: "#123f36",
+        ac: "#5eead4",
+        glow: "rgba(94, 234, 212, .20)",
+      },
+      {
+        id: "design-creative",
+        num: "02",
+        corner: "tr",
+        kicker: "02 / Brand & Product Design",
+        title1: "Graphic Design",
+        title2: "& UI Systems",
+        budgetLine: "6,000 – 85,000 ETB · 3–14 days",
+        roles: "96 open roles",
+        tag: "Identity · Print · UI",
+        bg: "#332a5e",
+        ac: "#b7a4fb",
+        glow: "rgba(183, 164, 251, .20)",
+      },
+      {
+        id: "marketing-growth",
+        num: "03",
+        corner: "bl",
+        kicker: "03 / Growth & Acquisition",
+        title1: "Digital",
+        title2: "Marketing",
+        budgetLine: "8,000 – 90,000 ETB · 1–3 weeks",
+        roles: "74 open roles",
+        tag: "SEO · Social · Paid",
+        bg: "#3c4510",
+        ac: "#d3f16a",
+        glow: "rgba(211, 241, 106, .18)",
+      },
+      {
+        id: "content-language",
+        num: "04",
+        corner: "br",
+        kicker: "04 / Content & Language",
+        title1: "Copy, Video",
+        title2: "& Translation",
+        budgetLine: "3,500 – 65,000 ETB · 1–10 days",
+        roles: "114 open roles",
+        tag: "Copy · Video · 4-Lang",
+        bg: "#0f3e3d",
+        ac: "#6ee7d8",
+        glow: "rgba(110, 231, 216, .20)",
+      },
+    ],
+    outroTitle: "Let's Build",
+    outroSubtitle:
+      "Post a milestone brief in minutes or join Fayda-verified talent keeping 93% take-home pay.",
+  },
+  am: {
+    title: "ትክክለኛውን ባለሙያ ያግኙ።",
+    subtitle:
+      "ሁሉም ስድስት ዘርፎች ግልጽ የብር (ETB) የምዕራፍ በጀቶችን በያዙ አራት የተደራጁ ካርዶች ቀርበዋል።",
+    cards: [
+      {
+        id: "engineering-data",
+        num: "01",
+        corner: "tl",
+        kicker: "01 / ኢንጂነሪንግ እና ዳታ",
+        title1: "ዌብ፣ ሞባይል",
+        title2: "እና ዳታ ሲስተም",
+        budgetLine: "15,000 – 250,000 ብር · 3–21 ቀናት",
+        roles: "236 ክፍት ሥራዎች",
+        tag: "ዌብ · API · ዳታ",
+        bg: "#123f36",
+        ac: "#5eead4",
+        glow: "rgba(94, 234, 212, .20)",
+      },
+      {
+        id: "design-creative",
+        num: "02",
+        corner: "tr",
+        kicker: "02 / ብራንድ እና ዲዛይን",
+        title1: "ግራፊክስ ዲዛይን",
+        title2: "እና UI/UX",
+        budgetLine: "6,000 – 85,000 ብር · 3–14 ቀናት",
+        roles: "96 ክፍት ሥራዎች",
+        tag: "መለያ · ሕትመት · UI",
+        bg: "#332a5e",
+        ac: "#b7a4fb",
+        glow: "rgba(183, 164, 251, .20)",
+      },
+      {
+        id: "marketing-growth",
+        num: "03",
+        corner: "bl",
+        kicker: "03 / ማርኬቲንግ እና ዕድገት",
+        title1: "ዲጂታል",
+        title2: "ማርኬቲንግ",
+        budgetLine: "8,000 – 90,000 ብር · 1–3 ሳምንታት",
+        roles: "74 ክፍት ሥራዎች",
+        tag: "SEO · ሶሻል · ማስታወቂያ",
+        bg: "#3c4510",
+        ac: "#d3f16a",
+        glow: "rgba(211, 241, 106, .18)",
+      },
+      {
+        id: "content-language",
+        num: "04",
+        corner: "br",
+        kicker: "04 / ይዘት እና ቋንቋ",
+        title1: "ጽሑፍ፣ ቪዲዮ",
+        title2: "እና ትርጉም",
+        budgetLine: "3,500 – 65,000 ብር · 1–10 ቀናት",
+        roles: "114 ክፍት ሥራዎች",
+        tag: "ጽሑፍ · ቪዲዮ · 4 ቋንቋ",
+        bg: "#0f3e3d",
+        ac: "#6ee7d8",
+        glow: "rgba(110, 231, 216, .20)",
+      },
+    ],
+    outroTitle: "አብረን እንገንባ",
+    outroSubtitle:
+      "በደቂቃዎች ውስጥ ሥራ ይለጥፉ ወይም 93% የተጣራ ገቢ የሚያገኙ የፋይዳ ባለሙያዎችን ይቀላቀሉ።",
+  },
+  om: {
+    title: "Ogummaa sirrii argadhaa.",
+    subtitle:
+      "Dameewwan ja'an hundi baajata ETB boqonnaa qabanii kaardii afuritti walitti qabamanii jiru.",
+    cards: [
+      {
+        id: "engineering-data",
+        num: "01",
+        corner: "tl",
+        kicker: "01 / Injinariingii & Daataa",
+        title1: "Weebii, Moobaayila",
+        title2: "& Siistama Daataa",
+        budgetLine: "15,000 – 250,000 ETB · Guyyaa 3–21",
+        roles: "Hojii banaa 236",
+        tag: "Full‑stack · API · Daataa",
+        bg: "#123f36",
+        ac: "#5eead4",
+        glow: "rgba(94, 234, 212, .20)",
+      },
+      {
+        id: "design-creative",
+        num: "02",
+        corner: "tr",
+        kicker: "02 / Biraandii & Dizaayinii",
+        title1: "Dizaayinii Giraafiksii",
+        title2: "& UI/UX",
+        budgetLine: "6,000 – 85,000 ETB · Guyyaa 3–14",
+        roles: "Hojii banaa 96",
+        tag: "Eenyummaa · Maxxansa · UI",
+        bg: "#332a5e",
+        ac: "#b7a4fb",
+        glow: "rgba(183, 164, 251, .20)",
+      },
+      {
+        id: "marketing-growth",
+        num: "03",
+        corner: "bl",
+        kicker: "03 / Gabaagurrummaa & Guddina",
+        title1: "Gabaagurrummaa",
+        title2: "Dijitaalaa",
+        budgetLine: "8,000 – 90,000 ETB · Torban 1–3",
+        roles: "Hojii banaa 74",
+        tag: "SEO · Hawaasa · Beeksisa",
+        bg: "#3c4510",
+        ac: "#d3f16a",
+        glow: "rgba(211, 241, 106, .18)",
+      },
+      {
+        id: "content-language",
+        num: "04",
+        corner: "br",
+        kicker: "04 / Qabiyyee & Afaan",
+        title1: "Barreeffama, Viidiyoo",
+        title2: "& Hiikkaa",
+        budgetLine: "3,500 – 65,000 ETB · Guyyaa 1–10",
+        roles: "Hojii banaa 114",
+        tag: "Barreeffama · Viidiyoo · Afaan 4",
+        bg: "#0f3e3d",
+        ac: "#6ee7d8",
+        glow: "rgba(110, 231, 216, .20)",
+      },
+    ],
+    outroTitle: "Haa Ijaarru",
+    outroSubtitle:
+      "Daqiiqaa keessatti hojii maxxansaa yookiin ogeeyyii Fayda galii %93 fudhatanitti makamaa.",
+  },
+  ti: {
+    title: "ትኽክለኛ ክእለት ርኸቡ።",
+    subtitle:
+      "ኩሎም ሽዱሽተ ዓውድታት ንጹር በጀት ETB ብዝሓዙ ኣርባዕተ ዝተወደቡ ካርድታት ቀሪቦም ኣለዉ።",
+    cards: [
+      {
+        id: "engineering-data",
+        num: "01",
+        corner: "tl",
+        kicker: "01 / ኢንጂነሪንግን ዳታን",
+        title1: "ዌብ፣ ሞባይልን",
+        title2: "ስርዓት ዳታን",
+        budgetLine: "15,000 – 250,000 ብር · 3–21 መዓልታት",
+        roles: "236 ክፍቲ ስራሕቲ",
+        tag: "Full‑stack · API · ዳታ",
+        bg: "#123f36",
+        ac: "#5eead4",
+        glow: "rgba(94, 234, 212, .20)",
+      },
+      {
+        id: "design-creative",
+        num: "02",
+        corner: "tr",
+        kicker: "02 / ብራንድን ዲዛይንን",
+        title1: "ግራፊክ ዲዛይንን",
+        title2: "ስርዓት UI/UXን",
+        budgetLine: "6,000 – 85,000 ብር · 3–14 መዓልታት",
+        roles: "96 ክፍቲ ስራሕቲ",
+        tag: "መለለዪ · ሕትመት · UI",
+        bg: "#332a5e",
+        ac: "#b7a4fb",
+        glow: "rgba(183, 164, 251, .20)",
+      },
+      {
+        id: "marketing-growth",
+        num: "03",
+        corner: "bl",
+        kicker: "03 / ማርኬቲንግን ዕብየትን",
+        title1: "ዲጂታል",
+        title2: "ማርኬቲንግ",
+        budgetLine: "8,000 – 90,000 ብር · 1–3 ሰሙናት",
+        roles: "74 ክፍቲ ስራሕቲ",
+        tag: "SEO · ሶሻል · መወዓውዒ",
+        bg: "#3c4510",
+        ac: "#d3f16a",
+        glow: "rgba(211, 241, 106, .18)",
+      },
+      {
+        id: "content-language",
+        num: "04",
+        corner: "br",
+        kicker: "04 / ትሕዝቶን ቋንቋን",
+        title1: "ጽሑፍ፣ ቪድዮን",
+        title2: "ትርጉምን",
+        budgetLine: "3,500 – 65,000 ብር · 1–10 መዓልታት",
+        roles: "114 ክፍቲ ስራሕቲ",
+        tag: "ጽሑፍ · ቪድዮ · 4 ቋንቋ",
+        bg: "#0f3e3d",
+        ac: "#6ee7d8",
+        glow: "rgba(110, 231, 216, .20)",
+      },
+    ],
+    outroTitle: "ብሓባር ንህነጽ",
+    outroSubtitle:
+      "ኣብ ደቓይቕ ስራሕ ለጥፉ ወይ ብፋይዳ ተረጋጊጽኩም 93% ጽሩይ እቶት እትረኽብሉ መድረኽ ተጸንበሩ።",
+  },
+};

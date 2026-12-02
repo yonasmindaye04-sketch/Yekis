@@ -251,6 +251,7 @@ async function isConversationParticipant(
     const conversation = await prisma.conversation.findUnique({
       where: { id: conversationId },
       select: {
+        type: true,
         assignedStaffId: true,
         participants: { where: { userId: ws.userId }, select: { id: true } },
       },
@@ -258,8 +259,10 @@ async function isConversationParticipant(
     if (!conversation) return false;
 
     const isParticipant = conversation.participants.length > 0;
-    // Staff are trusted across support threads; regular users are not.
-    const allowed = isParticipant || ws.isStaff === true;
+    // Staff are trusted across SUPPORT threads only; private DIRECT chats
+    // between marketplace members are strictly participant-only.
+    const allowed =
+      isParticipant || (ws.isStaff === true && conversation.type === "SUPPORT");
 
     if (allowed) {
       if (cache) cache.add(conversationId);

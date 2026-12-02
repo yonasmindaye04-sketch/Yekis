@@ -8,6 +8,7 @@ import { logger } from "../../lib/logger.js";
 import { recordAuditEvent } from "../../lib/audit.js";
 import { notifyStaffOfEvent } from "../../lib/staffAlerts.js";
 import { triggerBreachAlert } from "../../lib/breachAlert.js";
+import { resolveUserDisplayName } from "../../lib/userDisplayName.js";
 import type { StaffRole } from "@prisma/client";
 import {
   PERMISSIONS,
@@ -98,6 +99,8 @@ adminRouter.get(
           { title: { contains: q, mode: "insensitive" } },
           { freelancer: { email: { contains: q, mode: "insensitive" } } },
           { freelancer: { displayName: { contains: q, mode: "insensitive" } } },
+          { freelancer: { firstName: { contains: q, mode: "insensitive" } } },
+          { freelancer: { lastName: { contains: q, mode: "insensitive" } } },
         ];
       }
       const [total, items] = await Promise.all([
@@ -108,12 +111,34 @@ adminRouter.get(
           skip,
           take: limit,
           include: {
-            freelancer: { select: { id: true, email: true, displayName: true, ucid: true } },
+            freelancer: {
+              select: {
+                id: true,
+                email: true,
+                displayName: true,
+                firstName: true,
+                lastName: true,
+                ucid: true,
+              },
+            },
             packages: { orderBy: { priceMinor: "asc" }, take: 3 },
           },
         }),
       ]);
-      return res.json({ items, total, page, pageSize: limit });
+      return res.json({
+        items: items.map((gig) => ({
+          ...gig,
+          freelancer: gig.freelancer
+            ? {
+                ...gig.freelancer,
+                displayName: resolveUserDisplayName(gig.freelancer),
+              }
+            : gig.freelancer,
+        })),
+        total,
+        page,
+        pageSize: limit,
+      });
     } catch (err) {
       logger.error({ err }, "Failed to list gig moderation queue");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
@@ -293,6 +318,8 @@ adminRouter.get(
           { phone: { contains: q } },
           { ucid: { contains: q, mode: "insensitive" as const } },
           { displayName: { contains: q, mode: "insensitive" as const } },
+          { firstName: { contains: q, mode: "insensitive" as const } },
+          { lastName: { contains: q, mode: "insensitive" as const } },
         ],
       };
 
@@ -304,6 +331,8 @@ adminRouter.get(
             id: true,
             email: true,
             phone: true,
+            firstName: true,
+            lastName: true,
             displayName: true,
             role: true,
             staffRole: true,
@@ -318,7 +347,15 @@ adminRouter.get(
         }),
       ]);
 
-      return res.json({ items, total, page, limit });
+      return res.json({
+        items: items.map((u) => ({
+          ...u,
+          displayName: resolveUserDisplayName(u),
+        })),
+        total,
+        page,
+        limit,
+      });
     } catch (err) {
       logger.error({ err }, "Failed to search users");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
@@ -496,6 +533,8 @@ adminRouter.get(
           ucid: true,
           email: true,
           phone: true,
+          firstName: true,
+          lastName: true,
           displayName: true,
           role: true,
           staffRole: true,
@@ -507,7 +546,15 @@ adminRouter.get(
         skip,
       }),
     ]);
-    return res.json({ items, total, page, limit });
+    return res.json({
+      items: items.map((u) => ({
+        ...u,
+        displayName: resolveUserDisplayName(u),
+      })),
+      total,
+      page,
+      limit,
+    });
   },
 );
 

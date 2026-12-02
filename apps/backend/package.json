@@ -24,6 +24,7 @@
     "db:check-fresh": "node ../../scripts/check-fresh-database.js",
     "prisma:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
+    "dev:accounts": "tsx scripts/create-dev-accounts.ts",
     "demo-activity:migration": "tsx scripts/generate-demo-activity-migration.ts"
   },
   "prisma": {

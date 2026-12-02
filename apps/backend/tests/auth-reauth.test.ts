@@ -218,13 +218,15 @@ describe("OPS-08: POST /api/v1/auth/reauth refreshes step-up credentials", () =>
     const remAfterLogin = Number(r2.headers["ratelimit-remaining"]);
     expect(remAfterLogin).toBe(remAfterReauth - 1);
 
+    // The limiter counts *failed* attempts only (a correct password is not an
+    // attack), so the blocking loop must keep failing to spend the budget.
     let blockedStatus = 0;
     let blockedError = "";
     for (let i = 0; i < remAfterLogin + 2; i += 1) {
       const r = await request(app)
         .post("/api/v1/auth/reauth")
         .set("Authorization", `Bearer ${accessToken}`)
-        .send({ password });
+        .send({ password: "wrong" });
       if (r.status === 429) {
         blockedStatus = r.status;
         blockedError = r.body.error;

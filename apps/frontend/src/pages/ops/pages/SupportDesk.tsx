@@ -1,8 +1,12 @@
 /* ────────────────────────────────────────────────────────────────────────
    SupportDesk.tsx — staff support inbox.
 
-   Uses the console's own two-pane queue pattern (queue-wrap / q-card /
-   queue-detail) so it matches KYC and Dispute Mediation visually.
+   Matches the Client & Freelancer ChatWorkspace split messenger architecture
+   (unified card container, YekisAvatar rows, bottom-aligned timestamps,
+   AutoResizeTextarea with IME-safe Enter submit, and mobile list/detail swap).
+   Only type = "SUPPORT" tickets appear here; private DIRECT user-to-user
+   chats are excluded on the server and in WebSocket/access guards.
+
    GET   /chat/admin/conversations
    GET   /chat/conversations/:id/messages
    POST  /chat/conversations/:id/messages · /chat/upload
@@ -11,6 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
   CheckCheck,
   MessageSquare,
   Paperclip,
@@ -22,7 +27,9 @@ import {
 import { dts, opsApi, opsListApi } from "../opsApi";
 import { api } from "../../../api/client";
 import { realtimeSocket } from "../../../api/socket";
+import { AutoResizeTextarea } from "../../../components/AutoResizeTextarea";
 import { SecureAttachment } from "../../../components/SecureAttachment";
+import { YekisAvatar } from "../../../components/YekisAvatar";
 import { getAttachmentLabel, isImageAttachment } from "../../../components/attachmentMeta";
 import { useListPage } from "../opsList";
 import type { RawChatMessage, RawConversation } from "../opsBackend";
@@ -52,6 +59,7 @@ export default function SupportDesk() {
   const [assignment, setAssignment] = useState("");
   const [sort, setSort] = useState("newest");
   const [selected, setSelected] = useState<string | null>(null);
+  const [mobileShowThread, setMobileShowThread] = useState(false);
 
   const list = useListPage<RawConversation>(
     (p) => opsListApi.conversations({ ...p, status: scope || "ALL", assignment, sort }),
@@ -70,6 +78,7 @@ export default function SupportDesk() {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const composerFormRef = useRef<HTMLFormElement>(null);
 
   const active = rows.find((c) => c.id === selected) ?? null;
 
@@ -87,6 +96,7 @@ export default function SupportDesk() {
   const open = useCallback(
     (c: RawConversation) => {
       setSelected(c.id);
+      setMobileShowThread(true);
       setReply("");
       setFile(null);
       void loadMessages(c.id, false);
@@ -176,6 +186,7 @@ export default function SupportDesk() {
       await opsApi.setConversationStatus(selected, status);
       toast(status === "CLOSED" ? "Conversation closed." : "Conversation reopened.");
       setSelected(null);
+      setMobileShowThread(false);
       setMessages([]);
       reload();
     } catch (e) {
@@ -208,19 +219,20 @@ export default function SupportDesk() {
     <div className="fade">
       <PageHead
         title="Support Desk"
-        sub="Guest and client conversations routed to the staff queue"
+        sub="Support tickets from guests and members"
         right={
-          <button className="btn btn-ghost" onClick={reload}>
+          <button type="button" className="btn btn-ghost rounded-lg" onClick={reload}>
             <RefreshCw size={14} /> Refresh
           </button>
         }
       />
+
       <div className="grid g4" style={{ marginBottom: 12 }}>
         <Kv
           k="Matching tickets"
           v={total.toLocaleString()}
           active={scope === "" && assignment === ""}
-          title="Show all support conversations"
+          title="Show all support tickets"
           onClick={() => {
             setScope("");
             setAssignment("");
@@ -252,7 +264,7 @@ export default function SupportDesk() {
           v={String(breached)}
           warn={breached > 0}
           active={sort === "waiting"}
-          title="Sort by longest-waiting open conversations"
+          title="Sort by longest-waiting open tickets"
           onClick={() => {
             setScope("OPEN");
             setSort((s) => (s === "waiting" ? "newest" : "waiting"));
@@ -264,6 +276,7 @@ export default function SupportDesk() {
         <div className="f-search">
           <Search size={15} />
           <input
+            aria-label="Search support tickets"
             placeholder="Search subject or requester email…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -274,214 +287,323 @@ export default function SupportDesk() {
           onChange={setScope}
           options={["OPEN", "CLOSED"]}
           allLabel="All statuses"
-          label="Conversation status"
+          label="Ticket status"
         />
         <FilterSelect
           value={assignment}
           onChange={setAssignment}
           options={["UNASSIGNED", "MINE"]}
           allLabel="All assignments"
-          label="Conversation assignment"
+          label="Ticket assignment"
         />
         <FilterSelect
           value={sort}
           onChange={setSort}
           options={["newest", "oldest", "waiting"]}
           allLabel="Sort by"
-          label="Conversation sort"
+          label="Ticket sort"
         />
-        <button type="button" className="btn btn-ghost" onClick={reload}>
-          <RefreshCw size={14} /> Refresh
-        </button>
       </div>
 
-      <div className="queue-wrap">
-        <div className="queue-list">
-          {rows.length === 0 ? (
-            <Card className="card-pad" style={{ padding: "36px 16px", textAlign: "center" }}>
-              <Empty icon={MessageSquare}>No conversations in this queue.</Empty>
-            </Card>
-          ) : (
-            rows.map((c) => {
-              const last = c.messages[0];
-              return (
-                <button
-                  key={c.id}
-                  className={`q-card ${selected === c.id ? "selected" : ""}`}
-                  onClick={() => open(c)}
-                >
-                  <div className="q-head">
-                    <strong>{c.subject}</strong>
-                    <Pill s={c.status} />
-                  </div>
-                  <div className="q-sub">
-                    <span className="subject">{c.creator.email}</span>
-                    <span className="q-date">{dts(c.updatedAt)}</span>
-                  </div>
-                  {last ? (
-                    <div className="q-sub" style={{ marginTop: 4 }}>
-                      <span className="subject">{last.body.slice(0, 80)}</span>
-                    </div>
-                  ) : null}
-                  {c.status === "OPEN" && c.sla?.breached ? (
-                    <div style={{ marginTop: 7 }}>
-                      <span className="sla breach">
-                        <span className="pdot urgent" aria-hidden="true" />
-                        {c.sla.firstResponse.breached
-                          ? `no first reply for ${Math.floor(Math.abs(c.sla.firstResponse.remainingMinutes) / 60)}h`
-                          : `unresolved for ${Math.floor(Math.abs(c.sla.resolution.remainingMinutes) / 60)}h`}
-                      </span>
-                    </div>
-                  ) : c.status === "OPEN" && c.sla && c.sla.firstResponse.remainingMinutes <= 120 ? (
-                    <div style={{ marginTop: 7 }}>
-                      <span className="sla warn">
-                        reply due in {Math.max(0, Math.floor(c.sla.firstResponse.remainingMinutes / 60))}h
-                      </span>
-                    </div>
-                  ) : null}
-                </button>
-              );
-            })
-          )}
-          <Pager page={page} pages={pages} total={total} onPage={setPage} unit="tickets" />
-        </div>
+      <Card className="support-workspace">
+        <aside
+          className={`support-sidebar ${
+            mobileShowThread && active ? "support-sidebar-hidden-mobile" : ""
+          }`}
+        >
+          <div className="support-sidebar-head">
+            <h2>Support Queue</h2>
+            <span className="support-sidebar-sub">
+              {total.toLocaleString()} {total === 1 ? "ticket" : "tickets"}
+            </span>
+          </div>
 
-        {active ? (
-          <Card className="queue-detail chat-panel">
-            <div className="qd-head">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
-                <div>
-                  <h3 style={{ margin: 0 }}>{active.subject}</h3>
-                  <div className="qd-meta">
-                    {active.creator.email} ·{" "}
-                    {active.assignedStaff ? `assigned to ${active.assignedStaff.name}` : "unassigned"}
+          <div className="support-thread-list">
+            {rows.length === 0 ? (
+              <div style={{ padding: "36px 16px", textAlign: "center" }}>
+                <Empty icon={MessageSquare}>No support tickets match this filter.</Empty>
+              </div>
+            ) : (
+              rows.map((c) => {
+                const last = c.messages[0];
+                const isSelected = selected === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`support-thread-item ${isSelected ? "active" : ""}`}
+                    onClick={() => open(c)}
+                  >
+                    <YekisAvatar
+                      userId={c.creator.id}
+                      email={c.creator.email}
+                      displayName={c.creator.email}
+                      size={40}
+                      animate="hover"
+                      className="support-thread-avatar"
+                    />
+
+                    <div className="support-thread-content">
+                      <div className="support-thread-top">
+                        <strong className="support-thread-subject">{c.subject}</strong>
+                        <span className="support-thread-time">{dts(c.updatedAt)}</span>
+                      </div>
+
+                      <div className="support-thread-meta">
+                        <span className="support-thread-email">{c.creator.email}</span>
+                        <Pill s={c.status} />
+                      </div>
+
+                      {last ? (
+                        <p className="support-thread-snippet">{last.body}</p>
+                      ) : null}
+
+                      {c.status === "OPEN" && c.sla?.breached ? (
+                        <div className="support-thread-sla">
+                          <span className="sla breach">
+                            {c.sla.firstResponse.breached
+                              ? `no first reply for ${Math.floor(Math.abs(c.sla.firstResponse.remainingMinutes) / 60)}h`
+                              : `unresolved for ${Math.floor(Math.abs(c.sla.resolution.remainingMinutes) / 60)}h`}
+                          </span>
+                        </div>
+                      ) : c.status === "OPEN" &&
+                        c.sla &&
+                        c.sla.firstResponse.remainingMinutes <= 120 ? (
+                        <div className="support-thread-sla">
+                          <span className="sla warn">
+                            reply due in{" "}
+                            {Math.max(0, Math.floor(c.sla.firstResponse.remainingMinutes / 60))}h
+                          </span>
+                        </div>
+                      ) : null}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          <div className="support-sidebar-foot">
+            <Pager page={page} pages={pages} total={total} onPage={setPage} unit="tickets" />
+          </div>
+        </aside>
+
+        <section
+          className={`support-window ${
+            !mobileShowThread || !active ? "support-window-hidden-mobile" : ""
+          }`}
+        >
+          {active ? (
+            <>
+              <header className="support-window-header">
+                <button
+                  type="button"
+                  className="support-mobile-back"
+                  onClick={() => setMobileShowThread(false)}
+                  aria-label="Back to support queue"
+                  title="Back to support queue"
+                >
+                  <ArrowLeft size={18} />
+                </button>
+
+                <YekisAvatar
+                  userId={active.creator.id}
+                  email={active.creator.email}
+                  displayName={active.creator.email}
+                  size={38}
+                  animate="hover"
+                  className="support-thread-avatar"
+                />
+
+                <div className="support-header-meta">
+                  <h3>{active.subject}</h3>
+                  <div className="support-header-sub">
+                    <span>{active.creator.email}</span>
+                    <span>·</span>
+                    <span>
+                      {active.assignedStaff
+                        ? `Assigned to ${active.assignedStaff.name}`
+                        : "Unassigned"}
+                    </span>
+                    <Pill s={active.status} />
                   </div>
                 </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+
+                <div className="support-header-actions">
                   {!active.assignedStaff ? (
-                    <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => void claim()}>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm rounded-lg"
+                      disabled={busy}
+                      onClick={() => void claim()}
+                    >
                       Claim
                     </button>
                   ) : null}
                   {active.status === "OPEN" ? (
-                    <button className="btn btn-ghost btn-sm" onClick={() => void setStatus("CLOSED")}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm rounded-lg"
+                      onClick={() => void setStatus("CLOSED")}
+                    >
                       <CheckCheck size={13} /> Close
                     </button>
                   ) : (
-                    <button className="btn btn-ghost btn-sm" onClick={() => void setStatus("OPEN")}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm rounded-lg"
+                      onClick={() => void setStatus("OPEN")}
+                    >
                       <RotateCcw size={13} /> Reopen
                     </button>
                   )}
                 </div>
-              </div>
-            </div>
+              </header>
 
-            <div className="qd-body chat-scroll">
-              <div className="ev-chat">
+              <div className="support-messages-container">
                 {msgLoading ? (
-                  <div className="empty" style={{ padding: 20 }}>Loading thread…</div>
+                  <div className="support-empty-thread">
+                    <p>Loading thread…</p>
+                  </div>
                 ) : messages.length === 0 ? (
-                  <div className="empty" style={{ padding: 20 }}>No messages yet.</div>
+                  <div className="support-empty-thread">
+                    <h4>No messages yet</h4>
+                    <p>Send a reply below to start helping this requester.</p>
+                  </div>
                 ) : (
                   messages.map((m) => {
                     const fromStaff = Boolean(m.sender.staffRole);
                     const isInternal = m.origin === "STAFF_INTERNAL";
-                    const bubbleClass = isInternal
-                      ? "internal"
+                    const rowClass = isInternal
+                      ? "mine internal"
                       : fromStaff
-                        ? "staff-msg"
-                        : "user-msg";
+                        ? "mine"
+                        : "theirs";
                     return (
-                      <div className={`ev-bubble ${bubbleClass}`} key={m.id}>
-                        <div className="ev-b-head">
-                          <strong>
-                            {isInternal
-                              ? "Internal Note · Staff"
-                              : fromStaff
-                                ? "Staff"
+                      <div className={`support-bubble-row ${rowClass}`} key={m.id}>
+                        <div className="support-bubble">
+                          {isInternal || !fromStaff ? (
+                            <span className="support-bubble-sender">
+                              {isInternal
+                                ? "Internal Note · Staff"
                                 : (m.sender.displayName ?? m.sender.email)}
-                          </strong>
-                          <span>{dts(m.createdAt)}</span>
+                            </span>
+                          ) : null}
+                          <p className="support-bubble-body">{m.body}</p>
+                          {m.attachmentUrl ? (
+                            <SecureAttachment
+                              url={m.attachmentUrl}
+                              token={api.getToken()}
+                              label={getAttachmentLabel(m.attachmentUrl)}
+                              isImage={isImageAttachment(m.attachmentUrl)}
+                            />
+                          ) : null}
+                          <div className="support-bubble-meta">
+                            <span className="support-bubble-time">{dts(m.createdAt)}</span>
+                            {fromStaff && !isInternal ? <CheckCheck size={13} /> : null}
+                          </div>
                         </div>
-                        <p>{m.body}</p>
-                        {m.attachmentUrl ? (
-                          <SecureAttachment
-                            url={m.attachmentUrl}
-                            token={api.getToken()}
-                            label={getAttachmentLabel(m.attachmentUrl)}
-                            isImage={isImageAttachment(m.attachmentUrl)}
-                          />
-                        ) : null}
                       </div>
                     );
                   })
                 )}
                 <div ref={endRef} />
               </div>
-            </div>
 
-            <div className="qd-actions chat-composer">
-              <div className="chat-composer-row">
-                <input
-                  className="inp chat-composer-inp"
-                  placeholder={internal ? "Write an internal staff-only note…" : "Type a reply…"}
-                  value={reply}
-                  onChange={(e) => setReply(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      void send();
+              <form
+                ref={composerFormRef}
+                className="support-composer-section"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void send();
+                }}
+              >
+                <label htmlFor="support-reply-input" className="sr-only">
+                  {internal ? "Internal staff note" : "Reply to requester"}
+                </label>
+                <div className="support-composer-box">
+                  <AutoResizeTextarea
+                    id="support-reply-input"
+                    placeholder={
+                      internal
+                        ? "Write an internal staff-only note… (Enter to send)"
+                        : "Type a reply… (Enter to send)"
                     }
-                  }}
-                />
-                <label
-                  className="btn btn-ghost chat-attach-btn"
-                  title="Attach file"
-                >
-                  <Paperclip size={15} />
-                  <input type="file" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-                </label>
-                <button
-                  className="btn btn-primary chat-send-btn"
-                  disabled={busy}
-                  onClick={() => void send()}
-                >
-                  <Send size={14} /> {busy ? "Sending…" : "Send"}
-                </button>
-              </div>
-              <div className="chat-composer-meta">
-                <label className="chat-internal-toggle">
-                  <input
-                    type="checkbox"
-                    checked={internal}
-                    onChange={(e) => setInternal(e.target.checked)}
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        // Guard against IME composition confirmation Enter (Safari/WebKit keyCode 229 fallback).
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                        composerFormRef.current?.requestSubmit();
+                      }
+                    }}
+                    minHeight={24}
                   />
-                  <span>Internal note (staff only)</span>
-                </label>
-                {file ? (
-                  <div className="chat-file-pill">
-                    <Paperclip size={12} />
-                    <span>{file.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => setFile(null)}
-                      aria-label="Remove attachment"
+                  <div className="support-composer-actions">
+                    <label
+                      className="support-composer-icon-btn"
+                      title="Attach file"
+                      aria-label="Attach file"
                     >
-                      ×
+                      <Paperclip size={17} />
+                      <input
+                        type="file"
+                        hidden
+                        onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      className="support-composer-send-btn"
+                      disabled={(!reply.trim() && !file) || busy}
+                      title="Send message"
+                      aria-label="Send message"
+                    >
+                      <Send size={15} />
                     </button>
                   </div>
-                ) : null}
+                </div>
+                <div className="chat-composer-meta">
+                  <label className="chat-internal-toggle">
+                    <input
+                      type="checkbox"
+                      checked={internal}
+                      onChange={(e) => setInternal(e.target.checked)}
+                    />
+                    <span>Internal note (staff only)</span>
+                  </label>
+                  {file ? (
+                    <div className="chat-file-pill">
+                      <Paperclip size={12} />
+                      <span>{file.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setFile(null)}
+                        aria-label="Remove attachment"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              </form>
+            </>
+          ) : (
+            <div className="support-no-active">
+              <div className="support-no-active-icon">
+                <MessageSquare size={26} />
               </div>
+              <h3>Support Desk Workspace</h3>
+              <p>
+                Select a support ticket on the left to inspect requester details, reply cleanly,
+                or record an internal staff note.
+              </p>
             </div>
-          </Card>
-        ) : (
-          <Card className="queue-detail chat-panel">
-            <div className="empty-detail">
-              <Empty icon={MessageSquare}>Select a conversation to read and reply.</Empty>
-            </div>
-          </Card>
-        )}
-      </div>
+          )}
+        </section>
+      </Card>
     </div>
   );
 }

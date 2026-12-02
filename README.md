@@ -63,6 +63,10 @@ Two security defaults are worth knowing before you run anything:
   [CLOUDFLARE_TUNNEL_PLAYBOOK.md](docs/CLOUDFLARE_TUNNEL_PLAYBOOK.md).
 - **Seeding demo accounts requires `SEED_DEMO_PASSWORD`** (12+ characters) in
   `apps/backend/.env`. No demo password is committed to the repository.
+- **Role logins for local testing** come from `pnpm --filter backend dev:accounts`:
+  `freelancer@yekis.et`, `client@yekis.et`, `admin@yekis.et` and
+  `both@yekis.et`, all using `SEED_DEMO_PASSWORD`. See
+  [SETUP.md](docs/SETUP.md#role-accounts-devaccounts).
 
 ## Documentation Map
 

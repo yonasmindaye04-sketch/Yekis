@@ -98,6 +98,7 @@ import { PageLoadSplash, ScrollEffects } from "./components/motion";
 import { GlassCard } from "./components/ui-v2/GlassCard";
 import { initAnalytics, events } from "./analytics";
 import { SocialSignInButtons } from "./components/SocialSignInButtons";
+import { resolveMemberDisplayName } from "./lib/memberDisplayName";
 import { GigMarketplace } from "./GigMarketplace";
 import { GigSellerDashboard } from "./GigSellerDashboard";
 import { TelegramAuthPage } from "./pages/TelegramAuthPage";
@@ -200,6 +201,41 @@ type MarketingPage =
   | "thank-you-job-posted"
   | "thank-you-contact"
   | "telegram_auth";
+
+const MARKETING_ROUTE_PAGES: ReadonlySet<MarketingPage> = new Set([
+  "home",
+  "faq",
+  "fees",
+  "privacy",
+  "terms",
+  "about",
+  "case-studies",
+  "404",
+  "thank-you-signup",
+  "thank-you-job-posted",
+  "thank-you-contact",
+  "telegram_auth",
+]);
+
+function resolveMarketingPageFromLocation(): MarketingPage | null {
+  if (typeof window === "undefined") return null;
+  const rawHash = window.location.hash;
+  if (rawHash.startsWith("#/")) {
+    const hashSeg = rawHash.slice(2).split("?")[0].replace(/\/+$/, "").toLowerCase();
+    if (!hashSeg) return "home";
+    if (MARKETING_ROUTE_PAGES.has(hashSeg as MarketingPage)) {
+      return hashSeg as MarketingPage;
+    }
+  } else if (rawHash.toLowerCase() === "#faq") {
+    return "faq";
+  }
+  const rawPath = window.location.pathname.replace(/^\/+|\/+$/g, "").toLowerCase();
+  if (rawPath === "auth/telegram") return "telegram_auth";
+  if (rawPath && MARKETING_ROUTE_PAGES.has(rawPath as MarketingPage)) {
+    return rawPath as MarketingPage;
+  }
+  return null;
+}
 
 export const categoryLabels: Record<string, string> = {
   WEB_APP_DEVELOPMENT: "Web app development",
@@ -787,7 +823,9 @@ function FullPlatformAppInner() {
   }, [viewHistory, view]);
   const [focusContractId, setFocusContractId] = useState<string | null>(null);
   const [focusChatConversationId, setFocusChatConversationId] = useState<string | null>(null);
-  const [marketingPage, setMarketingPage] = useState<MarketingPage>("home");
+  const [marketingPage, setMarketingPage] = useState<MarketingPage>(
+    () => resolveMarketingPageFromLocation() ?? "home",
+  );
   const [jobs, setJobs] = useState<Job[]>([]);
   /** The caller's own posted briefs — the hiring side of the workspace. */
   const [myJobs, setMyJobs] = useState<Job[]>([]);
@@ -1012,6 +1050,16 @@ function FullPlatformAppInner() {
       setMarketingPage("telegram_auth" as MarketingPage);
     }
   }, []);
+
+  // Keep public marketing subpage in sync with hash routes (#/faq, #/fees, etc.)
+  // so direct links, reloads, and browser Back/Forward work seamlessly.
+  useEffect(() => {
+    if (user || !showLanding) return;
+    const resolved = resolveMarketingPageFromLocation();
+    if (resolved && resolved !== marketingPage) {
+      setMarketingPage(resolved);
+    }
+  }, [user, showLanding, hashLocation.pathname, hashLocation.key, marketingPage]);
 
   // === Analytics: boot + SPA page-view tracking ===
   // initAnalytics() is gated internally: production build only, a configured
@@ -1669,8 +1717,14 @@ const loadWorkspace = async () => {
 
   if (!user && showLanding) {
     const handleNavigate = (page: string) => {
-      setMarketingPage(page as MarketingPage);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      const normalized = (page === "casestudies" ? "case-studies" : page) as MarketingPage;
+      const targetPage = MARKETING_ROUTE_PAGES.has(normalized) ? normalized : "home";
+      setMarketingPage(targetPage);
+      hashNavigate(targetPage === "home" ? "/" : `/${targetPage}`);
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion ? "auto" : "smooth" });
     };
     const handleStart = (mode: "login" | "register") => {
       setAuthMode(mode);
@@ -2513,6 +2567,10 @@ const loadWorkspace = async () => {
     navigateToView("chat");
   };
 
+  const resolvedUserDisplayName = resolveMemberDisplayName(user);
+  const memberDisplayName =
+    resolvedUserDisplayName || roleLabel(platformRole, language);
+
   return (
     <GuideProvider
       userId={user?.id ?? null}
@@ -2650,14 +2708,14 @@ const loadWorkspace = async () => {
                 openMyProfile();
                 setMobileDrawerOpen(false);
               }}
-              title={`${roleLabel(platformRole, language)} — ${user.email}`}
-              aria-label={copy.viewProfileAria(roleLabel(platformRole, language), user.email ?? "")}
+              title={`${memberDisplayName} — ${user.email}`}
+              aria-label={copy.viewProfileAria(memberDisplayName, user.email ?? "")}
             >
               <span className="avatar yk-chip-avatar">
                 <YekisAvatar
                   userId={user.id}
                   email={user.email}
-                  displayName={user.displayName}
+                  displayName={resolvedUserDisplayName || user.displayName}
                   avatarUrl={user.avatarUrl}
                   size={34}
                   animate="hover"
@@ -2666,7 +2724,7 @@ const loadWorkspace = async () => {
               {(!sidebarCollapsed || isMobileViewport) && (
                 <span className="user-chip-id">
                   <span className="nm">
-                    {user.displayName?.trim() || roleLabel(platformRole, language)}
+                    {memberDisplayName}
                   </span>
                   <span
                     className="em"
@@ -2828,14 +2886,14 @@ const loadWorkspace = async () => {
                 aria-expanded={avatarMenuOpen}
                 aria-controls="workspace-avatar-menu"
                 onClick={() => setAvatarMenuOpen((prev) => !prev)}
-                title={`${user.displayName?.trim() || roleLabel(platformRole, language)} — ${user.email}`}
+                title={`${memberDisplayName} — ${user.email}`}
                 aria-label={copy.openProfileAria(user.email ?? "")}
               >
                 <span className="avatar yk-topbar-avatar">
                   <YekisAvatar
                     userId={user.id}
                     email={user.email}
-                    displayName={user.displayName}
+                    displayName={resolvedUserDisplayName || user.displayName}
                     avatarUrl={user.avatarUrl}
                     size={32}
                     animate="hover"
@@ -2871,7 +2929,7 @@ const loadWorkspace = async () => {
                 >
                   <div className="sh-avatar-menu-header">
                     <span className="sh-avatar-menu-name">
-                      {user.displayName?.trim() || roleLabel(platformRole, language)}
+                      {memberDisplayName}
                     </span>
                     <span className="sh-avatar-menu-email">{user.email}</span>
                   </div>
@@ -2938,7 +2996,7 @@ const loadWorkspace = async () => {
                   <YekisAvatar
                     userId={user.id}
                     email={user.email}
-                    displayName={user.displayName}
+                    displayName={resolvedUserDisplayName || user.displayName}
                     avatarUrl={user.avatarUrl}
                     size={44}
                     animate="hover"

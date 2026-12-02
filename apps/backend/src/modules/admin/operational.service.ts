@@ -687,7 +687,7 @@ export async function getDashboardSummary(params?: { staffUserId?: string }) {
       ? prisma.kycRecord.count({ where: { status: "UNDER_REVIEW" } })
       : Promise.resolve(0),
     canViewSupport
-      ? prisma.conversation.count({ where: { status: "OPEN" } })
+      ? prisma.conversation.count({ where: { status: "OPEN", type: "SUPPORT" } })
       : Promise.resolve(0),
     canViewPayments
       ? prisma.paymentTransaction.count({ where: { status: "PENDING" } })

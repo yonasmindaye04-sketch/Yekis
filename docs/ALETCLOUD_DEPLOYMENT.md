@@ -997,9 +997,11 @@ Mini App now says that Telegram sign-in is unavailable and offers the
 phone-and-password path, and no authentication call can fabricate a session.
 
 **One limit to know about while testing.** The sign-in route allows 10
-attempts per 15 minutes per IP. Repeated probes answer `429
-TOO_MANY_LOGIN_ATTEMPTS` rather than `401`, which looks like a different
-failure than it is.
+**failed** attempts per 15 minutes per IP. A successful sign-in is refunded
+(`skipSuccessfulRequests`), so signing in as several accounts — or again after
+a reload — cannot exhaust the budget; only wrong passwords do. Repeated
+wrong-password probes answer `429 TOO_MANY_LOGIN_ATTEMPTS` rather than `401`,
+which looks like a different failure than it is.
 
 **If the token ever has to be set again**, it comes from @BotFather for the
 bot named `ye_kis_bot`:

@@ -4,6 +4,7 @@ import request from "supertest";
 import { prisma } from "../src/lib/prisma.js";
 import { authRouter } from "../src/modules/auth/auth.routes.js";
 import { createAuthTokens } from "../src/modules/auth/auth.service.js";
+import { hashPassword } from "../src/lib/password.js";
 
 /**
  * The unauthenticated credential surface had limits on some routes and not
@@ -26,6 +27,8 @@ const STAMP = Date.now();
 const RUN_RANDOM = Math.floor(Math.random() * 0xffffff);
 let app: express.Express;
 let userId = "";
+/** Accounts created by individual cases, removed in afterAll. */
+const extraUserIds: string[] = [];
 
 function build() {
   const a = express();
@@ -77,13 +80,14 @@ beforeAll(async () => {
 
 afterAll(async () => {
   process.env.RATE_LIMIT_DISABLED = "false";
-  if (userId) {
+  const ids = [userId, ...extraUserIds].filter(Boolean);
+  if (ids.length > 0) {
     await prisma.$transaction([
-      prisma.wallet.deleteMany({ where: { userId } }),
-      prisma.kycRecord.deleteMany({ where: { userId } }),
-      prisma.consentRecord.deleteMany({ where: { userId } }),
-      prisma.auditLog.deleteMany({ where: { userId } }),
-      prisma.user.deleteMany({ where: { id: userId } }),
+      prisma.wallet.deleteMany({ where: { userId: { in: ids } } }),
+      prisma.kycRecord.deleteMany({ where: { userId: { in: ids } } }),
+      prisma.consentRecord.deleteMany({ where: { userId: { in: ids } } }),
+      prisma.auditLog.deleteMany({ where: { userId: { in: ids } } }),
+      prisma.user.deleteMany({ where: { id: { in: ids } } }),
     ]);
   }
   await prisma.$disconnect();
@@ -183,5 +187,42 @@ describe("the limits do not fire on ordinary traffic", () => {
       codes.push(res.status);
     }
     expect(codes.every((c) => c !== 429), `got ${codes.join(",")}`).toBe(true);
+  });
+
+  /**
+   * Regression: the login limiter used to count successful sign-ins, so a
+   * person switching between the four demo roles — or signing back in after a
+   * reload — spent the 10-request budget and their *correct* password started
+   * answering 429 until the 15-minute window expired. That reads exactly like
+   * "my credentials stopped working". Only failed attempts are an attack, so a
+   * run of good passwords from one address must never be limited.
+   */
+  it("repeated successful sign-ins from one IP are served", async () => {
+    const ip = "203.0.113.9";
+    const password = `LimitOk!${STAMP}`;
+    const user = await prisma.user.create({
+      data: {
+        email: `ratelimit-login-${STAMP}@test.et`,
+        phone: `+2519${String(85000000 + (STAMP % 900000))}`,
+        passwordHash: await hashPassword(password),
+        role: "CLIENT",
+        wallet: { create: { balanceMinor: 0 } },
+      } as never,
+    });
+    extraUserIds.push(user.id);
+
+    const codes: number[] = [];
+    // Comfortably more than the limiter's 10-request budget.
+    for (let i = 0; i < 15; i++) {
+      const res = await request(app)
+        .post("/api/v1/auth/login")
+        .set(asIp(ip))
+        .send({ identifier: user.email, password });
+      codes.push(res.status);
+    }
+    expect(
+      codes.every((c) => c === 200),
+      `successful sign-ins were limited: ${codes.join(",")}`,
+    ).toBe(true);
   });
 });

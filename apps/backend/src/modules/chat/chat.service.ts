@@ -71,6 +71,7 @@ export async function createGuestConversation(params: {
 
 const conversation = await prisma.conversation.create({
     data: {
+      type: "SUPPORT",
       creatorId: user.id,
       subject: "Website support request",
       contactEmail,
@@ -173,8 +174,10 @@ async function getConversationAccess(conversationId: string, userId: string) {
   });
   const isStaff = Boolean(user?.staffRole);
 
-  // Staff can access support conversations (ADMIN, SUPER_ADMIN, SUPPORT, OPERATIONS_ADMIN can access all support tickets)
-  if (isStaff) {
+  // Staff can access SUPPORT conversations (ADMIN, SUPER_ADMIN, SUPPORT,
+  // OPERATIONS_ADMIN can access all support tickets). Private DIRECT chats
+  // between marketplace members are strictly participant-only regardless of role.
+  if (isStaff && conversation.type === "SUPPORT") {
     const isFullStaff =
       user?.staffRole === "ADMIN" ||
       user?.staffRole === "SUPER_ADMIN" ||
@@ -204,6 +207,7 @@ export async function createConversation(params: {
 
   const conversation = await prisma.conversation.create({
     data: {
+      type: "SUPPORT",
       creatorId: params.userId,
       subject,
       assignedStaffId: assignedStaff?.id ?? null,
@@ -294,6 +298,7 @@ export async function createDirectConversation(params: {
   // Check if an existing direct thread exists between these 2 users
   const existing = await prisma.conversation.findFirst({
     where: {
+      type: "DIRECT",
       AND: [
         { participants: { some: { userId: params.userId } } },
         { participants: { some: { userId: recipient.id } } },
@@ -335,6 +340,7 @@ export async function createDirectConversation(params: {
 
   const conversation = await prisma.conversation.create({
     data: {
+      type: "DIRECT",
       creatorId: params.userId,
       subject,
       participants: {
@@ -424,7 +430,7 @@ export async function listConversations(userId: string) {
       updatedAt: conversation.updatedAt,
       latestMessage,
       otherParticipant,
-      isSupport: Boolean(conversation.assignedStaffId),
+      isSupport: conversation.type === "SUPPORT",
       unread: Boolean(
         latestMessage &&
         latestMessage.senderId !== userId &&
@@ -600,8 +606,9 @@ export async function sendMessage(params: {
   // Real-time broadcast to conversation channel (for open active chat window)
   broadcastToConversation(conversation.id, "chat:message", createdMessage);
 
-  // Notify staff desk when a non-staff user messages on a support conversation
-  if (!isStaff) {
+  // Notify staff desk ONLY when a non-staff user messages on a SUPPORT conversation.
+  // Private DIRECT member-to-member chats must never be pushed to staff sockets.
+  if (!isStaff && conversation.type === "SUPPORT") {
     broadcastToStaff("chat:new_message", {
       ...createdMessage,
       conversationId: conversation.id,
@@ -653,7 +660,7 @@ export async function generateSmartReplies(params: {
     select: { role: true, staffRole: true },
   });
   const userRole = user?.role || "CLIENT";
-  const isSupport = conversation.assignedStaffId !== null;
+  const isSupport = conversation.type === "SUPPORT";
 
   const messages = await prisma.chatMessage.findMany({
     where: { conversationId: params.conversationId },
@@ -1115,7 +1122,7 @@ export async function listStaffConversations(params?: {
   const page = Math.max(1, params?.page || 1);
   const limit = Math.max(1, Math.min(100, params?.limit || 20));
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = { type: "SUPPORT" };
 
   if (params?.status && params.status !== "ALL") {
     where.status = params.status;
@@ -1197,6 +1204,7 @@ export async function setConversationStatus(params: {
     where: { id: params.conversationId },
   });
   if (!conversation) throw new ConversationNotFoundError();
+  if (conversation.type !== "SUPPORT") throw new ConversationAccessError();
   return prisma.conversation.update({
     where: { id: params.conversationId },
     data: {
@@ -1223,6 +1231,7 @@ export async function assignConversationToStaff(params: {
     where: { id: params.conversationId },
   });
   if (!conversation) throw new ConversationNotFoundError();
+  if (conversation.type !== "SUPPORT") throw new ConversationAccessError();
 
   const staff = await prisma.user.findUnique({
     where: { id: params.staffId },

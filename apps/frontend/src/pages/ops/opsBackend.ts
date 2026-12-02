@@ -390,6 +390,8 @@ export interface RawUserRow {
   ucid: string;
   email: string;
   phone: string;
+  firstName?: string | null;
+  lastName?: string | null;
   displayName: string | null;
   role: PrismaUserRole;
   staffRole: PrismaStaffRole | null;
@@ -404,6 +406,8 @@ export interface RawUserSummary {
     ucid?: string;
     email: string;
     phone: string;
+    firstName?: string | null;
+    lastName?: string | null;
     displayName: string | null;
     role?: PrismaUserRole;
     staffRole?: PrismaStaffRole | null;

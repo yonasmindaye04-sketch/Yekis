@@ -46,6 +46,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type TelegramBroadcastInput } from "../../api/client";
+import { resolveMemberDisplayName } from "../../lib/memberDisplayName";
 import type { ListFetchParams } from "./opsList";
 import type {
   ActivityEvent,
@@ -429,12 +430,12 @@ export const withContractDetail = (row: Contract, d: RawContractDetail): Contrac
   disputes: (d.disputes ?? []).map((x) => ({ cat: x.category, stage: x.stage })),
 });
 
-const toUser = (r: RawUserRow): User => ({
+export const toUser = (r: RawUserRow): User => ({
   id: r.id,
   ucid: r.ucid,
   email: r.email,
   phone: r.phone,
-  name: r.displayName ?? "",
+  name: resolveMemberDisplayName(r),
   role: r.role,
   kyc: kycState(r.cachedKycStatus),
   created: r.createdAt,
@@ -450,7 +451,7 @@ export const withUserDetail = (row: User, d: RawUserSummary): User => ({
   ucid: d.user?.ucid ?? row.ucid,
   email: d.user?.email ?? row.email,
   phone: d.user?.phone ?? row.phone,
-  name: d.user?.displayName ?? row.name,
+  name: (d.user ? resolveMemberDisplayName(d.user) : "") || row.name,
   role: d.user?.role ?? row.role,
   suspended: d.user?.isSuspended ?? row.suspended,
   wallet: d.walletBalance ?? 0,

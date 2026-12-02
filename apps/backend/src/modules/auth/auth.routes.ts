@@ -24,6 +24,7 @@ import {
 } from "./auth.service.js";
 import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
+import { resolveUserDisplayName } from "../../lib/userDisplayName.js";
 import { env } from "../../config/env.js";
 import { requireAuth, requireFreshAuth, type AuthedRequest } from "../../middleware/auth.js";
 import {
@@ -77,6 +78,12 @@ const loginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "TOO_MANY_LOGIN_ATTEMPTS" },
+  // Only *failed* attempts are an attack. Counting successful sign-ins locked
+  // people out of their own accounts with the correct password: switching
+  // between the four demo roles, or signing back in after a reload, spent the
+  // whole 10-request budget and the API then answered 429 until the window
+  // expired. Failed attempts are still capped at 10 per 15 minutes per IP.
+  skipSuccessfulRequests: true,
 });
 
 const passwordResetRequestLimiter = rateLimit({
@@ -855,7 +862,10 @@ authRouter.get("/me", requireAuth, async (req: AuthedRequest, res) => {
     },
   });
   if (!user) return res.status(404).json({ error: "USER_NOT_FOUND" });
-  return res.json(user);
+  return res.json({
+    ...user,
+    displayName: resolveUserDisplayName(user),
+  });
 });
 
 /**

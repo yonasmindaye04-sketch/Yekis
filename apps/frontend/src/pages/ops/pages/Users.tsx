@@ -170,11 +170,11 @@ export default function UsersPage() {
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
             <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
               <div className="avatar" style={{ width: 52, height: 52, fontSize: 16 }}>
-                {(detail.name || detail.email).slice(0, 2).toUpperCase()}
+                {(detail.name.trim() || detail.email).slice(0, 2).toUpperCase()}
               </div>
               <div>
                 <div style={{ fontSize: 10.5, fontWeight: 800, color: "var(--ops-text-3)", textTransform: "uppercase", letterSpacing: ".08em" }}>User Profile</div>
-                <h2 style={{ fontSize: 20, margin: "3px 0 2px", letterSpacing: "-.02em", fontWeight: 800 }}>{detail.name || detail.email}</h2>
+                <h2 style={{ fontSize: 20, margin: "3px 0 2px", letterSpacing: "-.02em", fontWeight: 800 }}>{detail.name.trim() || detail.email}</h2>
                 <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>{detail.email} · {detail.phone} · <span className="mono">{detail.ucid}</span></div>
               </div>
             </div>
@@ -282,7 +282,7 @@ export default function UsersPage() {
         ) : (
           rows.map((u) => (
             <tr key={u.id} className="clickable" onClick={() => void openDetail(u.id)}>
-              <td><div className="cell-main">{u.name ?? u.email}</div><div className="cell-sub mono">{u.ucid}</div></td>
+              <td><div className="cell-main">{u.name.trim() || u.email}</div><div className="cell-sub mono">{u.ucid}</div></td>
               <td><div style={{ fontSize: 12.5 }}>{u.email}</div><div className="cell-sub">{u.phone}</div></td>
               <td><Pill s={u.role} /></td>
               <td><Pill s={u.kyc} /></td>

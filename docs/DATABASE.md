@@ -72,7 +72,7 @@ erDiagram
 | `DisputeEvidence` | Statement or staff mediation note tied to a dispute; tracks `submittedByRole` (`CLIENT`, `FREELANCER`, or staff role) and `isInternal` (staff-only notes excluded from party views and evidence bundles) |
 | `TransactionFlag` | AML/TMS rule result and staff review/STR metadata (includes `strDeadlineAt` — 24h STR SLA clock set at detection) |
 | `Notification` | User notification ledger and delivery metadata |
-| `Conversation` | Support thread with participant relations, `creatorId`, and `assignedStaffId` for scoped staff access; creator and auto-assigned staff are registered as participants upon ticket creation. Carries the SLA facts `firstRespondedAt` (staff's first reply) and `resolvedAt` (the ticket was closed) |
+| `Conversation` | Support or direct chat thread (`type`: `ConversationType` = `SUPPORT` \| `DIRECT`, default `SUPPORT`) with participant relations, `creatorId`, and `assignedStaffId` for scoped staff access; private `DIRECT` member threads are excluded from staff support queues, SLA clocks, and staff sockets. Carries `firstRespondedAt` (staff's first reply) and `resolvedAt` (ticket closed) |
 | `ConversationParticipant` | Junction table for `Conversation` ↔ `User` |
 | `ChatMessage` | Messages in a support `Conversation`; `origin` and `externalId` are generic provenance/idempotency markers |
 | `DirectThread` | 1-on-1 negotiation thread between a client and freelancer (optionally scoped to a job) |
@@ -202,6 +202,7 @@ All monetary values are integers in minor units. For ETB, `100` represents ETB 1
 | `20261202120000_add_dispute_evidence_role_and_visibility` | Adds `DisputeEvidence.submittedByRole` (default `'PARTY'`) and `DisputeEvidence.isInternal` (default `false`) so staff mediation notes track author role and stay hidden from dispute parties when internal |
 | `20261202140000_broadcast_channel_delivery` | Adds broadcast destinations: `sendToUsers` (default true), `channelTarget` (≤100), and the separate channel outcome (`channelStatus`, `channelMessageId`, `channelError`, `channelSentAt`) |
 | `20261202141000_broadcast_channel_message_id_text` | Stores `channelMessageId` as `VARCHAR(32)` rather than `BIGINT`; Telegram ids need no arithmetic and JSON serialisation must not meet a `BigInt` |
+| `20261202162000_add_conversation_type` | Adds `ConversationType` (`SUPPORT` \| `DIRECT`), `Conversation.type` (default `SUPPORT`), composite `(type, status)` / `(type, assignedStaffId)` indexes, and backfills existing 1-on-1 member chats (`assignedStaffId IS NULL`, `contactEmail IS NULL`, non-guest creator, `DIRECT_CONVERSATION_CREATED` audit or 2+ non-staff participants) to `'DIRECT'` |
 
 ### Re-runnable migrations
 

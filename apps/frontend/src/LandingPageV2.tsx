@@ -24,18 +24,24 @@ import {
   ShieldCheck,
   ArrowUp,
   ArrowUpRight,
+  ArrowRight,
   Award,
   WalletCards,
+  Code2,
+  Palette,
+  Megaphone,
+  FileText,
 } from "lucide-react";
 import { LandingSupportChat } from "./components/LandingSupportChat";
 import { HandWrittenTitle } from "./components/HandWrittenTitle";
 import { ProximityPopTitle } from "./components/ProximityPopTitle";
-import { events } from "./analytics";
 import { useI18n } from "./i18n";
 import { FooterV2 } from "./MarketingFooter";
 import {
   ESCROW_STEP_ROWS_BY_LANG,
+  EXPERTISE_COPY,
   LANDING_V2_EXTRA,
+  type ExpertiseCardId,
 } from "./landingV2Copy";
 import "./landing-v2.css";
 
@@ -517,6 +523,7 @@ function EscrowSection() {
 
   const isCard =
     typeof window !== "undefined" &&
+    typeof window.location?.search === "string" &&
     new URLSearchParams(window.location.search).has("card");
 
   /* Shrink each step word just enough to fit the column, so "Approve",
@@ -781,616 +788,172 @@ function FeesSection() {
 }
 
 /* ─────────────────────────────────────────────────
-   Categories — pinned editorial card stack
+   Categories — 4 old-style cards entering from 4 directions
+   in a single 2x2 grid + fast Let's Build outro below
    ───────────────────────────────────────────────── */
-const STK_Y_OFFSET = 3.2;
-const STK_SCALE_STEP = 0.06;
-const STK_ENTER_Y = 62;
-const STK_ENTER_RX = -16;
-const STK_ENTER_SCALE = 0.88;
-const STK_CARD_MS = 950;
-const STK_STAGGER_MS = 110;
-const STK_TILT_X = 2.6;
-const STK_TILT_Y = 3.4;
-const STK_VEL_KICK = 240;
-const STK_VEL_MAX = 6;
-const STK_PARALLAX = 7;
-const STK_CARD_LOOP_MS = 7000;
-const STK_CARD_REVEAL_MS = 6000;
-
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const clamp = (v: number, lo: number, hi: number) =>
-  v < lo ? lo : v > hi ? hi : v;
-const easeOutExpo = (t: number) => {
-  const c = clamp(t, 0, 1);
-  return c >= 1 ? 1 : 1 - Math.pow(2, -10 * c);
+const STK_ICON_MAP: Record<ExpertiseCardId, React.ReactNode> = {
+  "engineering-data": <Code2 strokeWidth={1.35} aria-hidden="true" />,
+  "design-creative": <Palette strokeWidth={1.35} aria-hidden="true" />,
+  "marketing-growth": <Megaphone strokeWidth={1.35} aria-hidden="true" />,
+  "content-language": <FileText strokeWidth={1.35} aria-hidden="true" />,
 };
 
 function CategoriesSection({ onStart }: { onStart: (m: "login" | "register") => void }) {
   const { t, language } = useI18n();
+  const copy = EXPERTISE_COPY[language] ?? EXPERTISE_COPY.en;
   const extra = LANDING_V2_EXTRA[language] ?? LANDING_V2_EXTRA.en;
+
   const rootRef = useRef<HTMLElement>(null);
-  const cardRefs = useRef<(HTMLElement | null)[]>([]);
-  const copyRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const mediaRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const pinRef = useRef<HTMLElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
   const outroRef = useRef<HTMLElement>(null);
-  const catInView = useSectionVisible(rootRef, "240px 0px");
+  const catInView = useSectionVisible(rootRef, "200px 0px");
+  const [gridFallback, setGridFallback] = useState(false);
+  const [gridInView, setGridInView] = useState(false);
 
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [hudOn, setHudOn] = useState(false);
-  const [isReduced, setIsReduced] = useState(prefersReduced);
-
-  const isCard =
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).has("card");
-
-  const cards = useMemo(
-    () => [
-      {
-        num: "01",
-        category: "Engineering",
-        kicker: t.marketing.categories.c1Class || "01 / Engineering",
-        title1: t.marketing.categories.c1Title1 || "Web & App",
-        title2: t.marketing.categories.c1Title2 || "Development",
-        roles: t.marketing.categories.c1Roles || "148 open roles",
-        tag: t.marketing.categories.c1Tag || "Full\u2011stack \u00b7 Mobile \u00b7 API",
-        bg: "#123f36",
-        ac: "#5eead4",
-        glow: "rgba(94,234,212,.20)",
-        icon: (
-          <svg viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="16 18 22 12 16 6" />
-            <polyline points="8 6 2 12 8 18" />
-          </svg>
-        ),
-      },
-      {
-        num: "02",
-        category: "Design",
-        kicker: t.marketing.categories.c2Class || "02 / Design",
-        title1: t.marketing.categories.c2Title1 || "Graphic Design",
-        title2: t.marketing.categories.c2Title2 || "& Branding",
-        roles: t.marketing.categories.c2Roles || "96 open roles",
-        tag: t.marketing.categories.c2Tag || "Identity \u00b7 Print \u00b7 UI",
-        bg: "#332a5e",
-        ac: "#b7a4fb",
-        glow: "rgba(183,164,251,.20)",
-        icon: (
-          <svg viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="13.5" cy="6.5" r=".5" />
-            <circle cx="17.5" cy="10.5" r=".5" />
-            <circle cx="8.5" cy="7.5" r=".5" />
-            <circle cx="6.5" cy="12.5" r=".5" />
-            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C19.965 6.012 15.463 2 12 2z" />
-          </svg>
-        ),
-      },
-      {
-        num: "03",
-        category: "Marketing",
-        kicker: t.marketing.categories.c3Class || "03 / Marketing",
-        title1: t.marketing.categories.c3Title1 || "Digital",
-        title2: t.marketing.categories.c3Title2 || "Marketing",
-        roles: t.marketing.categories.c3Roles || "74 open roles",
-        tag: t.marketing.categories.c3Tag || "SEO \u00b7 Social \u00b7 Paid",
-        bg: "#3c4510",
-        ac: "#d3f16a",
-        glow: "rgba(211,241,106,.18)",
-        icon: (
-          <svg viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m3 11 18-5v12L3 14v-3z" />
-            <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
-          </svg>
-        ),
-      },
-      {
-        num: "04",
-        category: "Content",
-        kicker: t.marketing.categories.c4Class || "04 / Content",
-        title1: t.marketing.categories.c4Title1 || "Content &",
-        title2: t.marketing.categories.c4Title2 || "Copywriting",
-        roles: t.marketing.categories.c4Roles || "61 open roles",
-        tag: t.marketing.categories.c4Tag || "Editorial \u00b7 UX \u00b7 Scripts",
-        bg: "#0f3e3d",
-        ac: "#6ee7d8",
-        glow: "rgba(110,231,216,.20)",
-        icon: (
-          <svg viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m12 19 7-7 3 3-7 7-3-3z" />
-            <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
-            <path d="M2 2l7.586 7.586" />
-            <circle cx="11" cy="11" r="2" />
-          </svg>
-        ),
-      },
-      {
-        num: "05",
-        category: "Language",
-        kicker: t.marketing.categories.c5Class || "05 / Language",
-        title1: t.marketing.categories.c5Title1 || "Amharic / English",
-        title2: t.marketing.categories.c5Title2 || "Translation",
-        roles: t.marketing.categories.c5Roles || "53 open roles",
-        tag: t.marketing.categories.c5Tag || "Localisation \u00b7 Subtitling",
-        bg: "#401d52",
-        ac: "#e0aaff",
-        glow: "rgba(224,170,255,.20)",
-        icon: (
-          <svg viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m5 8 6 6" />
-            <path d="m4 14 6-6 2-3" />
-            <path d="M2 5h12" />
-            <path d="M7 2h1" />
-            <path d="m22 22-5-10-5 10" />
-            <path d="M14 18h6" />
-          </svg>
-        ),
-      },
-      {
-        num: "06",
-        category: "Data",
-        kicker: t.marketing.categories.c6Class || "06 / Data",
-        title1: t.marketing.categories.c6Title1 || "Data",
-        title2: t.marketing.categories.c6Title2 || "Processing",
-        roles: t.marketing.categories.c6Roles || "88 open roles",
-        tag: t.marketing.categories.c6Tag || "Annotation \u00b7 ETL \u00b7 QA",
-        bg: "#423610",
-        ac: "#fde047",
-        glow: "rgba(253,224,71,.18)",
-        icon: (
-          <svg viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
-            <ellipse cx="12" cy="5" rx="9" ry="3" />
-            <path d="M3 5v14a9 3 0 0 0 18 0V5" />
-            <path d="M3 12a9 3 0 0 0 18 0V5" />
-          </svg>
-        ),
-      },
-    ],
-    [t]
-  );
-
-  const total = cards.length;
-  const segment = 1 / Math.max(1, total - 1);
-
-  const goToCard = (i: number) => {
-    const wrap = wrapRef.current;
-    if (!wrap) return;
-    const wrapTop = wrap.getBoundingClientRect().top + window.scrollY;
-    const span = Math.max(1, wrap.offsetHeight - window.innerHeight);
-    const p = i >= total - 1 ? 1 : i === 0 ? 0 : Math.min(1, i * segment + 0.002);
-    window.scrollTo({
-      top: wrapTop + p * span,
-      behavior: prefersReduced() ? "auto" : "smooth",
-    });
-  };
-
+  // Scroll-driven animation runs natively via CSS `animation-timeline: view()`.
+  // When the browser lacks both `view()` and `animation-range: entry` (and reduced
+  // motion is off), fall back to an IntersectionObserver class toggle.
   useEffect(() => {
-    const reduced = prefersReduced();
-    setIsReduced(reduced);
+    const grid = gridRef.current;
+    if (!grid || typeof window === "undefined") return;
 
-    const wrap = wrapRef.current;
-    const pin = pinRef.current;
-    const stage = stageRef.current;
-    const outro = outroRef.current;
-    const cardEls = cardRefs.current.filter(Boolean) as HTMLElement[];
-    const copyEls = copyRefs.current.filter(Boolean) as HTMLElement[];
-    const mediaEls = mediaRefs.current.filter(Boolean) as HTMLElement[];
+    const noReducedMotion =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: no-preference)").matches
+        : true;
+    const supportsNativeViewTimeline =
+      typeof CSS !== "undefined" &&
+      typeof CSS.supports === "function" &&
+      CSS.supports("(animation-timeline: view()) and (animation-range: entry)");
 
-    if (!wrap || !pin || !stage || cardEls.length === 0) return;
+    if (!noReducedMotion || supportsNativeViewTimeline) return;
 
-    const introTotal = (total - 1) * STK_STAGGER_MS + STK_CARD_MS;
-    let wrapTop = 0;
-    let span = 1;
-    let pinLeft = 0;
-    let pinTop = 0;
-    let pinWidth = 1;
-    let pinHeight = 1;
-
-    const measure = () => {
-      wrapTop = wrap.getBoundingClientRect().top + window.scrollY;
-      span = Math.max(1, wrap.offsetHeight - window.innerHeight);
-      const pr = pin.getBoundingClientRect();
-      pinLeft = pr.left + window.scrollX;
-      pinTop = pr.top + window.scrollY;
-      pinWidth = Math.max(1, pr.width);
-      pinHeight = Math.max(1, pr.height);
-    };
-    measure();
-
-    let ro: ResizeObserver | null = null;
-    if ("ResizeObserver" in window) {
-      ro = new ResizeObserver(measure);
-      ro.observe(wrap);
-    }
-    window.addEventListener("resize", measure, { passive: true });
-
-    const deckPose = (
-      i: number,
-      p: number,
-      out: { y: number; rx: number; sc: number; t: number }
-    ) => {
-      const active = Math.min(Math.floor(p / segment), total - 1);
-      const segP = clamp((p - active * segment) / segment, 0, 1);
-      if (i < active) {
-        out.y = -250;
-        out.rx = 35;
-        out.sc = 1;
-        out.t = 1;
-        return active;
-      }
-      if (i === active) {
-        out.y = lerp(-50, -200, segP);
-        out.rx = lerp(0, 35, segP);
-        out.sc = 1;
-        out.t = segP;
-        return active;
-      }
-      const behind = i - active;
-      out.y = -50 + (behind - segP) * STK_Y_OFFSET;
-      out.rx = 0;
-      out.sc = 1 - (behind - segP) * STK_SCALE_STEP;
-      out.t = 0;
-      return active;
-    };
-
-    const pose = { y: 0, rx: 0, sc: 1, t: 0 };
-    const render = (p: number, elapsed: number) => {
-      let active = 0;
-      cardEls.forEach((card, i) => {
-        active = deckPose(i, p, pose);
-        const e =
-          elapsed >= introTotal
-            ? 1
-            : easeOutExpo((elapsed - i * STK_STAGGER_MS) / STK_CARD_MS);
-        const y = lerp(STK_ENTER_Y, pose.y, e);
-        const rx = lerp(STK_ENTER_RX, pose.rx, e);
-        const sc = lerp(STK_ENTER_SCALE, pose.sc, e);
-        card.style.opacity = clamp(e * 1.6, 0, 1).toFixed(3);
-        card.style.transform = `translate3d(-50%, ${y.toFixed(2)}%, 0) rotateX(${rx.toFixed(
-          2
-        )}deg) scale(${sc.toFixed(3)})`;
-        const tVal = pose.t * e;
-        if (copyEls[i]) {
-          copyEls[i].style.transform = `translate3d(0,${(tVal * -STK_PARALLAX).toFixed(2)}%,0)`;
-        }
-        if (mediaEls[i]) {
-          mediaEls[i].style.transform = `translate3d(0,${(tVal * STK_PARALLAX).toFixed(
-            2
-          )}%,0) scale(${(1 - tVal * 0.05).toFixed(3)})`;
-        }
-      });
-      return active;
-    };
-
-    let lastActive = -1;
-    let didHudOn = false;
-
-    const syncHud = (active: number) => {
-      if (active !== lastActive) {
-        lastActive = active;
-        setActiveIndex(active);
-      }
-    };
-
-    const progressFromScroll = () => clamp((window.scrollY - wrapTop) / span, 0, 1);
-
-    let outroIO: IntersectionObserver | null = null;
-    if (outro) {
-      if (reduced || isCard) {
-        outro.classList.add("is-active");
-      } else if ("IntersectionObserver" in window) {
-        outroIO = new IntersectionObserver(
-          (entries) => {
-            entries.forEach((en) => {
-              if (en.isIntersecting) {
-                outro.classList.add("is-active");
-              } else if (en.boundingClientRect.top > (window.innerHeight || 800)) {
-                outro.classList.remove("is-active");
-              }
-            });
-          },
-          { threshold: 0.15 }
-        );
-        outroIO.observe(outro);
-      } else {
-        outro.classList.add("is-active");
-      }
+    if (typeof IntersectionObserver === "undefined") {
+      setGridInView(true);
+      return;
     }
 
-    if (reduced) {
-      const staticRender = () => {
-        const p = isCard ? 0 : progressFromScroll();
-        const active = render(p, Infinity);
-        syncHud(active);
-        if (!didHudOn) {
-          didHudOn = true;
-          setHudOn(true);
-        }
-      };
-      staticRender();
-      if (!isCard) window.addEventListener("scroll", staticRender, { passive: true });
-      return () => {
-        window.removeEventListener("resize", measure);
-        if (!isCard) window.removeEventListener("scroll", staticRender);
-        if (ro) ro.disconnect();
-        if (outroIO) outroIO.disconnect();
-      };
+    setGridFallback(true);
+    const rect = grid.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.92 && rect.bottom > 0) {
+      setGridInView(true);
+      return;
     }
 
-    cardEls.forEach((c) => {
-      c.style.opacity = "0";
-    });
-
-    let tx = 0;
-    let ty = 0;
-    let sx = 0;
-    let sy = 0;
-    let isNear = true;
-    let raf = 0;
-
-    let introStarted = isCard || wrap.getBoundingClientRect().top <= window.innerHeight * 0.92;
-    let introStart = introStarted ? performance.now() : 0;
-
-    const cardStart = performance.now();
-    let lastP = progressFromScroll();
-    let lastRenderedP = -1;
-    let vel = 0;
-
-    const loop = (now: number) => {
-      raf = 0;
-      if (!isCard && !isNear) return;
-
-      if (!introStarted && window.scrollY + window.innerHeight * 0.95 >= wrapTop) {
-        introStarted = true;
-        introStart = now;
-      }
-
-      const elapsed = introStarted ? Math.max(0, now - introStart) : 0;
-      let p: number;
-      if (isCard) {
-        const loopT = ((now - cardStart) % STK_CARD_LOOP_MS) / STK_CARD_LOOP_MS;
-        const revealEnd = STK_CARD_REVEAL_MS / STK_CARD_LOOP_MS;
-        p = loopT < revealEnd ? loopT / revealEnd : 1;
-      } else {
-        p = progressFromScroll();
-      }
-
-      vel = lerp(vel, clamp((p - lastP) * STK_VEL_KICK, -STK_VEL_MAX, STK_VEL_MAX), 0.14);
-      lastP = p;
-      sx = lerp(sx, tx, 0.09);
-      sy = lerp(sy, ty, 0.09);
-
-      const tiltX = vel - sy * STK_TILT_X;
-      const tiltY = sx * STK_TILT_Y;
-      stage.style.transform = `rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg)`;
-
-      const introRunning = introStarted && elapsed < introTotal;
-      if (introRunning || Math.abs(p - lastRenderedP) > 1e-5) {
-        lastRenderedP = p;
-        const active = render(p, elapsed);
-        syncHud(active);
-      }
-
-      if (elapsed >= introTotal && !didHudOn) {
-        didHudOn = true;
-        setHudOn(true);
-      }
-
-      const settled =
-        !isCard &&
-        (!introStarted || elapsed >= introTotal) &&
-        Math.abs(vel) < 0.015 &&
-        Math.abs(sx - tx) < 0.002 &&
-        Math.abs(sy - ty) < 0.002 &&
-        Math.abs(p - progressFromScroll()) < 1e-5;
-
-      if (!settled) {
-        raf = requestAnimationFrame(loop);
-      } else {
-        vel = 0;
-        sx = tx;
-        sy = ty;
-        stage.style.transform = `rotateX(${(-sy * STK_TILT_X).toFixed(2)}deg) rotateY(${(
-          sx * STK_TILT_Y
-        ).toFixed(2)}deg)`;
-      }
-    };
-
-    const ensureLoop = () => {
-      if (!raf && (isCard || isNear)) {
-        raf = requestAnimationFrame(loop);
-      }
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      if (e.pointerType === "touch") return;
-      const pinViewportTop = pinTop - window.scrollY;
-      tx = ((e.clientX + window.scrollX - pinLeft) / pinWidth - 0.5) * 2;
-      ty = ((e.clientY - pinViewportTop) / pinHeight - 0.5) * 2;
-      ensureLoop();
-    };
-    const onPointerLeave = () => {
-      tx = 0;
-      ty = 0;
-      ensureLoop();
-    };
-
-    let wrapIO: IntersectionObserver | null = null;
-    if (!isCard && "IntersectionObserver" in window) {
-      wrapIO = new IntersectionObserver(
-        (entries) => {
-          for (const en of entries) {
-            isNear = en.isIntersecting;
-            if (en.isIntersecting) {
-              if (!introStarted) {
-                introStarted = true;
-                introStart = performance.now();
-              }
-              ensureLoop();
-            }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setGridInView(true);
+            observer.disconnect();
+            break;
           }
-        },
-        { rootMargin: "250px 0px", threshold: 0.01 }
-      );
-      wrapIO.observe(wrap);
+        }
+      },
+      { threshold: 0.14 }
+    );
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, []);
+
+  // Activate the "Let's Build" outro banner smoothly as it enters the viewport.
+  useEffect(() => {
+    const outro = outroRef.current;
+    if (!outro) return;
+    if (prefersReduced() || typeof IntersectionObserver === "undefined") {
+      outro.classList.add("is-active");
+      return;
     }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) outro.classList.add("is-active");
+        }
+      },
+      { threshold: 0.15 }
+    );
+    observer.observe(outro);
+    return () => observer.disconnect();
+  }, []);
 
-    const onScroll = () => ensureLoop();
-
-    if (!isCard) {
-      window.addEventListener("scroll", onScroll, { passive: true });
-      pin.addEventListener("pointermove", onPointerMove, { passive: true });
-      pin.addEventListener("pointerleave", onPointerLeave, { passive: true });
-    }
-
-    // Initial render so cards are positioned properly at current scroll offset
-    const initActive = render(lastP, introStarted ? 0 : 0);
-    syncHud(initActive);
-    if (isNear || isCard) ensureLoop();
-
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-      window.removeEventListener("resize", measure);
-      if (!isCard) {
-        window.removeEventListener("scroll", onScroll);
-        pin.removeEventListener("pointermove", onPointerMove);
-        pin.removeEventListener("pointerleave", onPointerLeave);
-      }
-      if (ro) ro.disconnect();
-      if (wrapIO) wrapIO.disconnect();
-      if (outroIO) outroIO.disconnect();
-    };
-  }, [isCard, segment, total]);
-
-  const outroWords = useMemo(
-    () => (t.marketing.categories.outroTitle || "Let's Build").split(" "),
-    [t.marketing.categories.outroTitle]
-  );
+  const outroWords = (copy.outroTitle || t.marketing.categories.outroTitle || "Let's Build")
+    .trim()
+    .split(/\s+/);
 
   return (
     <section
       ref={rootRef}
       className={`v2-section stk-root${catInView ? " v2-inview" : ""}`}
       id="categories"
-      aria-label={extra.categoriesAria}
+      aria-labelledby="stk-section-title"
     >
       <div className="v2-container stk-section-head">
         <Reveal delay={0.04}>
-          <h2 className="v2-sec-title">{t.marketing.categories.title}</h2>
+          <h2 className="v2-sec-title" id="stk-section-title">
+            {copy.title}
+          </h2>
         </Reveal>
         <Reveal delay={0.1}>
-          <p className="v2-sec-sub">{t.marketing.categories.subtitle}</p>
+          <p className="v2-sec-sub">{copy.subtitle}</p>
         </Reveal>
       </div>
 
-      <div id="stk-wrap" className="stk-wrap" ref={wrapRef}>
-        <section className="stk-pin" ref={pinRef} aria-label={extra.cardDeckAria}>
-          <div className="stk-stage" ref={stageRef}>
-            {cards.map((c, i) => {
-              const isActive = isReduced || activeIndex === i;
-              const categoryName = c.kicker.includes("/")
-                ? c.kicker.split("/").slice(1).join("/").trim()
-                : c.kicker;
-              return (
-                <article
-                  key={c.num}
-                  ref={(el) => {
-                    cardRefs.current[i] = el;
-                  }}
-                  className="stk-card"
-                  data-category={c.category}
-                  style={
-                    {
-                      background: c.bg,
-                      "--ac": c.ac,
-                      "--glow": c.glow,
-                      zIndex: total - i,
-                    } as React.CSSProperties
-                  }
-                  role="button"
-                  tabIndex={isActive ? 0 : -1}
-                  aria-hidden={isActive ? "false" : "true"}
-                  aria-label={extra.browseCategoryAria(categoryName, c.title1, c.title2)}
-                  onClick={() => onStart("register")}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onStart("register");
-                    }
-                  }}
-                >
-                  <div
-                    className="stk-col stk-copy"
-                    ref={(el) => {
-                      copyRefs.current[i] = el;
-                    }}
-                  >
-                    <div>
-                      <p className="k">{c.kicker}</p>
-                      <h2>
-                        {c.title1}
-                        <br />
-                        {c.title2}
-                      </h2>
-                    </div>
-                    <div className="row">
+      <div className="v2-container stk-stage-wrap">
+        <div
+          ref={gridRef}
+          className={`stk-grid${gridFallback ? " is-fallback" : ""}${gridInView ? " is-inview" : ""}`}
+        >
+          {copy.cards.map((c) => {
+            const categoryName = c.kicker.includes("/")
+              ? c.kicker.split("/").slice(1).join("/").trim()
+              : c.kicker;
+            return (
+              <article
+                key={c.id}
+                className={`stk-card stk-card--${c.corner}`}
+                data-category={c.id}
+                data-corner={c.corner}
+                style={
+                  {
+                    background: c.bg,
+                    "--ac": c.ac,
+                    "--glow": c.glow,
+                  } as React.CSSProperties
+                }
+              >
+                <div className="stk-col stk-copy">
+                  <div className="stk-copy-top">
+                    <p className="k">{c.kicker}</p>
+                    <h3>
+                      {c.title1}
+                      <br />
+                      {c.title2}
+                    </h3>
+                  </div>
+                  <div className="row">
+                    <div className="stk-meta-col">
+                      <span className="stk-budget">{c.budgetLine}</span>
                       <span className="roles">{c.roles}</span>
-                      <span className="chip" aria-hidden="true">
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M5 12h14" />
-                          <path d="m12 5 7 7-7 7" />
-                        </svg>
-                      </span>
                     </div>
+                    <button
+                      type="button"
+                      className="chip stk-card-trigger"
+                      aria-label={extra.browseCategoryAria(categoryName, c.title1, c.title2)}
+                      onClick={() => onStart("register")}
+                    >
+                      <ArrowRight size={16} aria-hidden="true" />
+                    </button>
                   </div>
-                  <div
-                    className="stk-col stk-media"
-                    ref={(el) => {
-                      mediaRefs.current[i] = el;
-                    }}
-                    aria-hidden="true"
-                  >
-                    <span className="tag">{c.tag}</span>
-                    <span className="ic">{c.icon}</span>
-                    <p className="num">{c.num}</p>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-
-          <div className={`stk-hud-right${hudOn ? " on" : ""}`}>
-            <nav className="stk-dots" aria-label={extra.jumpToCategoryAria}>
-              {cards.map((c, i) => {
-                const categoryName = c.kicker.includes("/")
-                  ? c.kicker.split("/").slice(1).join("/").trim()
-                  : c.kicker;
-                return (
-                  <button
-                    key={c.num}
-                    type="button"
-                    className="stk-dot"
-                    title={`${c.title1} ${c.title2}`}
-                    aria-label={extra.jumpToItemAria(categoryName)}
-                    aria-current={activeIndex === i ? "true" : undefined}
-                    onClick={() => goToCard(i)}
-                  />
-                );
-              })}
-            </nav>
-            <div className="stk-count" aria-live="polite">
-              <b>{String(activeIndex + 1).padStart(2, "0")}</b> / {String(total).padStart(2, "0")}
-            </div>
-          </div>
-        </section>
+                </div>
+                <div className="stk-col stk-media" aria-hidden="true">
+                  <span className="tag">{c.tag}</span>
+                  <span className="ic">{STK_ICON_MAP[c.id]}</span>
+                  <p className="num">{c.num}</p>
+                </div>
+              </article>
+            );
+          })}
+        </div>
       </div>
 
       <section
@@ -1402,10 +965,7 @@ function CategoriesSection({ onStart }: { onStart: (m: "login" | "register") => 
       >
         <div className="stk-outro-ambient" aria-hidden="true" />
 
-        <h1
-          className="stk-outro-title"
-          aria-label={t.marketing.categories.outroTitle || "Let's Build"}
-        >
+        <h2 className="stk-outro-title" aria-label={copy.outroTitle}>
           {outroWords.map((word, wi) => (
             <span key={`${word}-${wi}`} className="stk-word-wrap" aria-hidden="true">
               <span
@@ -1417,13 +977,13 @@ function CategoriesSection({ onStart }: { onStart: (m: "login" | "register") => 
               {wi < outroWords.length - 1 && <span className="stk-word-space">&nbsp;</span>}
             </span>
           ))}
-        </h1>
+        </h2>
 
         <div className="stk-load-bar" aria-hidden="true">
           <div className="stk-load-bar-fill" />
         </div>
 
-        <p className="stk-outro-sub">{t.marketing.categories.outroSubtitle}</p>
+        <p className="stk-outro-sub">{copy.outroSubtitle}</p>
 
         <div className="stk-cta-row">
           <button
@@ -1527,264 +1087,6 @@ function AboutSection({ onNavigate }: { onNavigate: (p: string) => void }) {
             </div>
           </div>
         </Reveal>
-      </div>
-    </section>
-  );
-}
-
-/* ─────────────────────────────────────────────────
-   FAQ
-───────────────────────────────────────────────── */
-function FAQSection({ onNavigate }: { onNavigate: (p: string) => void }) {
-  const { t } = useI18n();
-  const sectionRef = useRef<HTMLElement | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const faqVisible = useSectionVisible(sectionRef, "0px 0px", 0.12, true);
-  const faqInView = useSectionVisible(sectionRef, "160px 0px");
-
-  /* rows are flattened on the way in so one index drives the whole list —
-     the open state, the --i stagger and the filter all key off it */
-  const rows = useMemo(() => {
-    const groups = [
-      {
-        cat: t.marketing.faq.trustTitle,
-        items: [
-          { q: t.marketing.faq.q1, a: t.marketing.faq.a1 },
-          { q: t.marketing.faq.q2, a: t.marketing.faq.a2 },
-          { q: t.marketing.faq.q3, a: t.marketing.faq.a3 },
-        ],
-      },
-      {
-        cat: t.marketing.faq.startTitle,
-        items: [
-          { q: t.marketing.faq.q5, a: t.marketing.faq.a5 },
-          { q: t.marketing.faq.q7, a: t.marketing.faq.a7, link: "fees" },
-          { q: t.marketing.faq.q8, a: t.marketing.faq.a8 },
-        ],
-      },
-      {
-        cat: t.marketing.faq.paidTitle,
-        items: [
-          { q: t.marketing.faq.q9, a: t.marketing.faq.a9 },
-          { q: t.marketing.faq.q11, a: t.marketing.faq.a11 },
-        ],
-      },
-    ];
-    const out: {
-      key: string;
-      g: number;
-      cat?: string;
-      q?: string;
-      a?: string;
-      link?: string;
-    }[] = [];
-    groups.forEach((g, gi) => {
-      out.push({ key: `cat-${gi}`, g: gi, cat: g.cat });
-      g.items.forEach((it, ii) => {
-        out.push({ key: `q-${gi}-${ii}`, g: gi, q: it.q, a: it.a, link: it.link });
-      });
-    });
-    return out;
-  }, [t]);
-
-  const [openKey, setOpenKey] = useState<string | null>("q-0-0");
-  const [query, setQuery] = useState("");
-  const [tick, setTick] = useState(0);
-
-  const needle = query.trim().toLowerCase();
-  const matched = useMemo(
-    () =>
-      rows.filter((r) => {
-        if (r.cat) return false;
-        if (!needle) return true;
-        return `${r.q} ${r.a}`.toLowerCase().includes(needle);
-      }),
-    [rows, needle]
-  );
-  /* a category marker only rides along while its group still has a hit */
-  const visible = useMemo(() => {
-    const live = new Set(matched.map((r) => r.g));
-    return rows.filter((r) => (r.cat ? live.has(r.g) : matched.includes(r)));
-  }, [rows, matched]);
-  const shown = matched.length;
-
-  /* "/" focuses the filter from anywhere on the page */
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      const typing =
-        el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
-      if (e.key === "/" && !typing) {
-        e.preventDefault();
-        inputRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const toggle = (key: string, question: string) => {
-    if (openKey !== key) events.faqExpanded(question);
-    setOpenKey(openKey === key ? null : key);
-  };
-
-  /* every visible non-category row, numbered for the entrance stagger */
-  let i = 0;
-
-  return (
-    <section
-      className={`v2-faq${faqVisible ? " is-visible" : ""}${faqInView ? " v2-inview" : ""}`}
-      id="faq"
-      ref={sectionRef}
-      aria-labelledby="v2-faq-title"
-    >
-      {/* ambient motion layer */}
-      <div className="v2-faq-blobs" aria-hidden="true">
-        <span className="v2-faq-blob b1" />
-        <span className="v2-faq-blob b2" />
-        <span className="v2-faq-blob b3" />
-      </div>
-
-      <div className="v2-faq-leaves" aria-hidden="true">
-        <span className="v2-faq-leaf l1">
-          <svg width="22" height="30" viewBox="0 0 24 32">
-            <path d="M12 1C20 9 22 20 12 31C2 20 4 9 12 1Z" fill="var(--v2-primary)" opacity=".55" />
-            <path d="M12 6V27" stroke="var(--v2-primary-ink)" strokeWidth="1.2" opacity=".6" />
-          </svg>
-        </span>
-        <span className="v2-faq-leaf l2">
-          <svg width="16" height="22" viewBox="0 0 24 32">
-            <path d="M12 1C20 9 22 20 12 31C2 20 4 9 12 1Z" fill="var(--v2-primary)" opacity=".45" />
-          </svg>
-        </span>
-        <span className="v2-faq-leaf l3">
-          <svg width="20" height="27" viewBox="0 0 24 32">
-            <path d="M12 1C20 9 22 20 12 31C2 20 4 9 12 1Z" fill="var(--v2-primary)" opacity=".35" />
-            <path d="M12 6V27" stroke="var(--v2-bg2)" strokeWidth="1.1" opacity=".5" />
-          </svg>
-        </span>
-        <span className="v2-faq-leaf l4">
-          <svg width="14" height="19" viewBox="0 0 24 32">
-            <path d="M12 1C20 9 22 20 12 31C2 20 4 9 12 1Z" fill="var(--v2-primary)" opacity=".4" />
-          </svg>
-        </span>
-        <span className="v2-faq-leaf l5">
-          <svg width="18" height="25" viewBox="0 0 24 32">
-            <path d="M12 1C20 9 22 20 12 31C2 20 4 9 12 1Z" fill="var(--v2-primary)" opacity=".45" />
-            <path d="M12 6V27" stroke="var(--v2-primary-ink)" strokeWidth="1.1" opacity=".55" />
-          </svg>
-        </span>
-      </div>
-
-      <div className="v2-faq-card">
-        {/* LEFT : search + wordmark */}
-        <div className="v2-faq-left">
-          <div className="v2-faq-searchrow">
-            <svg className="v2-faq-lens" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="10.2" cy="10.2" r="7.2" />
-              <line x1="15.6" y1="15.6" x2="21.5" y2="21.5" />
-            </svg>
-            <label className="v2-faq-search">
-              <input
-                ref={inputRef}
-                type="search"
-                placeholder={t.marketing.faq.searchPlaceholder}
-                aria-label={t.marketing.faq.searchPlaceholder}
-                autoComplete="off"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setTick((n) => n + 1);
-                }}
-              />
-              <kbd>/</kbd>
-            </label>
-          </div>
-
-          <h2 className="v2-faq-title" id="v2-faq-title">
-            <span>F</span>
-            <span>A</span>
-            <span>Q</span>
-            <span className="v2-faq-dot" aria-hidden="true" />
-          </h2>
-
-          <p className="v2-faq-tag">{t.marketing.faq.subtitle}</p>
-
-          {/* arc divider */}
-          <div className="v2-faq-arcwrap" aria-hidden="true">
-            <svg viewBox="0 0 200 620" preserveAspectRatio="none">
-              <motion.path
-                d="M8 6 C 196 150, 196 470, 8 614"
-                initial={{ pathLength: prefersReduced() ? 1 : 0 }}
-                whileInView={{ pathLength: 1 }}
-                viewport={{ once: true, amount: 0.15 }}
-                transition={{ duration: 0.45, delay: 0.04, ease: EASE }}
-              />
-            </svg>
-            <span className="v2-faq-arcdot" />
-          </div>
-        </div>
-
-        {/* RIGHT : questions */}
-        <div className="v2-faq-right">
-          {shown === 0 ? (
-            <p className="v2-faq-empty" aria-live="polite">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 21v-8M12 13c0-4 3-7 7-7 0 4-3 7-7 7ZM12 13c0-4-3-7-7-7 0 4 3 7 7 7Z" />
-              </svg>
-              <br />
-              {t.marketing.faq.noResults}
-            </p>
-          ) : (
-            <ul className="v2-faq-list" key={tick}>
-              {visible.map((r) => {
-                if (r.cat) {
-                  return (
-                    <li key={r.key} className="v2-faq-cat" style={{ ["--i" as string]: i++ }}>
-                      <span className="v2-faq-catname">{r.cat}</span>
-                    </li>
-                  );
-                }
-                const isOpen = openKey === r.key;
-                return (
-                  <li
-                    key={r.key}
-                    className={isOpen ? "open" : ""}
-                    style={{ ["--i" as string]: i++ }}
-                  >
-                    <button
-                      className="v2-faq-q"
-                      aria-expanded={isOpen}
-                      onClick={() => toggle(r.key!, r.q!)}
-                    >
-                      <span>{r.q}</span>
-                      <span className="v2-faq-chip">
-                        <svg viewBox="0 0 14 14" aria-hidden="true">
-                          <path d="M7 2v10M3 8.5 7 12l4-3.5" />
-                        </svg>
-                      </span>
-                    </button>
-                    <div className="v2-faq-a">
-                      <div>
-                        <p>
-                          {r.a}
-                          {r.link === "fees" && (
-                            <button
-                              className="v2-faq-link"
-                              onClick={() => onNavigate("fees")}
-                            >
-                              {t.marketing.faq.viewFees}
-                            </button>
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
       </div>
     </section>
   );
@@ -2047,9 +1349,6 @@ export function LandingPageV2({ onStart, onNavigate }: LandingPageV2Props) {
 
       {/* About / Studio split */}
       <AboutSection onNavigate={onNavigate} />
-
-      {/* FAQ */}
-      <FAQSection onNavigate={onNavigate} />
 
       {/* Final CTA */}
       <FinalCTASection onStart={onStart} />

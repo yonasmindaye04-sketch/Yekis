@@ -1,23 +1,26 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { type Language, useI18n } from "./i18n";
 import { events } from "./analytics";
 import { openSupportChat } from "./components/supportChatEvents";
-import {
-  AnimatedCountUpStrip,
-  ScrollIlluminatedHeadline,
-  ScrollParallaxDiptych,
-  StickyScrollServicesStage,
-  StudioBreadcrumb,
-  type StickyStackItem,
-} from "./components/StudioScrollMotion";
+import { StudioBreadcrumb } from "./components/StudioScrollMotion";
 
 interface FAQPageProps {
   onNavigate?: (view: string) => void;
   onStart?: (mode: "login" | "register") => void;
 }
 
-type FAQCategoryId = "escrow" | "payouts" | "disputes" | "verification" | "tax";
+type FAQCategoryId =
+  | "getting-started"
+  | "escrow"
+  | "payouts"
+  | "disputes"
+  | "verification";
+
+type FAQActionTarget = {
+  page: "fees" | "case-studies" | "about";
+  label: Record<Language, string>;
+};
 
 interface FAQItem {
   id: string;
@@ -25,16 +28,9 @@ interface FAQItem {
   category: FAQCategoryId;
   question: Record<Language, string>;
   answer: Record<Language, string>;
-  goldHighlight: Record<Language, string>;
+  highlight: Record<Language, string>;
   slaMetric: Record<Language, string>;
-}
-
-interface FAQTopicService {
-  id: FAQCategoryId;
-  label: Record<Language, string>;
-  topChip: Record<Language, string>;
-  slaBadge: Record<Language, string>;
-  rows: { label: Record<Language, string>; badge: Record<Language, string> }[];
+  action?: FAQActionTarget;
 }
 
 interface SlaAssuranceItem {
@@ -47,184 +43,6 @@ interface SlaAssuranceItem {
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
-const FAQ_TOPICS: FAQTopicService[] = [
-  {
-    id: "escrow",
-    label: {
-      en: "Escrow Locks",
-      am: "የኤስክሮ ጥበቃ",
-      om: "Eegumsa Iskuuroo",
-      ti: "ሓለዋ ኤስክሮ",
-    },
-    topChip: {
-      en: "NBE ESCROW TRUST",
-      am: "የብሔራዊ ባንክ ኤስክሮ ጥበቃ",
-      om: "EEGUMSA ISKUUROO NBE",
-      ti: "ሓለዋ ኤስክሮ ብሄራዊ ባንኪ",
-    },
-    slaBadge: {
-      en: "100% RINGFENCED",
-      am: "100% የተጠበቀ",
-      om: "100% EEGAME",
-      ti: "100% ዝተሓለወ",
-    },
-    rows: [
-      {
-        label: { en: "SCOPE DEPOSIT", am: "የውል ተቀማጭ", om: "KUUSAA WALIIGALTEE", ti: "ተቐማጢ ውዕል" },
-        badge: { en: "100% LOCKED", am: "100% ተቆልፏል", om: "100% CUFAME", ti: "100% ተዓጽዩ" },
-      },
-      {
-        label: { en: "DELIVERY PROOF", am: "የማስረከቢያ ማስረጃ", om: "RAGAA RAAWWII", ti: "መረጋገጺ ርክክብ" },
-        badge: { en: "SHA-256", am: "SHA-256", om: "SHA-256", ti: "SHA-256" },
-      },
-      {
-        label: { en: "AUTO-RELEASE", am: "ራስ-ሰር ክፍያ መልቀቂያ", om: "GADHIISA OFUMAA", ti: "ብቐጥታ ዝፍኖ ክፍሊት" },
-        badge: { en: "120 HOURS", am: "120 ሰዓታት", om: "SA'AATII 120", ti: "120 ሰዓታት" },
-      },
-    ],
-  },
-  {
-    id: "payouts",
-    label: {
-      en: "Instant Payouts",
-      am: "ፈጣን ክፍያዎች",
-      om: "Kaffaltii Saffisaa",
-      ti: "ቅልጡፍ ክፍሊታት",
-    },
-    topChip: {
-      en: "TELEBIRR · CBE BIRR",
-      am: "ቴሌብር · ሲቢኢ ብር",
-      om: "TELEBIRR · CBE BIRR",
-      ti: "ቴሌብር · CBE ብር",
-    },
-    slaBadge: {
-      en: "< 45 SEC PAYOUT",
-      am: "< 45 ሰከንድ ክፍያ",
-      om: "< SEKONDII 45",
-      ti: "< 45 ካልኢት ክፍሊት",
-    },
-    rows: [
-      {
-        label: { en: "TELEBIRR WALLET", am: "የቴሌብር ዋሌት", om: "WALLET TELEBIRR", ti: "ዋሌት ቴሌብር" },
-        badge: { en: "< 45 SEC", am: "< 45 ሰከንድ", om: "< SEKONDII 45", ti: "< 45 ካልኢት" },
-      },
-      {
-        label: { en: "CBE BIRR / RTGS", am: "ሲቢኢ ብር / RTGS", om: "CBE BIRR / RTGS", ti: "CBE ብር / RTGS" },
-        badge: { en: "< 90 SEC", am: "< 90 ሰከንድ", om: "< SEKONDII 90", ti: "< 90 ካልኢት" },
-      },
-      {
-        label: { en: "M-PESA ETHIOPIA", am: "ኤም-ፔሳ ኢትዮጵያ", om: "M-PESA ITOOPHIYAA", ti: "M-PESA ኢትዮጵያ" },
-        badge: { en: "< 60 SEC", am: "< 60 ሰከንድ", om: "< SEKONDII 60", ti: "< 60 ካልኢት" },
-      },
-    ],
-  },
-  {
-    id: "disputes",
-    label: {
-      en: "48h Mediation",
-      am: "የ48 ሰዓት ሽምግልና",
-      om: "Araara Sa'aatii 48",
-      ti: "ዕርቂ 48 ሰዓት",
-    },
-    topChip: {
-      en: "ADDIS ABABA DESK",
-      am: "የአዲስ አበባ ቢሮ",
-      om: "WAAJJIRA FINFINNEE",
-      ti: "ቤት ጽሕፈት ኣዲስ ኣበባ",
-    },
-    slaBadge: {
-      en: "48H BINDING SLA",
-      am: "የ48 ሰዓት ውሳኔ",
-      om: "MURTOO SA'AATII 48",
-      ti: "ውሳነ 48 ሰዓት",
-    },
-    rows: [
-      {
-        label: { en: "ESCROW FREEZE", am: "ኤስክሮ ማገድ", om: "DHORKA ISKUUROO", ti: "ምእጋድ ኤስክሮ" },
-        badge: { en: "INSTANT", am: "ወዲያውኑ", om: "YEROO SANAA", ti: "ብኡንብኡ" },
-      },
-      {
-        label: { en: "EVIDENCE AUDIT", am: "የማስረጃ ምርመራ", om: "QORANNOO RAGAA", ti: "ምርመራ መርትዖ" },
-        badge: { en: "12 HOURS", am: "12 ሰዓታት", om: "SA'AATII 12", ti: "12 ሰዓታት" },
-      },
-      {
-        label: { en: "FINAL RULING", am: "የመጨረሻ ውሳኔ", om: "MURTOO XUMURAA", ti: "ናይ መወዳእታ ውሳነ" },
-        badge: { en: "48 HOURS", am: "48 ሰዓታት", om: "SA'AATII 48", ti: "48 ሰዓታት" },
-      },
-    ],
-  },
-  {
-    id: "verification",
-    label: {
-      en: "Fayda ID",
-      am: "ፋይዳ መታወቂያ",
-      om: "Eenyummaa Fayda",
-      ti: "መንነት ፋይዳ",
-    },
-    topChip: {
-      en: "BIOMETRIC & TIN",
-      am: "ባዮሜትሪክ እና TIN",
-      om: "BAAYOOMEETIRIKII & TIN",
-      ti: "ባዮሜትሪክን TINን",
-    },
-    slaBadge: {
-      en: "3-MIN KYC",
-      am: "3 ደቂቃ KYC",
-      om: "KYC DAQIIQAA 3",
-      ti: "3 ደቒቕ KYC",
-    },
-    rows: [
-      {
-        label: { en: "FAYDA / KEBELE", am: "ፋይዳ / ቀበሌ", om: "FAYDA / GANDA", ti: "ፋይዳ / ቀበሌ" },
-        badge: { en: "VERIFIED", am: "ተረጋግጧል", om: "MIRKANA'E", ti: "ተረጋጊጹ" },
-      },
-      {
-        label: { en: "PORTFOLIO VETTING", am: "የሥራ ናሙና ማረጋገጫ", om: "QORANNOO HOJII", ti: "ምርመራ ስራሕቲ" },
-        badge: { en: "AUDITED", am: "ተፈትሿል", om: "SAKATTA'AME", ti: "ተመርሚሩ" },
-      },
-      {
-        label: { en: "CORPORATE TIN", am: "የድርጅት TIN", om: "TIN DHAABBATA", ti: "TIN ትካል" },
-        badge: { en: "LICENSED", am: "ፈቃድ ያለው", om: "HAYYAMA QABA", ti: "ፍቓድ ዘለዎ" },
-      },
-    ],
-  },
-  {
-    id: "tax",
-    label: {
-      en: "ERCA Tax",
-      am: "የገቢዎች ታክስ",
-      om: "Gibira ERCA",
-      ti: "ግብሪ ERCA",
-    },
-    topChip: {
-      en: "FISCAL LEDGER",
-      am: "የታክስ መዝገብ",
-      om: "GALMEE GIBIRAA",
-      ti: "መዝገብ ግብሪ",
-    },
-    slaBadge: {
-      en: "AUDIT-READY PDF",
-      am: "ለኦዲት ዝግጁ PDF",
-      om: "PDF OODIITIIF QOPHAA'E",
-      ti: "ንኦዲት ድሉው PDF",
-    },
-    rows: [
-      {
-        label: { en: "ETHIOPIAN VAT", am: "የኢትዮጵያ ቫት", om: "VAT ITOOPHIYAA", ti: "ቫት ኢትዮጵያ" },
-        badge: { en: "15% AUTO", am: "15% በራስ-ሰር", om: "15% OFUMAA", ti: "15% ብቐጥታ" },
-      },
-      {
-        label: { en: "WITHHOLDING", am: "ዊዝሆልዲንግ", om: "GIBIRA QABAMU", ti: "ዝተሓዝ ግብሪ" },
-        badge: { en: "3% / 30% > 10K", am: "3% / 30% > 10ሺ", om: "3% / 30% > 10K", ti: "3% / 30% > 10ሽ" },
-      },
-      {
-        label: { en: "FINANCE EXPORT", am: "የፋይናንስ ኤክስፖርት", om: "ERGAA FAYINAANSII", ti: "ውጽኢት ፋይናንስ" },
-        badge: { en: "PDF + CSV", am: "PDF + CSV", om: "PDF + CSV", ti: "PDF + CSV" },
-      },
-    ],
-  },
-];
-
 const FAQ_ITEMS: FAQItem[] = [
   {
     id: "faq-escrow-work",
@@ -232,27 +50,36 @@ const FAQ_ITEMS: FAQItem[] = [
     category: "escrow",
     question: {
       en: "How does YeKis milestone escrow protect both clients and freelancers?",
-      am: "የYeKis ኤስክሮ ደንበኞችን እና ባለሙያዎችን እንዴት ይጠብቃል?",
+      am: "የYeKis የምዕራፍ ኤስክሮ ደንበኞችን እና ባለሙያዎችን እንዴት ይጠብቃል?",
       om: "Iskuuroon boqonnaa YeKis maamiltootaa fi ogeeyyii akkamitti eega?",
       ti: "ኤስክሮ ምዕራፋት YeKis ንዓማዊልን ክኢላታትን ከመይ ይሕሉ?",
     },
     answer: {
-      en: "Before work starts on any phase, the client funds that milestone in Ethiopian Birr (ETB). YeKis ringfences the capital in an audited escrow trust account and releases funds the moment deliverables are approved.",
-      am: "ሥራ ከመጀመሩ በፊት ደንበኛው ክፍያውን በብር ወደ ኤስክሮ ያስገባል። ሥራው በትክክል መጠናቀቁ ሲረጋገጥ ክፍያው ወዲያውኑ ይለቀቃል።",
-      om: "Hojiin kamiyyuu osoo hin jalqabin dura, maamilli boqonnaa sana Birrii Itoophiyaan (ETB) kuusaa iskuurootti kaffala. YeKis maallaqa kana herrega amanamaa keessatti eegee yeroo hojiin mirkanaa'u battalumatti gadhiisa.",
-      ti: "ስራሕ ቅድሚ ምጅማሩ ዓሚል ክፍሊት ብብር (ETB) ናብ ኤስክሮ የእቱ። YeKis ነቲ ገንዘብ ኣብ ዝተመርመረ ሕሳብ ሓልዩ፣ ስራሕ ምስ ጸደቐ ብኡንብኡ ይፍኖ።",
+      en: "Before work starts on any phase, the client funds that milestone in Ethiopian Birr (ETB). YeKis holds the funds separately from operating accounts and releases payment when deliverables are approved.",
+      am: "ሥራ ከመጀመሩ በፊት ደንበኛው ክፍያውን በኢትዮጵያ ብር ወደ ኤስክሮ ያስገባል። YeKis ገንዘቡን ለብቻው ጠብቆ ስራው ሲጸድቅ ወዲያውኑ ይለቀዋል።",
+      om: "Hojiin kamiyyuu osoo hin jalqabin dura, maamilli boqonnaa sana Birrii Itoophiyaan (ETB) kuusaa iskuurootti galcha. YeKis maallaqicha addatti eegee yeroo hojiin mirkanaa'u gadhiisa.",
+      ti: "ስራሕ ቅድሚ ምጅማሩ ዓሚል ክፍሊት ብብር (ETB) ናብ ኤስክሮ የእቱ። YeKis ነቲ ገንዘብ ተፈልዩ ሓልዩ፣ ስራሕ ምስ ጸደቐ ይፍንዎ።",
     },
-    goldHighlight: {
-      en: "Zero unpaid trial work · Zero deposit risk.",
-      am: "ያለ ክፍያ የሚባክን ድካም የለም · ቅድመ ክፍያ ተከፍሎ የሚጠፋ ሥራ የለም።",
-      om: "Hojii yaalii kaffaltii malee zeroo · Balaa kuusaa zeroo.",
-      ti: "ብዘይ ክፍሊት ዝባኽን ስራሕ የለን · ስግኣት ቅድመ ክፍሊት የለን።",
+    highlight: {
+      en: "Zero unpaid trial work and zero upfront deposit risk.",
+      am: "ያለ ክፍያ የሚባክን ድካም እና የቅድመ ክፍያ ስጋት የለም።",
+      om: "Hojii yaalii kaffaltii malee fi balaa kuusaa duraa hin qabu.",
+      ti: "ብዘይ ክፍሊት ዝባኽን ስራሕን ስግኣት ቅድመ ክፍሊትን የለን።",
     },
     slaMetric: {
       en: "100% ESCROW BACKED",
       am: "100% በኤስክሮ የተጠበቀ",
       om: "100% ISKUUROON EEGAME",
       ti: "100% ብኤስክሮ ዝተሓለወ",
+    },
+    action: {
+      page: "case-studies",
+      label: {
+        en: "See verified escrow case studies →",
+        am: "የተረጋገጡ የሥራ ምሳሌዎችን ይመልከቱ →",
+        om: "Qorannoowwan hojii mirkanaa'an ilaalaa →",
+        ti: "ዝተረጋገጹ ኣብነታት ስራሕ ርኣዩ →",
+      },
     },
   },
   {
@@ -266,16 +93,16 @@ const FAQ_ITEMS: FAQItem[] = [
       ti: "ዝተዛዘመ ስራሕ ምስ ኣረከብኩ ዓሚል ስቕ እንተበለ እንታይ ይኸውን?",
     },
     answer: {
-      en: "Uploading deliverables starts an automated 120-hour (5-business-day) review timer. If the client neither approves nor requests a scope-backed revision before the clock hits zero, 100% of the milestone releases automatically.",
-      am: "ሥራዎን እንዳስረከቡ የ120 ሰዓታት ቆጣሪ ይጀምራል። ደንበኛው ምላሽ ካልሰጠ ሲስተሙ ክፍያውን በራሱ ወደ ቦርሳዎ ይለቃል።",
-      om: "Faayiloota hojii erguun lakkooftuu sa'aatii 120 (guyyoota hojii 5) ofumaan jalqabsiisa. Maamilli sa'aatiin osoo hin xumuramin yoo hin mirkaneessine ykn sirreeffama hin gaafanne, kaffaltiin 100% ofumaan gadhiifama.",
-      ti: "ስራሕ ምስ ኣረከብኩም ናይ 120 ሰዓት (5 መዓልቲ ስራሕ) ቆጻሪ ይጅምር። ዓሚል ከይፈቐደ ወይ ሕጋዊ ምምሕያሽ ከይሓተተ ግዜኡ እንተኣኺሉ፣ 100% ክፍሊት ብቐጥታ ይፍኖ።",
+      en: "Uploading deliverables starts a 120-hour (5-business-day) review timer. If the client neither approves nor requests a scope-backed revision before the clock ends, 100% of the milestone releases automatically to your wallet.",
+      am: "ሥራዎን እንዳስረከቡ የ120 ሰዓታት (የ5 የሥራ ቀናት) የግምገማ ቆጣሪ ይጀምራል። ደንበኛው በጊዜው ምላሽ ካልሰጠ 100% ክፍያው በራስ-ሰር ወደ ዋሌትዎ ይለቀቃል።",
+      om: "Faayiloota hojii erguun lakkooftuu gamaaggamaa sa'aatii 120 (guyyoota hojii 5) jalqabsiisa. Maamilli yoo hin mirkaneessine ykn sirreeffama hin gaafanne, kaffaltiin 100% ofumaan gara boorsaa keessaniitti gadhiifama.",
+      ti: "ስራሕ ምስ ኣረከብኩም ናይ 120 ሰዓት (5 መዓልቲ ስራሕ) ቆጻሪ ግምገማ ይጅምር። ዓሚል ከይፈቐደ ወይ ምምሕያሽ ከይሓተተ እንተኣኺሉ፣ 100% ክፍሊት ብቐጥታ ናብ ዋሌትኩም ይፍኖ።",
     },
-    goldHighlight: {
-      en: "120-Hour Auto-Release Covenant.",
-      am: "የ120 ሰዓት አውቶማቲክ የክፍያ መልቀቂያ ዋስትና።",
-      om: "Waadaa Gadhiisa Ofumaa Sa'aatii 120.",
-      ti: "ውዕል ብቐጥታ መፍነዊ 120 ሰዓት።",
+    highlight: {
+      en: "120-Hour Auto-Release Covenant protects every delivered milestone.",
+      am: "የ120 ሰዓት ራስ-ሰር የክፍያ መልቀቂያ ዋስትና እያንዳንዱን ሥራ ይጠብቃል።",
+      om: "Waadaan Gadhiisa Ofumaa Sa'aatii 120 boqonnaa ergame hunda eega.",
+      ti: "ውዕል ብቐጥታ መፍነዊ 120 ሰዓት ንነፍሲ ወከፍ ዝተረከበ ስራሕ ይሕሉ።",
     },
     slaMetric: {
       en: "120H AUTO-RELEASE",
@@ -285,26 +112,122 @@ const FAQ_ITEMS: FAQItem[] = [
     },
   },
   {
-    id: "faq-payout-rails",
+    id: "faq-freelancer-disappears",
     num: "03",
-    category: "payouts",
+    category: "escrow",
     question: {
-      en: "Which Ethiopian payment methods are supported for funding and instant withdrawals?",
-      am: "ክፍያ ለመፈጸም እና ገንዘብ ለማውጣት የትኞቹ የኢትዮጵያ የክፍያ አማራጮች ይሠራሉ?",
-      om: "Kaffaltii galchuu fi baasiif tooftaaleen kaffaltii Itoophiyaa kamfaatu hojjeta?",
-      ti: "ክፍሊት ንምእታውን ብቕልጡፍ ንምውጻእን ኣየኖት መንገድታት ክፍሊት ኢትዮጵያ ይሰርሑ?",
+      en: "What if a freelancer stops responding after I fund a milestone?",
+      am: "ክፍያ ከፈጸምኩ በኋላ ባለሙያው ምላሽ ቢያቆምስ?",
+      om: "Ergan boqonnaa kaffalee booda ogeessi yoo deebii dhabe hoo?",
+      ti: "ክፍሊት ምስ ፈጸምኩ እቲ ክኢላ ድምጹ እንተኣጥፊኡኸ?",
     },
     answer: {
-      en: "YeKis natively integrates Telebirr, CBE Birr, Commercial Bank of Ethiopia RTGS, Awash Birr, Abyssinia, Dashen Amole, and M-Pesa Ethiopia in 100% native ETB.",
-      am: "ቴሌብር፣ ሲቢኢ ብር፣ የኢትዮጵያ ንግድ ባንክ፣ አዋሽ ብር፣ አቢሲኒያ ባንክ፣ አሞሌ እና ኤም-ፔሳ ኢትዮጵያ በሙሉ በቀጥታ ይሠራሉ።",
-      om: "YeKis Telebirr, CBE Birr, Baankii Daldala Itoophiyaa RTGS, Awash Birr, Abyssinia, Dashen Amole fi M-Pesa Itoophiyaa guutummaatti ETB dhaan walitti hidheera.",
-      ti: "YeKis ምስ ቴሌብር፣ CBE ብር፣ ባንኪ ንግዲ ኢትዮጵያ RTGS፣ ኣዋሽ ብር፣ ኣቢሲንያ፣ ዳሽን ኣሞሌን M-Pesa ኢትዮጵያን 100% ብብር ይሰርሕ።",
+      en: "Your funded capital remains locked in escrow and is never sent to the freelancer until work is approved. If a contractor becomes unresponsive, open a dispute from your contract workspace so our team can resolve it, including issuing a full refund.",
+      am: "ያስገቡት ገንዘብ ሥራው እስኪጸድቅ ድረስ በኤስክሮ ውስጥ ተይዞ ይቆያል እንጂ ለባለሙያው አይላክም። ባለሙያው ምላሽ ካቆመ ከውልዎ ገጽ ላይ ክርክር በመክፈት ሙሉ ገንዘብዎ እንዲመለስ ማድረግ ይችላሉ።",
+      om: "Maallaqni galchitan hanga hojiin mirkanaa'utti iskuuroo keessatti qabama malee gara ogeessaatti hin ergamu. Ogeessi yoo deebii dhabe, bakka waliigaltee irraa falmii banaa; gareen keenya deebisa guutuu dabalatee furmaata kenna.",
+      ti: "ዘእተኹምዎ ገንዘብ ስራሕ ክሳብ ዝጸድቕ ኣብ ኤስክሮ ተዓጽዩ ይጸንሕ እምበር ናብ ክኢላ ኣይልኣኽን። ክኢላ ምላሽ እንተኣቋሪጹ፣ ካብ መድረኽ ውዕልኩም ክትዕ ብምኽፋት ምሉእ ገንዘብኩም ክምለስ ይኽእል።",
     },
-    goldHighlight: {
-      en: "Median Telebirr & CBE Birr payout speed: 42 seconds.",
-      am: "በአማካይ በ42 ሰከንድ ውስጥ ወደ ቴሌብር ይገባል።",
-      om: "Saffisni giddugaleessaa kaffaltii Telebirr & CBE Birr: sekondii 42.",
-      ti: "ማእከላይ ፍጥነት ክፍሊት ቴሌብርን CBE ብርን፡ 42 ካልኢት።",
+    highlight: {
+      en: "Unapproved milestones remain 100% refundable through mediation.",
+      am: "ያልጸደቁ የሥራ ምዕራፎች በሽምግልና 100% ሊመለሱ ይችላሉ።",
+      om: "Boqonnaaleen hin mirkanaa'in karaa araaraan 100% deebi'uu danda'u.",
+      ti: "ዘይጸደቑ ምዕራፋት ብዕርቂ 100% ክምለሱ ይኽእሉ።",
+    },
+    slaMetric: {
+      en: "CLIENT REFUND GUARD",
+      am: "የደንበኛ ተመላሽ ጥበቃ",
+      om: "EEGUMSA DEEBISAA",
+      ti: "ሓለዋ ምምላስ ክፍሊት",
+    },
+  },
+  {
+    id: "faq-milestone-edits",
+    num: "04",
+    category: "escrow",
+    question: {
+      en: "Can we add new milestones or adjust scope mid-project without restarting?",
+      am: "ፕሮጀክቱ በመካከል ላይ እያለ አዲስ ምዕራፍ መጨመር ወይም ማስተካከል ይቻላል?",
+      om: "Piroojektii gidduutti boqonnaa haaraa dabaluu ykn daangaa hojii jijjiiruun ni danda'amaa?",
+      ti: "ፕሮጀክት ኣብ ማእከሉ ከሎ ሓድሽ ምዕራፍ ምውሳኽ ወይ ስፍሓት ስራሕ ምምዕርራይ ይከኣል ድዩ?",
+    },
+    answer: {
+      en: "Yes. Either party can propose an Addendum Milestone inside the active contract ledger. Once agreed and funded via Telebirr, CBE Birr, or bank transfer, the new tranche joins the active escrow timeline.",
+      am: "አዎ። ሁለቱም ወገኖች በንቁው ውል ውስጥ ተጨማሪ ምዕራፍ (Addendum Milestone) ማቅረብ ይችላሉ። ስምምነት ላይ ተደርሶ ክፍያው ሲፈጸም በቀጥታ ወደ ውሉ የኤስክሮ መስመር ይገባል።",
+      om: "Eeyyee. Gareen kamiyyuu galmee waliigaltee hojjechaa jiru keessatti boqonnaa dabalataa dhiyeessuu danda'a. Akkuma Telebirr ykn baankiin kaffalameen tarree iskuurootti makama.",
+      ti: "እወ። ዝኾነ ወገን ኣብ ውሽጢ ንጡፍ መዝገብ ውዕል ተወሳኺ ምዕራፍ ክሓትት ይኽእል። ብቴሌብር ወይ ባንኪ ምስ ተኸፍለ ናብ መስመር ኤስክሮ ይጽንበር።",
+    },
+    highlight: {
+      en: "Supports projects from 5,000 ETB sprints to 2M+ ETB rollouts.",
+      am: "ከ5,000 ብር እስከ 2 ሚሊዮን+ ብር ፕሮጀክቶችን በተለዋዋጭ ያስተናግዳል።",
+      om: "Piroojektoota ETB 5,000 irraa hanga ETB 2M+ oliitiif hojjeta.",
+      ti: "ካብ 5,000 ETB ክሳብ 2M+ ETB ንዝበጽሑ ፕሮጀክታት ይሰርሕ።",
+    },
+    slaMetric: {
+      en: "DYNAMIC ADDENDUMS",
+      am: "ተለዋዋጭ ማሻሻያዎች",
+      om: "DABALATA HARIIROO",
+      ti: "ተዓጻጻፊ ተወሳኺ ምዕራፍ",
+    },
+  },
+  {
+    id: "faq-fee-split",
+    num: "05",
+    category: "payouts",
+    question: {
+      en: "How much does YeKis charge, and are there any client deposit fees?",
+      am: "የYeKis የአገልግሎት ክፍያ ስንት ነው? ከደንበኞች የሚቆረጥ ክፍያ አለ?",
+      om: "Kaffaltiin tajaajilaa YeKis hammami? Maamila irraa kaffaltiin kuusaa jiraa?",
+      ti: "ክፍሊት ኣገልግሎት YeKis ክንደይ እዩ? ካብ ዓሚል ዝኽፈል ክፍሊት ኣሎ ድዩ?",
+    },
+    answer: {
+      en: "YeKis charges a flat 7% platform fee on released milestones and 0% client deposit fee. Freelancers keep 93% of every contract with zero monthly subscriptions or hidden bidding fees.",
+      am: "YeKis ከተለቀቀ የሥራ ምዕራፍ 7% የመድረክ ክፍያ ያስከፍላል፤ ከደንበኛው ግን 0% የቅድመ ክፍያ ይጠየቃል። ባለሙያዎች ያለምንም ወርሃዊ ክፍያ 93% ሙሉ በሙሉ ያገኛሉ።",
+      om: "YeKis boqonnaa gadhiifame irraa kaffaltii dhaabbataa 7% fudhata; maamila irraa kaffaltiin kuusaa 0% dha. Ogeeyyiin kaffaltii ji'aa tokko malee %93 ni argatu.",
+      ti: "YeKis ካብ ዝተፈነወ ምዕራፍ ስራሕ 7% ክፍሊት ይወስድ፤ ካብ ዓሚል ግን 0% ናይ ምእታው ክፍሊት እዩ። ክኢላታት ብዘይ ወርሓዊ ክፍሊት 93% ይረኽቡ።",
+    },
+    highlight: {
+      en: "0% client deposit fee and 93% freelancer take-home.",
+      am: "0% የደንበኛ ክፍያ እና 93% የባለሙያ የተጣራ ገቢ።",
+      om: "Kaffaltiin maamilaa 0% fi galiin ogeessaa 93% qulqulluu dha.",
+      ti: "0% ክፍሊት ዓሚልን 93% ጽሩይ እቶት ክኢላን።",
+    },
+    slaMetric: {
+      en: "0% CLIENT · 7% FEE",
+      am: "0% ደንበኛ · 7% ክፍያ",
+      om: "0% MAAMILA · 7% BAAY'INA",
+      ti: "0% ዓሚል · 7% ክፍሊት",
+    },
+    action: {
+      page: "fees",
+      label: {
+        en: "Open interactive Fee Calculator →",
+        am: "የክፍያ ማስያውን ይክፈቱ →",
+        om: "Herregaa kaffaltii bani →",
+        ti: "መስልሒ ክፍሊት ክፈቱ →",
+      },
+    },
+  },
+  {
+    id: "faq-payout-rails",
+    num: "06",
+    category: "payouts",
+    question: {
+      en: "Which Ethiopian payment methods are supported for funding and withdrawals?",
+      am: "ክፍያ ለመፈጸም እና ገንዘብ ለማውጣት የትኞቹ የኢትዮጵያ የክፍያ አማራጮች ይሠራሉ?",
+      om: "Kaffaltii galchuu fi baasiif tooftaaleen kaffaltii Itoophiyaa kamfaatu hojjeta?",
+      ti: "ክፍሊት ንምእታውን ንምውጻእን ኣየኖት መንገድታት ክፍሊት ኢትዮጵያ ይሰርሑ?",
+    },
+    answer: {
+      en: "YeKis supports Telebirr, CBE Birr, Commercial Bank of Ethiopia RTGS, Awash Birr, Bank of Abyssinia, Dashen Amole, and Safaricom M-Pesa Ethiopia in 100% native ETB.",
+      am: "YeKis ቴሌብር፣ ሲቢኢ ብር፣ የኢትዮጵያ ንግድ ባንክ (RTGS)፣ አዋሽ ብር፣ አቢሲኒያ ባንክ፣ ዳሽን አሞሌ እና ኤም-ፔሳ ኢትዮጵያን በሙሉ በብር ይደግፋል።",
+      om: "YeKis Telebirr, CBE Birr, Baankii Daldala Itoophiyaa RTGS, Awash Birr, Bankii Abyssinia, Dashen Amole fi Safaricom M-Pesa Itoophiyaa guutummaatti ETB dhaan ni deeggara.",
+      ti: "YeKis ቴሌብር፣ CBE ብር፣ ባንኪ ንግዲ ኢትዮጵያ RTGS፣ ኣዋሽ ብር፣ ባንኪ ኣቢሲንያ፣ ዳሽን ኣሞሌን M-Pesa ኢትዮጵያን 100% ብብር ይድግፍ።",
+    },
+    highlight: {
+      en: "Median Telebirr & CBE Birr settlement time is under 45 seconds.",
+      am: "የቴሌብር እና የCBE ብር ክፍያዎች በአማካይ ከ45 ሰከንድ ባነሰ ጊዜ ይደርሳሉ።",
+      om: "Yeroon giddugaleessaa kaffaltii Telebirr & CBE Birr sekondii 45 gadi.",
+      ti: "ማእከላይ ፍጥነት ክፍሊት ቴሌብርን CBE ብርን ትሕቲ 45 ካልኢት እዩ።",
     },
     slaMetric: {
       en: "< 45 SEC PAYOUT",
@@ -314,55 +237,55 @@ const FAQ_ITEMS: FAQItem[] = [
     },
   },
   {
-    id: "faq-fee-split",
-    num: "04",
+    id: "faq-withdrawal-rules",
+    num: "07",
     category: "payouts",
     question: {
-      en: "How much does YeKis charge compared to international freelance platforms?",
-      am: "የYeKis የአገልግሎት ክፍያ ከውጭ ፕላትፎርሞች አንጻር ምን ያህል ነው?",
-      om: "Kaffaltiin tajaajilaa YeKis waltajjiiwwan addunyaa biroo waliin yoo madaalamu hammami?",
-      ti: "ክፍሊት ኣገልግሎት YeKis ምስ ዓለምለኸ መድረኻት ስራሕ ክነጻጸር ከሎ ክንደይ እዩ?",
+      en: "When do released funds enter my wallet, and is there a minimum withdrawal?",
+      am: "የተለቀቀ ክፍያ መቼ ወደ ዋሌቴ ይገባል? ዝቅተኛ የማውጣት ገደብ አለ?",
+      om: "Maallaqni gadhiifame yoom boorsaa koo seena? Hangi baasuu xiqqaan jiraa?",
+      ti: "ዝተፈነወ ክፍሊት መዓስ ናብ ዋሌተይ ይኣቱ? ዝተሓተ ናይ ምውጻእ መጠን ኣሎ ድዩ?",
     },
     answer: {
-      en: "YeKis charges a flat 7% platform fee on released milestones and no client deposit fee. Freelancers keep 93% of every contract with zero monthly subscriptions.",
-      am: "YeKis ከተለቀቀ የሥራ ምዕራፍ 7% ክፍያ ያስከፍላል፤ ከደንበኛው ግን ምንም የቅድመ ክፍያ አይጠየቅም። ባለሙያዎች የውሉን 93% በሙሉ ያገኛሉ።",
-      om: "YeKis boqonnaa gadhiifame irraa kaffaltii dhaabbataa 7% fudhata; maamila irraa kaffaltiin kuusaa hin jiru. Ogeeyyiin kaffaltii ji'aa tokko malee %93 ni argatu.",
-      ti: "YeKis ካብ ዝተፈነወ ምዕራፍ ስራሕ 7% ክፍሊት ይወስድ፤ ካብ ዓሚል ግን ናይ ምእታው ክፍሊት የለን። ክኢላታት ብዘይ ወርሓዊ ክፍሊት 93% ይረኽቡ።",
+      en: "Funds move into your YeKis wallet the instant a client approves your milestone (or when the 120-hour review timer ends). Withdrawals require completed identity verification and carry a small minimum shown directly in your wallet before you confirm.",
+      am: "ደንበኛው ሥራዎን እንዳጸደቀ ወይም የ120 ሰዓት ገደብ ሲያልቅ ገንዘቡ ወዲያውኑ ወደ YeKis ዋሌትዎ ይገባል። ገንዘብ ለማውጣት የማንነት ማረጋገጫ ያስፈልጋል፤ ዝቅተኛው የማውጣት መጠንም ከማረጋገጥዎ በፊት በዋሌትዎ ላይ በግልጽ ይታያል።",
+      om: "Akkuma maamilli hojii keessan mirkaneesseen ykn yeroon sa'aatii 120 xumurameen maallaqni yeruma sana boorsaa YeKis keessanitti darba. Maallaqa baasuuf mirkaneessi eenyummaa ni barbaachisa; hangi xiqqaanis osoo hin mirkaneessin dura boorsaa keessatti mul'ata.",
+      ti: "ዓሚል ስራሕኩም ምስ ኣጽደቐ ወይ ናይ 120 ሰዓት ግዜ ምስ ተወድአ እቲ ገንዘብ ብኡንብኡ ናብ ዋሌት YeKis ይኣቱ። ንምውጻእ ምርግጋጽ መንነት የድሊ፤ ዝተሓተ መጠን ድማ ቅድሚ ምጽዳቕኩም ኣብ ዋሌት ይርአ።",
     },
-    goldHighlight: {
-      en: "Freelancers take home 93% of every ETB milestone.",
-      am: "ባለሙያዎች የድካማቸውን 93% ያለምንም ወርሃዊ ክፍያ ያገኛሉ።",
-      om: "Ogeeyyiin boqonnaa ETB hunda keessaa %93 mana isaanii fudhatu.",
-      ti: "ክኢላታት ካብ ነፍሲ ወከፍ ምዕራፍ ETB 93% ናብ ኢዶም ይወስዱ።",
+    highlight: {
+      en: "Exact payout fees and minimums are shown before every withdrawal.",
+      am: "ትክክለኛ የማውጫ ክፍያዎች እና ገደቦች ከእያንዳንዱ ግብይት በፊት ይታያሉ።",
+      om: "Kaffaltii fi hangi xiqqaan baasii hunda dura sirriitti mul'atu.",
+      ti: "ትኽክለኛ ክፍሊትን ዝተሓተ መጠንን ቅድሚ ነፍሲ ወከፍ ምውጻእ ይርአ።",
     },
     slaMetric: {
-      en: "93% TAKE-HOME",
-      am: "93% የተጣራ ገቢ",
-      om: "93% GALII QULQULLUU",
-      ti: "93% ጽሩይ እቶት",
+      en: "INSTANT WALLET CREDIT",
+      am: "ወዲያውኑ ወደ ዋሌት",
+      om: "KUUSAA BATTALAA",
+      ti: "ቅጽበታዊ ናብ ዋሌት",
     },
   },
   {
     id: "faq-dispute-sla",
-    num: "05",
+    num: "08",
     category: "disputes",
     question: {
-      en: "How does the 48-hour bilingual dispute mediation process work?",
+      en: "How does the 48-hour multilingual dispute mediation process work?",
       am: "የ48 ሰዓት የሽምግልና እና የዳኝነት ሂደት እንዴት ይሠራል?",
       om: "Adeemsi araara falmii sa'aatii 48 afaanoota hedduun akkamitti hojjeta?",
       ti: "ናይ 48 ሰዓት መስርሕ ዕርቂ ክትዕ ከመይ ይሰርሕ?",
     },
     answer: {
-      en: "Our Addis Ababa arbitration desk audits the signed milestone rubric, SHA-256 deliverable hashes, and workspace logs in Amharic and English, issuing a binding settlement within 48 hours.",
-      am: "የአዲስ አበባ የሽምግልና ቡድናችን ውሉን እና የተላኩ ፋይሎችን መርምሮ በ48 ሰዓት ውስጥ ውሳኔ ይሰጣል።",
-      om: "Gareen araara keenya Finfinnee waliigaltee mallattaa'e, haashii faayilii SHA-256 fi galmee hojii Afaan Oromoo, Amaaraa fi Ingiliffaan qoratee sa'aatii 48 keessatti murtoo kenna.",
-      ti: "ጉጅለ ዕርቅና ኣብ ኣዲስ ኣበባ ዝተፈረመ ውዕል፣ ሃሽ SHA-256ን መዝገብ ስራሕን መርሚሩ ኣብ ውሽጢ 48 ሰዓት ቀያዲ ውሳነ ይህብ።",
+      en: "First, parties have a short window to resolve scope notes directly. If unresolved, our Addis Ababa arbitration desk audits the signed milestone rubric, SHA-256 deliverable hashes, and workspace logs in Amharic and English, issuing a binding settlement within 48 hours.",
+      am: "በመጀመሪያ ሁለቱ ወገኖች በቀጥታ እንዲስማሙ ዕድል ይሰጣል። ካልተስማሙ የአዲስ አበባ የሽምግልና ቡድናችን የተፈረመውን ውል፣ የSHA-256 የፋይል ማረጋገጫ እና የውይይት መዝገቦችን በአማርኛና በእንግሊዝኛ መርምሮ በ48 ሰዓት ውስጥ ውሳኔ ይሰጣል።",
+      om: "Jalqaba gareewwan lamaan kallattiin akka waliigalan carraan ni kennama. Yoo hin furamne, waajjirri araara keenya Finfinnee waliigaltee mallattaa'e, haashii faayilii SHA-256 fi galmee hojii qoratee sa'aatii 48 keessatti murtoo kenna.",
+      ti: "መጀመርታ ክልቲኦም ወገናት ብቐጥታ ክሰማምዑ ይፍትኑ። እንተዘይተፈቲሑ፣ ጉጅለ ዕርቅና ኣብ ኣዲስ ኣበባ ዝተፈረመ ውዕል፣ ሃሽ SHA-256ን መዝገብ ስራሕን መርሚሩ ኣብ 48 ሰዓት ቀያዲ ውሳነ ይህብ።",
     },
-    goldHighlight: {
-      en: "99.4% dispute-free rate · 48h human resolution.",
-      am: "99.4% የሚሆኑ ሥራዎች በሰላም ይጠናቀቃሉ፤ ክርክሮች በ48 ሰዓት ይፈታሉ።",
-      om: "99.4% falmii malee xumurama · Furmaata namaan sa'aatii 48 keessatti.",
-      ti: "99.4% ብዘይ ክትዕ ይዛዘም · ኣብ 48 ሰዓት ብሰብ ይፍታሕ።",
+    highlight: {
+      en: "99.4% dispute-free contract completion with 48h human mediation.",
+      am: "99.4% የሚሆኑ ውሎች ያለ ክርክር ይጠናቀቃሉ፤ ክርክሮች በ48 ሰዓት ይፈታሉ።",
+      om: "99.4% waliigalteewwanii falmii malee xumuramu; murtoon namaan sa'aatii 48 keessatti kennama.",
+      ti: "99.4% ውዕላት ብዘይ ክትዕ ይዛዘሙ፤ ክትዓት ኣብ 48 ሰዓት ይፍትሑ።",
     },
     slaMetric: {
       en: "48H HUMAN REVIEW",
@@ -370,10 +293,86 @@ const FAQ_ITEMS: FAQItem[] = [
       om: "QORANNOO 48H",
       ti: "ገምጋም 48 ሰዓት",
     },
+    action: {
+      page: "case-studies",
+      label: {
+        en: "Inspect completed project dossiers →",
+        am: "የተጠናቀቁ ፕሮጀክቶችን ይመልከቱ →",
+        om: "Dookumentii piroojektoota xumuramanii ilaalaa →",
+        ti: "ዝተዛዘሙ ፕሮጀክታት ርኣዩ →",
+      },
+    },
+  },
+  {
+    id: "faq-getting-started",
+    num: "09",
+    category: "getting-started",
+    question: {
+      en: "How do I get started as a client or freelancer, and why is KYC required?",
+      am: "እንደ ደንበኛ ወይም ባለሙያ እንዴት እጀምራለሁ? የማንነት ማረጋገጫ (KYC) ለምን ያስፈልጋል?",
+      om: "Akka maamilaa ykn ogeessatti akkamittan jalqaba? Mirkaneessi eenyummaa (KYC) maaliif barbaachisa?",
+      ti: "ከም ዓሚል ወይ ክኢላ ከመይ እጅምር? ምርግጋጽ መንነት (KYC) ስለምንታይ የድሊ?",
+    },
+    answer: {
+      en: "Create an account as a Client, Freelancer, or Both, then complete quick identity verification (KYC). KYC protects both sides from impersonation and is required before posting jobs, submitting proposals, funding escrow, or withdrawing earnings.",
+      am: "እንደ ደንበኛ፣ ባለሙያ ወይም ሁለቱም አካውንት ይፍጠሩና ፈጣን የማንነት ማረጋገጫ (KYC) ያጠናቅቁ። KYC ሁለቱንም ወገኖች ከማጭበርበር ይጠብቃል፤ ሥራ ለመለጠፍ፣ ፕሮፖዛል ለመላክ፣ ኤስክሮ ለመሙላት እና ገንዘብ ለማውጣት ያስፈልጋል።",
+      om: "Akka Maamilaa, Ogeessaa ykn Lamaaniitti herrega banaatii mirkaneessa eenyummaa (KYC) saffisaa xumuraa. KYC gama lamaanuu ni eega; hojii maxxansuuf, yaada dhiyeessuuf, iskuuroo galchuu fi baasuuf dirqama.",
+      ti: "ከም ዓሚል፣ ክኢላ ወይ ክልቲኡ ሕሳብ ከፊትኩም ቅልጡፍ ምርግጋጽ መንነት (KYC) ወድኡ። KYC ንኽልቲኦም ወገናት ይሕሉ፤ ስራሕ ንምልጣፍ፣ ሕቶ ንምቕራብ፣ ኤስክሮ ንምምላእን ገንዘብ ንምውጻእን የድሊ።",
+    },
+    highlight: {
+      en: "One verified workspace supports hiring, freelancing, or both roles.",
+      am: "አንድ የተረጋገጠ አካውንት መቅጠርን፣ መሥራትን ወይም ሁለቱንም ያስችላል።",
+      om: "Herregni mirkanaa'e tokko qacaruu, hojjechuu ykn lamaanuu ni dandeessisa.",
+      ti: "ሓደ ዝተረጋገጸ ሕሳብ ንምቑጻር፣ ንምስራሕ ወይ ንኽልቲኡ የገልግል።",
+    },
+    slaMetric: {
+      en: "3-MIN ONBOARDING",
+      am: "የ3 ደቂቃ ምዝገባ",
+      om: "GALMEE DAQIIQAA 3",
+      ti: "ምዝገባ 3 ደቒቕ",
+    },
+    action: {
+      page: "about",
+      label: {
+        en: "Learn how YeKis works →",
+        am: "ስለ YeKis የበለጠ ይወቁ →",
+        om: "Waa'ee YeKis dabalataan baradhaa →",
+        ti: "ብዛዕባ YeKis ዝያዳ ፍለጡ →",
+      },
+    },
+  },
+  {
+    id: "faq-languages",
+    num: "10",
+    category: "getting-started",
+    question: {
+      en: "Can I use YeKis in Amharic, Afaan Oromoo, Tigrigna, or English?",
+      am: "YeKisን በአማርኛ፣ በኦሮምኛ፣ በትግርኛ ወይም በእንግሊዝኛ መጠቀም እችላለሁ?",
+      om: "YeKis Afaan Oromoo, Amaaraa, Tigriffaa yookiin Ingiliffaan fayyadamuu nan danda'aa?",
+      ti: "YeKis ብትግርኛ፣ ብኣምሓርኛ፣ ብኦሮምኛ ወይ ብእንግሊዝኛ ክጥቀመሉ ይኽእል ድየ?",
+    },
+    answer: {
+      en: "Yes. Every public page, workspace view, and checkout flow supports English, Amharic, Afaan Oromoo, and Tigrigna. Switch anytime using the language selector in the header or footer.",
+      am: "አዎ። ሁሉም የYeKis ገጾች እና የሥራ መድረኮች በእንግሊዝኛ፣ በአማርኛ፣ በኦሮምኛ እና በትግርኛ ይሠራሉ። በማንኛውም ጊዜ ከራስጌው ወይም ከግርጌው ቋንቋ መቀየር ይችላሉ።",
+      om: "Eeyyee. Fuulonni hundi fi bakki hojii Afaan Ingiliffaa, Amaaraa, Oromoo fi Tigriffaa ni deeggaru. Yeroo barbaaddanitti filannoo afaanii gubbaa ykn jala irraa jijjiiruu dandeessu.",
+      ti: "እወ። ኩሎም ገጻትን መድረኻት ስራሕን YeKis ብእንግሊዝኛ፣ ብኣምሓርኛ፣ ብኦሮምኛን ብትግርኛን ይሰርሑ። ኣብ ላዕሊ ወይ ታሕቲ ዘሎ መምረጺ ቋንቋ ብምጥቃም ኣብ ዝደለኹምዎ ግዜ ቀይሩ።",
+    },
+    highlight: {
+      en: "Full 4-language platform and multilingual support desk.",
+      am: "ሙሉ ባለ 4 ቋንቋ መድረክ እና የደንበኞች ድጋፍ።",
+      om: "Waltajjii afaan 4 guutuu fi deeggarsa afaanota hedduu.",
+      ti: "ምሉእ ብ4 ቋንቋታት ዝሰርሕ መድረኽን ደገፍ ዓማዊልን።",
+    },
+    slaMetric: {
+      en: "EN · አማ · OM · ትግ",
+      am: "EN · አማ · OM · ትግ",
+      om: "EN · አማ · OM · ትግ",
+      ti: "EN · አማ · OM · ትግ",
+    },
   },
   {
     id: "faq-fayda-kyc",
-    num: "06",
+    num: "11",
     category: "verification",
     question: {
       en: "Do I need a Fayda National ID or Trade License to join YeKis?",
@@ -382,80 +381,60 @@ const FAQ_ITEMS: FAQItem[] = [
       ti: "ኣብ YeKis ንምምዝጋብ ብሄራዊ መታወቂያ ፋይዳ ወይ ፍቓድ ንግዲ የድልየኒ ድዩ?",
     },
     answer: {
-      en: "Individuals verify in 3 minutes using Fayda National ID (FAN), Kebele ID, or Passport. Registered companies attach their TIN and Trade License for enterprise escrow limits.",
-      am: "የግል ባለሙያዎች በፋይዳ መታወቂያ፣ በቀበሌ መታወቂያ ወይም በፓስፖርት በ3 ደቂቃ መመዝገብ ይችላሉ።",
-      om: "Namoonni dhuunfaa Fayda (FAN), Waraqaa Ganda ykn Paaspoortiin daqiiqaa 3 keessatti mirkanaa'u. Dhaabbileen TIN fi Hayyama Daldalaa isaanii dhiyeessu.",
-      ti: "ውልቀ ሰባት ብፋይዳ (FAN)፣ መታወቂያ ቀበሌ ወይ ፓስፖርት ኣብ 3 ደቒቕ ይረጋገጹ። ትካላት ድማ TINን ፍቓድ ንግድን የቕርቡ።",
+      en: "Individuals verify using Fayda National ID (FAN), Kebele ID, or Passport. Most checks complete within minutes, while manual reviews can take up to 48 hours. Registered businesses can also attach their TIN and Trade License for higher limits.",
+      am: "የግል ተጠቃሚዎች በፋይዳ ብሔራዊ መታወቂያ (FAN)፣ በቀበሌ መታወቂያ ወይም በፓስፖርት ማረጋገጥ ይችላሉ። አብዛኛው በደቂቃዎች ሲጠናቀቅ የእጅ ግምገማ እስከ 48 ሰዓት ሊወስድ ይችላል። ድርጅቶች TIN እና የንግድ ፈቃድ ማያያዝ ይችላሉ።",
+      om: "Namoonni dhuunfaa Fayda (FAN), Waraqaa Ganda ykn Paaspoortiin mirkanaa'u. Hedduun daqiiqaa keessatti xumuramu; gamaaggamni harkaas hanga sa'aatii 48 fudhachuu danda'a. Dhaabbileen TIN fi Hayyama Daldalaa dhiyeessu.",
+      ti: "ውልቀ ሰባት ብፋይዳ (FAN)፣ መታወቂያ ቀበሌ ወይ ፓስፖርት ይረጋገጹ። መብዛሕትኡ ኣብ ደቓይቕ ይዛዘም፤ ብኢድ ዝምርመር ክሳብ 48 ሰዓት ክወስድ ይኽእል። ትካላት TINን ፍቓድ ንግድን ከተሓሕዛ ይኽእላ።",
     },
-    goldHighlight: {
-      en: "Verified badges boost proposal acceptance by 3.4×.",
-      am: "ማንነታቸው የተረጋገጠ ባለሙያዎች በ3.4 እጥፍ የበለጠ ሥራ ያገኛሉ።",
-      om: "Mallattoon mirkanaa'inaa fudhatama yaada hojii dachaa 3.4 dabala.",
-      ti: "ዝተረጋገጸ መለለዪ ተቐባልነት ሕቶ ስራሕ ብ3.4 ዕጽፊ የዕቢ።",
+    highlight: {
+      en: "Verified identity badges build immediate trust on proposals and briefs.",
+      am: "የተረጋገጠ ማንነት በፕሮፖዛሎች እና በሥራ ማስታወቂያዎች ላይ ፈጣን እምነት ይገነባል።",
+      om: "Mallattoon eenyummaa mirkanaa'e amanamummaa battalaa ijaara.",
+      ti: "ዝተረጋገጸ መለለዪ ኣብ ሕቶታት ስራሕን መላለዪን ቅጽበታዊ እምነት ይሃንጽ።",
     },
     slaMetric: {
-      en: "3-MIN KYC CHECK",
-      am: "የ3 ደቂቃ KYC ማረጋገጫ",
-      om: "QORANNOO KYC DAQIIQAA 3",
-      ti: "መረጋገጺ KYC 3 ደቒቕ",
+      en: "FAYDA & TIN KYC",
+      am: "ፋይዳ እና TIN KYC",
+      om: "KYC FAYDA & TIN",
+      ti: "ፋይዳን TINን KYC",
     },
   },
   {
     id: "faq-erca-tax",
-    num: "07",
-    category: "tax",
+    num: "12",
+    category: "verification",
     question: {
       en: "Does YeKis generate ERCA-compliant VAT and Withholding Tax certificates?",
-      am: "YeKis ለገቢዎች ሚኒስቴር የሚሆን የ15% ቫት እና የዊዝሆልዲንግ ታክስ ሰነድ ያዘጋጃል?",
+      am: "YeKis ለገቢዎች ሚኒስቴር (ERCA) የሚሆን የ15% ቫት እና የዊዝሆልዲንግ ታክስ ሰነድ ያዘጋጃል?",
       om: "YeKis waraqaa ragaa VAT fi Gibira Qabamu (Withholding Tax) ERCA waliin walsimu ni qopheessaa?",
       ti: "YeKis ምስ ERCA ዝሰማማዕ ወረቐት ቫትን ዝተሓዝ ግብርን (Withholding) የዳሉ ድዩ?",
     },
     answer: {
-      en: "Yes. Our fiscal engine automatically calculates optional 15% VAT and statutory withholding tax on contracts above 10,000 ETB — 3% where the freelancer holds a TIN, 30% where they do not — issuing downloadable PDFs.",
-      am: "አዎ! ሲስተሙ የ15% ቫት እና ከ10,000 ብር በላይ ለሆኑ ውሎች የዊዝሆልዲንግ ታክስ አስልቶ (TIN ላለው ባለሙያ 3%፣ ከሌለው 30%) ሕጋዊ የPDF ሰነድ ያዘጋጃል።",
-      om: "Eeyyee. Sirni herregaa keenya waliigaltee ETB 10,000 oliitiif VAT %15 fi gibira qabamu (ogeessa TIN qabuuf %3, kan hin qabneef %30) ofumaan herregee PDF qopheessa.",
-      ti: "እወ። ስርዓት ሕሳብና ልዕሊ 10,000 ETB ንዝኾኑ ውዕላት 15% ቫትን ሕጋዊ ዝተሓዝ ግብርን (TIN ንዘለዎ ክኢላ 3%፣ ንዘይብሉ 30%) ብቐጥታ ኣስሊሑ PDF ይፈጥር።",
+      en: "Yes. Our fiscal engine automatically calculates optional 15% VAT and statutory withholding tax on contracts above 10,000 ETB — 3% where the freelancer holds a TIN, 30% where they do not — issuing downloadable PDF invoices and vouchers.",
+      am: "አዎ። ሲስተሙ አማራጭ የ15% ቫት እና ከ10,000 ብር በላይ ለሆኑ ውሎች ሕጋዊ የዊዝሆልዲንግ ታክስ (TIN ላለው ባለሙያ 3%፣ ከሌለው 30%) አስልቶ የሚወርዱ የPDF ደረሰኞችን ያዘጋጃል።",
+      om: "Eeyyee. Sirni herregaa keenya waliigaltee ETB 10,000 oliitiif VAT %15 fi gibira qabamu (ogeessa TIN qabuuf %3, kan hin qabneef %30) ofumaan herregee nagahee PDF qopheessa.",
+      ti: "እወ። ስርዓት ሕሳብና ልዕሊ 10,000 ETB ንዝኾኑ ውዕላት 15% ቫትን ሕጋዊ ዝተሓዝ ግብርን (TIN ንዘለዎ ክኢላ 3%፣ ንዘይብሉ 30%) ብቐጥታ ኣስሊሑ PDF ደረሰኛት የዳሉ።",
     },
-    goldHighlight: {
-      en: "Instant ERCA tax invoices & withholding vouchers.",
-      am: "አውቶማቲክ የታክስ ሰነዶች የሂሳብ ክፍሎችን ጊዜ ይቆጥባሉ።",
-      om: "Nagahee gibiraa ERCA fi boochariiwwan battalaa.",
-      ti: "ቅጽበታዊ ደረሰኛት ግብሪ ERCAን ወረቐት ምስክርን።",
-    },
-    slaMetric: {
-      en: "ERCA COMPLIANT",
-      am: "ከERCA ጋር የሚጣጣም",
-      om: "ERCA WALIIN WALSIMA",
-      ti: "ምስ ERCA ዝሰማማዕ",
-    },
-  },
-  {
-    id: "faq-milestone-edits",
-    num: "08",
-    category: "escrow",
-    question: {
-      en: "Can we add new milestones or adjust scope mid-project without restarting?",
-      am: "ፕሮጀክቱ በመካከል ላይ እያለ አዲስ ምዕራፍ መጨመር ወይም ማስተካከል ይቻላል?",
-      om: "Piroojektii gidduutti boqonnaa haaraa dabaluu ykn daangaa hojii jijjiiruun ni danda'amaa?",
-      ti: "ፕሮጀክት ኣብ ማእከሉ ከሎ ሓድሽ ምዕራፍ ምውሳኽ ወይ ስፍሓት ስራሕ ምምዕርራይ ይከኣል ድዩ?",
-    },
-    answer: {
-      en: "Either party can propose an Addendum Milestone inside the active contract ledger. Once funded via Telebirr or bank transfer, the new tranche joins the escrow timeline.",
-      am: "በማንኛውም ጊዜ አዲስ የሥራ ምዕራፍ መጨመር ወይም ያልተጀመሩ ምዕራፎችን ማስተካከል ይቻላል።",
-      om: "Gareen kamiyyuu galmee waliigaltee hojjechaa jiru keessatti boqonnaa dabalataa dhiyeessuu danda'a. Akkuma Telebirr ykn baankiin kaffalameen tarree iskuurootti makama.",
-      ti: "ዝኾነ ወገን ኣብ ውሽጢ ንጡፍ መዝገብ ውዕል ተወሳኺ ምዕራፍ ክሓትት ይኽእል። ብቴሌብር ወይ ባንኪ ምስ ተኸፍለ ናብ መስመር ኤስክሮ ይጽንበር።",
-    },
-    goldHighlight: {
-      en: "Scales from 5,000 ETB sprints to 2M+ ETB rollouts.",
-      am: "ከ5,000 ብር እስከ 2 ሚሊዮን ብር ፕሮጀክቶች በተለዋዋጭ ይሠራል።",
-      om: "Piroojektoota ETB 5,000 irraa hanga ETB 2M+ oliitiif hojjeta.",
-      ti: "ካብ 5,000 ETB ክሳብ 2M+ ETB ንዝበጽሑ ፕሮጀክታት ይሰርሕ።",
+    highlight: {
+      en: "Audit-ready Ethiopian VAT & Withholding Tax PDF vouchers.",
+      am: "ለኦዲት ዝግጁ የሆኑ የኢትዮጵያ ቫት እና ዊዝሆልዲንግ ታክስ PDF ሰነዶች።",
+      om: "Nagaheewwan PDF VAT fi Gibira Qabamu Itoophiyaa oodiitiif qophaa'an.",
+      ti: "ንኦዲት ድሉዋት ዝኾኑ ናይ ኢትዮጵያ ቫትን ዝተሓዝ ግብርን PDF ሰነዳት።",
     },
     slaMetric: {
-      en: "DYNAMIC ADDENDUMS",
-      am: "ተለዋዋጭ ማሻሻያዎች",
-      om: "DABALATA HARIIROO",
-      ti: "ተዓጻጻፊ ተወሳኺ ምዕራፍ",
+      en: "15% VAT · 3% / 30% WHT",
+      am: "15% ቫት · 3% / 30% WHT",
+      om: "VAT 15% · WHT 3% / 30%",
+      ti: "15% ቫት · 3% / 30% WHT",
+    },
+    action: {
+      page: "fees",
+      label: {
+        en: "Preview VAT & Withholding in Fee Calculator →",
+        am: "ቫት እና ዊዝሆልዲንግን በክፍያ ማስያ ይመልከቱ →",
+        om: "Herregaa keessatti VAT fi WHT ilaalaa →",
+        ti: "ቫትን WHTን ኣብ መስልሒ ክፍሊት ርኣዩ →",
+      },
     },
   },
 ];
@@ -518,22 +497,22 @@ const SLA_ASSURANCES: SlaAssuranceItem[] = [
   {
     id: "sla-ringfence",
     name: {
-      en: "1:1 NBE Escrow Custody",
-      am: "1:1 የብሔራዊ ባንክ ኤስክሮ ጥበቃ",
-      om: "Eegumsa Iskuuroo NBE 1:1",
-      ti: "1:1 ሓለዋ ኤስክሮ ብሄራዊ ባንኪ",
+      en: "1:1 Escrow Custody",
+      am: "1:1 የኤስክሮ ጥበቃ",
+      om: "Eegumsa Iskuuroo 1:1",
+      ti: "1:1 ሓለዋ ኤስክሮ",
     },
     role: {
-      en: "CAPITAL RINGFENCING · ZERO REHYPOTHECATION",
-      am: "የገንዘብ ጥበቃ · ያልተነካ ተቀማጭ",
-      om: "EEGUMSA MAALLAQAA · QABIIYYEE QULQULLUU",
-      ti: "ሓለዋ ርእሰ-ማል · ዘይትንከፍ ተቐማጢ",
+      en: "CAPITAL RINGFENCING · SEGREGATED CUSTODY",
+      am: "የገንዘብ ጥበቃ · የተለየ የአደራ ሂሳብ",
+      om: "EEGUMSA MAALLAQAA · HERREGA QOPHAA",
+      ti: "ሓለዋ ርእሰ-ማል · ዝተፈልየ ሕሳብ",
     },
     quote: {
-      en: "Every Ethiopian Birr locked in a YeKis contract sits 1:1 in segregated commercial trust accounts—ready for instant Telebirr or CBE Birr settlement.",
+      en: "Every Ethiopian Birr locked in a YeKis contract sits 1:1 in segregated escrow accounts—ready for instant Telebirr or CBE Birr settlement.",
       am: "በYeKis ውል ውስጥ የተቀመጠ እያንዳንዱ ብር 1:1 በተለየ የባንክ የአደራ ሂሳብ ይጠበቃል—ለፈጣን የቴሌብር ወይም የCBE ብር ክፍያ ዝግጁ።",
       om: "Birriin Itoophiyaa waliigaltee YeKis keessatti qabame hundi 1:1 herrega amanamaa qophaa keessatti eegama—kaffaltii Telebirr ykn CBE Birr battalaaf qophii dha.",
-      ti: "ኣብ ውዕል YeKis ዝተዓጽወ ነፍሲ ወከፍ ብር 1:1 ኣብ ዝተፈልየ ናይ ሓደራ ሕሳብ ባንኪ ይሕሎ—ንቅልጡፍ ክፍሊት ቴሌብር ወይ CBE ብር ድሉው።",
+      ti: "ኣብ ውዕል YeKis ዝተዓጽወ ነፍሲ ወከፍ ብር 1:1 ኣብ ዝተፈልየ ናይ ሓደራ ሕሳብ ይሕሎ—ንቅልጡፍ ክፍሊት ቴሌብር ወይ CBE ብር ድሉው።",
     },
     metric: {
       en: "1:1 ETB RESERVE",
@@ -548,31 +527,29 @@ const FAQ_COPY: Record<
   Language,
   {
     home: string;
-    helpGovernance: string;
-    topicPrefix: string;
+    faqBreadcrumb: string;
     categoryLabels: Record<"all" | FAQCategoryId, string>;
-    feesTag: string;
-    feeSchedule: string;
-    legalTag: string;
-    terms: string;
+    categoryGroupAria: string;
     heroLine1: string;
     heroBrace: string;
-    heroLine2: string;
-    heroLeftPill: string;
-    heroRightPill: string;
-    scrollDown: string;
-    clarityBraceWord: string;
-    manifestoSegments: { text: string; highlight?: boolean }[];
+    heroSubtitle: string;
+    browseQuestionsBtn: string;
+    viewFeesBtn: string;
+    askSupportBtn: string;
+    questionsKicker: string;
+    questionsHeading: string;
+    searchLabel: string;
     searchPlaceholder: string;
     clear: string;
     pressSlash: string;
-    kpiEscrow: string;
-    kpiTelebirr: string;
-    kpiAutoRelease: string;
-    questionsKicker: string;
-    allTabPrefix: string;
-    inspectFeeCalculator: string;
-    topicsKicker: string;
+    expandAll: string;
+    collapseAll: string;
+    showingCount: (shown: number, total: number, categoryLabel?: string) => string;
+    emptyTitle: (query: string) => string;
+    emptyDescAll: string;
+    emptyDescFiltered: (categoryLabel: string) => string;
+    showAllMatchesBtn: (count: number) => string;
+    resetFiltersBtn: string;
     covenantsKicker: string;
     readDossiers: string;
     liveDeskKicker: string;
@@ -583,377 +560,224 @@ const FAQ_COPY: Record<
 > = {
   en: {
     home: "Home",
-    helpGovernance: "Help & Governance",
-    topicPrefix: "Topic ·",
+    faqBreadcrumb: "FAQ",
     categoryLabels: {
-      all: "ALL",
-      escrow: "ESCROW",
-      payouts: "PAYOUTS",
-      disputes: "DISPUTES",
-      verification: "FAYDA ID",
-      tax: "ERCA TAX",
+      all: "All",
+      "getting-started": "Getting Started",
+      escrow: "Escrow & Safety",
+      payouts: "Payouts & Fees",
+      disputes: "Disputes",
+      verification: "Fayda & Tax",
     },
-    feesTag: "FEES",
-    feeSchedule: "Fee Schedule",
-    legalTag: "LEGAL",
-    terms: "Terms",
-    heroLine1: "we make",
-    heroBrace: "{escrow}",
-    heroLine2: "clear before you start",
-    heroLeftPill: "{ Escrow Locks } ↗",
-    heroRightPill: "{ Instant Payouts } ↗",
-    scrollDown: "Scroll down ↓",
-    clarityBraceWord: "CLARITY",
-    manifestoSegments: [
-      { text: "Every rule in the YeKis ledger is engineered for" },
-      { text: "predictable ETB settlement", highlight: true },
-      { text: "—protecting talent and buyers alike." },
-    ],
-    searchPlaceholder: "Search Telebirr, 120h auto-release, Fayda ID, ERCA VAT...",
-    clear: "CLEAR",
-    pressSlash: "PRESS /",
-    kpiEscrow: "ESCROW RINGFENCED",
-    kpiTelebirr: "TELEBIRR PAYOUT",
-    kpiAutoRelease: "AUTO-RELEASE SLA",
-    questionsKicker: "QUESTIONS & CLAUSES",
-    allTabPrefix: "All",
-    inspectFeeCalculator: "Inspect interactive fee calculator ↗",
-    topicsKicker: "{ TOPICS }",
-    covenantsKicker: "COVENANTS",
-    readDossiers: "Read verified escrow dossiers ↗",
-    liveDeskKicker: "LIVE DESK",
-    outroTitle: "Let’s structure your first ETB milestone.",
+    categoryGroupAria: "Filter FAQ questions by topic",
+    heroLine1: "Frequently Asked",
+    heroBrace: "{Questions}",
+    heroSubtitle:
+      "Direct answers on milestone escrow, Telebirr & CBE Birr payouts, platform fees, Fayda verification, and 48-hour mediation.",
+    browseQuestionsBtn: "Browse questions ↓",
+    viewFeesBtn: "Fee Calculator ↗",
+    askSupportBtn: "Ask Support Desk ↗",
+    questionsKicker: "ANSWERS & CLAUSES",
+    questionsHeading: "Search or pick a topic",
+    searchLabel: "Search frequently asked questions",
+    searchPlaceholder: "Search Telebirr, 7% fee, 120h auto-release, Fayda ID, VAT...",
+    clear: "Clear",
+    pressSlash: "Press /",
+    expandAll: "Expand all answers",
+    collapseAll: "Collapse all answers",
+    showingCount: (shown, total, categoryLabel) =>
+      categoryLabel
+        ? `Showing ${shown} of ${total} questions in ${categoryLabel}`
+        : `Showing ${shown} of ${total} questions`,
+    emptyTitle: (query) =>
+      query.trim()
+        ? `No questions matched "${query.trim()}"`
+        : "No questions in this view",
+    emptyDescAll:
+      "Try keywords like escrow, Telebirr, 7% fee, Fayda, or ask our support desk directly.",
+    emptyDescFiltered: (categoryLabel) =>
+      `No matches were found inside "${categoryLabel}". You can check all topics or reset your search.`,
+    showAllMatchesBtn: (count) => `Show ${count} matches across all topics`,
+    resetFiltersBtn: "Clear search & show all",
+    covenantsKicker: "PLATFORM GUARANTEES",
+    readDossiers: "Read verified escrow case studies ↗",
+    liveDeskKicker: "LIVE SUPPORT DESK",
+    outroTitle: "Still have a question before starting?",
     askSupport: "Ask Support Desk ↗",
-    startContract: "Start Contract",
+    startContract: "Get Started",
   },
   am: {
     home: "መነሻ",
-    helpGovernance: "የእገዛ ማዕከል",
-    topicPrefix: "ምድብ ·",
+    faqBreadcrumb: "ተደጋጋሚ ጥያቄዎች",
     categoryLabels: {
       all: "ሁሉም",
-      escrow: "ኤስክሮ",
-      payouts: "ክፍያዎች",
+      "getting-started": "አጀማመር",
+      escrow: "ኤስክሮ እና ደህንነት",
+      payouts: "ክፍያዎች እና ዋጋ",
       disputes: "ሽምግልና",
-      verification: "ፋይዳ ID",
-      tax: "ታክስ",
+      verification: "ፋይዳ እና ታክስ",
     },
-    feesTag: "ክፍያ",
-    feeSchedule: "የክፍያ ማስያ",
-    legalTag: "ሕግ",
-    terms: "የአገልግሎት ውል",
-    heroLine1: "ኤስክሮን",
-    heroBrace: "{ግልጽ}",
-    heroLine2: "ከመጀመርዎ በፊት",
-    heroLeftPill: "{ ኤስክሮ } ↗",
-    heroRightPill: "{ ቴሌብር ክፍያ } ↗",
-    scrollDown: "ጥያቄዎችን ይመልከቱ ↓",
-    clarityBraceWord: "ግልጽነት",
-    manifestoSegments: [
-      { text: "የኢትዮጵያ የዲጂታል ሥራ ውሎች" },
-      { text: "ያለምንም ብዥታ እና በኤስክሮ ዋስትና", highlight: true },
-      { text: "እንዲፈጸሙ የተነደፉ ናቸው።" },
-    ],
-    searchPlaceholder: "ቴሌብር፣ ኤስክሮ፣ ፋይዳ ወይም ታክስ ይፈልጉ...",
+    categoryGroupAria: "ጥያቄዎችን በምድብ ያጣሩ",
+    heroLine1: "በተደጋጋሚ የሚጠየቁ",
+    heroBrace: "{ጥያቄዎች}",
+    heroSubtitle:
+      "ስለ ኤስክሮ ጥበቃ፣ ስለ ቴሌብር እና ሲቢኢ ብር ክፍያዎች፣ ስለ 7% ክፍያ፣ ስለ ፋይዳ ማረጋገጫ እና ስለ 48 ሰዓት ሽምግልና ቀጥተኛ መልሶች።",
+    browseQuestionsBtn: "ጥያቄዎችን ይመልከቱ ↓",
+    viewFeesBtn: "የክፍያ ማስያ ↗",
+    askSupportBtn: "ድጋፍ ይጠይቁ ↗",
+    questionsKicker: "ጥያቄዎች እና መልሶች",
+    questionsHeading: "ይፈልጉ ወይም ምድብ ይምረጡ",
+    searchLabel: "በተደጋጋሚ የሚጠየቁ ጥያቄዎችን ይፈልጉ",
+    searchPlaceholder: "ቴሌብር፣ 7% ክፍያ፣ 120 ሰዓት፣ ፋይዳ ወይም ቫት ይፈልጉ...",
     clear: "አጽዳ",
     pressSlash: "/ ይጫኑ",
-    kpiEscrow: "በኤስክሮ የተጠበቀ",
-    kpiTelebirr: "የቴሌብር ክፍያ",
-    kpiAutoRelease: "ራስ-ሰር ክፍያ ገደብ",
-    questionsKicker: "ተደጋጋሚ ጥያቄዎች",
-    allTabPrefix: "ሁሉም",
-    inspectFeeCalculator: "የክፍያ ማስያ ይመልከቱ ↗",
-    topicsKicker: "{ ዘርፎች }",
-    covenantsKicker: "ቃል ኪዳን",
-    readDossiers: "የተጠናቀቁ ፕሮጀክቶችን ይመልከቱ ↗",
-    liveDeskKicker: "ቀጥታ ድጋፍ",
-    outroTitle: "ከቡድናችን ጋር በቀጥታ ይወያዩ።",
-    askSupport: "የቀጥታ ድጋፍ ↗",
-    startContract: "ውል ይጀምሩ",
+    expandAll: "ሁሉንም መልሶች ክፈት",
+    collapseAll: "ሁሉንም መልሶች ዝጋ",
+    showingCount: (shown, total, categoryLabel) =>
+      categoryLabel
+        ? `በ"${categoryLabel}" ውስጥ ከ${total} ጥያቄዎች ${shown} እየታዩ ነው`
+        : `ከ${total} ጥያቄዎች ${shown} እየታዩ ነው`,
+    emptyTitle: (query) =>
+      query.trim()
+        ? `ለ"${query.trim()}" የሚዛመድ ጥያቄ አልተገኘም`
+        : "በዚህ ምድብ ውስጥ ጥያቄ የለም",
+    emptyDescAll:
+      "እንደ ኤስክሮ፣ ቴሌብር፣ 7% ክፍያ ወይም ፋይዳ ያሉ ቃላትን ይሞክሩ ወይም የድጋፍ ቡድናችንን ይጠይቁ።",
+    emptyDescFiltered: (categoryLabel) =>
+      `በ"${categoryLabel}" ውስጥ ምንም ውጤት አልተገኘም። ሁሉንም ምድቦች ማየት ወይም ፍለጋውን ማጽዳት ይችላሉ።`,
+    showAllMatchesBtn: (count) => `በሁሉም ምድቦች የተገኙ ${count} ውጤቶችን አሳይ`,
+    resetFiltersBtn: "ፍለጋውን አጽዳና ሁሉንም አሳይ",
+    covenantsKicker: "የመድረኩ ዋስትናዎች",
+    readDossiers: "የተረጋገጡ የሥራ ምሳሌዎችን ይመልከቱ ↗",
+    liveDeskKicker: "ቀጥታ የድጋፍ ቢሮ",
+    outroTitle: "ከመጀመርዎ በፊት ተጨማሪ ጥያቄ አለዎት?",
+    askSupport: "ድጋፍ ይጠይቁ ↗",
+    startContract: "አሁን ይጀምሩ",
   },
   om: {
     home: "Mana",
-    helpGovernance: "Gargaarsa & Seera",
-    topicPrefix: "Mata Duree ·",
+    faqBreadcrumb: "Gaaffilee",
     categoryLabels: {
-      all: "HUNDA",
-      escrow: "ISKUUROO",
-      payouts: "KAFFALTII",
-      disputes: "ARAARA",
-      verification: "FAYDA ID",
-      tax: "GIBIRA ERCA",
+      all: "Hunda",
+      "getting-started": "Jalqabuu",
+      escrow: "Iskuuroo & Nageenya",
+      payouts: "Kaffaltii & Gatii",
+      disputes: "Araara",
+      verification: "Fayda & Gibira",
     },
-    feesTag: "KAFFALTII",
-    feeSchedule: "Tarree Kaffaltii",
-    legalTag: "SEERA",
-    terms: "Waliigaltee",
-    heroLine1: "iskuuroo",
-    heroBrace: "{ifa}",
-    heroLine2: "osoo hin jalqabin goona",
-    heroLeftPill: "{ Eegumsa Iskuuroo } ↗",
-    heroRightPill: "{ Kaffaltii Saffisaa } ↗",
-    scrollDown: "Gaaffilee ilaali ↓",
-    clarityBraceWord: "IFTOOMINA",
-    manifestoSegments: [
-      { text: "Seerri galmee YeKis hundi kan qophaa'eef" },
-      { text: "kaffaltii ETB tilmaamamaa", highlight: true },
-      { text: "ogeeyyii fi maamiltoota eeguufidha." },
-    ],
-    searchPlaceholder: "Telebirr, sa'aatii 120, Fayda ID, ERCA VAT barbaadi...",
-    clear: "HAQI",
-    pressSlash: "/ TUQI",
-    kpiEscrow: "ISKUUROO EEGAME",
-    kpiTelebirr: "KAFFALTII TELEBIRR",
-    kpiAutoRelease: "YEROO GADHIISAA",
-    questionsKicker: "GAAFFILEE FI KEEWWATOOTA",
-    allTabPrefix: "Hunda",
-    inspectFeeCalculator: "Herregaa kaffaltii ilaali ↗",
-    topicsKicker: "{ MATA DUREEWWAN }",
-    covenantsKicker: "WAADAAWWAN",
-    readDossiers: "Piroojektoota mirkanaa'an dubbisi ↗",
+    categoryGroupAria: "Gaaffilee mata dureedhaan calali",
+    heroLine1: "Gaaffilee Yeroo Baay'ee",
+    heroBrace: "{Gaafataman}",
+    heroSubtitle:
+      "Deebii kallattii waa'ee iskuuroo boqonnaa, kaffaltii Telebirr fi CBE Birr, kaffaltii tajaajilaa 7%, mirkaneessa Fayda fi araara sa'aatii 48.",
+    browseQuestionsBtn: "Gaaffilee ilaali ↓",
+    viewFeesBtn: "Herregaa Kaffaltii ↗",
+    askSupportBtn: "Deeggarsa Gaafadhu ↗",
+    questionsKicker: "DEEBIIWWAN & SEERA",
+    questionsHeading: "Barbaadi ykn mata duree filadhu",
+    searchLabel: "Gaaffilee yeroo baay'ee gaafataman barbaadi",
+    searchPlaceholder: "Telebirr, kaffaltii 7%, sa'aatii 120, Fayda, VAT barbaadi...",
+    clear: "Haqi",
+    pressSlash: "/ tuqi",
+    expandAll: "Deebiiwwan hunda bani",
+    collapseAll: "Deebiiwwan hunda cufi",
+    showingCount: (shown, total, categoryLabel) =>
+      categoryLabel
+        ? `Mata duree ${categoryLabel} keessaa gaaffilee ${total} irraa ${shown} mul'ataa jiru`
+        : `Gaaffilee ${total} keessaa ${shown} mul'ataa jiru`,
+    emptyTitle: (query) =>
+      query.trim()
+        ? `Gaaffiin "${query.trim()}" waliin walsimu hin argamne`
+        : "Gaaffiin bakka kanatti hin jiru",
+    emptyDescAll:
+      "Jechoota akka iskuuroo, Telebirr, kaffaltii 7%, Fayda yaalaa yookiin deeggarsa keenya kallattiin gaafadhaa.",
+    emptyDescFiltered: (categoryLabel) =>
+      `Mata duree "${categoryLabel}" keessatti bu'aan hin argamne. Mata dureewwan hunda ilaaluu yookiin barbaacha haquu dandeessu.`,
+    showAllMatchesBtn: (count) => `Bu'aa ${count} mata duree hunda keessaa agarsiisi`,
+    resetFiltersBtn: "Barbaacha haqiitii hunda agarsiisi",
+    covenantsKicker: "WAADAAWWAN WALTAAJII",
+    readDossiers: "Qorannoowwan hojii mirkanaa'an dubbisi ↗",
     liveDeskKicker: "GARGAARSA KALLATTII",
-    outroTitle: "Boqonnaa ETB keessan jalqabaa haa qindeessinu.",
+    outroTitle: "Osoo hin jalqabin dura gaaffii biraa qabduu?",
     askSupport: "Deeggarsa Gaafadhu ↗",
-    startContract: "Waliigaltee Jalqabi",
+    startContract: "Amma Jalqabi",
   },
   ti: {
     home: "መበገሲ",
-    helpGovernance: "ሓገዝን ምምሕዳርን",
-    topicPrefix: "ዓውዲ ·",
+    faqBreadcrumb: "ሕቶታት",
     categoryLabels: {
       all: "ኩሉ",
-      escrow: "ኤስክሮ",
-      payouts: "ክፍሊታት",
+      "getting-started": "ምጅማር",
+      escrow: "ኤስክሮን ውሕስነትን",
+      payouts: "ክፍሊታትን ዋጋን",
       disputes: "ዕርቂ",
-      verification: "ፋይዳ ID",
-      tax: "ግብሪ ERCA",
+      verification: "ፋይዳን ግብርን",
     },
-    feesTag: "ክፍሊት",
-    feeSchedule: "መምርሒ ክፍሊት",
-    legalTag: "ሕጊ",
-    terms: "ውዕል ኣገልግሎት",
-    heroLine1: "ኤስክሮ",
-    heroBrace: "{ንጹር}",
-    heroLine2: "ቅድሚ ምጅማርኩም ንገብሮ",
-    heroLeftPill: "{ ሓለዋ ኤስክሮ } ↗",
-    heroRightPill: "{ ቅልጡፍ ክፍሊት } ↗",
-    scrollDown: "ንታሕቲ ውረድ ↓",
-    clarityBraceWord: "ንጹርነት",
-    manifestoSegments: [
-      { text: "ኣብ መዝገብ YeKis ዘሎ ነፍሲ ወከፍ ሕጊ" },
-      { text: "ንርጉጽ ክፍሊት ETB", highlight: true },
-      { text: "—ንኽኢላታትን ዓማዊልን ንምሕላው ዝተነድፈ እዩ።" },
-    ],
-    searchPlaceholder: "ቴሌብር፣ ኤስክሮ፣ ፋይዳ ወይ ግብሪ ድለ...",
+    categoryGroupAria: "ሕቶታት ብዓውዲ ፍለዩ",
+    heroLine1: "ብተደጋጋሚ ዝሕተቱ",
+    heroBrace: "{ሕቶታት}",
+    heroSubtitle:
+      "ብዛዕባ ኤስክሮ ምዕራፋት፣ ክፍሊት ቴሌብርን CBE ብርን፣ 7% ክፍሊት መድረኽ፣ ምርግጋጽ ፋይዳን ዕርቂ 48 ሰዓትን ቀጥታዊ መልስታት።",
+    browseQuestionsBtn: "ሕቶታት ርኣዩ ↓",
+    viewFeesBtn: "መስልሒ ክፍሊት ↗",
+    askSupportBtn: "ደገፍ ሕተቱ ↗",
+    questionsKicker: "መልስታትን ዓንቀጻትን",
+    questionsHeading: "ድለዩ ወይ ዓውዲ ምረጹ",
+    searchLabel: "ብተደጋጋሚ ዝሕተቱ ሕቶታት ድለዩ",
+    searchPlaceholder: "ቴሌብር፣ 7% ክፍሊት፣ 120 ሰዓት፣ ፋይዳ ወይ ቫት ድለዩ...",
     clear: "ኣጽሪ",
-    pressSlash: "/ ጠውቕ",
-    kpiEscrow: "ብኤስክሮ ዝተሓለወ",
-    kpiTelebirr: "ክፍሊት ቴሌብር",
-    kpiAutoRelease: "ብቐጥታ መፍነዊ ግዜ",
-    questionsKicker: "ሕቶታትን ዓንቀጻትን",
-    allTabPrefix: "ኩሉ",
-    inspectFeeCalculator: "መስልሒ ክፍሊት ርአ ↗",
-    topicsKicker: "{ ዓውድታት }",
-    covenantsKicker: "ውዕላት ሓለዋ",
-    readDossiers: "ዝተረጋገጹ ፕሮጀክታት ኣንብብ ↗",
+    pressSlash: "/ ጠውቑ",
+    expandAll: "ኩሎም መልስታት ክፈት",
+    collapseAll: "ኩሎም መልስታት ዕጾ",
+    showingCount: (shown, total, categoryLabel) =>
+      categoryLabel
+        ? `ኣብ "${categoryLabel}" ካብ ${total} ሕቶታት ${shown} ይርኣዩ ኣለዉ`
+        : `ካብ ${total} ሕቶታት ${shown} ይርኣዩ ኣለዉ`,
+    emptyTitle: (query) =>
+      query.trim()
+        ? `ምስ "${query.trim()}" ዝመሳሰል ሕቶ ኣይተረኽበን`
+        : "ኣብዚ ዓውዲ ሕቶ የለን",
+    emptyDescAll:
+      "ከም ኤስክሮ፣ ቴሌብር፣ 7% ክፍሊት ወይ ፋይዳ ዝኣመሰሉ ቃላት ፈትኑ ወይ ንጋንታ ደገፍና ብቐጥታ ሕተቱ።",
+    emptyDescFiltered: (categoryLabel) =>
+      `ኣብ "${categoryLabel}" ውጽኢት ኣይተረኽበን። ኩሎም ዓውድታት ክትርእዩ ወይ ምድላይ ከተጽርዩ ትኽእሉ።`,
+    showAllMatchesBtn: (count) => `ካብ ኩሎም ዓውድታት ${count} ውጽኢታት ኣርኢ`,
+    resetFiltersBtn: "ምድላይ ኣጽሪኻ ኩሉ ኣርኢ",
+    covenantsKicker: "ውዕላት ሓለዋ መድረኽ",
+    readDossiers: "ዝተረጋገጹ ኣብነታት ስራሕ ኣንብቡ ↗",
     liveDeskKicker: "ቀጥታዊ ደገፍ",
-    outroTitle: "ናይ መጀመርታ ምዕራፍ ETB ብሓባር ነዳሉ።",
-    askSupport: "ደገፍ ሕተት ↗",
-    startContract: "ውዕል ጀምር",
+    outroTitle: "ቅድሚ ምጅማርኩም ካልእ ሕቶ ኣለኩም ድዩ?",
+    askSupport: "ደገፍ ሕተቱ ↗",
+    startContract: "ሕጂ ጀምሩ",
   },
 };
 
-function TiltVisualSurface({
-  children,
-  className = "",
-  onClick,
-}: {
-  children: React.ReactNode;
-  className?: string;
-  onClick?: () => void;
-}) {
-  const [tilt, setTilt] = useState({ rotateX: 0, rotateY: 0, glareX: 50, glareY: 50, active: false });
+const CATEGORIES: ("all" | FAQCategoryId)[] = [
+  "all",
+  "getting-started",
+  "escrow",
+  "payouts",
+  "disputes",
+  "verification",
+];
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = (e.clientX - rect.left) / rect.width;
-    const py = (e.clientY - rect.top) / rect.height;
-    setTilt({
-      rotateX: (0.5 - py) * 11,
-      rotateY: (px - 0.5) * 11,
-      glareX: px * 100,
-      glareY: py * 100,
-      active: true,
-    });
-  };
-
-  return (
-    <motion.div
-      className={`${className} cs-tilt-surface`}
-      onClick={onClick}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={() => setTilt({ rotateX: 0, rotateY: 0, glareX: 50, glareY: 50, active: false })}
-      animate={{
-        rotateX: tilt.rotateX,
-        rotateY: tilt.rotateY,
-        scale: tilt.active ? 1.015 : 1,
-      }}
-      transition={{ type: "spring", stiffness: 260, damping: 22, mass: 0.6 }}
-      style={{ transformPerspective: 1100, transformStyle: "preserve-3d" }}
-    >
-      {children}
-      <div
-        className="cs-tilt-glare"
-        style={{
-          opacity: tilt.active ? 0.22 : 0,
-          background: `radial-gradient(circle at ${tilt.glareX}% ${tilt.glareY}%, rgba(255,255,255,0.55), transparent 58%)`,
-        }}
-      />
-    </motion.div>
-  );
-}
-
-function renderTopicArtwork(topicId: FAQCategoryId, variant: "hero-left" | "hero-right" | "fluted") {
-  const uid = `${topicId}-${variant}`;
-
-  if (topicId === "escrow" || variant === "hero-left") {
-    return (
-      <svg viewBox="0 0 600 420" className="cs-hero-art-svg" aria-hidden="true">
-        <defs>
-          <radialGradient id={`bg-${uid}`} cx="50%" cy="45%" r="70%">
-            <stop offset="0%" stopColor="#1b3c25" />
-            <stop offset="55%" stopColor="#0b1810" />
-            <stop offset="100%" stopColor="#050806" />
-          </radialGradient>
-          <linearGradient id={`em-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#9be564" />
-            <stop offset="50%" stopColor="#5fa032" />
-            <stop offset="100%" stopColor="#1e4618" />
-          </linearGradient>
-          <linearGradient id={`gold-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#ffe47a" />
-            <stop offset="100%" stopColor="#d99b00" />
-          </linearGradient>
-        </defs>
-        <rect width="600" height="420" fill={`url(#bg-${uid})`} />
-        <g opacity="0.2" stroke="#78c841" strokeWidth="1">
-          <circle cx="300" cy="210" r="165" fill="none" strokeDasharray="5 9" className="cs-svg-orbit" />
-          <circle cx="300" cy="210" r="122" fill="none" className="cs-svg-pulse" />
-        </g>
-        <g className="cs-svg-float">
-          <ellipse
-            cx="300"
-            cy="210"
-            rx="116"
-            ry="66"
-            transform="rotate(-24 300 210)"
-            fill="none"
-            stroke={`url(#em-${uid})`}
-            strokeWidth="26"
-          />
-          <ellipse
-            cx="300"
-            cy="210"
-            rx="102"
-            ry="56"
-            transform="rotate(28 300 210)"
-            fill="none"
-            stroke={`url(#gold-${uid})`}
-            strokeWidth="18"
-            opacity="0.92"
-          />
-        </g>
-        <g className="cs-svg-float-alt">
-          <circle cx="300" cy="210" r="44" fill="#0d1e13" stroke="#9be564" strokeWidth="3" />
-          <path d="M288 206 V195 A12 12 0 0 1 312 195 V206" fill="none" stroke="#ffe47a" strokeWidth="4" strokeLinecap="round" />
-          <rect x="282" y="206" width="36" height="26" rx="6" fill={`url(#gold-${uid})`} />
-        </g>
-      </svg>
-    );
-  }
-
-  if (topicId === "payouts" || variant === "hero-right") {
-    return (
-      <svg viewBox="0 0 600 420" className="cs-hero-art-svg" aria-hidden="true">
-        <defs>
-          <radialGradient id={`bg-${uid}`} cx="50%" cy="50%" r="72%">
-            <stop offset="0%" stopColor="#173026" />
-            <stop offset="60%" stopColor="#09130f" />
-            <stop offset="100%" stopColor="#040705" />
-          </radialGradient>
-          <linearGradient id={`rail-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#a3f26d" />
-            <stop offset="50%" stopColor="#5fa032" />
-            <stop offset="100%" stopColor="#1b4320" />
-          </linearGradient>
-        </defs>
-        <rect width="600" height="420" fill={`url(#bg-${uid})`} />
-        <g className="cs-svg-orbit" opacity="0.22">
-          <circle cx="300" cy="210" r="154" fill="none" stroke="#9be564" strokeWidth="1.5" strokeDasharray="8 10" />
-        </g>
-        <g className="cs-svg-float">
-          <rect x="155" y="135" width="290" height="44" rx="22" fill={`url(#rail-${uid})`} transform="rotate(-12 300 157)" />
-          <rect x="155" y="195" width="290" height="44" rx="22" fill="#f5c518" transform="rotate(-12 300 217)" opacity="0.9" />
-          <rect x="155" y="255" width="290" height="44" rx="22" fill={`url(#rail-${uid})`} transform="rotate(-12 300 277)" />
-        </g>
-        <g className="cs-svg-float-alt">
-          <circle cx="415" cy="145" r="24" fill="#ffe47a" />
-          <circle cx="190" cy="280" r="18" fill="#9be564" />
-        </g>
-      </svg>
-    );
-  }
-
-  if (topicId === "disputes") {
-    return (
-      <svg viewBox="0 0 600 420" className="cs-hero-art-svg" aria-hidden="true">
-        <rect width="600" height="420" fill="#09140d" />
-        <circle cx="300" cy="210" r="150" fill="none" stroke="rgba(155,229,100,0.22)" strokeWidth="2" className="cs-svg-orbit" />
-        <g className="cs-svg-float">
-          <polygon points="300,115 352,295 248,295" fill="rgba(95,160,50,0.28)" stroke="#9be564" strokeWidth="3" />
-          <line x1="160" y1="185" x2="440" y2="185" stroke="#f5c518" strokeWidth="8" strokeLinecap="round" />
-          <circle cx="185" cy="235" r="34" fill="#5fa032" stroke="#ffffff" strokeWidth="2" />
-          <circle cx="415" cy="235" r="34" fill="#f5c518" stroke="#141715" strokeWidth="2" />
-        </g>
-      </svg>
-    );
-  }
-
-  if (topicId === "verification") {
-    return (
-      <svg viewBox="0 0 600 420" className="cs-hero-art-svg" aria-hidden="true">
-        <rect width="600" height="420" fill="#08120c" />
-        <g className="cs-svg-float">
-          <polygon
-            points="300,88 415,142 415,252 300,332 185,252 185,142"
-            fill="rgba(95,160,50,0.25)"
-            stroke="#9be564"
-            strokeWidth="4"
-          />
-          <polygon
-            points="300,122 382,162 382,238 300,296 218,238 218,162"
-            fill="#102618"
-            stroke="#f5c518"
-            strokeWidth="2.5"
-          />
-          <path d="M272 210 L294 232 L336 184" fill="none" stroke="#ffe47a" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
-        </g>
-      </svg>
-    );
-  }
-
-  return (
-    <svg viewBox="0 0 600 420" className="cs-hero-art-svg" aria-hidden="true">
-      <rect width="600" height="420" fill="#0a140e" />
-      <g className="cs-svg-float">
-        <rect x="195" y="92" width="210" height="245" rx="18" fill="#fafaf7" stroke="#f5c518" strokeWidth="4" transform="rotate(-6 300 214)" />
-        <rect x="225" y="132" width="140" height="16" rx="4" fill="#141715" transform="rotate(-6 300 214)" />
-        <rect x="225" y="166" width="110" height="12" rx="4" fill="#5fa032" transform="rotate(-6 300 214)" />
-        <rect x="225" y="196" width="145" height="36" rx="6" fill="#f5c518" transform="rotate(-6 300 214)" />
-        <circle cx="372" cy="285" r="32" fill="#5fa032" stroke="#ffffff" strokeWidth="3" />
-      </g>
-    </svg>
-  );
+function itemMatchesQuery(item: FAQItem, needle: string): boolean {
+  if (!needle) return true;
+  const fields = [
+    item.question.en,
+    item.answer.en,
+    item.highlight.en,
+    item.question.am,
+    item.answer.am,
+    item.highlight.am,
+    item.question.om,
+    item.answer.om,
+    item.highlight.om,
+    item.question.ti,
+    item.answer.ti,
+    item.highlight.ti,
+  ];
+  return fields.some((text) => text.toLowerCase().includes(needle));
 }
 
 export function FAQPage({ onNavigate, onStart }: FAQPageProps) {
@@ -961,22 +785,22 @@ export function FAQPage({ onNavigate, onStart }: FAQPageProps) {
   const lang: Language = language;
   const copy = FAQ_COPY[lang] ?? FAQ_COPY.en;
   const [activeCategory, setActiveCategory] = useState<"all" | FAQCategoryId>("all");
-  const [activeTopicId, setActiveTopicId] = useState<FAQCategoryId>("escrow");
   const [searchQuery, setSearchQuery] = useState("");
-  const [openFaqId, setOpenFaqId] = useState<string>("faq-escrow-work");
+  const [openIds, setOpenIds] = useState<Set<string>>(() => new Set(["faq-escrow-work"]));
   const [activeSlaIdx, setActiveSlaIdx] = useState(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const questionsSectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
+    window.scrollTo?.(0, 0);
   }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "/" && document.activeElement !== searchInputRef.current) {
-        const tag = (document.activeElement as HTMLElement | null)?.tagName;
-        if (tag !== "INPUT" && tag !== "TEXTAREA") {
+        const el = document.activeElement as HTMLElement | null;
+        const tag = el?.tagName;
+        if (tag !== "INPUT" && tag !== "TEXTAREA" && !el?.isContentEditable) {
           e.preventDefault();
           searchInputRef.current?.focus();
         }
@@ -986,61 +810,87 @@ export function FAQPage({ onNavigate, onStart }: FAQPageProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const filteredFaqs = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return FAQ_ITEMS.filter((item) => {
-      const matchesCat = activeCategory === "all" || item.category === activeCategory;
-      if (!matchesCat) return false;
-      if (!q) return true;
-      const fields = [
-        item.question[lang],
-        item.answer[lang],
-        item.question.en,
-        item.answer.en,
-        item.question.am,
-        item.answer.am,
-        item.question.om,
-        item.answer.om,
-        item.question.ti,
-        item.answer.ti,
-      ];
-      return fields.some((text) => text.toLowerCase().includes(q));
-    });
-  }, [activeCategory, searchQuery, lang]);
+  const needle = searchQuery.trim().toLowerCase();
 
-  const stickyItems: StickyStackItem[] = useMemo(
-    () =>
-      FAQ_TOPICS.map((topic) => ({
-        id: topic.id,
-        title: topic.label[lang],
-        topChip: topic.topChip[lang],
-        kickerBadge: topic.slaBadge[lang],
-        artNode: renderTopicArtwork(topic.id, "fluted"),
-        rows: topic.rows.map((row) => ({
-          label: row.label[lang],
-          badge: row.badge[lang],
-        })),
-        onCardClick: () => {
-          setActiveCategory(topic.id);
-          questionsSectionRef.current?.scrollIntoView({ behavior: "smooth" });
-        },
-      })),
-    [lang]
+  const allCategoryMatches = useMemo(
+    () => FAQ_ITEMS.filter((item) => itemMatchesQuery(item, needle)),
+    [needle],
   );
 
-  const activeSla = SLA_ASSURANCES[activeSlaIdx] ?? SLA_ASSURANCES[0];
+  const filteredFaqs = useMemo(() => {
+    return allCategoryMatches.filter(
+      (item) => activeCategory === "all" || item.category === activeCategory,
+    );
+  }, [allCategoryMatches, activeCategory]);
 
-  const handleToggleFaq = (id: string) => {
-    setOpenFaqId((prev) => (prev === id ? "" : id));
-    events.faqExpanded(id);
+  const categoryCounts = useMemo(() => {
+    const counts: Record<"all" | FAQCategoryId, number> = {
+      all: allCategoryMatches.length,
+      "getting-started": 0,
+      escrow: 0,
+      payouts: 0,
+      disputes: 0,
+      verification: 0,
+    };
+    for (const item of allCategoryMatches) {
+      counts[item.category] += 1;
+    }
+    return counts;
+  }, [allCategoryMatches]);
+
+  const allFilteredOpen =
+    filteredFaqs.length > 0 && filteredFaqs.every((item) => openIds.has(item.id));
+
+  const handleToggleAll = () => {
+    if (filteredFaqs.length === 0) return;
+    setOpenIds((prev) => {
+      const next = new Set(prev);
+      if (allFilteredOpen) {
+        for (const item of filteredFaqs) next.delete(item.id);
+      } else {
+        for (const item of filteredFaqs) next.add(item.id);
+      }
+      return next;
+    });
   };
+
+  const handleDetailsToggle = (id: string, isNowOpen: boolean) => {
+    setOpenIds((prev) => {
+      const wasOpen = prev.has(id);
+      if (wasOpen === isNowOpen) return prev;
+      const next = new Set(prev);
+      if (isNowOpen) {
+        next.add(id);
+        events.faqExpanded(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
+  };
+
+  const resetFilters = () => {
+    setSearchQuery("");
+    setActiveCategory("all");
+  };
+
+  const scrollToQuestions = () => {
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    questionsSectionRef.current?.scrollIntoView({
+      behavior: prefersReduced ? "auto" : "smooth",
+    });
+  };
+
+  const activeSla = SLA_ASSURANCES[activeSlaIdx] ?? SLA_ASSURANCES[0];
 
   return (
     <div className="yk-v2 yk-v2-subpage yk-cs-studio">
       {/* ================================================================
-          BAND 1 — DARK OBSIDIAN STUDIO HERO (#070a08)
+          BAND 1 — COMPACT DARK OBSIDIAN STUDIO HERO (#070a08)
           ================================================================ */}
-      <section className="cs-hero-band">
+      <section className="cs-hero-band cs-faq-hero-band">
         <div className="cs-band-inner">
           <StudioBreadcrumb
             items={[
@@ -1049,263 +899,273 @@ export function FAQPage({ onNavigate, onStart }: FAQPageProps) {
                 onClick: () => onNavigate?.("home"),
               },
               {
-                label: copy.helpGovernance,
-                onClick: () => questionsSectionRef.current?.scrollIntoView({ behavior: "smooth" }),
+                label: copy.faqBreadcrumb,
+                onClick:
+                  activeCategory !== "all"
+                    ? () => setActiveCategory("all")
+                    : undefined,
+                active: activeCategory === "all",
               },
-              {
-                code: copy.categoryLabels[activeCategory],
-                label: `${copy.topicPrefix} ${copy.categoryLabels[activeCategory]}`,
-                active: true,
-              },
+              ...(activeCategory !== "all"
+                ? [
+                    {
+                      label: copy.categoryLabels[activeCategory],
+                      active: true,
+                    },
+                  ]
+                : []),
             ]}
-            rightMeta={
-              <div className="cs-studio-band-pills">
-                <button
-                  type="button"
-                  className="cs-studio-band-pill"
-                  onClick={() => onNavigate?.("fees")}
-                >
-                  <span>{copy.feesTag}</span>
-                  <span>{copy.feeSchedule}</span>
-                </button>
-                <button
-                  type="button"
-                  className="cs-studio-band-pill"
-                  onClick={() => onNavigate?.("terms")}
-                >
-                  <span>{copy.legalTag}</span>
-                  <span>{copy.terms}</span>
-                </button>
-              </div>
-            }
           />
+
           <motion.div
             className="cs-hero-top"
-            initial={{ opacity: 0, y: 28 }}
+            initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.75, ease: EASE_OUT_EXPO }}
+            transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
           >
             <h1 className="cs-hero-display">
-              <span className="cs-hero-line">
-                {copy.heroLine1}{" "}
-                <span className="cs-hero-brace">{copy.heroBrace}</span>
-              </span>
-              <span className="cs-hero-line">
-                <span className="cs-hero-arrow" aria-hidden="true">
-                  →
-                </span>
-                {copy.heroLine2}
-              </span>
+              {copy.heroLine1}{" "}
+              <span className="cs-hero-brace">{copy.heroBrace}</span>
             </h1>
+            <p className="cs-faq-hero-sub">{copy.heroSubtitle}</p>
+
+            <div className="cs-faq-hero-actions">
+              <button
+                type="button"
+                className="cs-faq-hero-btn cs-faq-hero-btn--primary"
+                onClick={scrollToQuestions}
+              >
+                {copy.browseQuestionsBtn}
+              </button>
+              <button
+                type="button"
+                className="cs-faq-hero-btn cs-faq-hero-btn--ghost"
+                onClick={() => onNavigate?.("fees")}
+              >
+                {copy.viewFeesBtn}
+              </button>
+              <button
+                type="button"
+                className="cs-faq-hero-btn cs-faq-hero-btn--ghost"
+                onClick={() => openSupportChat()}
+              >
+                {copy.askSupportBtn}
+              </button>
+            </div>
           </motion.div>
-
-          {/* Scroll-Parallax Pure-Visual 2-Frame Diptych */}
-          <ScrollParallaxDiptych
-            leftFrame={
-              <TiltVisualSurface
-                className="cs-hero-art-frame"
-                onClick={() => {
-                  setActiveCategory("escrow");
-                  questionsSectionRef.current?.scrollIntoView({ behavior: "smooth" });
-                }}
-              >
-                {renderTopicArtwork("escrow", "hero-left")}
-                <span className="cs-hero-hover-pill">
-                  {copy.heroLeftPill}
-                </span>
-              </TiltVisualSurface>
-            }
-            rightFrame={
-              <TiltVisualSurface
-                className="cs-hero-art-frame"
-                onClick={() => {
-                  setActiveCategory("payouts");
-                  questionsSectionRef.current?.scrollIntoView({ behavior: "smooth" });
-                }}
-              >
-                {renderTopicArtwork("payouts", "hero-right")}
-                <span className="cs-hero-hover-pill">
-                  {copy.heroRightPill}
-                </span>
-              </TiltVisualSurface>
-            }
-          />
-
-          <div className="cs-hero-foot" style={{ justifyContent: "flex-end" }}>
-            <button
-              type="button"
-              className="cs-scroll-pill"
-              onClick={() => questionsSectionRef.current?.scrollIntoView({ behavior: "smooth" })}
-            >
-              {copy.scrollDown}
-            </button>
-          </div>
         </div>
       </section>
 
       {/* ================================================================
-          BAND 2 — CRISP WHITE MANIFESTO & LIVE SEARCH (ZERO SUB-PARAGRAPHS)
+          BAND 2 — UNIFIED SEARCH, TOPIC FILTERS & ACCESSIBLE Q&A ACCORDION
           ================================================================ */}
-      <section className="cs-manifesto-band">
+      <section
+        className="cs-works-band"
+        id="faq-questions"
+        ref={questionsSectionRef}
+        aria-labelledby="faq-questions-heading"
+      >
         <div className="cs-band-inner">
-          <div className="cs-manifesto-grid">
-            <motion.div
-              className="cs-brace-emblem"
-              animate={{ y: [0, -8, 0] }}
-              transition={{ duration: 5.5, repeat: Infinity, ease: "easeInOut" }}
-            >
-              <span className="cs-brace-emblem-char">{"{"}</span>
-              <span className="cs-brace-emblem-word">{copy.clarityBraceWord}</span>
-              <span className="cs-brace-emblem-char">{"}"}</span>
-            </motion.div>
-
-            <div>
-              <ScrollIlluminatedHeadline segments={copy.manifestoSegments} />
-
-              {/* Live Search Bar with `/` Shortcut */}
-              <div className="cs-search-shell">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5fa032" strokeWidth="2.2">
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="M20 20l-3.5-3.5" strokeLinecap="round" />
-                </svg>
-                <input
-                  ref={searchInputRef}
-                  type="search"
-                  className="cs-search-input"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={copy.searchPlaceholder}
-                />
-                {searchQuery ? (
-                  <button
-                    type="button"
-                    className="cs-search-kbd"
-                    onClick={() => setSearchQuery("")}
-                    style={{ cursor: "pointer", border: "none" }}
-                  >
-                    {copy.clear}
-                  </button>
-                ) : (
-                  <span className="cs-search-kbd">{copy.pressSlash}</span>
-                )}
+          <div className="cs-faq-shell">
+            <div className="cs-faq-header-row">
+              <div>
+                <span className="cs-kicker" style={{ color: "#0b0f0c" }}>
+                  {"{"} {copy.questionsKicker} {"}"}
+                </span>
+                <h2 id="faq-questions-heading" className="cs-faq-section-title">
+                  {copy.questionsHeading}
+                </h2>
               </div>
+            </div>
 
-              {/* Self-Counting Bold KPI Strip (Replaces small text columns) */}
-              <AnimatedCountUpStrip
-                metrics={[
-                  { value: 100, suffix: "%", label: copy.kpiEscrow },
-                  { prefix: "< ", value: 45, suffix: "s", label: copy.kpiTelebirr },
-                  { value: 120, suffix: "h", label: copy.kpiAutoRelease },
-                ]}
+            {/* Search bar directly above the questions so results update in view */}
+            <div className="cs-search-shell">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#3f7720"
+                strokeWidth="2.2"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" strokeLinecap="round" />
+              </svg>
+              <label htmlFor="faq-search-input" className="visually-hidden">
+                {copy.searchLabel}
+              </label>
+              <input
+                id="faq-search-input"
+                ref={searchInputRef}
+                type="search"
+                className="cs-search-input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && searchQuery) {
+                    e.preventDefault();
+                    setSearchQuery("");
+                  }
+                }}
+                placeholder={copy.searchPlaceholder}
+                autoComplete="off"
               />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ================================================================
-          BAND 3 — WARM ALABASTER INTERACTIVE Q&A ACCORDION (#eff2ee)
-          ================================================================ */}
-      <section className="cs-works-band" ref={questionsSectionRef}>
-        <div className="cs-band-inner">
-          <div className="cs-works-topbar">
-            <span className="cs-kicker" style={{ color: "#0b0f0c" }}>
-              {"{"} {copy.questionsKicker} {"}"}
-            </span>
-
-            <div className="cs-works-tabs" role="tablist">
-              {(
-                [
-                  { id: "all", label: `${copy.allTabPrefix} (${FAQ_ITEMS.length})` },
-                  { id: "escrow", label: copy.categoryLabels.escrow },
-                  { id: "payouts", label: copy.categoryLabels.payouts },
-                  { id: "disputes", label: copy.categoryLabels.disputes },
-                  { id: "verification", label: copy.categoryLabels.verification },
-                  { id: "tax", label: copy.categoryLabels.tax },
-                ] as const
-              ).map((tab) => (
+              {searchQuery ? (
                 <button
-                  key={tab.id}
                   type="button"
-                  className={`cs-works-tab ${activeCategory === tab.id ? "is-active" : ""}`}
-                  onClick={() => setActiveCategory(tab.id)}
+                  className="cs-search-kbd"
+                  onClick={() => {
+                    setSearchQuery("");
+                    searchInputRef.current?.focus();
+                  }}
                 >
-                  {tab.label}
+                  {copy.clear}
                 </button>
-              ))}
+              ) : (
+                <span className="cs-search-kbd" aria-hidden="true">
+                  {copy.pressSlash}
+                </span>
+              )}
             </div>
-          </div>
 
-          <div className="cs-faq-grid">
-            {filteredFaqs.map((item, idx) => {
-              const isOpen = openFaqId === item.id;
-              return (
-                <motion.div
-                  key={item.id}
-                  className={`cs-faq-card ${isOpen ? "is-open" : ""}`}
-                  initial={{ opacity: 0, y: 24, scale: 0.97 }}
-                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{ duration: 0.5, delay: idx * 0.05, ease: EASE_OUT_EXPO }}
+            {/* Category filter buttons */}
+            <div
+              className="cs-faq-filter-bar"
+              role="group"
+              aria-label={copy.categoryGroupAria}
+            >
+              {CATEGORIES.map((catId) => {
+                const isSelected = activeCategory === catId;
+                return (
+                  <button
+                    key={catId}
+                    type="button"
+                    className="cs-faq-filter-btn"
+                    aria-pressed={isSelected}
+                    onClick={() => setActiveCategory(catId)}
+                  >
+                    {copy.categoryLabels[catId]} ({categoryCounts[catId]})
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Live results count + Expand/Collapse all control */}
+            <div className="cs-faq-status-bar">
+              <p className="cs-faq-status-text" aria-live="polite">
+                {copy.showingCount(
+                  filteredFaqs.length,
+                  FAQ_ITEMS.length,
+                  activeCategory === "all"
+                    ? undefined
+                    : copy.categoryLabels[activeCategory],
+                )}
+              </p>
+
+              {filteredFaqs.length > 0 && (
+                <button
+                  type="button"
+                  className="cs-faq-toggle-all"
+                  aria-expanded={allFilteredOpen}
+                  onClick={handleToggleAll}
                 >
+                  {allFilteredOpen ? copy.collapseAll : copy.expandAll}
+                </button>
+              )}
+            </div>
+
+            {filteredFaqs.length === 0 ? (
+              <div className="cs-faq-empty">
+                <h3 className="cs-faq-empty-title">
+                  {copy.emptyTitle(searchQuery)}
+                </h3>
+                <p className="cs-faq-empty-desc">
+                  {activeCategory === "all"
+                    ? copy.emptyDescAll
+                    : copy.emptyDescFiltered(copy.categoryLabels[activeCategory])}
+                </p>
+                <div className="cs-faq-empty-actions">
+                  {activeCategory !== "all" && allCategoryMatches.length > 0 && (
+                    <button
+                      type="button"
+                      className="cs-faq-empty-btn"
+                      onClick={() => setActiveCategory("all")}
+                    >
+                      {copy.showAllMatchesBtn(allCategoryMatches.length)}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="cs-faq-trigger"
-                    onClick={() => handleToggleFaq(item.id)}
-                    aria-expanded={isOpen}
+                    className={`cs-faq-empty-btn ${
+                      activeCategory !== "all" && allCategoryMatches.length > 0
+                        ? "cs-faq-empty-btn--outline"
+                        : ""
+                    }`}
+                    onClick={resetFilters}
                   >
-                    <div>
-                      <span className="cs-faq-num">
-                        {item.num} · {item.slaMetric[lang]}
-                      </span>
-                      <h3 className="cs-faq-q">{item.question[lang]}</h3>
-                    </div>
-                    <span className="cs-faq-brace-toggle">{isOpen ? "{−}" : "{+}"}</span>
+                    {copy.resetFiltersBtn}
                   </button>
+                  <button
+                    type="button"
+                    className="cs-faq-empty-btn cs-faq-empty-btn--outline"
+                    onClick={() => openSupportChat()}
+                  >
+                    {copy.askSupportBtn}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="cs-faq-list">
+                {filteredFaqs.map((item) => {
+                  const isOpen = openIds.has(item.id);
+                  return (
+                    <details
+                      key={item.id}
+                      id={item.id}
+                      className="cs-faq-card"
+                      open={isOpen}
+                      onToggle={(e) =>
+                        handleDetailsToggle(item.id, e.currentTarget.open)
+                      }
+                    >
+                      <summary className="cs-faq-trigger">
+                        <span>
+                          <span className="cs-faq-num">
+                            {item.num} · {copy.categoryLabels[item.category]} ·{" "}
+                            {item.slaMetric[lang]}
+                          </span>
+                          <span className="cs-faq-q">{item.question[lang]}</span>
+                        </span>
+                        <span className="cs-faq-brace-toggle" aria-hidden="true">
+                          {isOpen ? "{−}" : "{+}"}
+                        </span>
+                      </summary>
 
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.div
-                        className="cs-faq-body"
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
-                      >
+                      <div className="cs-faq-body">
                         <p className="cs-faq-a">{item.answer[lang]}</p>
-                        <div className="cs-gold-strip" style={{ borderRadius: 10 }}>
-                          {item.goldHighlight[lang]}
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </motion.div>
-              );
-            })}
-          </div>
-
-          <div className="cs-works-footer-row">
-            <button type="button" className="cs-see-all-btn" onClick={() => onNavigate?.("fees")}>
-              {copy.inspectFeeCalculator}
-            </button>
+                        <p className="cs-faq-highlight">{item.highlight[lang]}</p>
+                        {item.action && (
+                          <button
+                            type="button"
+                            className="cs-faq-inline-link"
+                            onClick={() => onNavigate?.(item.action!.page)}
+                          >
+                            {item.action.label[lang]}
+                          </button>
+                        )}
+                      </div>
+                    </details>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </section>
 
       {/* ================================================================
-          BAND 4 — STICKY SCROLL-PINNED { TOPICS } 3-COLUMN STAGE
-          ================================================================ */}
-      <section className="cs-services-band">
-        <StickyScrollServicesStage
-          kicker={copy.topicsKicker}
-          items={stickyItems}
-          activeId={activeTopicId}
-          onSelect={(id) => setActiveTopicId(id as FAQCategoryId)}
-        />
-      </section>
-
-      {/* ================================================================
-          BAND 5 — VIBRANT STUDIO GREEN SLA ASSURANCE BAND (#5fa032)
+          BAND 3 — VIBRANT STUDIO GREEN SLA ASSURANCE BAND (#5fa032)
           ================================================================ */}
       <section className="cs-testi-band">
         <div className="cs-band-inner">
@@ -1341,7 +1201,11 @@ export function FAQPage({ onNavigate, onStart }: FAQPageProps) {
                 >
                   <p className="cs-testi-quote">“{activeSla.quote[lang]}”</p>
                   <div className="cs-testi-role">{activeSla.role[lang]}</div>
-                  <button type="button" className="cs-testi-link" onClick={() => onNavigate?.("casestudies")}>
+                  <button
+                    type="button"
+                    className="cs-testi-link"
+                    onClick={() => onNavigate?.("case-studies")}
+                  >
                     {copy.readDossiers}
                   </button>
                 </motion.div>
@@ -1352,7 +1216,7 @@ export function FAQPage({ onNavigate, onStart }: FAQPageProps) {
       </section>
 
       {/* ================================================================
-          BAND 6 — DARK OBSIDIAN STUDIO OUTRO CTA (#070a08)
+          BAND 4 — DARK OBSIDIAN STUDIO OUTRO CTA (#070a08)
           ================================================================ */}
       <section className="cs-outro-band">
         <div className="cs-band-inner">
@@ -1361,27 +1225,44 @@ export function FAQPage({ onNavigate, onStart }: FAQPageProps) {
               <span className="cs-kicker" style={{ color: "#78c841" }}>
                 {"{"} {copy.liveDeskKicker} {"}"}
               </span>
-              <h2 className="cs-outro-title">
-                {copy.outroTitle}
-              </h2>
+              <h2 className="cs-outro-title">{copy.outroTitle}</h2>
             </div>
 
             <div className="cs-outro-brace-stage">
-              <span className="cs-outro-giant-brace">{"{"}</span>
-              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "center" }}>
-                <button type="button" className="cs-outro-pill-btn" onClick={() => openSupportChat()}>
+              <span className="cs-outro-giant-brace" aria-hidden="true">
+                {"{"}
+              </span>
+              <div
+                style={{
+                  display: "flex",
+                  gap: 12,
+                  flexWrap: "wrap",
+                  justifyContent: "center",
+                }}
+              >
+                <button
+                  type="button"
+                  className="cs-outro-pill-btn"
+                  onClick={() => openSupportChat()}
+                >
                   {copy.askSupport}
                 </button>
                 <button
                   type="button"
                   className="cs-outro-pill-btn"
-                  style={{ background: "transparent", color: "#f4f7f4", border: "1px solid rgba(255,255,255,0.28)" }}
+                  style={{
+                    background: "transparent",
+                    color: "#f4f7f4",
+                    border: "1px solid rgba(255,255,255,0.28)",
+                  }}
                   onClick={() => onStart?.("register")}
                 >
                   {copy.startContract}
                 </button>
               </div>
-              <span className="cs-outro-giant-brace">{"}"}</span>
+              <span className="cs-outro-giant-brace" aria-hidden="true">
+                {"}"}
+              </span>
             </div>
           </div>
         </div>
@@ -1389,4 +1270,5 @@ export function FAQPage({ onNavigate, onStart }: FAQPageProps) {
     </div>
   );
 }
+
 export default FAQPage;

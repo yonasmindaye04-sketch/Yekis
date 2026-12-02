@@ -1,5 +1,6 @@
 // === IMPORTS ===
 import { prisma } from "../../lib/prisma.js";
+import { resolveUserDisplayName } from "../../lib/userDisplayName.js";
 import { env } from "../../config/env.js";
 
 // === MAIN FUNCTIONS ===
@@ -23,10 +24,13 @@ export async function listUsers(params: {
       { email: { contains: q, mode: "insensitive" } },
       { phone: { contains: q } },
       { displayName: { contains: q, mode: "insensitive" } },
+      { firstName: { contains: q, mode: "insensitive" } },
+      { lastName: { contains: q, mode: "insensitive" } },
+      { kyc: { is: { fullName: { contains: q, mode: "insensitive" } } } },
       { ucid: { contains: q, mode: "insensitive" } },
     ];
   }
-  const [items, total] = await prisma.$transaction([
+  const [rawItems, total] = await prisma.$transaction([
     prisma.user.findMany({
       where,
       select: {
@@ -34,7 +38,10 @@ export async function listUsers(params: {
         ucid: true,
         email: true,
         phone: true,
+        firstName: true,
+        lastName: true,
         displayName: true,
+        kyc: { select: { fullName: true } },
         role: true,
         staffRole: true,
         isSuspended: true,
@@ -50,6 +57,15 @@ export async function listUsers(params: {
     }),
     prisma.user.count({ where }),
   ]);
+  const items = rawItems.map(({ kyc, ...user }) => ({
+    ...user,
+    displayName: resolveUserDisplayName({
+      displayName: user.displayName,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      kycFullName: kyc?.fullName,
+    }),
+  }));
   return { items, total, page, pageSize: limit };
 }
 
@@ -60,7 +76,14 @@ export async function getUserSummary(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     include: {
-      kyc: { select: { tier: true, status: true, nextReviewDueAt: true } },
+      kyc: {
+        select: {
+          tier: true,
+          status: true,
+          nextReviewDueAt: true,
+          fullName: true,
+        },
+      },
       wallet: { select: { balanceMinor: true } },
       _count: {
         select: {
@@ -77,7 +100,7 @@ export async function getUserSummary(userId: string) {
   if (!user) return null;
   const [recentConversations, recentAudit] = await Promise.all([
     prisma.conversation.findMany({
-      where: { creatorId: userId },
+      where: { creatorId: userId, type: "SUPPORT" },
       orderBy: { updatedAt: "desc" },
       take: 8,
       select: { id: true, subject: true, status: true, updatedAt: true },
@@ -103,7 +126,14 @@ export async function getUserSummary(userId: string) {
       ucid: user.ucid,
       email: user.email,
       phone: user.phone,
-      displayName: user.displayName,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      displayName: resolveUserDisplayName({
+        displayName: user.displayName,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        kycFullName: user.kyc?.fullName,
+      }),
       role: user.role,
       staffRole: user.staffRole,
       isSuspended: user.isSuspended,
@@ -153,12 +183,16 @@ export async function listContracts(params: {
   if (q && q.length >= 2) {
     where.OR = [
       { client: { displayName: { contains: q, mode: "insensitive" } } },
+      { client: { firstName: { contains: q, mode: "insensitive" } } },
+      { client: { lastName: { contains: q, mode: "insensitive" } } },
       { freelancer: { displayName: { contains: q, mode: "insensitive" } } },
+      { freelancer: { firstName: { contains: q, mode: "insensitive" } } },
+      { freelancer: { lastName: { contains: q, mode: "insensitive" } } },
       { job: { title: { contains: q, mode: "insensitive" } } },
       { id: { contains: q, mode: "insensitive" } },
     ];
   }
-  const [items, total] = await prisma.$transaction([
+  const [rawItems, total] = await prisma.$transaction([
     prisma.contract.findMany({
       where,
       select: {
@@ -169,10 +203,24 @@ export async function listContracts(params: {
         freelancerAcceptedAt: true,
         cancellableUntil: true,
         client: {
-          select: { id: true, email: true, displayName: true, role: true },
+          select: {
+            id: true,
+            email: true,
+            displayName: true,
+            firstName: true,
+            lastName: true,
+            role: true,
+          },
         },
         freelancer: {
-          select: { id: true, email: true, displayName: true, role: true },
+          select: {
+            id: true,
+            email: true,
+            displayName: true,
+            firstName: true,
+            lastName: true,
+            role: true,
+          },
         },
         job: {
           select: { id: true, title: true, category: true, status: true },
@@ -185,6 +233,25 @@ export async function listContracts(params: {
     }),
     prisma.contract.count({ where }),
   ]);
+  const items = rawItems.map((contract) => ({
+    ...contract,
+    client: contract.client
+      ? {
+          id: contract.client.id,
+          email: contract.client.email,
+          displayName: resolveUserDisplayName(contract.client),
+          role: contract.client.role,
+        }
+      : contract.client,
+    freelancer: contract.freelancer
+      ? {
+          id: contract.freelancer.id,
+          email: contract.freelancer.email,
+          displayName: resolveUserDisplayName(contract.freelancer),
+          role: contract.freelancer.role,
+        }
+      : contract.freelancer,
+  }));
   return { items, total, page, pageSize: limit };
 }
 
@@ -200,6 +267,8 @@ export async function getContractDetail(contractId: string) {
           id: true,
           email: true,
           phone: true,
+          firstName: true,
+          lastName: true,
           displayName: true,
           cachedKycTier: true,
           cachedKycStatus: true,
@@ -210,6 +279,8 @@ export async function getContractDetail(contractId: string) {
           id: true,
           email: true,
           phone: true,
+          firstName: true,
+          lastName: true,
           displayName: true,
           cachedKycTier: true,
           cachedKycStatus: true,
@@ -256,8 +327,18 @@ export async function getContractDetail(contractId: string) {
       freelancerAcceptedAt: contract.freelancerAcceptedAt,
     },
     parties: {
-      client: contract.client,
-      freelancer: contract.freelancer,
+      client: contract.client
+        ? {
+            ...contract.client,
+            displayName: resolveUserDisplayName(contract.client),
+          }
+        : contract.client,
+      freelancer: contract.freelancer
+        ? {
+            ...contract.freelancer,
+            displayName: resolveUserDisplayName(contract.freelancer),
+          }
+        : contract.freelancer,
     },
     job: contract.job,
     milestones: contract.milestones,

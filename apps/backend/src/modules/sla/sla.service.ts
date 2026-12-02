@@ -167,7 +167,7 @@ export function disputeSla(
 export async function slaSummary(now: Date = new Date()): Promise<SlaSummary> {
   const [conversations, disputes] = await Promise.all([
     prisma.conversation.findMany({
-      where: { status: "OPEN" },
+      where: { status: "OPEN", type: "SUPPORT" },
       select: { createdAt: true, firstRespondedAt: true, resolvedAt: true },
     }),
     prisma.dispute.findMany({

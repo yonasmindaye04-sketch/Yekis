@@ -142,6 +142,38 @@ Rules enforced by `prisma/seed.ts`:
 Set it in `apps/backend/.env` (gitignored) rather than the repo-root `.env`; the
 backend reads `apps/backend/.env` first.
 
+### Role accounts (`dev:accounts`)
+
+To click through the app as each kind of member, create or repair the four fixed
+role accounts:
+
+```powershell
+pnpm --filter backend dev:accounts
+```
+
+| Address | Role | Lands in |
+|---|---|---|
+| `freelancer@yekis.et` | `FREELANCER` | freelancer workspace; can publish gigs |
+| `client@yekis.et` | `CLIENT` | client workspace; can post jobs |
+| `admin@yekis.et` | `CLIENT` + staff `ADMIN` | staff console with full permissions |
+| `both@yekis.et` | `BOTH` | both workspaces; can hire and be hired |
+
+Their password is the `SEED_DEMO_PASSWORD` value — the same rule as the seed, so
+it is never printed or committed. The command is idempotent and scoped to those
+four rows: it resets the password, re-verifies Tier 1 KYC, marks the email
+verified, and bumps `sessionVersion` so tokens issued with the previous password
+stop working. Existing wallet balances are left untouched, because a balance
+written outside the ledger would fail `ledger:check`. It refuses a non-local
+`DATABASE_URL` and `NODE_ENV=production`/`staging`, so it can never touch a
+hosted database.
+
+**These accounts exist only in the local database.** A deployed host has its own
+database — `yekis.app.aletcloud.com`, for example, is published with
+`publicAccess: false` — so the same addresses answer `401` there even though
+they work at `http://localhost:3000`. To get a working administrator on a host,
+use the start-up bootstrap in [ADMIN_ACCESS.md](./ADMIN_ACCESS.md) (Option C),
+not this command.
+
 ## 6. Start Local Infrastructure
 
 From the repo root:

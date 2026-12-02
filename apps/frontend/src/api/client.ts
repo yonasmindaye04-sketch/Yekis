@@ -981,9 +981,13 @@ export class ApiClient {
         } catch {
           /* a rate-limit response with no JSON body */
         }
-        const thrown = new Error(
-          "Too many requests. Please wait a moment before trying again.",
-        ) as Error & { code?: string };
+        // A login lockout is not "a moment": the window is 15 minutes, and the
+        // person needs to know their password was not the problem.
+        const message =
+          rateLimitCode === "TOO_MANY_LOGIN_ATTEMPTS"
+            ? "Too many failed sign-in attempts. Wait a few minutes, then try again."
+            : "Too many requests. Please wait a moment before trying again.";
+        const thrown = new Error(message) as Error & { code?: string };
         thrown.code = rateLimitCode;
         throw thrown;
       }
@@ -1146,9 +1150,11 @@ export class ApiClient {
         } catch {
           /* a rate-limit response with no JSON body */
         }
-        const thrown = new Error(
-          "Too many requests. Please wait a moment before trying again.",
-        ) as Error & { code?: string };
+        const message =
+          rateLimitCode === "TOO_MANY_LOGIN_ATTEMPTS"
+            ? "Too many failed sign-in attempts. Wait a few minutes, then try again."
+            : "Too many requests. Please wait a moment before trying again.";
+        const thrown = new Error(message) as Error & { code?: string };
         thrown.code = rateLimitCode;
         throw thrown;
       }

@@ -3,6 +3,10 @@ import { prisma } from "../../lib/prisma.js";
 import { logger } from "../../lib/logger.js";
 import { sanitizeContactInfo } from "../../middleware/circumvention.middleware.js";
 import { UpdateProfileInput } from "./profile.validation.js";
+import {
+  buildFullName,
+  resolveUserDisplayName,
+} from "../../lib/userDisplayName.js";
 import * as avatarService from "./avatar.service.js";
 
 // === MAIN FUNCTIONS ===
@@ -73,8 +77,7 @@ export async function getPublicProfile(
       // Return limited profile
       return {
         id: user.id,
-        displayName:
-          user.displayName || `${user.firstName} ${user.lastName}`.trim(),
+        displayName: resolveUserDisplayName(user) ?? "",
         avatarUrl: user.avatarUrl,
         primarySkillId: user.primarySkillId,
         skills: user.skills.map((s: any) => s.skill),
@@ -87,8 +90,7 @@ export async function getPublicProfile(
   if (user.profileVisibility === "PROPOSERS" && !viewerId) {
     return {
       id: user.id,
-      displayName:
-        user.displayName || `${user.firstName} ${user.lastName}`.trim(),
+      displayName: resolveUserDisplayName(user) ?? "",
       avatarUrl: user.avatarUrl,
       primarySkillId: user.primarySkillId,
       skills: user.skills.map((s: any) => s.skill),
@@ -113,8 +115,7 @@ export async function getPublicProfile(
 
   return {
     id: user.id,
-    displayName:
-      user.displayName || `${user.firstName} ${user.lastName}`.trim(),
+    displayName: resolveUserDisplayName(user) ?? "",
     firstName: user.firstName,
     lastName: user.lastName,
     bio: user.bio,
@@ -203,8 +204,21 @@ export async function updateProfile(userId: string, data: UpdateProfileInput) {
 
   await prisma.$transaction(async (tx: any) => {
     const userUpdateData: any = {};
-    if (data.firstName !== undefined) userUpdateData.firstName = data.firstName;
-    if (data.lastName !== undefined) userUpdateData.lastName = data.lastName;
+    if (data.firstName !== undefined) userUpdateData.firstName = data.firstName.trim();
+    if (data.lastName !== undefined) userUpdateData.lastName = data.lastName.trim();
+    if (data.firstName !== undefined || data.lastName !== undefined) {
+      const existingNames = await tx.user.findUnique({
+        where: { id: userId },
+        select: { firstName: true, lastName: true },
+      });
+      const computedDisplayName = buildFullName(
+        data.firstName !== undefined ? data.firstName : existingNames?.firstName,
+        data.lastName !== undefined ? data.lastName : existingNames?.lastName,
+      );
+      if (computedDisplayName) {
+        userUpdateData.displayName = computedDisplayName;
+      }
+    }
     if (data.bio !== undefined) userUpdateData.bio = data.bio;
     if (data.primarySkillId !== undefined)
       userUpdateData.primarySkillId = data.primarySkillId;
