@@ -67,9 +67,14 @@ interface GuideContextValue {
   shortcutsOpen: boolean;
   setShortcutsOpen: (open: boolean) => void;
 
-  // Contextual help popovers
+  // Contextual help popovers. The same help item can anchor more than one
+  // trigger on a page (the wallet withdrawal and top-up panels both explain the
+  // same money movements), so the active trigger instance — not just the item
+  // id — decides which popover renders.
   activeContextualHelpId: string | null;
-  setActiveContextualHelpId: (id: string | null) => void;
+  activeContextualHelpTriggerId: string | null;
+  openContextualHelp: (helpId: string, triggerId: string) => void;
+  closeContextualHelp: () => void;
   getContextualHelp: (id: string) => ContextualHelpItem | undefined;
 
   // Product tour control
@@ -136,13 +141,24 @@ export function GuideProvider({
   const [docsOpen, setDocsOpen] = useState(false);
   const [activeDocTopicId, setActiveDocTopicId] = useState<string | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [activeContextualHelpId, setActiveContextualHelpId] = useState<
-    string | null
-  >(null);
+  const [activeContextualHelp, setActiveContextualHelp] = useState<{
+    helpId: string;
+    triggerId: string;
+  } | null>(null);
+  const activeContextualHelpId = activeContextualHelp?.helpId ?? null;
+  const activeContextualHelpTriggerId = activeContextualHelp?.triggerId ?? null;
   const [activeTour, setActiveTour] = useState<ActiveTourState | null>(null);
 
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const activeScopeRef = useRef<string | null>(scopeKey);
+
+  const openContextualHelp = useCallback((helpId: string, triggerId: string) => {
+    setActiveContextualHelp({ helpId, triggerId });
+  }, []);
+
+  const closeContextualHelp = useCallback(() => {
+    setActiveContextualHelp(null);
+  }, []);
 
   // Close transient overlays & reload isolated progress whenever user/tenant changes
   useEffect(() => {
@@ -151,7 +167,7 @@ export function GuideProvider({
     setExplainPageOpen(false);
     setDocsOpen(false);
     setShortcutsOpen(false);
-    setActiveContextualHelpId(null);
+    closeContextualHelp();
     setActiveTour(null);
 
     if (!userId) {
@@ -195,13 +211,13 @@ export function GuideProvider({
     return () => {
       cancelled = true;
     };
-  }, [userId, effectiveTenantId]);
+  }, [userId, effectiveTenantId, closeContextualHelp]);
 
   // Close contextual popovers on module navigation (keep tour alive if tour targets that module)
   useEffect(() => {
-    setActiveContextualHelpId(null);
+    closeContextualHelp();
     setHelpMenuOpen(false);
-  }, [activeModule]);
+  }, [activeModule, closeContextualHelp]);
 
   const mutateProgress = useCallback(
     async (mutation: GuideProgressMutation) => {
@@ -258,7 +274,7 @@ export function GuideProvider({
       setExplainPageOpen(false);
       setDocsOpen(false);
       setShortcutsOpen(false);
-      setActiveContextualHelpId(null);
+      closeContextualHelp();
 
       if (
         typeof document !== "undefined" &&
@@ -280,7 +296,7 @@ export function GuideProvider({
         stepIndex: initialIndex,
       });
     },
-    [activeModule, role, onNavigateModule, prepareStep],
+    [activeModule, role, onNavigateModule, prepareStep, closeContextualHelp],
   );
 
   const finishTour = useCallback(() => {
@@ -348,7 +364,7 @@ export function GuideProvider({
     (topicId?: string | null) => {
       setHelpMenuOpen(false);
       setExplainPageOpen(false);
-      setActiveContextualHelpId(null);
+      closeContextualHelp();
       const fallbackTopic =
         HELP_DOC_TOPICS.find((t) => t.module === activeModule)?.id ??
         HELP_DOC_TOPICS[0]?.id ??
@@ -356,7 +372,7 @@ export function GuideProvider({
       setActiveDocTopicId(topicId ?? fallbackTopic);
       setDocsOpen(true);
     },
-    [activeModule],
+    [activeModule, closeContextualHelp],
   );
 
   const closeDocs = useCallback(() => {
@@ -427,7 +443,7 @@ export function GuideProvider({
         setHelpMenuOpen((open) => !open);
       } else if (e.key === "Escape") {
         if (activeContextualHelpId) {
-          setActiveContextualHelpId(null);
+          closeContextualHelp();
         } else if (helpMenuOpen) {
           setHelpMenuOpen(false);
         }
@@ -436,7 +452,7 @@ export function GuideProvider({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeContextualHelpId, helpMenuOpen]);
+  }, [activeContextualHelpId, helpMenuOpen, closeContextualHelp]);
 
   const showFirstVisitWelcome = useMemo(() => {
     if (!userId || !isHydrated || activeTour) return false;
@@ -472,7 +488,9 @@ export function GuideProvider({
       shortcutsOpen,
       setShortcutsOpen,
       activeContextualHelpId,
-      setActiveContextualHelpId,
+      activeContextualHelpTriggerId,
+      openContextualHelp,
+      closeContextualHelp,
       getContextualHelp,
       activeTour,
       currentTourConfig,
@@ -507,6 +525,9 @@ export function GuideProvider({
       closeDocs,
       shortcutsOpen,
       activeContextualHelpId,
+      activeContextualHelpTriggerId,
+      openContextualHelp,
+      closeContextualHelp,
       getContextualHelp,
       activeTour,
       currentTourConfig,

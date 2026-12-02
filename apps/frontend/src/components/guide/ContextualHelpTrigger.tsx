@@ -21,21 +21,31 @@ export function ContextualHelpTrigger({
   const guide = useOptionalGuide();
   const resolved = item ?? guide?.getContextualHelp(helpId) ?? CONTEXTUAL_HELP_ITEMS[helpId];
 
+  // A help item may be anchored by several triggers on one page (the wallet
+  // withdrawal and top-up panels both explain the same money movements). The
+  // instance id keeps the open popover attached to the trigger that was
+  // actually clicked instead of opening every trigger that shares the item.
+  const instanceId = useId();
   const [localOpen, setLocalOpen] = useState(false);
   const isControlled = Boolean(guide);
   const open = isControlled
-    ? guide!.activeContextualHelpId === helpId
+    ? guide!.activeContextualHelpId === helpId &&
+      guide!.activeContextualHelpTriggerId === instanceId
     : localOpen;
 
   const setOpen = useCallback(
     (next: boolean) => {
       if (guide) {
-        guide.setActiveContextualHelpId(next ? helpId : null);
+        if (next) {
+          guide.openContextualHelp(helpId, instanceId);
+        } else {
+          guide.closeContextualHelp();
+        }
       } else {
         setLocalOpen(next);
       }
     },
-    [guide, helpId],
+    [guide, helpId, instanceId],
   );
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
