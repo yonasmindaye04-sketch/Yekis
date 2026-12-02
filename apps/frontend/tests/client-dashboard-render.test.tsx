@@ -142,7 +142,8 @@ describe("A1 OPS-15: MarketplaceShadcnDashboard renders across all user roles", 
       viewerRole: "CLIENT",
     });
     expect(html).toContain("QA Signoff");
-    expect(html).toContain("Build Ethiopian Marketplace UI");
+    expect(html).toContain("Active contracts");
+    expect(html).toContain("Your open jobs");
     expect(html).toContain("5,000");
   });
 

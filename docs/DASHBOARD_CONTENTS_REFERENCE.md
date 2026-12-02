@@ -50,15 +50,17 @@ The active dashboard mode (`dashboardVariant`: `"dashboard-1"` or `"dashboard-2"
 ## 3. KPI Stat Cards (`MarketplaceShadcnDashboard.tsx`)
 
 - **Client Zero-State Home (`hasActivity === false`)**: While a client has zero jobs, contracts, milestones, or `APPROVED` top-ups, the KPI strip, charts, and empty operational snapshot cards are hidden so `FirstRunChecklist` renders as the first content beneath the sub-header.
-- **Active Client Home (`hasActivity === true`)**: Displays two compact KPI cards (**Wallet balance** and **Held in escrow**) below Active contracts & Your open jobs.
+- **Active Client Home (`hasActivity === true`)**: Displays a top 4-column interactive KPI strip above **Needs your attention** (**Wallet balance**, **Held in escrow**, **Active contracts**, and **Your open jobs**). Each KPI card is a direct navigation button (`button.sh-kpi-nav-card`) that opens `wallet`, `escrow`, `contracts`, or `jobs` on click.
 - **Freelancer & Admin Overview**: Displays the full 4-column expandable KPI strip (**Wallet balance**, **Held in escrow**, **Work in progress**, **Open jobs**). Clicking any card toggles its inline drill-down drawer (`expandedKpi`).
 
-| KPI Card | Primary Value & Source | Trend Line (`dashboardAnalytics.ts`) | Drill-Down Drawer Contents & Action |
+| KPI Card | Primary Value & Source | Trend / Subtext Line | Interaction / Navigation |
 |---|---|---|---|
-| **1. Wallet balance** | `ETB (wallet.balanceMinor / 100)` | `topUpTotals(topUps, 30d)` compares approved top-ups in current vs prior 30d (`periodChange()`), or `"No prior 30d baseline"` / `"No top-ups yet"`. | **Approved Telebirr / CBE Top-Ups**, **Open Wallet & Top-Up Desk** button -> navigates to `wallet`. |
-| **2. Held in escrow** | Sum of `amountMinor` for milestones in funded non-terminal states (`ESCROW_HELD`, `WORK_IN_PROGRESS`, `SUBMITTED_FOR_REVIEW`, `ACCEPTED`, `DISPUTED`) | `escrowFundedTotals(milestones, 30d)` compares milestones with `fundedAt`, or active count / `"Nothing funded yet"`. | **Released & Settled YTD**, **View payments** / **Inspect Escrow Contracts** button -> navigates to `escrow` or `contracts`. |
-| **3. Work in progress** *(Freelancer / Admin)* | Count of non-terminal milestones (`!== RELEASED`, `REFUNDED`, `PARTIAL_REFUND`) | `onTimeStats(milestones)` computes `%` on-time `RELEASED` milestones, or `"Nothing settled yet"`. | **In Active Delivery**, **Escrow Funded & Ready**, **Open Board** button -> `dashboard-2` (`kanban`). |
-| **4. Open jobs** *(Freelancer / Admin)* | Count of `OPEN` jobs in `effectiveJobs` | `briefsCreatedSince(effectiveJobs, 7d)` shows `N new this week` or `"No new jobs this week"`. | **Combined Max Budget Pool** and **Explore All Jobs** -> `jobs`. |
+| **1. Wallet balance** | `ETB (wallet.balanceMinor / 100)` | Approved top-up count (`topUpTotals()`), or `"No top-ups yet"`. | Client Home: navigates to `wallet` on click. Freelancer/Admin: opens drawer with **Open Wallet & Top-Up Desk** (`wallet`). |
+| **2. Held in escrow** | Sum of `amountMinor` for milestones in funded non-terminal states (`ESCROW_HELD`, `WORK_IN_PROGRESS`, `SUBMITTED_FOR_REVIEW`, `ACCEPTED`, `DISPUTED`) | Active milestone count + `"milestone-backed"`, or `"Nothing funded yet"`. | Client Home: navigates to `escrow` (`onOpenEscrow`) on click. Freelancer/Admin: opens drawer with **Released & Settled YTD** and `contracts` link. |
+| **3a. Active contracts** *(Client Home)* | Count of non-cancelled `contracts` (`status !== "CANCELLED"`) | Completed vs total milestones across active contracts (`progressMilestones()`), or `"View your contracts"`. | Navigates directly to `contracts` on click. |
+| **3b. Work in progress** *(Freelancer / Admin)* | Count of non-terminal milestones (`!== RELEASED`, `REFUNDED`, `PARTIAL_REFUND`) | `onTimeStats(milestones)` computes `%` on-time `RELEASED` milestones, or `"Nothing settled yet"`. | Opens drawer with **In Active Delivery**, **Escrow Funded & Ready**, **Open Board** (`dashboard-2` `kanban`). |
+| **4a. Your open jobs** *(Client Home)* | Count of `OPEN` jobs in `myJobs` | Incoming proposal count across open jobs (`proposalsCountLabel()`), or `"Jobs you posted"`. | Navigates directly to `jobs` on click. |
+| **4b. Open jobs** *(Freelancer / Admin)* | Count of `OPEN` jobs in `effectiveJobs` | `briefsCreatedSince(effectiveJobs, 7d)` shows `N new this week` or `"No new jobs this week"`. | Opens drawer with **Combined Max Budget Pool** and **Explore All Jobs** (`jobs`). |
 
 ---
 
@@ -75,14 +77,12 @@ The active dashboard mode (`dashboardVariant`: `"dashboard-1"` or `"dashboard-2"
 
 ### 4.2 Active Client Home (`hasActivity === true`)
 Sections render in fixed operational priority order:
-1. **Needs your attention** (sorted by urgency, 1 action button per item): proposals awaiting review (`Review proposals`), unsigned contracts (`Sign contract`), executed milestones awaiting payment (`Fund milestone`), submitted deliveries awaiting review with `autoReleaseAt` countdown (`Review delivery`), overdue milestones (`View payments`), and unread conversations (`Open Messages`).
-2. **Active contracts**: Title, freelancer name, `X of Y milestones completed`, next due date, next-step instruction, and **View your contracts** action.
-3. **Your open jobs**: Title, proposal counts (`N proposals`), deadline, budget, and **Manage** / **Review proposals** actions.
-4. **Compact KPIs**: **Wallet balance** and **Held in escrow**.
-5. **Verified freelancers**: `FeaturedCarousel`.
-6. **Collapsible Insights (`<details>`)**: Rendered and code-split lazy-loaded (`ShadcnCharts.tsx`) **only** when at least one `RELEASED` milestone or `APPROVED` top-up exists. Contains:
-   - **Escrow Inflow & Released Payouts (`InteractiveCashflowAreaChart`)**: `7d`–`12m` toggleable area series from `buildLiveTimeSeries()`.
-   - **Payments by method (`InteractiveRailVelocityBarChart`)**: Telebirr, CBE Birr, and M-Pesa stacked volume (`tabular-nums`).
+1. **Interactive KPIs**: 4-column top strip (**Wallet balance**, **Held in escrow**, **Active contracts**, **Your open jobs**) that routes directly to each destination page on click.
+2. **Needs your attention** (sorted by urgency, 1 action button per item): proposals awaiting review (`Review proposals`), unsigned contracts (`Sign contract`), executed milestones awaiting payment (`Fund milestone`), submitted deliveries awaiting review with `autoReleaseAt` countdown (`Review delivery`), overdue milestones (`View payments`), and unread conversations (`Open Messages`).
+3. **Open Insights (`<details open>`)**: Rendered **open by default** and code-split lazy-loaded (`ShadcnCharts.tsx`) whenever a funded milestone (`fundedAt`), `RELEASED` milestone, or `APPROVED` top-up exists. Contains:
+   - **Escrow Inflow & Released Payouts (`InteractiveCashflowAreaChart`)**: `7d`–`12m` toggleable area series from `buildLiveTimeSeries()` with range totals and per-period live readout.
+   - **Payments by method (`InteractiveRailVelocityBarChart`)**: Telebirr, CBE Birr, and M-Pesa stacked volume (`tabular-nums`) showing full range totals by default and hovered bucket values on pointer inspection.
+4. **Verified freelancers**: `FeaturedCarousel`.
 
 ### 4.3 Featured Talent Carousel (`FeaturedCarousel.tsx`)
 - **Visibility**: Shown on Client and Dual-Role (`CLIENT` active mode) views; hidden in Freelancer mode.

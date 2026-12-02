@@ -494,7 +494,21 @@ export function InteractiveRailVelocityBarChart({
     ...points.map((p) => p.telebirrETB + p.cbeBirrETB + p.mpesaETB),
   );
 
-  const active = hoverIdx !== null ? points[hoverIdx] : points[points.length - 1];
+  const rangeTotals = useMemo(
+    () =>
+      points.reduce(
+        (acc, pt) => ({
+          telebirrETB: acc.telebirrETB + pt.telebirrETB,
+          cbeBirrETB: acc.cbeBirrETB + pt.cbeBirrETB,
+          mpesaETB: acc.mpesaETB + pt.mpesaETB,
+          milestonesCompleted: acc.milestonesCompleted + pt.milestonesCompleted,
+        }),
+        { telebirrETB: 0, cbeBirrETB: 0, mpesaETB: 0, milestonesCompleted: 0 },
+      ),
+    [points],
+  );
+
+  const active = hoverIdx !== null ? points[hoverIdx] : rangeTotals;
 
   return (
     <GlassCard className="sh-card" data-tour="dashboard-rail-mix">

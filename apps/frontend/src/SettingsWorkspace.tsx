@@ -1083,62 +1083,69 @@ export function SettingsWorkspace({
             </div>
           </GlassCard>
 
-          {/* Timezone Selection */}
-          <GlassCard>
-            <div className="sh-card-header">
-              <div>
-                <h3 className="sh-card-title">Timezone & Regional Clock</h3>
-                <p className="sh-card-desc">
-                  Contract milestones, proposal countdowns, and delivery deadlines will be formatted in this timezone.
-                </p>
-              </div>
-            </div>
+          <div className="settings-pair-wrap">
+            <div className="settings-pair-grid">
+              {/* Timezone Selection */}
+              <GlassCard className="settings-pair-card">
+                <div className="sh-card-header">
+                  <div>
+                    <h3 className="sh-card-title" id="settings-timezone-title">
+                      Timezone &amp; Regional Clock
+                    </h3>
+                    <p className="sh-card-desc">
+                      Contract milestones, proposal countdowns, and delivery deadlines will be formatted in this timezone.
+                    </p>
+                  </div>
+                </div>
 
-            <div style={{ maxWidth: 440 }}>
-              <select
-                className="inp"
-                style={{ width: "100%" }}
-                value={selectedTimezone}
-                onChange={(e) => handleTimezoneChange(e.target.value)}
-                disabled={prefSaving}
-              >
-                <option value="Africa/Addis_Ababa">Africa/Addis_Ababa (East Africa Time, UTC+3)</option>
-                <option value="Etc/UTC">Etc/UTC (Coordinated Universal Time)</option>
-                <option value="Europe/London">Europe/London (GMT / BST)</option>
-                <option value="America/New_York">America/New_York (Eastern Time)</option>
-                <option value="Asia/Dubai">Asia/Dubai (Gulf Standard Time, UTC+4)</option>
-              </select>
-            </div>
-          </GlassCard>
+                <div style={{ minWidth: 0 }}>
+                  <select
+                    className="inp"
+                    aria-labelledby="settings-timezone-title"
+                    style={{ width: "100%", minWidth: 0 }}
+                    value={selectedTimezone}
+                    onChange={(e) => handleTimezoneChange(e.target.value)}
+                    disabled={prefSaving}
+                  >
+                    <option value="Africa/Addis_Ababa">Africa/Addis_Ababa (East Africa Time, UTC+3)</option>
+                    <option value="Etc/UTC">Etc/UTC (Coordinated Universal Time)</option>
+                    <option value="Europe/London">Europe/London (GMT / BST)</option>
+                    <option value="America/New_York">America/New_York (Eastern Time)</option>
+                    <option value="Asia/Dubai">Asia/Dubai (Gulf Standard Time, UTC+4)</option>
+                  </select>
+                </div>
+              </GlassCard>
 
-          {/* Theme Mode Toggle */}
-          <GlassCard>
-            <div className="sh-card-header">
-              <div>
-                <h3 className="sh-card-title">Display Appearance</h3>
-                <p className="sh-card-desc">
-                  Choose between high-contrast Dark theme or crisp Light theme.
-                </p>
-              </div>
-            </div>
+              {/* Theme Mode Toggle */}
+              <GlassCard className="settings-pair-card">
+                <div className="sh-card-header">
+                  <div>
+                    <h3 className="sh-card-title">Display Appearance</h3>
+                    <p className="sh-card-desc">
+                      Choose between high-contrast Dark theme or crisp Light theme.
+                    </p>
+                  </div>
+                </div>
 
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <button
-                type="button"
-                className={cn("sh-btn", isDark ? "sh-btn-primary" : "sh-btn-secondary")}
-                onClick={() => handleThemeChange("dark")}
-              >
-                <Moon size={14} /> Dark Theme
-              </button>
-              <button
-                type="button"
-                className={cn("sh-btn", !isDark ? "sh-btn-primary" : "sh-btn-secondary")}
-                onClick={() => handleThemeChange("light")}
-              >
-                <Sun size={14} /> Light Theme
-              </button>
+                <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className={cn("sh-btn", isDark ? "sh-btn-primary" : "sh-btn-secondary")}
+                    onClick={() => handleThemeChange("dark")}
+                  >
+                    <Moon size={14} /> Dark Theme
+                  </button>
+                  <button
+                    type="button"
+                    className={cn("sh-btn", !isDark ? "sh-btn-primary" : "sh-btn-secondary")}
+                    onClick={() => handleThemeChange("light")}
+                  >
+                    <Sun size={14} /> Light Theme
+                  </button>
+                </div>
+              </GlassCard>
             </div>
-          </GlassCard>
+          </div>
 
           {guide && (
             <GlassCard>

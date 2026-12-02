@@ -1,6 +1,7 @@
-import React from "react";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../src/theme/ThemeContext";
 import { LanguageProvider } from "../src/i18n";
 import { GuideProvider } from "../src/components/guide/GuideContext";
@@ -9,6 +10,11 @@ import { MarketplaceShadcnDashboard } from "../src/components/dashboard/Marketpl
 import { AdvancedDataTable } from "../src/components/dashboard/AdvancedDataTable";
 import { CalendarScheduleView } from "../src/components/dashboard/CalendarScheduleView";
 import type { Contract, Job, Milestone, TopUpRequest } from "../src/api/client";
+import { installMockDom } from "./helpers/domHarness";
+
+const originalWindow = globalThis.window;
+const originalDocument = (globalThis as Record<string, unknown>).document;
+let activeRoot: Root | null = null;
 
 function renderDashboard(props: Partial<React.ComponentProps<typeof MarketplaceShadcnDashboard>>) {
   return renderToStaticMarkup(
@@ -109,7 +115,28 @@ describe("Client UX simplification Phase 1", () => {
     expect(html).not.toContain('data-tour="dashboard-kpis"');
   });
 
-  it("renders active Client Home in 3.2 order with Needs your attention, Active contracts, Your open jobs, 2 compact KPIs, and Insights only when settled", () => {
+  afterEach(async () => {
+    if (activeRoot) {
+      await act(async () => {
+        activeRoot!.unmount();
+      });
+      activeRoot = null;
+    }
+    vi.restoreAllMocks();
+    if (originalWindow === undefined) {
+      // @ts-expect-error restore node global
+      delete globalThis.window;
+    } else {
+      globalThis.window = originalWindow;
+    }
+    if (originalDocument === undefined) {
+      delete (globalThis as Record<string, unknown>).document;
+    } else {
+      (globalThis as Record<string, unknown>).document = originalDocument;
+    }
+  });
+
+  it("renders active Client Home with 4 top KPIs above Needs your attention, no wide contract/job lists, and Insights open by default when settled", async () => {
     const job: Job = {
       id: "job-1",
       title: "Build Ethiopian Accounting Portal",
@@ -178,18 +205,20 @@ describe("Client UX simplification Phase 1", () => {
       unreadMessagesCount: 2,
     });
 
-    const attIdx = htmlNoSettled.indexOf("Needs your attention");
+    const kpiIdx = htmlNoSettled.indexOf("Wallet balance");
+    const escrowIdx = htmlNoSettled.indexOf("Held in escrow");
     const contractsIdx = htmlNoSettled.indexOf("Active contracts");
     const jobsIdx = htmlNoSettled.indexOf("Your open jobs");
-    const kpiIdx = htmlNoSettled.indexOf("Wallet balance");
+    const attIdx = htmlNoSettled.indexOf("Needs your attention");
 
-    expect(attIdx).toBeGreaterThan(-1);
-    expect(contractsIdx).toBeGreaterThan(attIdx);
+    expect(kpiIdx).toBeGreaterThan(-1);
+    expect(escrowIdx).toBeGreaterThan(kpiIdx);
+    expect(contractsIdx).toBeGreaterThan(escrowIdx);
     expect(jobsIdx).toBeGreaterThan(contractsIdx);
-    expect(kpiIdx).toBeGreaterThan(jobsIdx);
-    expect(htmlNoSettled).toContain("Held in escrow");
+    expect(attIdx).toBeGreaterThan(jobsIdx);
     expect(htmlNoSettled).toContain("Auto-releases in");
     expect(htmlNoSettled).toContain("Unread messages");
+    expect(htmlNoSettled).not.toContain("Track progress, next steps, and upcoming due dates across your hires.");
     expect(htmlNoSettled).not.toContain("Work in progress");
     expect(htmlNoSettled).not.toContain("Payments by method");
     expect(htmlNoSettled).not.toContain("sh-insights-details");
@@ -213,7 +242,62 @@ describe("Client UX simplification Phase 1", () => {
     });
 
     expect(htmlWithApprovedTopUp).toContain("sh-insights-details");
+    expect(htmlWithApprovedTopUp).toContain("open");
     expect(htmlWithApprovedTopUp).toContain("Insights");
+    const insightsPos = htmlWithApprovedTopUp.indexOf("sh-insights-details");
+    expect(insightsPos).toBeGreaterThan(htmlWithApprovedTopUp.indexOf("Needs your attention"));
+
+    const onNavigateView = vi.fn();
+    const onOpenEscrow = vi.fn();
+    const { container } = installMockDom();
+    activeRoot = createRoot(container as unknown as HTMLElement);
+    await act(async () => {
+      activeRoot!.render(
+        <ThemeProvider>
+          <LanguageProvider>
+            <GuideProvider>
+              <ShadcnLayoutProvider>
+                <MarketplaceShadcnDashboard
+                  userId="usr-client-1"
+                  kycVerified={true}
+                  kycStatus="VERIFIED"
+                  proposalsCount={3}
+                  unreadMessagesCount={0}
+                  canHire={true}
+                  canWork={false}
+                  viewerRole="CLIENT"
+                  wallet={{ balanceMinor: 900_000 }}
+                  jobs={[]}
+                  myJobs={[job]}
+                  contracts={[contract]}
+                  milestones={[msReview]}
+                  topUps={[]}
+                  isRefreshing={false}
+                  onRefresh={() => {}}
+                  onNavigateView={onNavigateView}
+                  onOpenEscrow={onOpenEscrow}
+                />
+              </ShadcnLayoutProvider>
+            </GuideProvider>
+          </LanguageProvider>
+        </ThemeProvider>,
+      );
+    });
+
+    const kpiButtons = container.querySelectorAll(".sh-kpi-nav-card");
+    expect(kpiButtons).toHaveLength(4);
+
+    await act(async () => {
+      kpiButtons[0].click();
+      kpiButtons[1].click();
+      kpiButtons[2].click();
+      kpiButtons[3].click();
+    });
+
+    expect(onNavigateView).toHaveBeenCalledWith("wallet");
+    expect(onOpenEscrow).toHaveBeenCalledTimes(1);
+    expect(onNavigateView).toHaveBeenCalledWith("contracts");
+    expect(onNavigateView).toHaveBeenCalledWith("jobs");
   });
 
   it("renders Freelancer mode with all 4 KPIs and no client checklist", () => {

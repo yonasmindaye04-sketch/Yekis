@@ -1836,6 +1836,38 @@
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
+.sh-kpi-card.sh-kpi-nav-card {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  font-family: inherit;
+  color: inherit;
+}
+
+.sh-kpi-card.sh-kpi-nav-card:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.sh-kpi-nav-arrow {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--color-neutral-text, #64748b);
+  transition: transform 150ms ease, color 150ms ease;
+}
+
+.sh-kpi-card.sh-kpi-nav-card:hover .sh-kpi-nav-arrow,
+.sh-kpi-card.sh-kpi-nav-card:focus-visible .sh-kpi-nav-arrow {
+  color: var(--color-primary);
+  transform: translateX(2px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sh-kpi-card.sh-kpi-nav-card:active {
+    scale: 0.99;
+  }
+}
+
 .sh-kpi-card:hover,
 .sh-kpi-card.expanded {
   border-color: var(--color-primary);
@@ -6146,6 +6178,7 @@ dialog.sh-confirm-dialog::backdrop {
 @media (prefers-reduced-motion: reduce) {
   .refresh-spin,
   .sh-kpi-card,
+  .sh-kpi-nav-arrow,
   .sh-kanban-card,
   .sh-cal-cell,
   .sh-seg-btn {

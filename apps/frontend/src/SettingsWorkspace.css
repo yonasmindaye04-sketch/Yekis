@@ -343,3 +343,39 @@ dialog.sh-deactivate-dialog::backdrop {
   border-top: 1px solid var(--color-border);
   background: var(--color-bg-subtle);
 }
+
+/* ── Side-by-side compact settings card pair ────────────────────────────── */
+.settings-pair-wrap {
+  container: settings-pair / inline-size;
+  min-width: 0;
+}
+
+.settings-pair-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.gc.settings-pair-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+@container settings-pair (inline-size >= 640px) {
+  .settings-pair-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 14px;
+    column-gap: 16px;
+  }
+
+  .gc.settings-pair-card {
+    grid-row: span 2;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    grid-template-rows: subgrid;
+    align-items: start;
+  }
+}

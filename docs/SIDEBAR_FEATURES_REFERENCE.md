@@ -284,8 +284,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
      - **Identity & Multi-Factor Status**: Displays UCID, verified email, verified payout phone, Fayda KYC tier/status, and **Edit Public Profile Details** shortcut (`profile-edit`).
   2. **Preferences & Localization (`general`)**:
      - **Platform Language**: Instant switch across `English (en)`, `Amharic (am)`, `Afaan Oromoo (om)`, `Tigrinya (ti)` persisted via `PATCH /api/v1/users/me/profile`.
-     - **Timezone & Regional Clock**: Select (`Africa/Addis_Ababa`, `Etc/UTC`, `Europe/London`, `America/New_York`, `Asia/Dubai`) persisted via `PATCH /api/v1/users/me/profile`.
-     - **Display Appearance**: Dark / Light theme toggle.
+     - **Timezone & Regional Clock** & **Display Appearance** (side-by-side responsive pair at `>= 640px` container width): Timezone select (`Africa/Addis_Ababa`, `Etc/UTC`, `Europe/London`, `America/New_York`, `Asia/Dubai`) persisted via `PATCH /api/v1/users/me/profile`, paired beside the Dark / Light theme toggle.
      - **Yekis Guide & Onboarding Tours**: Lists all 12 module tour statuses (`Completed`, `Skipped`, `Not started`), **Start / Restart** per module, **Help Documentation** modal trigger, and **Reset Onboarding Progress** (`DELETE /api/v1/users/me/guide-progress`).
      - **Layout Customizer** (also in Settings page header via `LayoutCustomizerTrigger`): Customizes sidebar layout variant (`default`, `inset`, `floating`) and workspace density/mode.
   3. **Notifications (`notifications`)**:

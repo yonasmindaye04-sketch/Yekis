@@ -134,34 +134,6 @@ function formatAutoReleaseHint(
   return extra.attentionAutoReleaseCountdown(days);
 }
 
-function deriveContractNextStep(
-  contract: Contract,
-  extra: DashboardExtrasCopy,
-): string {
-  if (!contract.clientAcceptedAt || !contract.fullyExecuted) {
-    return extra.nextStepSignContract;
-  }
-  const ms = contract.milestones ?? [];
-  if (ms.some((m) => m.escrowState === "DISPUTED")) {
-    return extra.nextStepResolveDispute;
-  }
-  if (ms.some((m) => m.escrowState === "SUBMITTED_FOR_REVIEW")) {
-    return extra.nextStepReviewDelivery;
-  }
-  if (ms.some((m) => m.escrowState === "PAYMENT_PENDING")) {
-    return extra.nextStepFundMilestone;
-  }
-  if (
-    ms.some(
-      (m) =>
-        m.escrowState === "ESCROW_HELD" || m.escrowState === "WORK_IN_PROGRESS",
-    )
-  ) {
-    return extra.nextStepWorkInProgress;
-  }
-  return extra.nextStepCompleted;
-}
-
 /**
  * The escrow state as the ledger shows it.
  *
@@ -230,8 +202,8 @@ export function MarketplaceShadcnDashboard({
   const viewerRole = explicitViewerRole ?? (canWork ? "FREELANCER" : "CLIENT");
 
   const [timeRange, setTimeRange] = useState<TimeRangeKey>("30d");
-  const [insightsOpen, setInsightsOpen] = useState(false);
-  const [insightsEverOpened, setInsightsEverOpened] = useState(false);
+  const [insightsOpen, setInsightsOpen] = useState(true);
+  const [insightsEverOpened, setInsightsEverOpened] = useState(true);
 
   const renderInsightsDisclosure = () =>
     hasSettledOrApprovedActivity ? (
@@ -316,8 +288,11 @@ export function MarketplaceShadcnDashboard({
   );
   const hasSettledOrApprovedActivity = useMemo(
     () =>
-      effectiveMilestones.some((m) => m.escrowState === "RELEASED") ||
-      hasApprovedTopUp,
+      effectiveMilestones.some(
+        (m) =>
+          m.escrowState === "RELEASED" ||
+          (FUNDED_ESCROW_STATES.has(m.escrowState) && Boolean(m.fundedAt)),
+      ) || hasApprovedTopUp,
     [effectiveMilestones, hasApprovedTopUp],
   );
   const hasFundedMilestone = useMemo(
@@ -760,6 +735,30 @@ export function MarketplaceShadcnDashboard({
     [effectiveJobs],
   );
 
+  const openJobsProposalCount = useMemo(
+    () =>
+      effectiveJobs
+        .filter((j) => j.status === "OPEN")
+        .reduce((sum, j) => sum + (j.proposalsCount ?? 0), 0),
+    [effectiveJobs],
+  );
+
+  const activeContracts = useMemo(
+    () => contracts.filter((c) => c.status !== "CANCELLED"),
+    [contracts],
+  );
+
+  const activeContractsProgress = useMemo(() => {
+    let total = 0;
+    let done = 0;
+    for (const c of activeContracts) {
+      const ms = c.milestones ?? [];
+      total += ms.length;
+      done += ms.filter((m) => m.escrowState === "RELEASED").length;
+    }
+    return { total, done };
+  }, [activeContracts]);
+
   /**
    * Real trend figures for the KPI cards.
    *
@@ -1061,7 +1060,103 @@ export function MarketplaceShadcnDashboard({
 
       {dashboardVariant === "dashboard-1" && viewerRole === "CLIENT" && !isZeroStateClientHome && (
         <>
-          {/* 1. Needs your attention (sorted by urgency, 1 button per item) */}
+          {/* 1. Interactive 4-column KPI strip — clicking each card navigates directly to its destination */}
+          <div className="sh-kpi-grid" data-tour="dashboard-kpis">
+            <button
+              type="button"
+              className="sh-kpi-card sh-kpi-nav-card"
+              onClick={() => onNavigateView("wallet")}
+            >
+              <span className="sh-kpi-top">
+                <span className="sh-kpi-label">{d.kpiWallet}</span>
+                <Wallet size={15} className="sh-text-muted" aria-hidden="true" />
+              </span>
+              <span className="sh-kpi-value sh-tabular">
+                ETB {(effectiveWallet.balanceMinor / 100).toLocaleString()}
+              </span>
+              <span className="sh-kpi-foot">
+                <span className="sh-cell-meta">
+                  {walletTrend.topUpCount > 0
+                    ? `${walletTrend.topUpCount} approved top-ups`
+                    : d.kpiNoTopUpsYet}
+                </span>
+                <ArrowRight size={13} className="sh-kpi-nav-arrow" aria-hidden="true" />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="sh-kpi-card sh-kpi-nav-card"
+              onClick={() =>
+                onOpenEscrow ? onOpenEscrow() : onNavigateView("escrow")
+              }
+            >
+              <span className="sh-kpi-top">
+                <span className="sh-kpi-label">{d.kpiEscrow}</span>
+                <ShieldCheck size={15} className="sh-text-muted" aria-hidden="true" />
+              </span>
+              <span className="sh-kpi-value sh-tabular">
+                ETB {(escrowSecuredMinor / 100).toLocaleString()}
+              </span>
+              <span className="sh-kpi-foot">
+                <span className="sh-cell-meta sh-tabular">
+                  {activeMilestoneCount > 0
+                    ? `${activeMilestoneCount} active · ${d.kpiEscrowMilestoneBacked}`
+                    : d.kpiNoEscrowYet}
+                </span>
+                <ArrowRight size={13} className="sh-kpi-nav-arrow" aria-hidden="true" />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="sh-kpi-card sh-kpi-nav-card"
+              onClick={() => onNavigateView("contracts")}
+            >
+              <span className="sh-kpi-top">
+                <span className="sh-kpi-label">{extra.activeContractsTitle}</span>
+                <FileSignature size={15} className="sh-text-muted" aria-hidden="true" />
+              </span>
+              <span className="sh-kpi-value sh-tabular">
+                {activeContracts.length}
+              </span>
+              <span className="sh-kpi-foot">
+                <span className="sh-cell-meta sh-tabular">
+                  {activeContractsProgress.total > 0
+                    ? extra.progressMilestones(
+                        activeContractsProgress.done,
+                        activeContractsProgress.total,
+                      )
+                    : extra.viewContractsBtn}
+                </span>
+                <ArrowRight size={13} className="sh-kpi-nav-arrow" aria-hidden="true" />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="sh-kpi-card sh-kpi-nav-card"
+              onClick={() => onNavigateView("jobs")}
+            >
+              <span className="sh-kpi-top">
+                <span className="sh-kpi-label">{extra.openJobsTitle}</span>
+                <Briefcase size={15} className="sh-text-muted" aria-hidden="true" />
+              </span>
+              <span className="sh-kpi-value sh-tabular">
+                {openJobsCount}
+              </span>
+              <span className="sh-kpi-foot">
+                <span className="sh-cell-meta sh-tabular">
+                  {openJobsProposalCount > 0
+                    ? extra.proposalsCountLabel(openJobsProposalCount)
+                    : d.kpiYourBriefsSub}
+                </span>
+                <ArrowRight size={13} className="sh-kpi-nav-arrow" aria-hidden="true" />
+              </span>
+            </button>
+          </div>
+
+          {/* 2. Needs your attention (sorted by urgency, 1 button per item) */}
           {attentionItems.length > 0 && (
             <section className="sh-card sh-attention-strip" aria-label={extra.attentionTitle} aria-live="polite">
               <div className="sh-card-header" style={{ marginBottom: 8 }}>
@@ -1154,235 +1249,10 @@ export function MarketplaceShadcnDashboard({
             </section>
           )}
 
-          {/* 2. Active contracts + 3. Your open jobs */}
-          <div className="sh-charts-split">
-            {contracts.filter((c) => c.status !== "CANCELLED").length > 0 && (
-              <div className="sh-card">
-                <div className="sh-card-header">
-                  <div>
-                    <h3 className="sh-card-title">{extra.activeContractsTitle}</h3>
-                    <p className="sh-card-desc">{extra.activeContractsDesc}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="sh-btn sh-btn-secondary"
-                    onClick={() => onNavigateView("contracts")}
-                  >
-                    {extra.viewContractsBtn} <ArrowRight size={13} />
-                  </button>
-                </div>
-                <div className="sh-compact-list">
-                  {contracts
-                    .filter((c) => c.status !== "CANCELLED")
-                    .slice(0, 4)
-                    .map((c) => {
-                      const totalMs = c.milestones?.length ?? 0;
-                      const doneMs = (c.milestones ?? []).filter(
-                        (m) => m.escrowState === "RELEASED",
-                      ).length;
-                      const nextMilestone = (c.milestones ?? []).find(
-                        (m) =>
-                          m.escrowState !== "RELEASED" &&
-                          m.escrowState !== "REFUNDED",
-                      );
-                      const freelancerName =
-                        c.freelancer?.displayName?.trim() ||
-                        `${c.freelancer?.firstName ?? ""} ${c.freelancer?.lastName ?? ""}`.trim() ||
-                        c.freelancer?.email ||
-                        "Freelancer";
-                      return (
-                        <div key={c.id} className="sh-compact-row">
-                          <div className="sh-compact-row-main">
-                            <div className="sh-cell-primary">
-                              {c.job?.title || `Contract #${c.id.slice(0, 8)}`}
-                            </div>
-                            <div className="sh-cell-meta">
-                              <span>{freelancerName}</span>
-                              <span aria-hidden="true">·</span>
-                              <span className="sh-tabular">
-                                {extra.progressMilestones(doneMs, totalMs)}
-                              </span>
-                              {nextMilestone?.dueDate && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="sh-tabular">
-                                    {extra.dueDateLabel(nextMilestone.dueDate.slice(0, 10))}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                            <div className="sh-cell-meta" style={{ marginTop: 2 }}>
-                              <span>
-                                {extra.nextStepPrefix}: {deriveContractNextStep(c, extra)}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="sh-compact-row-right">
-                            <button
-                              type="button"
-                              className="sh-row-action-btn"
-                              onClick={() =>
-                                onOpenContract
-                                  ? onOpenContract(c.id)
-                                  : onNavigateView("contracts")
-                              }
-                            >
-                              {d.contractBtn} <ArrowRight size={11} />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                </div>
-              </div>
-            )}
+          {/* 3. Open Insights — rendered open by default with full cashflow & payment-method info */}
+          {renderInsightsDisclosure()}
 
-            {effectiveJobs.length > 0 && (
-              <div className="sh-card">
-                <div className="sh-card-header">
-                  <div>
-                    <h3 className="sh-card-title">{extra.openJobsTitle}</h3>
-                    <p className="sh-card-desc">{extra.openJobsDesc}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="sh-btn sh-btn-secondary"
-                    onClick={() => onNavigateView("jobs")}
-                  >
-                    {`${d.viewAll} (${effectiveJobs.length})`} <ArrowRight size={13} />
-                  </button>
-                </div>
-                <div className="sh-compact-list">
-                  {effectiveJobs.slice(0, 4).map((job) => (
-                    <div key={job.id} className="sh-compact-row">
-                      <div className="sh-compact-row-main">
-                        <div className="sh-cell-primary">{job.title}</div>
-                        <div className="sh-cell-meta">
-                          <span className="sh-tabular">
-                            {extra.proposalsCountLabel(job.proposalsCount ?? 0)}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="sh-tabular">
-                            {copy.deadlinePrefix(job.deadline.slice(0, 10))}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="sh-compact-row-right">
-                        <strong className="sh-tabular" style={{ color: "var(--color-primary-text-link, var(--color-primary))" }}>
-                          ETB {(job.budgetMaxMinor / 100).toLocaleString()}
-                        </strong>
-                        <button
-                          type="button"
-                          className="sh-row-action-btn"
-                          onClick={() =>
-                            onNavigateView((job.proposalsCount ?? 0) > 0 ? "proposals" : "jobs")
-                          }
-                        >
-                          {(job.proposalsCount ?? 0) > 0
-                            ? extra.attentionReviewProposalsAction
-                            : d.manageBtn}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* 4. Compact KPIs: Wallet balance & Held in escrow */}
-          <div className="sh-kpi-grid is-compact" data-tour="dashboard-kpis">
-            <article
-              className={`sh-kpi-card ${expandedKpi === "wallet" ? "expanded" : ""}`}
-              onClick={() => setExpandedKpi(expandedKpi === "wallet" ? null : "wallet")}
-              role="button"
-              tabIndex={0}
-              aria-expanded={expandedKpi === "wallet"}
-            >
-              <div className="sh-kpi-top">
-                <span className="sh-kpi-label">{d.kpiWallet}</span>
-                <Wallet size={15} className="sh-text-muted" />
-              </div>
-              <div className="sh-kpi-value sh-tabular">
-                ETB {(effectiveWallet.balanceMinor / 100).toLocaleString()}
-              </div>
-              <div className="sh-kpi-foot">
-                <span className="sh-cell-meta">
-                  {walletTrend.topUpCount > 0
-                    ? `${walletTrend.topUpCount} approved top-ups`
-                    : d.kpiNoTopUpsYet}
-                </span>
-                <ChevronDown size={14} className="sh-kpi-chev" />
-              </div>
-              {expandedKpi === "wallet" && (
-                <div className="sh-kpi-drawer" onClick={(e) => e.stopPropagation()}>
-                  <div className="sh-kv-row">
-                    <span>{copy.approvedTopUps}</span>
-                    <strong className="sh-tabular">
-                      ETB{" "}
-                      {(
-                        effectiveTopUps
-                          .filter((t) => t.status === "APPROVED")
-                          .reduce((s, t) => s + t.amountMinor, 0) / 100
-                      ).toLocaleString()}
-                    </strong>
-                  </div>
-                  <button
-                    type="button"
-                    className="sh-row-action-btn"
-                    style={{ marginTop: 8, width: "100%", justifyContent: "center" }}
-                    onClick={() => onNavigateView("wallet")}
-                  >
-                    {copy.openWalletDeskBtn} <ArrowRight size={12} />
-                  </button>
-                </div>
-              )}
-            </article>
-
-            <article
-              className={`sh-kpi-card ${expandedKpi === "escrow" ? "expanded" : ""}`}
-              onClick={() => setExpandedKpi(expandedKpi === "escrow" ? null : "escrow")}
-              role="button"
-              tabIndex={0}
-              aria-expanded={expandedKpi === "escrow"}
-            >
-              <div className="sh-kpi-top">
-                <span className="sh-kpi-label">{d.kpiEscrow}</span>
-                <ShieldCheck size={15} className="sh-text-muted" />
-              </div>
-              <div className="sh-kpi-value sh-tabular">
-                ETB {(escrowSecuredMinor / 100).toLocaleString()}
-              </div>
-              <div className="sh-kpi-foot">
-                <span className="sh-cell-meta sh-tabular">
-                  {activeMilestoneCount > 0
-                    ? `${activeMilestoneCount} active · ${d.kpiEscrowMilestoneBacked}`
-                    : d.kpiNoEscrowYet}
-                </span>
-                <ChevronDown size={14} className="sh-kpi-chev" />
-              </div>
-              {expandedKpi === "escrow" && (
-                <div className="sh-kpi-drawer" onClick={(e) => e.stopPropagation()}>
-                  <div className="sh-kv-row">
-                    <span>{copy.releasedYtd}</span>
-                    <strong className="sh-tabular">
-                      ETB {(releasedMinor / 100).toLocaleString()}
-                    </strong>
-                  </div>
-                  <button
-                    type="button"
-                    className="sh-row-action-btn"
-                    style={{ marginTop: 8, width: "100%", justifyContent: "center" }}
-                    onClick={() => onNavigateView("escrow")}
-                  >
-                    {extra.viewPaymentsBtn} <ArrowRight size={12} />
-                  </button>
-                </div>
-              )}
-            </article>
-          </div>
-
-          {/* 5. Verified freelancers */}
+          {/* 4. Verified freelancers */}
           {onSelectProfile && (
             <div style={{ marginTop: 4 }}>
               <FeaturedCarousel
@@ -1392,9 +1262,6 @@ export function MarketplaceShadcnDashboard({
               />
             </div>
           )}
-
-          {/* 6. Collapsible Insights — rendered and code-split loaded ONLY when settled milestone or approved top-up exists */}
-          {renderInsightsDisclosure()}
         </>
       )}
 
