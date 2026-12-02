@@ -641,7 +641,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `ed3c7f2`, aligned 2026-12-02) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `4225b22`, aligned 2026-12-02) |
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -755,22 +755,23 @@ to `ed3c7f2` (two frontend-only commits; the backend was unchanged from the
 `8555efe` build). The host rebuilt from it.
 
 **What changed:** the client home's first-run checklist became four steps, the
-workspace mode switcher became a capsule control, client-home KPIs became
-interactive, the settings cards were compacted into paired cards, and the
-mobile polish covers the bottom nav, the auth split row, the pending banner
-and the legal/marketing pages.
+workspace mode switcher became a capsule control and then a dropdown (the
+phone sub-header was tidied and the mobile drawer was matched to the
+sidebar), client-home KPIs became interactive, the settings cards were
+compacted into paired cards, and the mobile polish covers the bottom nav, the
+auth split row, the pending banner and the legal/marketing pages.
 
 **Verification.** The backend was not touched, and GitHub Actions' *Frontend
 type-check and build* and *Container image builds* jobs both passed on
-`ed3c7f2`. On the live host at `2026-12-02T12:23:38Z`:
+`ed3c7f2` and on `8a1c33f`. On the live host at `2026-12-02T13:05:18Z`:
 
 - `scripts/check-deployment.mjs` passes **11/11**.
-- The served assets are `/assets/index-DdxeKuqz.js` and
-  `/assets/index-CzxSje2c.css`, and the stylesheet carries the classes this
-  range introduced — `settings-pair-grid`, `sh-kpi-nav-arrow`,
-  `segmented-control` and `sh-pending-banner`.
-- The runtime log buffer holds only `level:30` request lines (no errors); no
-  new migrations were added (still **44**).
+- The served assets are `/assets/index-C_dtPuEX.js` and
+  `/assets/index-VrK_MXTm.css`, and the stylesheet carries the classes this
+  range introduced — `sh-workspace-mode-select`, `sh-workspace-mode-chevron`
+  and `sh-subnav-bar`.
+- The runtime log holds no `level:50/60` entries; no new migrations were
+  added (still **44**).
 
 **CI caveat, pre-existing and unrelated to this deploy:** the backend job
 fails at *Apply database migrations* because `.github/workflows/ci.yml` runs
