@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 # Cancel superseded runs on the same ref instead of queueing them.
 concurrency:
@@ -89,6 +90,12 @@ jobs:
         working-directory: .
         run: node scripts/scan-secrets.js
 
+      # Exercise the 18 fail-closed production environment rules so boot-time
+      # safety checks cannot silently regress.
+      - name: Production env validator self-test
+        working-directory: .
+        run: node scripts/check-production-env.mjs --self-test
+
       - name: Generate Prisma client
         run: pnpm exec prisma generate
 
@@ -102,6 +109,8 @@ jobs:
           -d marketplace -c "CREATE DATABASE marketplace_test;"
       - name: Apply database migrations
         run: pnpm exec prisma migrate deploy
+        env:
+          DATABASE_URL: postgresql://marketplace:marketplace_dev_only@localhost:5433/marketplace_test
 
       # ── Fail-closed configuration (T0.2) ──
       # These are deliberately NOT the production values. NODE_ENV=production
@@ -165,6 +174,12 @@ jobs:
           FRONTEND_URL: http://localhost:5173
           GUEST_SUPPORT_JWT_SECRET: ci-guest-support-secret-distinct-32-chars
 
+      # Verify every journal written during the integration run satisfies zero-sum.
+      - name: Ledger zero-sum invariant check (post-test)
+        run: pnpm run ledger:check
+        env:
+          DATABASE_URL: postgresql://marketplace:marketplace_dev_only@localhost:5433/marketplace_test
+
       # The suites that need neither Postgres nor Redis: the backend's own
       # `*.unit.test.ts` files and the frontend's guide tests, which live
       # outside apps/backend and are therefore invisible to `pnpm test`.
@@ -217,8 +232,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
       - name: Build the image
-        run: docker build --tag yekis:test .
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: yekis:test
+          cache-from: type=gha,scope=container-ci
+          cache-to: type=gha,scope=container-ci,mode=max
       # The image is built FROM this Dockerfile, so a Dockerfile that cannot
       # even parse fails the job here rather than at the platform.
       - name: Inspect the image

@@ -10,7 +10,9 @@ enter, how to verify the result, and how to stop paying.
 The container image this runbook deploys is built by the repository's own
 [`Dockerfile`](../Dockerfile). It serves the SPA and the API from **one
 process on one origin**, which is not a convenience — it is what the Telegram
-Mini App requires.
+Mini App requires. Automated CI checks, GHCR image publishing, staging deploys,
+and production promotion gates are documented in
+[`CICD_PIPELINE.md`](./CICD_PIPELINE.md).
 
 ---
 

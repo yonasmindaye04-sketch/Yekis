@@ -1,17 +1,236 @@
 name: Deploy
+
 on:
-  push:
-    branches: [ main ]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target deployment environment
+        type: choice
+        default: staging
+        options:
+          - staging
+          - production
+      image_tag:
+        description: Existing GHCR image tag to promote/verify (leave blank to build current ref)
+        type: string
+        required: false
+        default: ""
+      verify_only:
+        description: Run live smoke checks without building or triggering a redeploy
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: deploy-${{ inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
 jobs:
-  deploy:
+  build-and-push:
+    name: Build & publish immutable image (GHCR)
     runs-on: ubuntu-latest
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && !inputs.verify_only && inputs.image_tag == '')
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_ref: ${{ steps.meta.outputs.tags }}
+      image_tag: ${{ steps.tag.outputs.sha_tag }}
+      image_digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
         with:
-          node-version: '20'
-      - name: Install dependencies
-        run: npm ci
-      - name: Build and Deploy (placeholder)
-        run: echo "Deploy steps would go here"
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Resolve immutable commit tag
+        id: tag
+        env:
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          echo "sha=${TARGET_SHA}" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=sha-${TARGET_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute OCI image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=${{ steps.tag.outputs.sha_tag }}
+            type=raw,value=staging,enable=${{ github.event_name == 'workflow_run' || inputs.environment == 'staging' }}
+          flavor: |
+            latest=false
+
+      - name: Build and push container image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=container-ci
+          cache-to: type=gha,scope=container-ci,mode=max
+
+  deploy-staging:
+    name: Deploy & verify staging
+    needs: [build-and-push]
+    runs-on: ubuntu-latest
+    environment: staging
+    if: >-
+      always() && (
+        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && needs.build-and-push.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && inputs.environment == 'staging' && (inputs.verify_only || inputs.image_tag != '' || needs.build-and-push.result == 'success'))
+      )
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Trigger staging redeploy webhook (when configured)
+        id: trigger
+        if: ${{ !inputs.verify_only }}
+        env:
+          WEBHOOK_URL: ${{ secrets.ALETCLOUD_DEPLOY_WEBHOOK_URL }}
+          WEBHOOK_TOKEN: ${{ secrets.ALETCLOUD_DEPLOY_WEBHOOK_TOKEN }}
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          IMAGE_TAG: ${{ inputs.image_tag || needs.build-and-push.outputs.image_tag }}
+          IMAGE_DIGEST: ${{ needs.build-and-push.outputs.image_digest }}
+          TARGET_URL: ${{ vars.STAGING_BASE_URL || 'https://yekis.app.aletcloud.com' }}
+        run: |
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "triggered=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Staging Deployment Summary"
+              echo "- Published image: \`ghcr.io/${GITHUB_REPOSITORY}:${IMAGE_TAG}\` (\`${IMAGE_DIGEST:-promoted-tag}\`)"
+              echo "- Automatic webhook trigger skipped: \`ALETCLOUD_DEPLOY_WEBHOOK_URL\` is not configured in the \`staging\` environment secrets."
+              echo "- Trigger AletCloud manually via console or \`redeployApp\`, then run **Workflow dispatch -> staging (\`verify_only=true\`)** or \`node scripts/check-deployment.mjs ${TARGET_URL}\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          AUTH_HEADER=()
+          if [ -n "$WEBHOOK_TOKEN" ]; then
+            AUTH_HEADER=(-H "Authorization: Bearer ${WEBHOOK_TOKEN}")
+          fi
+
+          curl --fail --show-error --silent -X POST "$WEBHOOK_URL" \
+            "${AUTH_HEADER[@]}" \
+            -H "Content-Type: application/json" \
+            -d "{\"environment\":\"staging\",\"sha\":\"${TARGET_SHA}\",\"imageTag\":\"${IMAGE_TAG}\",\"digest\":\"${IMAGE_DIGEST}\"}"
+
+          echo "triggered=true" >> "$GITHUB_OUTPUT"
+
+          echo "Waiting for ${TARGET_URL}/health to report ok..."
+          for i in $(seq 1 30); do
+            if curl --fail --silent "${TARGET_URL}/health" | grep -q '"status":"ok"'; then
+              echo "Health check succeeded on attempt ${i}."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Staging /health did not stabilize within 300s." >&2
+          exit 1
+
+      - name: Verify live deployment contract
+        if: ${{ inputs.verify_only || steps.trigger.outputs.triggered == 'true' }}
+        env:
+          TARGET_URL: ${{ vars.STAGING_BASE_URL || 'https://yekis.app.aletcloud.com' }}
+        run: node scripts/check-deployment.mjs "$TARGET_URL"
+
+  deploy-production:
+    name: Promote & verify production
+    needs: [build-and-push]
+    runs-on: ubuntu-latest
+    environment: production
+    if: >-
+      always() &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.environment == 'production' &&
+      (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped')
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validate production env contract
+        env:
+          PRODUCTION_ENV_FILE: ${{ secrets.PRODUCTION_ENV_FILE }}
+        run: |
+          node scripts/check-production-env.mjs --self-test
+          if [ -n "$PRODUCTION_ENV_FILE" ]; then
+            printf '%s\n' "$PRODUCTION_ENV_FILE" > .env.production.ci
+            trap 'rm -f .env.production.ci' EXIT
+            node scripts/check-production-env.mjs --file .env.production.ci
+          else
+            echo "::notice::PRODUCTION_ENV_FILE secret not set; skipping live env-file validation (self-test passed)."
+          fi
+
+      - name: Trigger production rollout webhook
+        if: ${{ !inputs.verify_only }}
+        env:
+          WEBHOOK_URL: ${{ secrets.PRODUCTION_DEPLOY_WEBHOOK_URL }}
+          WEBHOOK_TOKEN: ${{ secrets.PRODUCTION_DEPLOY_WEBHOOK_TOKEN }}
+          BASE_URL: ${{ vars.PRODUCTION_BASE_URL }}
+          IMAGE_TAG: ${{ inputs.image_tag || needs.build-and-push.outputs.image_tag }}
+          IMAGE_DIGEST: ${{ needs.build-and-push.outputs.image_digest }}
+        run: |
+          if [ -z "$WEBHOOK_URL" ] || [ -z "$BASE_URL" ]; then
+            echo "Production rollout requires both PRODUCTION_DEPLOY_WEBHOOK_URL (secret) and PRODUCTION_BASE_URL (var) in the 'production' GitHub environment." >&2
+            exit 1
+          fi
+
+          AUTH_HEADER=()
+          if [ -n "$WEBHOOK_TOKEN" ]; then
+            AUTH_HEADER=(-H "Authorization: Bearer ${WEBHOOK_TOKEN}")
+          fi
+
+          curl --fail --show-error --silent -X POST "$WEBHOOK_URL" \
+            "${AUTH_HEADER[@]}" \
+            -H "Content-Type: application/json" \
+            -d "{\"environment\":\"production\",\"sha\":\"${GITHUB_SHA}\",\"imageTag\":\"${IMAGE_TAG}\",\"digest\":\"${IMAGE_DIGEST}\"}"
+
+          for i in $(seq 1 30); do
+            if curl --fail --silent "${BASE_URL}/health" | grep -q '"status":"ok"'; then
+              echo "Production /health succeeded on attempt ${i}."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Production /health did not stabilize within 300s." >&2
+          exit 1
+
+      - name: Verify live production deployment contract
+        env:
+          BASE_URL: ${{ vars.PRODUCTION_BASE_URL }}
+        run: |
+          if [ -z "$BASE_URL" ]; then
+            echo "PRODUCTION_BASE_URL environment variable is required." >&2
+            exit 1
+          fi
+          node scripts/check-deployment.mjs "$BASE_URL"
