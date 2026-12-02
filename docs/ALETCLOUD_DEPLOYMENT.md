@@ -641,7 +641,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `aa5509d`, aligned 2026-11-30) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `8555efe`, aligned 2026-12-02) |
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -747,6 +747,39 @@ What was verified against the live instance:
 - A termination signal stops the API gracefully
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
+
+### Phase A ops hardening, ledger invariants and UI polish went live (2026-12-02)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `80fc682`
+to `8555efe` (36 commits, no force-push) and the host rebuilt from it.
+
+**What the range contains:** the Phase A operations hardening (permission-
+scoped alert fan-out, fail-closed env handling, evidence visibility, ledger
+integrity and KPI gating per role), double-entry ledger journals for gigs and
+webhook funding with new rails (`1020-ASSET-MPESA`), the ESC-003 escrow-hold
+invariant extended to gig funding, auto-release and disputes, the CI fix for
+`pnpm/action-setup` (a duplicate `version:` input was the failure), the
+Telegram broadcast tables and delivery tracking, and client UI polish
+(consolidated Kanban filter row, `Milestone Board` subtitle alignment, a
+hamburger sidebar rail with the `YekisJobs` wordmark, full-width wallet
+top-up rows, and the `Insights` expand hint).
+
+**Gates before the push** (on `8555efe`): doc-parity, lockfile parity and
+secret scan clean; backend `tsc --noEmit` after `prisma generate`; route audit
+passed; unit suite **163/163** (26 files); `pnpm --filter frontend build`.
+
+**Verified against the live host** on `2026-12-02T08:18:22Z`:
+
+- `scripts/check-deployment.mjs` passes **11/11**.
+- The runtime log shows **44** migrations found and both new ones applied —
+  `20261201120000_telegram_broadcasts` and
+  `20261202120000_add_dispute_evidence_role_and_visibility` — followed by
+  `API listening on port 8080 (staging)`, the database connected, the
+  object-store bucket ready and `🤖 Telegram bot started`, with no errors.
+- The served CSS is `/assets/index-DwFNKCRA.css`, byte-identical to the local
+  build. The JavaScript is `/assets/index-B6YmKoXU.js` (host build environment
+  changes the hash) and it carries the strings this range introduced —
+  `Milestone Board` and `YekisJobs` — alongside the retained phase-3 strings.
 
 ### The client workspace UX simplification went live (2026-11-30)
 

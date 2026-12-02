@@ -5,6 +5,7 @@ All notable implementation and documentation changes are recorded here.
 ## Unreleased
 
 ### Operations
+- **Deployed Phase A ops hardening, ledger invariants and UI polish (2026-12-02)**: `main` and `fix/code-only-compliance-gaps` fast-forwarded from `80fc682` to `8555efe` (36 commits, no force-push). Gates: doc-parity, lockfile parity and secret scan clean; backend `tsc --noEmit`; route audit; unit suite **163/163**; frontend build. Live: `check-deployment.mjs` **11/11**, 44 migrations with both new ones applied, and the served bundle carries `Milestone Board` and `YekisJobs`. Recorded in [docs/ALETCLOUD_DEPLOYMENT.md](./ALETCLOUD_DEPLOYMENT.md) §11.
 - **Deployed the client workspace UX simplification to the live host (2026-11-30)**: `main` and `fix/code-only-compliance-gaps` were fast-forwarded to `aa5509d` (no force-push) and the host rebuilt from it. Before the push: doc-parity, lockfile parity and secret scan clean, backend `tsc --noEmit`, route audit over 214 routes, unit suite **103/103**, and `pnpm --filter frontend build`. On the live host: `scripts/check-deployment.mjs` passes **11/11**, the runtime log shows 42 migrations with none pending, the database, the object-store bucket and the Telegram bot all start cleanly, and the served bundle carries the phase-3 strings (`Hire this freelancer?`, `Shortfall to add`, `Top-up approved`). Recorded in [docs/ALETCLOUD_DEPLOYMENT.md](./ALETCLOUD_DEPLOYMENT.md) §11.
 
 ### Changed
