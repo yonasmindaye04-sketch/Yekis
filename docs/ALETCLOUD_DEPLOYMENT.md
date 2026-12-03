@@ -643,7 +643,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `a833443`, aligned 2026-12-03) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `f5ba4f1`, aligned 2026-12-03) |
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -749,6 +749,37 @@ What was verified against the live instance:
 - A termination signal stops the API gracefully
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
+
+### KYC queue routing and the landing overhaul went live (2026-12-03)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `a833443`
+to `f5ba4f1` (seven commits, no force-push) and the host rebuilt from it.
+
+**What changed:** manual KYC submissions now route to the admin queue and a
+review cannot be opened before the applicant has submitted; the landing
+expertise cascade was rebuilt, the "Make ideas visible" banner moved directly
+under the hero, category cards gained an entrance animation, and the mobile CTA
+row, expertise grid and escrow stage were tidied. Client and freelancer views
+now align at phone widths.
+
+**No database work:** the range touches no `schema.prisma` and adds no
+migration, so the host booted against the existing 48 migrations and no
+backfill or data step was needed.
+
+**Gates before the push** (on `f5ba4f1`): doc-parity, lockfile parity and
+secret scan clean (1,164 tracked files); backend `tsc --noEmit`; route audit;
+unit suite **187/187** across 31 files; `pnpm --filter frontend build`.
+
+**Verified against the live host** on `2026-12-03T19:05:22Z`:
+
+- `scripts/check-deployment.mjs` passes **11/11**.
+- The runtime log shows **48** migrations found with nothing pending, then
+  `API listening on port 8080 (staging)`, the database, the bucket and the
+  Telegram bot. The most recent 160 lines contain **no** `level:50` or
+  `level:60` entries.
+- The served CSS is `/assets/index-Zsh3y3pG.css`, byte-identical to the local
+  build; the JavaScript is `/assets/index-BQLhUeC1.js` (the host's build
+  environment changes that hash).
 
 ### Chat isolation, broadcast channels and the CI/CD pipeline went live (2026-12-03)
 
