@@ -1142,6 +1142,12 @@
  .yk-v2 .stage-pin {
  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
  }
+
+ /* The fixed mobile CTA bar already offers the two actions, so the hero pair
+ would only duplicate them and push the headline up. */
+ .yk-v2 .v2-hero-actions {
+ display: none;
+ }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2049,9 +2055,7 @@
   .yk-v2 .v2-testi-card { padding: 16px 18px; }
   .yk-v2 .v2-testi-hint { font-size: 10px; letter-spacing: 0.14em; }
   .yk-v2 .v2-hero-sub { margin-top: clamp(2rem, 6dvh, 3.25rem); }
-  .yk-v2 .v2-hero-actions { flex-direction: column; align-items: stretch; gap: 1rem; }
-  .yk-v2 .v2-hero-actions .v2-btn { justify-content: center; }
-}
+  }
 
 /* ── keyframes (v2-prefixed to avoid collision) ── */
 @keyframes v2-spin { to { transform: rotate(360deg); } }
@@ -3295,26 +3299,66 @@
 }
 
 @media (max-width: 640px) {
-  .yk-v2 .stk-grid {
-    grid-template-columns: 1fr;
-    gap: 0.9rem;
-    padding-top: 0;
-    padding-bottom: 0;
-  }
-  .yk-v2 .stk-card,
-  .yk-v2 .stk-card:nth-child(odd),
-  .yk-v2 .stk-card:nth-child(even) {
-    --stk-skew: 0deg;
-    --stk-col-y: 0px;
-    min-height: 9.75rem;
-  }
-  .yk-v2 .stk-content {
-    padding: 1.15rem 1.25rem;
-  }
-  .yk-v2 .stk-outro-btn,
-  .yk-v2 .stk-outro-ghost {
-    width: 100%;
-  }
+ /* Two compact tiles per row instead of a long single-file list. Cards keep
+ their own rounded surface, but drop the desktop skew and stagger so the
+ small grid stays calm and easy to scan. */
+ .yk-v2 .stk-grid {
+ grid-template-columns: repeat(2, minmax(0, 1fr));
+ gap: 0.6rem;
+ padding-top: 0;
+ padding-bottom: 0;
+ }
+ .yk-v2 .stk-card,
+ .yk-v2 .stk-card:nth-child(odd),
+ .yk-v2 .stk-card:nth-child(even) {
+ --stk-skew: 0deg;
+ --stk-col-y: 0px;
+ min-height: 0;
+ border-radius: 0.85rem;
+ }
+ .yk-v2 .stk-card::before {
+ border-radius: 0.85rem;
+ }
+ .yk-v2 .stk-card:hover,
+ .yk-v2 .stk-card:focus-within {
+ --stk-lift: 0px;
+ scale: 1;
+ }
+ .yk-v2 .stk-content {
+ padding: 0.85rem 0.9rem;
+ gap: 0.45rem;
+ }
+ .yk-v2 .stk-kicker {
+ font-size: 0.62rem;
+ letter-spacing: 0.08em;
+ }
+ .yk-v2 .stk-title {
+ font-size: clamp(0.98rem, 3.4vw, 1.1rem);
+ line-height: 1.16;
+ }
+ .yk-v2 .stk-divider {
+ display: none;
+ }
+ .yk-v2 .stk-desc {
+ font-size: 0.7rem;
+ line-height: 1.32;
+ }
+ /* One row, two equal halves, so each button still reads as a full target. */
+ .yk-v2 .stk-cta-row {
+ flex-wrap: nowrap;
+ width: 100%;
+ gap: 0.6rem;
+ }
+ .yk-v2 .stk-outro-btn,
+ .yk-v2 .stk-outro-ghost {
+ flex: 1 1 0;
+ width: auto;
+ min-width: 0;
+ padding-inline: 0.65rem;
+ font-size: 0.74rem;
+ letter-spacing: 0.06em;
+ white-space: nowrap;
+ }
 }
 
 @media (prefers-reduced-motion: reduce) {

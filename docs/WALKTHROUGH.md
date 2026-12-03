@@ -2,6 +2,11 @@
 
 Last validated: 2026-12-03
 
+> **Landing V2 Mobile CTA Cleanup & Two-Up Expertise Grid (`landing-v2.css`) (2026-12-03):**
+> - **Why**: mobile visitors saw the hero's Post a Job / Milestone escrow pair and then the fixed Post a Job / Find Work bar, while the six expertise cards and the Let's Build buttons each consumed a full row.
+> - **What changed**: `.v2-hero-actions` is hidden at 767px and below, leaving the fixed bar as the single action surface. At 640px and below `.stk-grid` is two equal columns of compact tiles (skew/stagger/lift and divider removed, tighter kicker/title/specialty type), and `.stk-cta-row` keeps Get started / Sign in on one row with `flex: 1 1 0` halves.
+> - **Verified**: frontend build; browser probes at 320x568 and 390x844 confirm the hero pair is gone, the grid renders 2x3 (139x122 / 164x107 tiles), the page has no horizontal overflow, and both outro buttons are 44px tall on one row; 1280x800 keeps the 3x2 cascade.
+
 > **Landing V2 Escrow Stage — Icon/Copy Pairing & Mobile Scroll Fix (`LandingPageV2.tsx`, `landing-v2.css`) (2026-12-03):**
 > - **Why**: the mobile pinned stage stacked the copy under the 3D icon, and `.stage-pin` overflowed internally on short phones while `overscroll-behavior: contain` stopped the gesture from chaining to the document. Visitors could tap Post a Job / Find Work but could not scroll the landing page.
 > - **What changed**: the EXAMPLE label and row list now live in `.stage-copy`, a dedicated second grid column beside the art. The mobile media query keeps `auto minmax(0, 1fr)`, shrinks the icon to 64–104px, compacts the details height, changes the pin to `overscroll-behavior: auto` with touch momentum, and leaves room for the fixed CTA bar via `env(safe-area-inset-bottom)`.

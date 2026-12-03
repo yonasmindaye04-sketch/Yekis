@@ -1,5 +1,10 @@
 # Project Context
 
+> **Update 2026-12-03 (Landing V2 mobile CTA and compact expertise grid):**
+> 1. **Why**: below 767px the hero repeated the same Post a Job / Milestone escrow actions that the fixed MobileCTA bar already offers, and at 640px the six expertise cards fell into a single long column while both Let's Build buttons took a full-width row.
+> 2. **What changed**: `landing-v2.css` hides `.v2-hero-actions` at 767px and below, keeps only the fixed Post a Job / Find Work bar, uses a two-column `.stk-grid` of compact tiles at 640px and below (no skew, stagger, lift, or divider; tighter type), and puts `Get started` / `Sign in` on one non-wrapping row with equal `flex: 1 1 0` halves.
+> 3. **Verified**: frontend build; live probes at 320x568 and 390x844 confirm hidden hero actions, two cards per row (139x122 / 164x107), no horizontal overflow, and 44px one-row outro buttons; 1280x800 keeps the 3x2 cascade.
+
 > **Update 2026-12-03 (Landing V2 escrow stage — icon/copy pairing and mobile scroll):**
 > 1. **Why**: the four-step pinned escrow stage placed the topic copy under the 3D icon, and its `stage-pin` scroll box set `overscroll-behavior: contain`. On phones whose viewport was shorter than the panel, the inner box swallowed the touch gesture and blocked page scroll even though the fixed CTAs still responded.
 > 2. **What changed**: `LandingPageV2.tsx` now wraps the EXAMPLE label and rows in `.stage-copy`, so both desktop and mobile render the text in a column beside the icon. `landing-v2.css` keeps that two-column arrangement on mobile with a compact icon and details height, lets scroll chain to the page (`overscroll-behavior: auto`), and reserves the fixed mobile CTA bar in the pin's bottom padding.

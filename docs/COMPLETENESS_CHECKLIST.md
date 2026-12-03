@@ -215,6 +215,7 @@ Re-verified every documented count, constant, queue, port, and enum against the 
 - [x] Custom 404 and parameterized Thank You pages
 - [x] Responsive layout with Mobile CTA and Cookie Banner
 - [x] Landing V2 escrow stage mobile fix — the topic copy sits in a `.stage-copy` column beside the 3D icon and the pinned panel no longer uses `overscroll-behavior: contain`, so phones can scroll the page through all four steps (2026-12-03)
+- [x] Landing V2 mobile CTA cleanup and two-up expertise grid — the hero action pair is hidden below 767px, the six expertise cards render as compact two-column tiles at 640px and below, and the Let's Build buttons share one row (2026-12-03)
 - [x] Technical SEO (robots.txt, sitemap.xml, dynamic titles, meta descriptions, FAQPage schema)
 - [x] Consent-aware GA4 analytics infrastructure
 - [ ] Real case studies, reviews, and live proof counters (currently stubbed)
