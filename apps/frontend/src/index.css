@@ -1026,6 +1026,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
 .segmented-control--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .segmented-control button { padding: 8px 4px; border: 0; border-radius: 7px; background: transparent; color: var(--color-text-secondary); cursor: pointer; font-weight: 600; font-size: 0.84rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .auth-row-split { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 10px; margin-top: 4px; }
+/* The three-column role picker scrolls sideways on a phone so its buttons keep
+ their full text. Let the panel shrink with the viewport instead of growing to
+ the picker's intrinsic width. */
+.platform-auth > .auth-panel { min-width: 0; }
 .segmented-control button.selected { background: var(--color-primary); color: var(--color-primary-text); font-weight: 700; }
 .btn-primary.wide { width: 100%; margin-top: 12px; padding: 10px; font-size: 0.92rem; }
 .auth-switch { width: 100%; margin-top: 10px; border: 0; background: transparent; color: var(--color-primary); font-size: 0.86rem; font-weight: 600; cursor: pointer; }
@@ -1338,6 +1342,13 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
   .overview-hero, .wallet-hero, .job-platform-card { align-items: stretch; flex-direction: column; padding: 24px 18px; }
   .platform-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .auth-row-split, .form-row-2 { grid-template-columns: 1fr !important; }
+ /* Registration fits the role picker into three equal columns, which leaves
+ ~91px per cell on a phone, so "Client & Freelancer" broke onto two lines and
+ the row stopped reading as one control. Give the wide option its own full
+ row instead of shrinking or clipping the labels. */
+ .segmented-control--three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ .segmented-control--three > button { line-height: 1.25; padding-inline: 8px; }
+ .segmented-control--three > button:nth-child(3) { grid-column: 1 / -1; }
   .auth-legal-footer { flex-direction: column; align-items: stretch; }
   .auth-legal-footer > button { width: 100%; }
   .form-grid { grid-template-columns: 1fr; }

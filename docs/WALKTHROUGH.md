@@ -1048,6 +1048,7 @@ Important controls:
 | Wallet | Balance, manual top-up, top-up history, Tier 2 withdrawal |
 | Notifications | List unread/all notifications and mark read; a dot on each sidebar tab that has something waiting in it |
 | Support chat | Guest or authenticated conversations and messages |
+| Phone layout (≤640px) | Every client and freelancer view is audited at 390×844: two-column 44px settings tabs, reserved KPI label lines, short bottom-nav wallet label, one-row smart replies, a scrim over gig covers, full-width filter selects, and no hanging "·" separators or horizontal overflow. See `docs/CHANGELOG.md` (2026-12-03) and `docs/SYSTEM_DESIGN.md` "Phone Layout Rules". |
 | Staff dashboard | KYC/top-up queues, dispute resolution, TMS filing and dismissal |
 
 ## Featured Talent and Moderation

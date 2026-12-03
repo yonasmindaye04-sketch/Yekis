@@ -689,6 +689,24 @@
   opacity: 0.14;
 }
 
+/* The category and delivery labels sit on an arbitrary cover photo. On a
+   bright image the green category and slate delivery text lost all contrast,
+   so a short, theme-invariant top scrim carries the labels instead of a
+   background pill, and both labels switch to white on top of it. */
+.afro-card-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 72px;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 15, 23, 0.62) 0%,
+    rgba(8, 15, 23, 0.28) 60%,
+    rgba(8, 15, 23, 0) 100%
+  );
+  pointer-events: none;
+}
+
 .afro-card-meta-bar {
   position: absolute;
   top: 10px;
@@ -724,6 +742,19 @@
   background: transparent;
   border: none;
   padding: 0;
+}
+
+/* On the cover only, both labels ride the scrim above the photo, so they use
+   white instead of the light-surface accent colours. The same classes are
+   reused for the detail-page eyebrow, which stays on the page background. */
+.afro-card-meta-bar .afro-category-tag {
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(8, 15, 23, 0.45);
+}
+
+.afro-card-meta-bar .afro-delivery-tag {
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 1px 2px rgba(8, 15, 23, 0.45);
 }
 
 /* Card Body */
@@ -1257,6 +1288,11 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+  /* A seven-figure price plus "Premium Package" used to sit on one line and
+     collide at 390px. Wrapping only kicks in when the two labels cannot fit,
+     so the desktop row is unchanged. */
+  flex-wrap: wrap;
+  row-gap: 2px;
 }
 
 .afro-pkg-tier-name {
@@ -1495,6 +1531,23 @@
 
   .afro-pkg-specs {
     grid-template-columns: 1fr;
+  }
+
+  /* The detail meta rows rely on a literal "·" between items. Once the row
+     wraps on a phone, those separators are left dangling at the end of a
+     line, so drop them at this width and carry the separation with gaps. */
+  .afro-meta-sep {
+    display: none;
+  }
+
+  .afro-detail-meta-line {
+    column-gap: 10px;
+    row-gap: 2px;
+  }
+
+  .afro-seller-badges {
+    column-gap: 10px;
+    row-gap: 2px;
   }
 }
 

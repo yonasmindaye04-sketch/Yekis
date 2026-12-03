@@ -559,7 +559,7 @@ export function SettingsWorkspace({
           id="settings-panel-security"
           aria-labelledby="settings-tab-security"
           data-tour="settings-active-panel"
-          style={{ display: "grid", gap: 16 }}
+          className="settings-panel"
         >
           {/* Change Password Card */}
           <GlassCard>
@@ -1004,7 +1004,7 @@ export function SettingsWorkspace({
           id="settings-panel-general"
           aria-labelledby="settings-tab-general"
           data-tour="settings-active-panel"
-          style={{ display: "grid", gap: 16 }}
+          className="settings-panel"
         >
           {/* The account type is a changeable property of the account, not a
               one-time answer given at registration. */}
@@ -1239,7 +1239,7 @@ export function SettingsWorkspace({
           id="settings-panel-notifications"
           aria-labelledby="settings-tab-notifications"
           data-tour="settings-active-panel"
-          style={{ display: "grid", gap: 16 }}
+          className="settings-panel"
         >
           {notifSaved && (
             <Alert variant="success" className="flex items-center gap-2.5">
@@ -1352,7 +1352,7 @@ export function SettingsWorkspace({
               </div>
             </div>
 
-            <div style={{ display: "grid", gap: 16 }}>
+            <div className="settings-panel">
               <label style={{ display: "flex", alignItems: "flex-start", gap: 12, cursor: "pointer" }}>
                 <input
                   type="checkbox"
@@ -1486,7 +1486,7 @@ export function SettingsWorkspace({
           id="settings-panel-privacy"
           aria-labelledby="settings-tab-privacy"
           data-tour="settings-active-panel"
-          style={{ display: "grid", gap: 16 }}
+          className="settings-panel"
         >
           {privacySuccess && (
             <Alert variant="success" className="flex items-center gap-2.5">
@@ -1606,7 +1606,7 @@ export function SettingsWorkspace({
           id="settings-panel-data"
           aria-labelledby="settings-tab-data"
           data-tour="settings-active-panel"
-          style={{ display: "grid", gap: 16 }}
+          className="settings-panel"
         >
           {exportSuccess && (
             <Alert variant="success" className="flex items-center gap-2.5">

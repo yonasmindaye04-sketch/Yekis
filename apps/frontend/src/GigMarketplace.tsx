@@ -319,12 +319,12 @@ export function GigMarketplace({
                   {averageRating(selected.ratingAverage)} (
                   {copy.reviewsCount(selected.ratingCount)})
                 </span>
-                <span>·</span>
+                <span className="afro-meta-sep">·</span>
                 <span className="afro-delivery-tag">
                   <Clock size={14} />{" "}
                   {copy.turnaroundDays(activePkg?.deliveryDays ?? 3)}
                 </span>
-                <span>·</span>
+                <span className="afro-meta-sep">·</span>
                 <span style={{ color: "var(--color-primary)", fontWeight: 700 }}>
                   {copy.escrowProtected}
                 </span>
@@ -367,9 +367,9 @@ export function GigMarketplace({
                 </p>
                 <div className="afro-seller-badges">
                   <span>{copy.locationEthiopia}</span>
-                  <span>·</span>
+                  <span className="afro-meta-sep">·</span>
                   <span>{copy.responseTimeBadge}</span>
-                  <span>·</span>
+                  <span className="afro-meta-sep">·</span>
                   <span>
                     {copy.completenessLabel(
                       selected.freelancer?.profileCompleteness ?? 95,

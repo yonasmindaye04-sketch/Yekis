@@ -4286,9 +4286,13 @@ dialog.sh-kanban-dialog::backdrop {
     min-height: 0;
   }
 
+  /* `width: 100%` gave the search a 338px flex-basis, so it could not share
+     the row with the 44px help trigger and wrapped below it, leaving the help
+     icon alone on its own line. A zero basis lets the input take the rest of
+     the row instead. */
   .sh-filter-card-actions .sh-search-input-wrap {
-    flex: 1 1 auto;
-    width: 100%;
+    flex: 1 1 0 !important;
+    width: auto !important;
     max-width: 100%;
     min-width: 0;
     min-height: 42px;
@@ -4649,6 +4653,16 @@ dialog.sh-kanban-dialog::backdrop {
   .sh-table-toolbar .sh-segmented {
     width: 100%;
     overflow-x: auto;
+  }
+
+  /* Filter dropdowns: `flex-shrink: 0` + a 220px max-width left the stacked
+     selects hugging the left edge at two-thirds of the card, so "Any
+     deadline" looked detached from the search field above it. Full-width
+     rows give each select a 44px tap target and a shared right edge. */
+  .sh-table-toolbar .sh-select {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
   }
 
   .sh-cal-nav {
@@ -5184,6 +5198,56 @@ dialog.sh-kanban-dialog::backdrop {
 
   .sh-card-header > div:first-child {
     flex: 0 0 auto;
+  }
+
+  /* Stat-card footer: the delta ("No prior 30d baseline") and the meta line
+     ("2 approved top-ups · ETB 220,000 in 30d") cannot share a row inside a
+     two-up card at 390px. Let the meta take the full second line and keep the
+     delta beside the chevron, instead of letting the nowrap delta squeeze the
+     meta into a ~50px column that overflows the card's clipped edge. */
+  .sh-kpi-foot {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 2px;
+  }
+
+  .sh-kpi-foot .sh-trend-delta {
+    order: 0;
+    white-space: normal;
+  }
+
+  .sh-kpi-foot .sh-kpi-chev {
+    order: 1;
+    align-self: flex-start;
+  }
+
+  .sh-kpi-foot .sh-cell-meta {
+    flex: 1 1 100%;
+    order: 2;
+    min-width: 0;
+  }
+
+  /* "Awaiting Signatures" and "Cancelled / Closed" wrap to two lines while
+     their neighbours stay on one, which pushed the big numbers onto two
+     different baselines across the card row. Reserve the second label line so
+     every value in a row starts at the same height. */
+  .sh-kpi-label {
+    display: block;
+    min-block-size: 2.1rem; /* 2 lines × 1.45 line-height × 0.72rem */
+  }
+
+  /* Contract headers put a literal "·" before "Total Value" and "Your Role".
+     When that meta row wraps, the dot is left hanging at the start of a new
+     line, so hide it at phone widths and let the flex gap do the separating. */
+  .sh-meta-sep {
+    display: none;
+  }
+
+  /* The language picker leaves the phone topbar — Settings > General carries
+     the same selector — so the truncated page title keeps its width beside
+     the icon row instead of collapsing to a single character. */
+  .sh-topbar-right .yk-lang-dropdown-container {
+    display: none;
   }
 
   /* Phone: tighten the bar and shrink the KYC pill to a 44px icon target so

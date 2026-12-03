@@ -11,6 +11,18 @@
   min-width: 0;
 }
 
+/* Tab panels stack their cards in one column. The explicit
+   `minmax(0, 1fr)` track plus `min-width: 0` keep a wide child (a long
+   label, a native date input) from widening the track: without them the
+   grid item's automatic minimum is its content width, so on a phone the
+   card's right border is pushed past the viewport and clipped. */
+.settings-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
 /* ── Section breadcrumb ─────────────────────────────────────────────────── */
 .settings-crumbs {
   display: flex;
@@ -149,25 +161,39 @@
   }
 }
 
+/* Phones get two columns of equal, 44px-tall tabs: one tab per row pushed
+   the panel a full viewport below the fold, while a horizontal scroller hid
+   half the sections. The equal `minmax(0, 1fr)` columns keep every label on
+   its own tile without widening the card. */
 @media (max-width: 520px) {
   .settings-tabbar {
-    flex-direction: column;
-    padding: 4px 6px 0;
-    gap: 1px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+    padding: 6px 6px 0;
   }
 
   .settings-tab {
-    flex: unset;
-    width: 100%;
-    min-width: unset;
     justify-content: flex-start;
-    padding: 10px 14px 12px;
-    border-radius: 8px;
-    white-space: nowrap;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 10px 12px 12px;
+    text-align: left;
+  }
+
+  /* Each tile gets the full label on its own lines: truncating
+     "Preferences & Localization" to "Preferences & Locali…" clipped the one
+     tab a member needs to find the language they read. */
+  .settings-tab span {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .settings-tab::after {
-    left: 14px;
+    left: 12px;
     right: auto;
     width: 44px;
     transform-origin: left;

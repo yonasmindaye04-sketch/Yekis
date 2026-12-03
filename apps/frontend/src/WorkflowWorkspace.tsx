@@ -1652,13 +1652,13 @@ export function ContractsWorkspace({
                         #{contract.id.toUpperCase()}
                       </span>
                       <span className="sh-cell-meta sh-mono">
-                        · Total Value:{" "}
+                        <span className="sh-meta-sep">·</span> Total Value:{" "}
                         <strong style={{ color: "var(--color-text)" }}>
                           {money(totalContractMinor)}
                         </strong>
                       </span>
                       <span className="sh-cell-meta">
-                        ·{" "}
+                        <span className="sh-meta-sep">·</span>{" "}
                         {viewerIsClient && viewerIsFreelancer
                           ? "Dual-Role Party"
                           : viewerIsClient

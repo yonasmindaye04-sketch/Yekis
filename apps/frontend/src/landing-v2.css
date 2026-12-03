@@ -2452,8 +2452,19 @@
   .yk-v2 .v2-outro-cta-inner { padding-top: 62px; }
   .yk-v2 .v2-outro-cta-inner h2 { max-width: 340px; margin-inline: auto; }
   .yk-v2 .v2-outro-cta-inner p { max-width: 330px; font-size: 14.5px; }
-  .yk-v2 .v2-outro-actions { margin-top: 34px; }
-  .yk-v2 .v2-outro-btn { width: 100%; }
+ /* The two final actions share one row, like the fixed Post a Job / Find Work bar. */
+ .yk-v2 .v2-outro-actions {
+ margin-top: 34px;
+ flex-wrap: nowrap;
+ gap: 0.75rem;
+ }
+ .yk-v2 .v2-outro-btn {
+ flex: 1 1 0;
+ width: auto;
+ min-width: 0;
+ padding-inline: 0.9rem;
+ white-space: nowrap;
+ }
   .yk-v2 .v2-footer-area { padding-top: 52px; }
   .yk-v2 .v2-footer-card {
     width: calc(100% - 10%);

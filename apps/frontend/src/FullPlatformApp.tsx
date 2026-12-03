@@ -1653,6 +1653,8 @@ const loadWorkspace = async () => {
     view: View;
     iconKey: string;
     label: string;
+ /** Bottom-bar label; falls back to `label` when absent. */
+ shortLabel?: string;
     group: "HIRE" | "MONEY" | "TALK";
   };
 
@@ -1685,7 +1687,7 @@ const loadWorkspace = async () => {
       { view: "gigs", iconKey: "gigs", label: servicesLabel, group: "HIRE" },
       { view: "my-gigs", iconKey: "gigs", label: t.workspace.nav.myGigs, group: "HIRE" },
       { view: "contracts", iconKey: "contracts", label: t.nav.contracts, group: "HIRE" },
-      { view: "wallet", iconKey: "wallet", label: walletLabel, group: "MONEY" },
+ { view: "wallet", iconKey: "wallet", label: walletLabel, shortLabel: copy.walletClientNavLabel, group: "MONEY" },
       { view: "chat", iconKey: "chat", label: t.workspace.nav.chat, group: "TALK" },
     ];
     const allowedViews = new Set(
@@ -3800,7 +3802,7 @@ const loadWorkspace = async () => {
                 {navIconMap[item.iconKey]}
                 {activity > 0 && <span className="nav-dot" aria-hidden="true" />}
               </span>
-              <small>{item.label}</small>
+ <small>{item.shortLabel ?? item.label}</small>
             </button>
           );
         })}

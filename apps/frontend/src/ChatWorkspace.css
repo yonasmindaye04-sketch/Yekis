@@ -1588,6 +1588,32 @@
     justify-content: center;
     min-height: 44px;
   }
+
+  /* The suggestion strip only gets the leftover width next to the "Mini-Me"
+     label and the Tune / refresh actions — about 150px at 390px. A pill is a
+     nowrap ~185px button, wider than that strip, so it spilled underneath the
+     actions and its label was cut. Give the strip its own full-width line and
+     let the pills wrap there. */
+  .mini-me-minimal-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 6px;
+  }
+
+  .smart-replies-pills-strip {
+    flex: 1 1 100%;
+    order: 3;
+  }
+
+  .mini-me-minimal-actions {
+    margin-left: auto;
+  }
+
+  .smart-reply-pill,
+  .smart-reply-pill-main {
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
 /* ── ChatWorkspace Theme Parity ─────────────────────────── */
