@@ -643,7 +643,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `4225b22`, aligned 2026-12-02) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `a833443`, aligned 2026-12-03) |
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -749,6 +749,48 @@ What was verified against the live instance:
 - A termination signal stops the API gracefully
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
+
+### Chat isolation, broadcast channels and the CI/CD pipeline went live (2026-12-03)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `4225b22`
+to `a833443` (five commits, no force-push) and the host rebuilt from it.
+
+**What changed:** direct chats are isolated per participant pair, the landing
+and FAQ pages were refreshed, sign-in was hardened, Telegram announcements can
+now post to an allow-listed channel, user display names are backfilled and kept
+in sync on profile updates, and the deployment pipeline moved to GHCR with a
+`docs/CICD_PIPELINE.md` runbook. The CI migration step was also fixed to run
+from `apps/backend` with an explicit `DATABASE_URL`, which is what had been
+failing the backend job at *Apply database migrations*.
+
+**Gates before the push** (on `a833443`): doc-parity, lockfile parity and
+secret scan clean; `prisma generate`; backend `tsc --noEmit`; route audit;
+unit suite **183/183** (30 files); `pnpm --filter frontend build`.
+
+**Verified against the live host** on `2026-12-03T06:27:24Z`:
+
+- `scripts/check-deployment.mjs` passes **11/11**.
+- The runtime log shows **48** migrations found and all applied, including
+  `20261202140000_broadcast_channel_delivery`,
+  `20261202141000_broadcast_channel_message_id_text`,
+  `20261202162000_add_conversation_type` and
+  `20261202170000_backfill_user_display_names`, followed by
+  `API listening on port 8080 (staging)`, the database, the bucket and the
+  Telegram bot.
+- The served CSS is `/assets/index-BT_p10gb.css`, byte-identical to the local
+  build; the JavaScript is `/assets/index-WHhbZf3I.js` (the host's build
+  environment changes that hash).
+
+**Known issue found while reading the log — pre-existing, not from this
+deploy:** the daily audit purge fails with
+`ERROR: function purge_expired_audit_logs(bigint) does not exist`. The
+function is declared `purge_expired_audit_logs(p_batch_size integer)` in
+migration `20261110120000_audit_log_retention`, but
+`apps/backend/src/queue/auditPurge.worker.ts` passes a JavaScript number
+through a Prisma tagged template, which the driver binds as `int8`. No rows
+are deleted or lost; the job simply errors every run. The fix is to cast the
+argument in SQL — `SELECT purge_expired_audit_logs(${BATCH_SIZE}::int) AS
+purged` — in both the worker and `tests/audit-retention.test.ts`.
 
 ### The 4-step client checklist and mobile UI polish went live (2026-12-02)
 
