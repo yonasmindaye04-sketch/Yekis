@@ -817,8 +817,8 @@ function CategoriesSection({ onStart }: { onStart: (m: "login" | "register") => 
   const [gridPending, setGridPending] = useState(false);
   const [gridInView, setGridInView] = useState(false);
 
-  // Reveal all 6 skewed cards with a staggered fade-up once on viewport entry,
-  // while keeping cards opaque (visible) under reduced motion or no IntersectionObserver.
+  // Trigger staggered spring loading + living motion once the grid enters the viewport.
+  // Keep cards opaque/static when reduced motion is preferred or IntersectionObserver is unavailable.
   useEffect(() => {
     const grid = gridRef.current;
     if (!grid || typeof window === "undefined") return;
@@ -851,7 +851,7 @@ function CategoriesSection({ onStart }: { onStart: (m: "login" | "register") => 
           }
         }
       },
-      { threshold: 0.12 }
+      { threshold: 0.1, rootMargin: "0px 0px -32px 0px" }
     );
     observer.observe(grid);
     return () => observer.disconnect();
@@ -913,32 +913,36 @@ function CategoriesSection({ onStart }: { onStart: (m: "login" | "register") => 
               : c.kicker;
             const col = ((idx % 3) + 1) as 1 | 2 | 3;
             return (
-              <article
+              <div
                 key={c.id}
-                className={`stk-card stk-accent-${c.accent} stk-stagger-${col}`}
-                data-category={c.id}
-                data-slot={c.slot}
+                className={`stk-card-wrap stk-stagger-${col}`}
                 style={{ "--stk-idx": idx } as React.CSSProperties}
               >
-                <div className="stk-glow" aria-hidden="true" />
-                <div className="stk-shine" aria-hidden="true" />
-                <div className="stk-content">
-                  <span className="stk-kicker">{c.kicker}</span>
-                  <h3 className="stk-title">
-                    <button
-                      type="button"
-                      className="stk-card-trigger"
-                      aria-label={extra.browseCategoryAria(categoryName, c.title1, c.title2)}
-                      onClick={() => onStart("register")}
-                    >
-                      <span>{c.title1} </span>
-                      <span>{c.title2}</span>
-                    </button>
-                  </h3>
-                  <div className="stk-divider" aria-hidden="true" />
-                  <p className="stk-desc">{c.tag}</p>
-                </div>
-              </article>
+                <article
+                  className={`stk-card stk-accent-${c.accent}`}
+                  data-category={c.id}
+                  data-slot={c.slot}
+                >
+                  <div className="stk-glow" aria-hidden="true" />
+                  <div className="stk-shine" aria-hidden="true" />
+                  <div className="stk-content">
+                    <span className="stk-kicker">{c.kicker}</span>
+                    <h3 className="stk-title">
+                      <button
+                        type="button"
+                        className="stk-card-trigger"
+                        aria-label={extra.browseCategoryAria(categoryName, c.title1, c.title2)}
+                        onClick={() => onStart("register")}
+                      >
+                        <span>{c.title1} </span>
+                        <span>{c.title2}</span>
+                      </button>
+                    </h3>
+                    <div className="stk-divider" aria-hidden="true" />
+                    <p className="stk-desc">{c.tag}</p>
+                  </div>
+                </article>
+              </div>
             );
           })}
         </div>

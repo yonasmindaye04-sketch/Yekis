@@ -2562,18 +2562,39 @@
   padding-bottom: 2.75rem;
 }
 
+.yk-v2 .stk-card-wrap {
+  --stk-col-y: 0px;
+  --stk-float-amp: -5.5px;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  translate: 0 var(--stk-col-y);
+  scale: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.yk-v2 .stk-card-wrap:has(.stk-card:hover),
+.yk-v2 .stk-card-wrap:has(.stk-card:focus-within) {
+  z-index: 20;
+}
+
+.yk-v2 .stk-stagger-1 { --stk-col-y: 0px; }
+.yk-v2 .stk-stagger-2 { --stk-col-y: 1.35rem; }
+.yk-v2 .stk-stagger-3 { --stk-col-y: 2.7rem; }
+
 .yk-v2 .stk-card {
   --stk-skew: -5.5deg;
-  --stk-col-y: 0px;
   --stk-lift: 0px;
   position: relative;
   z-index: 1;
+  flex: 1 1 auto;
   min-height: 12.25rem;
   border-radius: 1rem;
   border: 1px solid transparent;
   overflow: hidden;
   padding: 0;
-  translate: 0 calc(var(--stk-col-y) + var(--stk-lift));
+  translate: 0 var(--stk-lift);
   scale: 1;
   transform: skewY(var(--stk-skew));
   transition:
@@ -2582,10 +2603,6 @@
     background 0.45s var(--stk-ease-out),
     opacity 0.55s var(--stk-ease-out);
 }
-
-.yk-v2 .stk-stagger-1 { --stk-col-y: 0px; }
-.yk-v2 .stk-stagger-2 { --stk-col-y: 1.35rem; }
-.yk-v2 .stk-stagger-3 { --stk-col-y: 2.7rem; }
 
 .yk-v2 .stk-card::before {
   content: "";
@@ -2689,6 +2706,7 @@
 .yk-v2 .stk-divider {
   height: 1px;
   width: 100%;
+  transform-origin: left center;
 }
 
 .yk-v2 .stk-desc {
@@ -2745,14 +2763,84 @@
     transform: translateX(120%);
   }
 
-  .yk-v2 .stk-grid.is-pending:not(.is-inview) .stk-card {
+  .yk-v2 .stk-grid.is-pending:not(.is-inview) .stk-card-wrap {
     opacity: 0;
-    --stk-lift: 26px;
   }
 
-  .yk-v2 .stk-grid.is-inview .stk-card {
-    transition-delay: calc(var(--stk-idx, 0) * 65ms);
+  .yk-v2 .stk-grid.is-inview .stk-card-wrap {
+    animation-name: stk-enter-rise, stk-enter-fade, stk-idle-float;
+    animation-duration: 0.78s, 0.46s, 5.6s;
+    animation-delay:
+      calc(var(--stk-idx, 0) * 95ms),
+      calc(var(--stk-idx, 0) * 95ms),
+      calc(var(--stk-idx, 0) * 95ms + 0.85s);
+    animation-iteration-count: 1, 1, infinite;
+    animation-fill-mode: backwards, backwards, none;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1), ease-out, ease-in-out;
+    animation-timing-function:
+      linear(0, 0.012 1%, 0.14 8%, 0.56 21%, 0.92 38%, 1.035 55%, 1.012 73%, 1),
+      ease-out,
+      ease-in-out;
   }
+
+  .yk-v2 .stk-grid.is-inview .stk-divider {
+    animation: stk-divider-draw 0.65s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--stk-idx, 0) * 95ms + 0.2s) backwards;
+  }
+
+  .yk-v2 .stk-grid.is-inview .stk-shine {
+    animation: stk-shine-sweep 1.05s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--stk-idx, 0) * 95ms + 0.26s) backwards;
+  }
+
+  .yk-v2 .stk-grid.is-inview .stk-glow {
+    animation: stk-glow-orbit 7.2s ease-in-out calc(var(--stk-idx, 0) * -1.15s) infinite;
+  }
+
+  .yk-v2 .stk-root:not(.v2-inview) .stk-card-wrap,
+  .yk-v2 .stk-root:not(.v2-inview) .stk-glow {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes stk-enter-rise {
+  0% {
+    translate: 0 calc(var(--stk-col-y) + 42px);
+    scale: 0.92;
+  }
+  100% {
+    translate: 0 var(--stk-col-y);
+    scale: 1;
+  }
+}
+
+@keyframes stk-enter-fade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes stk-idle-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, var(--stk-float-amp, -5.5px), 0); }
+}
+
+@keyframes stk-divider-draw {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.25;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes stk-shine-sweep {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(130%); }
+}
+
+@keyframes stk-glow-orbit {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-14px, 10px, 0) scale(1.16); }
 }
 
 /* ── compact Let's Build outro band right below the 4-card grid ── */
@@ -3290,39 +3378,37 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     padding-bottom: 1.5rem;
   }
-  .yk-v2 .stk-card:nth-child(odd) {
+  .yk-v2 .stk-card-wrap:nth-child(odd) {
     --stk-col-y: 0px;
   }
-  .yk-v2 .stk-card:nth-child(even) {
+  .yk-v2 .stk-card-wrap:nth-child(even) {
     --stk-col-y: 1rem;
   }
 }
 
 @media (max-width: 640px) {
  /* Two compact tiles per row instead of a long single-file list. Cards keep
- their own rounded surface, but drop the desktop skew and stagger so the
- small grid stays calm and easy to scan. */
+ the desktop trapezoid skew and hover motion, while the stagger is flattened
+ so the small grid stays calm and easy to scan. */
  .yk-v2 .stk-grid {
  grid-template-columns: repeat(2, minmax(0, 1fr));
  gap: 0.6rem;
  padding-top: 0;
  padding-bottom: 0;
  }
- .yk-v2 .stk-card,
- .yk-v2 .stk-card:nth-child(odd),
- .yk-v2 .stk-card:nth-child(even) {
- --stk-skew: 0deg;
+ .yk-v2 .stk-card-wrap,
+ .yk-v2 .stk-card-wrap:nth-child(odd),
+ .yk-v2 .stk-card-wrap:nth-child(even) {
  --stk-col-y: 0px;
+ --stk-float-amp: -3px;
+ }
+ .yk-v2 .stk-card {
+ --stk-skew: -5.5deg;
  min-height: 0;
  border-radius: 0.85rem;
  }
  .yk-v2 .stk-card::before {
  border-radius: 0.85rem;
- }
- .yk-v2 .stk-card:hover,
- .yk-v2 .stk-card:focus-within {
- --stk-lift: 0px;
- scale: 1;
  }
  .yk-v2 .stk-content {
  padding: 0.85rem 0.9rem;
@@ -3335,9 +3421,6 @@
  .yk-v2 .stk-title {
  font-size: clamp(0.98rem, 3.4vw, 1.1rem);
  line-height: 1.16;
- }
- .yk-v2 .stk-divider {
- display: none;
  }
  .yk-v2 .stk-desc {
  font-size: 0.7rem;
@@ -3362,10 +3445,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .yk-v2 .stk-card-wrap,
   .yk-v2 .stk-card,
   .yk-v2 .stk-card:hover,
   .yk-v2 .stk-card:focus-within,
   .yk-v2 .stk-content,
+  .yk-v2 .stk-divider,
+  .yk-v2 .stk-glow,
   .yk-v2 .stk-shine,
   .yk-v2 .stk-word,
   .yk-v2 .stk-load-bar-fill,
@@ -3373,9 +3459,12 @@
     animation: none;
     transition: none;
   }
-  .yk-v2 .stk-grid.is-pending:not(.is-inview) .stk-card {
+  .yk-v2 .stk-grid.is-pending:not(.is-inview) .stk-card-wrap {
     opacity: 1;
-    --stk-lift: 0px;
+  }
+  .yk-v2 .stk-divider {
+    opacity: 1;
+    transform: none;
   }
   .yk-v2 .stk-word,
   .yk-v2 .stk-load-bar,
