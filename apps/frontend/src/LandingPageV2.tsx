@@ -24,13 +24,8 @@ import {
   ShieldCheck,
   ArrowUp,
   ArrowUpRight,
-  ArrowRight,
   Award,
   WalletCards,
-  Code2,
-  Palette,
-  Megaphone,
-  FileText,
 } from "lucide-react";
 import { LandingSupportChat } from "./components/LandingSupportChat";
 import { HandWrittenTitle } from "./components/HandWrittenTitle";
@@ -39,9 +34,8 @@ import { useI18n } from "./i18n";
 import { FooterV2 } from "./MarketingFooter";
 import {
   ESCROW_STEP_ROWS_BY_LANG,
-  EXPERTISE_COPY,
+  EXPERTISE_CARD_SLOTS,
   LANDING_V2_EXTRA,
-  type ExpertiseCardId,
 } from "./landingV2Copy";
 import "./landing-v2.css";
 
@@ -722,6 +716,7 @@ function EscrowSection() {
                       </svg>
                     </span>
                   </div>
+                                    <div className="stage-copy">
                   <div
                     style={{
                       fontSize: "0.72rem",
@@ -751,6 +746,7 @@ function EscrowSection() {
                       );
                     })}
                   </ul>
+                  </div>
                 </article>
               ))}
             </div>
@@ -791,28 +787,38 @@ function FeesSection() {
    Categories — 4 old-style cards entering from 4 directions
    in a single 2x2 grid + fast Let's Build outro below
    ───────────────────────────────────────────────── */
-const STK_ICON_MAP: Record<ExpertiseCardId, React.ReactNode> = {
-  "engineering-data": <Code2 strokeWidth={1.35} aria-hidden="true" />,
-  "design-creative": <Palette strokeWidth={1.35} aria-hidden="true" />,
-  "marketing-growth": <Megaphone strokeWidth={1.35} aria-hidden="true" />,
-  "content-language": <FileText strokeWidth={1.35} aria-hidden="true" />,
-};
-
 function CategoriesSection({ onStart }: { onStart: (m: "login" | "register") => void }) {
   const { t, language } = useI18n();
-  const copy = EXPERTISE_COPY[language] ?? EXPERTISE_COPY.en;
+  const cats = t.marketing.categories;
   const extra = LANDING_V2_EXTRA[language] ?? LANDING_V2_EXTRA.en;
+
+  const cards = useMemo(() => {
+    const raw = [
+      { className: cats.c1Class, title1: cats.c1Title1, title2: cats.c1Title2, tag: cats.c1Tag },
+      { className: cats.c2Class, title1: cats.c2Title1, title2: cats.c2Title2, tag: cats.c2Tag },
+      { className: cats.c3Class, title1: cats.c3Title1, title2: cats.c3Title2, tag: cats.c3Tag },
+      { className: cats.c4Class, title1: cats.c4Title1, title2: cats.c4Title2, tag: cats.c4Tag },
+      { className: cats.c5Class, title1: cats.c5Title1, title2: cats.c5Title2, tag: cats.c5Tag },
+      { className: cats.c6Class, title1: cats.c6Title1, title2: cats.c6Title2, tag: cats.c6Tag },
+    ];
+    return EXPERTISE_CARD_SLOTS.map((slotMeta, idx) => ({
+      ...slotMeta,
+      kicker: raw[idx].className,
+      title1: raw[idx].title1,
+      title2: raw[idx].title2,
+      tag: raw[idx].tag,
+    }));
+  }, [cats]);
 
   const rootRef = useRef<HTMLElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const outroRef = useRef<HTMLElement>(null);
   const catInView = useSectionVisible(rootRef, "200px 0px");
-  const [gridFallback, setGridFallback] = useState(false);
+  const [gridPending, setGridPending] = useState(false);
   const [gridInView, setGridInView] = useState(false);
 
-  // Scroll-driven animation runs natively via CSS `animation-timeline: view()`.
-  // When the browser lacks both `view()` and `animation-range: entry` (and reduced
-  // motion is off), fall back to an IntersectionObserver class toggle.
+  // Reveal all 6 skewed cards with a staggered fade-up once on viewport entry,
+  // while keeping cards opaque (visible) under reduced motion or no IntersectionObserver.
   useEffect(() => {
     const grid = gridRef.current;
     if (!grid || typeof window === "undefined") return;
@@ -821,36 +827,31 @@ function CategoriesSection({ onStart }: { onStart: (m: "login" | "register") => 
       typeof window.matchMedia === "function"
         ? window.matchMedia("(prefers-reduced-motion: no-preference)").matches
         : true;
-    const supportsNativeViewTimeline =
-      typeof CSS !== "undefined" &&
-      typeof CSS.supports === "function" &&
-      CSS.supports("(animation-timeline: view()) and (animation-range: entry)");
 
-    if (!noReducedMotion || supportsNativeViewTimeline) return;
-
-    if (typeof IntersectionObserver === "undefined") {
+    if (!noReducedMotion || typeof IntersectionObserver === "undefined") {
       setGridInView(true);
       return;
     }
 
-    setGridFallback(true);
     const rect = grid.getBoundingClientRect();
-    if (rect.top < window.innerHeight * 0.92 && rect.bottom > 0) {
+    if (rect.top < window.innerHeight * 0.94 && rect.bottom > 0) {
       setGridInView(true);
       return;
     }
 
+    setGridPending(true);
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
             setGridInView(true);
+            setGridPending(false);
             observer.disconnect();
             break;
           }
         }
       },
-      { threshold: 0.14 }
+      { threshold: 0.12 }
     );
     observer.observe(grid);
     return () => observer.disconnect();
@@ -876,9 +877,8 @@ function CategoriesSection({ onStart }: { onStart: (m: "login" | "register") => 
     return () => observer.disconnect();
   }, []);
 
-  const outroWords = (copy.outroTitle || t.marketing.categories.outroTitle || "Let's Build")
-    .trim()
-    .split(/\s+/);
+  const outroTitle = cats.outroTitle || "Let's Build";
+  const outroWords = outroTitle.trim().split(/\s+/);
 
   return (
     <section
@@ -890,65 +890,53 @@ function CategoriesSection({ onStart }: { onStart: (m: "login" | "register") => 
       <div className="v2-container stk-section-head">
         <Reveal delay={0.04}>
           <h2 className="v2-sec-title" id="stk-section-title">
-            {copy.title}
+            {cats.title}
           </h2>
         </Reveal>
         <Reveal delay={0.1}>
-          <p className="v2-sec-sub">{copy.subtitle}</p>
+          <p className="v2-sec-sub">{cats.subtitle}</p>
         </Reveal>
       </div>
 
       <div className="v2-container stk-stage-wrap">
+        <div className="stk-backdrop" aria-hidden="true">
+          <div className="stk-spotlight" />
+          <div className="stk-grid-lines" />
+        </div>
         <div
           ref={gridRef}
-          className={`stk-grid${gridFallback ? " is-fallback" : ""}${gridInView ? " is-inview" : ""}`}
+          className={`stk-grid${gridPending ? " is-pending" : ""}${gridInView ? " is-inview" : ""}`}
         >
-          {copy.cards.map((c) => {
+          {cards.map((c, idx) => {
             const categoryName = c.kicker.includes("/")
               ? c.kicker.split("/").slice(1).join("/").trim()
               : c.kicker;
+            const col = ((idx % 3) + 1) as 1 | 2 | 3;
             return (
               <article
                 key={c.id}
-                className={`stk-card stk-card--${c.corner}`}
+                className={`stk-card stk-accent-${c.accent} stk-stagger-${col}`}
                 data-category={c.id}
-                data-corner={c.corner}
-                style={
-                  {
-                    background: c.bg,
-                    "--ac": c.ac,
-                    "--glow": c.glow,
-                  } as React.CSSProperties
-                }
+                data-slot={c.slot}
+                style={{ "--stk-idx": idx } as React.CSSProperties}
               >
-                <div className="stk-col stk-copy">
-                  <div className="stk-copy-top">
-                    <p className="k">{c.kicker}</p>
-                    <h3>
-                      {c.title1}
-                      <br />
-                      {c.title2}
-                    </h3>
-                  </div>
-                  <div className="row">
-                    <div className="stk-meta-col">
-                      <span className="stk-budget">{c.budgetLine}</span>
-                      <span className="roles">{c.roles}</span>
-                    </div>
+                <div className="stk-glow" aria-hidden="true" />
+                <div className="stk-shine" aria-hidden="true" />
+                <div className="stk-content">
+                  <span className="stk-kicker">{c.kicker}</span>
+                  <h3 className="stk-title">
                     <button
                       type="button"
-                      className="chip stk-card-trigger"
+                      className="stk-card-trigger"
                       aria-label={extra.browseCategoryAria(categoryName, c.title1, c.title2)}
                       onClick={() => onStart("register")}
                     >
-                      <ArrowRight size={16} aria-hidden="true" />
+                      <span>{c.title1} </span>
+                      <span>{c.title2}</span>
                     </button>
-                  </div>
-                </div>
-                <div className="stk-col stk-media" aria-hidden="true">
-                  <span className="tag">{c.tag}</span>
-                  <span className="ic">{STK_ICON_MAP[c.id]}</span>
-                  <p className="num">{c.num}</p>
+                  </h3>
+                  <div className="stk-divider" aria-hidden="true" />
+                  <p className="stk-desc">{c.tag}</p>
                 </div>
               </article>
             );
@@ -965,7 +953,7 @@ function CategoriesSection({ onStart }: { onStart: (m: "login" | "register") => 
       >
         <div className="stk-outro-ambient" aria-hidden="true" />
 
-        <h2 className="stk-outro-title" aria-label={copy.outroTitle}>
+        <h2 className="stk-outro-title" aria-label={outroTitle}>
           {outroWords.map((word, wi) => (
             <span key={`${word}-${wi}`} className="stk-word-wrap" aria-hidden="true">
               <span
@@ -983,7 +971,7 @@ function CategoriesSection({ onStart }: { onStart: (m: "login" | "register") => 
           <div className="stk-load-bar-fill" />
         </div>
 
-        <p className="stk-outro-sub">{copy.outroSubtitle}</p>
+        <p className="stk-outro-sub">{cats.outroSubtitle}</p>
 
         <div className="stk-cta-row">
           <button

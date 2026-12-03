@@ -59,7 +59,7 @@ describe("LandingPageV2 & FAQPage", () => {
     expect(html).toContain(">FAQ<");
   });
 
-  it("regroups Find the right expertise into 4 convergent cards with rich info above a compact Let's Build section", async () => {
+  it("renders all 6 skewed minimal category cards above a compact Let's Build section", async () => {
     const { doc, container } = installMockDom();
     const origCreateElement = doc.createElement.bind(doc);
     doc.createElement = (tagName: string) => {
@@ -110,17 +110,27 @@ describe("LandingPageV2 & FAQPage", () => {
     });
 
     const cards = container.querySelectorAll(".stk-card");
-    expect(cards.length).toBe(4);
-    expect(cards.map((c) => c.getAttribute("data-corner"))).toEqual(["tl", "tr", "bl", "br"]);
+    expect(cards.length).toBe(6);
+    expect(cards.map((c) => c.getAttribute("data-category"))).toEqual([
+      "engineering",
+      "design",
+      "marketing",
+      "content",
+      "language",
+      "data",
+    ]);
+    expect(cards.map((c) => c.getAttribute("data-slot"))).toEqual(["1", "2", "3", "4", "5", "6"]);
 
-    // Every card preserves the concise .stk-card structure as semantic <article> with budget + native <button>
+    // Every card renders the minimal skewed glass structure as semantic <article> with native <button>
     for (const card of cards) {
       expect(card.tagName).toBe("ARTICLE");
       expect(card.getAttribute("role")).toBeNull();
       expect(card.querySelector(".stk-summary")).toBeNull();
+      expect(card.querySelector(".stk-budget")).toBeNull();
+      expect(card.querySelector(".stk-media")).toBeNull();
       expect(card.querySelectorAll("li").length).toBe(0);
-      expect(card.querySelector(".stk-budget")?.textContent).toContain("ETB");
-      expect(card.querySelector(".stk-media")).not.toBeNull();
+      expect(card.querySelector(".stk-kicker")?.textContent?.trim().length).toBeGreaterThan(0);
+      expect(card.querySelector(".stk-desc")?.textContent?.trim().length).toBeGreaterThan(0);
       const triggerBtn = card.querySelector(".stk-card-trigger");
       expect(triggerBtn).not.toBeNull();
       expect(triggerBtn!.tagName).toBe("BUTTON");

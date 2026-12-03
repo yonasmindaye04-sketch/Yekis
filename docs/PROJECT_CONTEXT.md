@@ -1,5 +1,10 @@
 # Project Context
 
+> **Update 2026-12-03 (Landing V2 escrow stage — icon/copy pairing and mobile scroll):**
+> 1. **Why**: the four-step pinned escrow stage placed the topic copy under the 3D icon, and its `stage-pin` scroll box set `overscroll-behavior: contain`. On phones whose viewport was shorter than the panel, the inner box swallowed the touch gesture and blocked page scroll even though the fixed CTAs still responded.
+> 2. **What changed**: `LandingPageV2.tsx` now wraps the EXAMPLE label and rows in `.stage-copy`, so both desktop and mobile render the text in a column beside the icon. `landing-v2.css` keeps that two-column arrangement on mobile with a compact icon and details height, lets scroll chain to the page (`overscroll-behavior: auto`), and reserves the fixed mobile CTA bar in the pin's bottom padding.
+> 3. **Verified**: frontend production build; live probes at 320x568, 360x640, 390x844, 430x932, and 1280x800 confirm side-by-side copy, no inner overflow on portrait phones, and full page scrolling through Fund → Work → Approve → Protected.
+
 > **Update 2026-12-02 (Channel publishing in the broadcast center):**
 > 1. **Why**: the broadcast center could only message bot users. Channel announcements still had to be posted by hand, so the two audiences could not be reached from one composed message and the channel had no delivery evidence. `PUBLISHING_ENABLED` and `PUBLISHING_ALLOWED_CHANNELS` existed in `env.ts` but nothing read them.
 > 2. **Schema** (`TelegramBroadcast`, additive migration `20261202140000_broadcast_channel_delivery`): `sendToUsers` (default `true`), optional `channelTarget` (≤100), and a separate channel outcome (`channelStatus`, `channelMessageId` as `VARCHAR(32)` after `20261202141000`, `channelError`, `channelSentAt`). WhatsApp-style delivery rows stay member-only because `TelegramBroadcastDelivery.userId` is required; a channel post has no user.

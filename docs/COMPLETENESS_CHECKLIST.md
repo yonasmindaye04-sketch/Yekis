@@ -214,6 +214,7 @@ Re-verified every documented count, constant, queue, port, and enum against the 
 - [x] AFRO-TECH public-header pattern — fixed opaque bar, Space Grotesk wordmark, underline navigation with active-page state, circular theme control, and a 1024px right-drawer breakpoint; Yekis authentication, language, and theme controls remain available
 - [x] Custom 404 and parameterized Thank You pages
 - [x] Responsive layout with Mobile CTA and Cookie Banner
+- [x] Landing V2 escrow stage mobile fix — the topic copy sits in a `.stage-copy` column beside the 3D icon and the pinned panel no longer uses `overscroll-behavior: contain`, so phones can scroll the page through all four steps (2026-12-03)
 - [x] Technical SEO (robots.txt, sitemap.xml, dynamic titles, meta descriptions, FAQPage schema)
 - [x] Consent-aware GA4 analytics infrastructure
 - [ ] Real case studies, reviews, and live proof counters (currently stubbed)

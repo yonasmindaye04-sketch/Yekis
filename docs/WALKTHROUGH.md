@@ -1,6 +1,11 @@
 # Yekis Jobs Functional Walkthrough
 
-Last validated: 2026-12-01
+Last validated: 2026-12-03
+
+> **Landing V2 Escrow Stage — Icon/Copy Pairing & Mobile Scroll Fix (`LandingPageV2.tsx`, `landing-v2.css`) (2026-12-03):**
+> - **Why**: the mobile pinned stage stacked the copy under the 3D icon, and `.stage-pin` overflowed internally on short phones while `overscroll-behavior: contain` stopped the gesture from chaining to the document. Visitors could tap Post a Job / Find Work but could not scroll the landing page.
+> - **What changed**: the EXAMPLE label and row list now live in `.stage-copy`, a dedicated second grid column beside the art. The mobile media query keeps `auto minmax(0, 1fr)`, shrinks the icon to 64–104px, compacts the details height, changes the pin to `overscroll-behavior: auto` with touch momentum, and leaves room for the fixed CTA bar via `env(safe-area-inset-bottom)`.
+> - **Verified**: frontend build; browser probes at 320x568, 360x640, 390x844, 430x932, and 1280x800 confirm the copy sits beside the icon, portrait pins no longer overflow, and the page scrolls through all four escrow steps.
 
 > **Operations Console Phase B Integrity, GL Revenue Truth & Staff Queue Alert Scoping (2026-12-01):**
 > - **Reconciliation & GL Revenue Parity**: `Overview`, `Reports`, `Reconciliation`, and the Action Center now share `classifyPaymentTransaction()` and `getReconciliationSummary()` (counting each failing transaction once across `PENDING_OVERDUE`, `AMOUNT_VARIANCE`, `PAID_NOT_HELD`, and `FAILED_PAYMENT`), derive platform fees (`4000-REVENUE-PLATFORM-FEES`), disbursement fees (`4010-REVENUE-DISBURSEMENT-FEES`), and withholding (`2050-LIABILITY-WITHHOLDING-ERA`) live from `LedgerEntry`, roll legacy `CHAPA` records into `"CHAPA (legacy)"`, and read `res.items` + `withholdingEnabled` on `WithholdingReports` (`Account 2050`).
