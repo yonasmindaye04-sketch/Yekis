@@ -789,8 +789,10 @@ migration `20261110120000_audit_log_retention`, but
 `apps/backend/src/queue/auditPurge.worker.ts` passes a JavaScript number
 through a Prisma tagged template, which the driver binds as `int8`. No rows
 are deleted or lost; the job simply errors every run. The fix is to cast the
-argument in SQL — `SELECT purge_expired_audit_logs(${BATCH_SIZE}::int) AS
-purged` — in both the worker and `tests/audit-retention.test.ts`.
+argument in SQL in `apps/backend/src/queue/auditPurge.worker.ts`:
+`SELECT purge_expired_audit_logs(${BATCH_SIZE}::int) AS purged`. The three
+calls in `tests/audit-retention.test.ts` pass a literal `1000`, which Postgres
+already types as `integer`, so they resolve correctly and need no change.
 
 ### The 4-step client checklist and mobile UI polish went live (2026-12-02)
 
