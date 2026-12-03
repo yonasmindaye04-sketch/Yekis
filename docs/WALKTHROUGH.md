@@ -479,6 +479,10 @@ Last validated: 2026-11-12
 >   - `npm --prefix apps/backend run type-check` passes with 0 errors.
 >   - `pnpm run check:doc-parity` passes with 100% parity across all models, modules, routes, and topics.
 
+> **"Make ideas visible." — Moved Under Hero (2026-12-03):**
+> - **`LandingPageV2.tsx` & `HandWrittenTitle.tsx`**:
+>   - **Section Reordering**: Moved `FeesSection` (`HandWrittenTitle`) immediately under `HeroSection` (above `EscrowSection`) with `0px 0px` viewport rootMargin (`threshold: 0.15`) so it sits directly below the opening Hero and activates only once scrolled into view, using an `aria-labelledby` container instead of a nested `<section>` landmark.
+
 > **"Make ideas visible." — Design Overhaul & Minimized Replay Delay (2026-11-09):**
 > - **`HandWrittenTitle.tsx` & `HandWrittenTitle.css`**:
 >   - **Architectural Hierarchy Update (Pill Above Circle)**: Positioned the kicker pill (`.yk-hw-pill`) directly above the stage container (`.yk-hw-stage`), ensuring the hand-drawn circle SVG frames only the headline and subtitle. Enforced `.agents/AGENTS.md` rules with high-contrast, bold solid styling (`#22c55e` dark, `#16a34a` light, no low-opacity backgrounds).

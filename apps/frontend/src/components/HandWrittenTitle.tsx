@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import "./HandWrittenTitle.css";
 
 interface HandWrittenTitleProps {
@@ -14,14 +14,15 @@ export function HandWrittenTitle({
   subtitle = "Where verified Ethiopian talent and ambitious teams build together.",
   asHeading = "h2",
 }: HandWrittenTitleProps) {
+  const headingId = useId();
   const [animationKey, setAnimationKey] = useState(0);
 
   const Heading = asHeading;
 
   return (
-    <section
+    <div
       className="yk-hw"
-      aria-label={title}
+      aria-labelledby={headingId}
       onClick={() => setAnimationKey((current) => current + 1)}
       title="Click to replay animation"
     >
@@ -49,10 +50,12 @@ export function HandWrittenTitle({
         </svg>
 
         <div className="yk-hw-content">
-          <Heading className="yk-hw-title">{title}</Heading>
+          <Heading id={headingId} className="yk-hw-title">
+            {title}
+          </Heading>
           {subtitle && <p className="yk-hw-sub">{subtitle}</p>}
         </div>
       </div>
-    </section>
+    </div>
   );
 }

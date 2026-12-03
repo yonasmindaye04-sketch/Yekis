@@ -764,7 +764,7 @@ function FeesSection() {
   const { language } = useI18n();
   const extra = LANDING_V2_EXTRA[language] ?? LANDING_V2_EXTRA.en;
   const feesRef = useRef<HTMLElement>(null);
-  const feesInView = useSectionVisible(feesRef, "180px 0px");
+  const feesInView = useSectionVisible(feesRef, "0px 0px", 0.15);
 
   return (
     <section
@@ -1326,11 +1326,11 @@ export function LandingPageV2({ onStart, onNavigate }: LandingPageV2Props) {
       {/* Hero */}
       <HeroSection onStart={onStart} />
 
+      {/* Editorial Banner ("Make ideas visible.") */}
+      <FeesSection />
+
       {/* How it works / Escrow */}
       <EscrowSection />
-
-      {/* Fees */}
-      <FeesSection />
 
       {/* Categories */}
       <CategoriesSection onStart={onStart} />

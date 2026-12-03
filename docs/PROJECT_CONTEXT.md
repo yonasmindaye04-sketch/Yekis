@@ -258,6 +258,9 @@
 >    - Clean single-tier verification presentation in BrowserVerification.tsx and BrowserWallet.tsx: completely eliminated meta-announcement notices ("MVP Launch Notice") and hidden the deferred Tier 2/TIN card entirely from standard user view. Users experience a clean 2-step progression (Account Created -> Verified Identity) where Fayda National ID verification unlocks bidding, contracts, and wallet withdrawals without being distracted or confused by deferred tax compliance forms.
 > 4. **Roadmap & Phase 4:** The 3-tier KYC model with mandatory TIN/trade licenses and automated ERA tax remittance is deferred to Phase 4 (Growth & Scale).
 
+> **Update 2026-12-03 ("Make ideas visible." — Placed Under Hero):**
+> 1. **Placement:** Moved `<FeesSection />` (`HandWrittenTitle`) directly under `<HeroSection />` and before `<EscrowSection />` in `LandingPageV2.tsx`, tightening viewport visibility (`0px 0px` rootMargin, `0.15` threshold) so the circle animates when scrolled into view below the Hero.
+
 > **Update 2026-11-09 ("Make ideas visible." — Design Overhaul & Minimized Replay Delay):**
 > 1. **Motivation & Scope:** Implemented the user-provided design update for the "Make ideas visible." editorial hero section (`HandWrittenTitle.tsx` and `HandWrittenTitle.css`) and minimized the replay delay of the hand-drawn circle animation.
 > 2. **Structural Hierarchy (Pill Above Circle):** The "Yekis Jobs" pill (`.yk-hw-pill`) is extracted above the circle stage, leaving the hand-drawn SVG loop to frame solely the headline and subtitle. The pill adheres to `.agents/AGENTS.md` with bold solid fills (`#22c55e` dark, `#16a34a` light, no low-opacity backgrounds).

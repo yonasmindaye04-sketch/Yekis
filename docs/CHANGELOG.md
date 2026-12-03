@@ -4,6 +4,12 @@ All notable implementation and documentation changes are recorded here.
 
 ## Unreleased
 
+### Changed
+- **Landing V2 "Make ideas visible." placement under Hero (`LandingPageV2.tsx`, `HandWrittenTitle.tsx`, `faq-subpage-and-landing.test.tsx`) (2026-12-03)**:
+  - **What it was**: `FeesSection` (`HandWrittenTitle`, "Make ideas visible.") rendered below the `440svh` scroll-driven `EscrowSection`, and its `180px` pre-warm observer triggered while the visitor was still at `scrollY = 0` on the Hero.
+  - **What changed**: Moved `<FeesSection />` immediately after `<HeroSection />` (above `<EscrowSection />`) and tightened its `IntersectionObserver` margin to `"0px 0px"` (`threshold: 0.15`) so the circle animation activates when scrolled into view below the Hero; removed the nested `<section>` landmark in `HandWrittenTitle.tsx` in favor of an `aria-labelledby` container.
+  - **Verified**: `pnpm --filter frontend build`, `pnpm --filter backend test:unit`, `node scripts/check-doc-parity.mjs`, `node scripts/check-lockfile-parity.mjs`, and `node scripts/scan-secrets.js`.
+
 ### Fixed
 - **Landing V2 mobile CTA and compact expertise grid (`landing-v2.css`) (2026-12-03)**:
 - **What it was**: below 767px the hero repeated the Post a Job / Milestone escrow pair above the fixed MobileCTA bar, so the same two actions appeared twice. At 640px and below the six expertise cards stacked into one long column and the Let's Build `Get started` / `Sign in` pair each took a full row.

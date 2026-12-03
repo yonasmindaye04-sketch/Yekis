@@ -59,6 +59,25 @@ describe("LandingPageV2 & FAQPage", () => {
     expect(html).toContain(">FAQ<");
   });
 
+  it("places the Make ideas visible banner directly under the Hero section", () => {
+    const html = renderToStaticMarkup(
+      <LanguageProvider>
+        <LandingPageV2 onStart={() => {}} onNavigate={() => {}} />
+      </LanguageProvider>,
+    );
+
+    const heroPos = html.indexOf('id="top"');
+    const feesBannerPos = html.indexOf('id="fees"');
+    const makeIdeasPos = html.indexOf("Make ideas visible.");
+    const escrowPos = html.indexOf('id="how-it-works"');
+
+    expect(heroPos).toBeGreaterThan(-1);
+    expect(feesBannerPos).toBeGreaterThan(heroPos);
+    expect(makeIdeasPos).toBeGreaterThan(feesBannerPos);
+    expect(escrowPos).toBeGreaterThan(makeIdeasPos);
+    expect(html).not.toContain("yk-hw-sound-btn");
+  });
+
   it("renders all 6 skewed minimal category cards above a compact Let's Build section", async () => {
     const { doc, container } = installMockDom();
     const origCreateElement = doc.createElement.bind(doc);
