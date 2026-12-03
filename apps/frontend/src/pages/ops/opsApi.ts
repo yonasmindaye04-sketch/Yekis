@@ -492,7 +492,7 @@ const toKyc = (r: RawKycItem): KycItem => ({
      Reject button stayed permanently disabled. */
   dup: r.rejectionReason?.startsWith(KYC_FLAG.duplicate) ?? false,
   flag: r.status === "UNDER_REVIEW" ? r.rejectionReason : null,
-  name: r.fullName ?? "",
+  name: r.fullName?.trim() || resolveMemberDisplayName(r.user),
   doc: r.documentNumber ?? "—",
   status: r.status,
   updated: r.updatedAt,

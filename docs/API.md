@@ -92,10 +92,10 @@ unambiguous and safe to distinguish:
 | `POST` | `/api/v1/kyc/documents` | Authenticated | Upload one KYC document and trigger verification/review |
 | `GET` | `/api/v1/kyc/status` | Authenticated | Return tier, status, review metadata, and submitted documents |
 | `POST` | `/api/v1/kyc/upgrade-tier2` | Authenticated Tier 1 user | Submit optional TIN/business registration for Tier 2 review (held/optional for MVP) |
-| `GET` | `/api/v1/kyc/review-queue` | Staff (`kyc.review`) | Paginated KYC records. Omit `status` for **all** statuses; pass `status=UNDER_REVIEW` for the actionable queue. Response also carries `counts: { underReview, pending }` |
-| `POST` | `/api/v1/kyc/:targetUserId/review` | Staff | Verify or reject KYC |
+| `GET` | `/api/v1/kyc/review-queue` | Staff (`kyc.review`) | Paginated submitted KYC records (excludes guest contacts and unsubmitted empty `PENDING` shells). Omit `status` for all submitted records; pass `status=UNDER_REVIEW` for the actionable queue. Supports `search` across name, Fayda number, email, phone, and UCID. Response also carries `counts: { underReview, pending }` |
+| `POST` | `/api/v1/kyc/:targetUserId/review` | Staff (`kyc.review`) | Verify or reject a submitted KYC application (`409 KYC_NOT_SUBMITTED` on unsubmitted `PENDING` or guest records) |
 
-`POST /documents` is `multipart/form-data` with `file`, `documentType`, `fullName`, `dateOfBirth`, and `documentNumber`. Maximum file size is 8 MB.
+`POST /documents` is `multipart/form-data` with `file`, `documentType`, `fullName`, `dateOfBirth`, and `documentNumber`. Maximum file size is 10 MB (`400 FILE_TOO_LARGE` when exceeded). In `development`, `staging`, and `production`, manual document submissions fail closed in `verifyWithFayda()` (`UNAVAILABLE`) and route to `UNDER_REVIEW` for compliance review.
 
 Tier 2 body:
 
@@ -928,4 +928,14 @@ Mounted at `/api/v1/reminders`. Strictly scoped to the authenticated owner (`use
 | `GET` | `/api/v1/featured/saved` | Authenticated | Return caller's saved talent IDs (`{ talentIds }`) |
 | `POST` | `/api/v1/featured/saved` | Authenticated | Save one or bulk-import talent IDs (`{ talentId }` or `{ talentIds }`) |
 | `DELETE` | `/api/v1/featured/saved/:talentId` | Authenticated | Remove a freelancer from caller's shortlist |
+
+## API Collections & Automated Route Verification
+
+Interactive collections and an automated live HTTP verification suite covering all routes in `docs/hardening/route-baseline.json` live under `api-tests/`:
+
+- **Bruno collection (`api-tests/bruno/`)**: Open `api-tests/bruno` in Bruno with the `Local` or `Staging` environment, or run via `bru run`.
+- **Postman v2.1 & Newman (`api-tests/postman/`)**: Import `api-tests/postman/Yekis.postman_collection.json` with `Yekis.Local.postman_environment.json` or `Yekis.Staging.postman_environment.json`.
+- **Automated live HTTP verification (`api-tests/verify-routes.mjs`)**: Run `pnpm api:verify:ephemeral` (local `_test` database) or `node api-tests/verify-routes.mjs --target <base-url>` to verify security headers, fail-closed auth across all 232 baseline routes, granular staff RBAC, step-up auth (`requireFreshAuth`), and end-to-end marketplace workflows.
+- **Collection parity gate**: `pnpm api:parity` (`node scripts/check-api-collection-parity.mjs`) ensures `api-tests/route-catalog.mjs`, `api-tests/bruno/`, and `api-tests/postman/` stay in 1-to-1 sync with `docs/hardening/route-baseline.json`. Regenerate collections with `pnpm api:generate`.
+
 

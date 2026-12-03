@@ -55,14 +55,12 @@ export async function verifyWithFayda(params: {
   fullName: string;
   dateOfBirth: string;
 }): Promise<FaydaVerificationResult> {
-  // Dev keeps the mock so the KYC flow stays testable end to end.
-  if (env.NODE_ENV !== "production") {
-    logger.warn(
-      { documentNumber: params.documentNumber },
-      "Fayda document lookup is a stub; using mock verification. Not for production.",
-    );
-
-    // Reserved test values, so both Tier 1 branches are reachable from the UI
+  // Automated test suites keep the deterministic mock so both auto-verify and
+  // failure branches remain testable without external credentials.
+  // Development, staging, and production all lack a live server-to-server Fayda
+  // lookup endpoint and must fail closed into the human compliance review queue.
+  if (env.NODE_ENV === "test") {
+    // Reserved test values, so both Tier 1 branches are reachable from tests
     // without editing code. Checked before the env flag so a forced outage is
     // always reported as an outage, whatever the document number.
     if (
@@ -92,11 +90,13 @@ export async function verifyWithFayda(params: {
     };
   }
 
-  // Production. No integration exists, so nothing can be verified and nothing
-  // may be auto-approved. Manual review is the correct destination.
-  logger.error(
-    { documentNumber: params.documentNumber },
-    "Fayda document lookup is not integrated; refusing to auto-verify in production",
+  // Non-test environments (development, staging, production): no live lookup
+  // integration exists, so nothing can be auto-approved and manual submissions
+  // always route to Compliance / Admin manual review (UNDER_REVIEW).
+  const log = env.NODE_ENV === "production" ? logger.error.bind(logger) : logger.warn.bind(logger);
+  log(
+    { documentNumber: params.documentNumber, nodeEnv: env.NODE_ENV },
+    "Fayda document lookup is not integrated; routing submission to manual review",
   );
   return {
     success: false,

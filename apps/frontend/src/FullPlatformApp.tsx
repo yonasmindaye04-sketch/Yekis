@@ -3688,7 +3688,7 @@ const loadWorkspace = async () => {
                 {(t.workspace.statuses as Record<string, string>)[user.kyc?.status ?? "VERIFIED"] ?? user.kyc?.status ?? "VERIFIED"}
               </span>
             </div>
-            <BrowserVerification />
+            <BrowserVerification onStatusUpdated={() => void loadWorkspace()} />
           </section>
         )}
 

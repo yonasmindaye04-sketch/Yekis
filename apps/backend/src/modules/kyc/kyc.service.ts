@@ -17,6 +17,27 @@ import { env } from "../../config/env.js";
 export class DuplicateIdentityError extends Error {}
 export class KycNotFoundError extends Error {}
 export class InvalidTierTransitionError extends Error {}
+export class InvalidKycReviewStateError extends Error {}
+
+/**
+ * Only non-guest records with an actual submission belong in the Ops review
+ * queue. Empty `PENDING` shells created on registration (`documents = 0`, no
+ * Fayda number, no full name, no TIN/business reg, no eSignet verification,
+ * `faydaVerificationAttempted = false`) must never surface as pending work.
+ */
+const SUBMITTED_KYC_WHERE = {
+  user: { isGuestContact: false },
+  OR: [
+    { status: "UNDER_REVIEW" as const },
+    { documents: { some: {} } },
+    { documentNumber: { not: null } },
+    { fullName: { not: null } },
+    { tin: { not: null } },
+    { businessRegNumber: { not: null } },
+    { esignetVerifiedAt: { not: null } },
+    { faydaVerificationAttempted: true },
+  ],
+};
 
 const REVIEW_CYCLE_MONTHS = 12; // periodic refresh cadence for Tier 2/3 â€” confirm exact cadence with counsel
 
@@ -99,11 +120,13 @@ export async function submitKycDocument(params: {
   // what the review queue shows a Compliance Officer (name, Fayda number) and
   // what Tier 2 PEP screening matches against; without this the queue renders
   // a blank applicant name and screening has no legal name to check.
+  const trimmedFullName = params.fullName.trim();
+  const trimmedDocumentNumber = params.documentNumber.trim();
   await prisma.kycRecord.update({
     where: { id: kyc.id },
     data: {
-      fullName: params.fullName,
-      documentNumber: params.documentNumber,
+      fullName: trimmedFullName,
+      documentNumber: trimmedDocumentNumber,
     },
   });
 
@@ -111,12 +134,19 @@ export async function submitKycDocument(params: {
   // document), not on every subsequent document upload â€” a re-upload is fresh
   // evidence for a human, not a fresh API call.
   //
-  // The reopen branch is what makes resubmissions reviewable: without it a
-  // user who was REJECTED uploads a better document, the KycDocument row is
-  // created, the KycRecord keeps status=REJECTED, and the case never reaches
-  // the UNDER_REVIEW queue at all.
+  // Both REJECTED and PENDING records must enter UNDER_REVIEW and alert staff
+  // so no uploaded evidence can stay invisible as PENDING.
   if (kyc.faydaVerificationAttempted) {
-    if (kyc.status !== "REJECTED") {
+    if (kyc.status === "VERIFIED") {
+      return prisma.kycRecord.findUniqueOrThrow({ where: { id: kyc.id } });
+    }
+
+    if (kyc.status === "UNDER_REVIEW") {
+      await notifyStaffOfEvent({
+        eventType: "kyc-pending-review",
+        message: `User ${params.userId} added supporting KYC evidence while under review.`,
+        metadata: { kycRecordId: kyc.id, targetUserId: params.userId },
+      });
       return prisma.kycRecord.findUniqueOrThrow({ where: { id: kyc.id } });
     }
 
@@ -131,17 +161,24 @@ export async function submitKycDocument(params: {
       }),
     ]);
 
+    const wasRejected = kyc.status === "REJECTED";
     await recordAuditEvent({
       userId: params.userId,
-      eventType: "KYC_DOCUMENT_RESUBMITTED",
+      eventType: wasRejected
+        ? "KYC_DOCUMENT_RESUBMITTED"
+        : "KYC_DOCUMENT_SUBMITTED",
       entityType: "KycRecord",
       entityId: kyc.id,
       metadata: { documentType: params.documentType, previousStatus: kyc.status },
     });
 
     await notifyStaffOfEvent({
-      eventType: "kyc-resubmission-pending-review",
-      message: `User ${params.userId} resubmitted KYC evidence after rejection â€” manual review required.`,
+      eventType: wasRejected
+        ? "kyc-resubmission-pending-review"
+        : "kyc-pending-review",
+      message: wasRejected
+        ? `User ${params.userId} resubmitted KYC evidence after rejection — manual review required.`
+        : `KYC Tier 1 submission from user ${params.userId} awaits manual review.`,
       metadata: { kycRecordId: kyc.id, targetUserId: params.userId },
     });
 
@@ -149,8 +186,8 @@ export async function submitKycDocument(params: {
   }
 
   const faydaResult = await verifyWithFayda({
-    documentNumber: params.documentNumber,
-    fullName: params.fullName,
+    documentNumber: trimmedDocumentNumber,
+    fullName: trimmedFullName,
     dateOfBirth: params.dateOfBirth,
   });
 
@@ -408,8 +445,30 @@ export async function reviewKycRecord(params: {
 }) {
   const kyc = await prisma.kycRecord.findUnique({
     where: { userId: params.targetUserId },
+    include: {
+      user: { select: { isGuestContact: true } },
+      _count: { select: { documents: true } },
+    },
   });
   if (!kyc) throw new KycNotFoundError();
+  if (kyc.user.isGuestContact) {
+    throw new InvalidKycReviewStateError(
+      "Guest contact records cannot be reviewed for KYC.",
+    );
+  }
+  const hasEvidence =
+    kyc._count.documents > 0 ||
+    Boolean(kyc.documentNumber?.trim()) ||
+    Boolean(kyc.fullName?.trim()) ||
+    Boolean(kyc.tin?.trim()) ||
+    Boolean(kyc.businessRegNumber?.trim()) ||
+    Boolean(kyc.esignetVerifiedAt) ||
+    kyc.faydaVerificationAttempted;
+  if (kyc.status === "PENDING" || (kyc.status !== "UNDER_REVIEW" && !hasEvidence)) {
+    throw new InvalidKycReviewStateError(
+      "Cannot review an unsubmitted KYC record. The applicant must submit identity verification first.",
+    );
+  }
   const actorRole =
     params.staffRole ||
     (
@@ -529,50 +588,63 @@ export async function getReviewQueue(filters?: {
   search?: string;
   status?: string;
 }) {
-  const where: any = {};
+  const andClauses: Record<string, unknown>[] = [SUBMITTED_KYC_WHERE];
   if (filters?.status) {
-    where.status = filters.status;
+    andClauses.push({ status: filters.status });
   }
-  // Deliberately no `else` coercing to UNDER_REVIEW. An absent status filter
-  // means "every status". It previously defaulted to UNDER_REVIEW, which made
-  // the console's "All statuses" option return byte-identical rows to the
-  // explicit UNDER_REVIEW filter â€” PENDING records were unreachable from the
-  // UI through any normal selection.
   const page = Math.max(1, filters?.page ?? 1);
   const limit = Math.min(100, Math.max(1, filters?.limit ?? 25));
 
   if (filters?.search) {
     const q = filters.search.trim();
-    where.user = {
-      OR: [
-        { email: { contains: q, mode: "insensitive" } },
-        { phone: { contains: q } },
-        { ucid: { contains: q, mode: "insensitive" } },
-      ],
-    };
+    if (q) {
+      andClauses.push({
+        OR: [
+          { fullName: { contains: q, mode: "insensitive" } },
+          { documentNumber: { contains: q, mode: "insensitive" } },
+          { user: { email: { contains: q, mode: "insensitive" } } },
+          { user: { phone: { contains: q } } },
+          { user: { ucid: { contains: q, mode: "insensitive" } } },
+          { user: { firstName: { contains: q, mode: "insensitive" } } },
+          { user: { lastName: { contains: q, mode: "insensitive" } } },
+          { user: { displayName: { contains: q, mode: "insensitive" } } },
+        ],
+      });
+    }
   }
 
-  // Audit finding fix: previously ignored page/limit/search entirely and
-  // returned an unbounded result set.
+  const where = { AND: andClauses };
+
   const [total, items, byStatus] = await Promise.all([
     prisma.kycRecord.count({ where }),
     prisma.kycRecord.findMany({
       where,
       include: {
-        user: { select: { id: true, email: true, phone: true, ucid: true } },
+        user: {
+          select: {
+            id: true,
+            email: true,
+            phone: true,
+            ucid: true,
+            firstName: true,
+            lastName: true,
+            displayName: true,
+          },
+        },
         documents: true,
       },
       orderBy: { updatedAt: "asc" }, // oldest-waiting-first
       take: limit,
       skip: (page - 1) * limit,
     }),
-    // Two populations the console must not conflate:
-    //  - underReview: a document was submitted and a human must decide.
-    //  - pending: registered, never uploaded a document. There is no evidence
-    //    to review, so it is NOT actionable and must stay out of the KPI.
     prisma.kycRecord.groupBy({
       by: ["status"],
-      where: { status: { in: ["PENDING", "UNDER_REVIEW"] } },
+      where: {
+        AND: [
+          SUBMITTED_KYC_WHERE,
+          { status: { in: ["PENDING", "UNDER_REVIEW"] } },
+        ],
+      },
       _count: { _all: true },
     }),
   ]);

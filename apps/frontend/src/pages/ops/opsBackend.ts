@@ -465,7 +465,14 @@ export interface RawKycItem {
   faydaVerificationSucceeded: boolean;
   rejectionReason: string | null;
   updatedAt: string;
-  user: { id: string; email: string; ucid: string };
+  user: {
+    id: string;
+    email: string;
+    ucid: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    displayName?: string | null;
+  };
   documents: RawKycDocument[];
 }
 export interface RawKycHistory {

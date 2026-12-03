@@ -1208,10 +1208,13 @@ export class ApiClient {
     path: string,
     formData: FormData,
     fallbackBody: Record<string, unknown>,
+    behaviour: { strictHttpErrors?: boolean } = {},
   ): Promise<T> {
-    if (this.isMockSessionToken()) {
+    if (this.isMockSessionToken() && !behaviour.strictHttpErrors) {
       return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
     }
+
+    const strictErrors = Boolean(behaviour.strictHttpErrors || this.isStaffApiPath(path));
 
     const performUpload = async (token: string | null) => {
       const headers: Record<string, string> = {};
@@ -1228,7 +1231,10 @@ export class ApiClient {
     let response: Response;
     try {
       response = await performUpload(this.accessToken);
-    } catch {
+    } catch (err) {
+      if (strictErrors) {
+        throw err instanceof Error ? err : new Error("Network upload failed");
+      }
       return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
     }
 
@@ -1255,17 +1261,21 @@ export class ApiClient {
     }
 
     if (response.headers.get("x-yekis-offline") === "1") {
+      if (strictErrors) {
+        throw new Error("API service offline");
+      }
       return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
     }
 
     const contentType = response.headers.get("content-type") || "";
     if (!response.ok) {
       if (
-        response.status === 503 ||
-        response.status === 502 ||
-        response.status === 504 ||
-        response.status === 404 ||
-        !contentType.includes("application/json")
+        !strictErrors &&
+        (response.status === 503 ||
+          response.status === 502 ||
+          response.status === 504 ||
+          response.status === 404 ||
+          !contentType.includes("application/json"))
       ) {
         return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
       }
@@ -1273,7 +1283,10 @@ export class ApiClient {
       try {
         error = await response.json();
       } catch {
-        return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
+        if (!strictErrors) {
+          return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
+        }
+        throw new Error(`HTTP ${response.status}: upload failed`);
       }
       const friendlyStepUp =
         response.status === 403 &&
@@ -1302,16 +1315,25 @@ export class ApiClient {
     }
 
     if (!contentType.includes("application/json")) {
+      if (strictErrors) {
+        throw new Error(`HTTP ${response.status}: unexpected response format`);
+      }
       return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
     }
 
     try {
       const data = await response.json();
       if (data && typeof data === "object" && "__backendOffline" in data) {
+        if (strictErrors) {
+          throw new Error("API service offline");
+        }
         return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
       }
       return data as T;
-    } catch {
+    } catch (err) {
+      if (strictErrors) {
+        throw err instanceof Error ? err : new Error(`HTTP ${response.status}: unreadable response`);
+      }
       return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
     }
   }
@@ -2320,11 +2342,16 @@ export class ApiClient {
   }
 
   async submitKycDocument(data: FormData): Promise<{ tier: string; status: string }> {
-    return mockStore.handleApiFallback("/api/v1/kyc/documents", "POST", {
-      documentType: String(data.get("documentType") || "NATIONAL_ID"),
-      fullName: String(data.get("fullName") || ""),
-      documentNumber: String(data.get("documentNumber") || ""),
-    }) as { tier: string; status: string };
+    return this.requestFormData<{ tier: string; status: string }>(
+      "/api/v1/kyc/documents",
+      data,
+      {
+        documentType: String(data.get("documentType") || "NATIONAL_ID"),
+        fullName: String(data.get("fullName") || ""),
+        documentNumber: String(data.get("documentNumber") || ""),
+      },
+      { strictHttpErrors: !this.isMockSessionToken() },
+    );
   }
 
   async getNotifications(): Promise<NotificationItem[]> { return this.request("/api/v1/notifications"); }

@@ -933,9 +933,9 @@ sequenceDiagram
 | `POST` | `/api/v1/kyc/documents` | Authenticated | Multipart upload of KYC document image/PDF to encrypted WORM storage |
 | `POST` | `/api/v1/kyc/submit-tier1` | Authenticated | Submit personal details for Tier 1 automated and manual review |
 | `POST` | `/api/v1/kyc/upgrade-tier2` | Authenticated (Tier 1 Verified) | Submit TIN / Business Registration number for Tier 2 (Phase 4 — reduces withholding, not a withdrawal prerequisite) |
-| `GET` | `/api/v1/kyc/admin/queue` | Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | List pending KYC submissions requiring human verification |
-| `POST` | `/api/v1/kyc/admin/review/:id` | Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | Submit formal KYC decision (`VERIFIED` / `REJECTED`) with audit logging |
-| `GET` | `/api/v1/kyc/admin/document-url/:docId`| Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | Generate temporary signed URL to inspect encrypted KYC document |
+| `GET` | `/api/v1/kyc/review-queue` | Staff (`kyc.review`) | Paginated list of submitted KYC records requiring/under review (excludes guest contacts and unsubmitted empty `PENDING` shells) |
+| `POST` | `/api/v1/kyc/:targetUserId/review` | Staff (`kyc.review`) | Submit formal KYC decision (`VERIFIED` / `REJECTED`) with audit logging; refuses `409 KYC_NOT_SUBMITTED` on unsubmitted `PENDING` or guest accounts |
+| `GET` | `/api/v1/kyc/documents/:documentId/url` | Staff (`kyc.review`) | Generate temporary signed URL to inspect encrypted KYC document |
 
 * **Depends on:** `apps/backend/src/lib/prisma.ts`, `apps/backend/src/lib/objectStore.ts`, `apps/backend/src/lib/audit.ts`, `apps/backend/src/modules/kyc/fayda.client.ts`, `apps/backend/src/modules/kyc/pep.client.ts`.
 * **Depended on by:** `apps/backend/src/middleware/hardBlock.ts`, `apps/backend/src/middleware/requireKycVerified.ts`, `apps/backend/src/queue/kycRefresh.worker.ts`.

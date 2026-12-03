@@ -52,19 +52,20 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
   );
   const { rows, total, loading, error, reload } = page;
 
-  /* Status split from the server. `underReview` is real review work;
-     `pending` is users who registered but never uploaded a document, so
-     there is nothing for a reviewer to act on and the sidebar KPI excludes
-     them. Shown so an empty queue is explained rather than mysterious. */
-  const counts = (page.extra ?? null) as {
-    underReview: number;
-    pending: number;
-  } | null;
-
   /* Review history lives on its own route; load it for the open record. */
   const [history, setHistory] = useState<Record<string, KycItem["history"]>>({});
 
   const sel = rows.find((k) => k.id === selId) ?? null;
+  const selCanReview = Boolean(
+    sel &&
+      sel.status !== "PENDING" &&
+      (sel.status === "UNDER_REVIEW" ||
+        sel.docs.length > 0 ||
+        sel.doc !== "—" ||
+        sel.tin ||
+        sel.biz ||
+        sel.faydaA),
+  );
 
   /* History arrives from its own route, so merge it back onto the record the
      DETAIL pane renders.
@@ -149,16 +150,16 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
         const idx = rows.findIndex((k) => k.id === selId);
         if (e.key === "ArrowDown" && idx >= 0 && idx < rows.length - 1) { e.preventDefault(); setSelId(rows[idx + 1].id); }
         if (e.key === "ArrowUp" && idx > 0) { e.preventDefault(); setSelId(rows[idx - 1].id); }
-        if ((e.key === "a" || e.key === "A") && sel && !confirmDecision) {
+        if ((e.key === "a" || e.key === "A") && sel && selCanReview && !confirmDecision) {
           e.preventDefault();
           setConfirmDecision("VERIFIED");
         }
-        if ((e.key === "r" || e.key === "R") && sel && !confirmDecision) {
+        if ((e.key === "r" || e.key === "R") && sel && selCanReview && !confirmDecision) {
           e.preventDefault();
           setConfirmDecision("REJECTED");
         }
       },
-      [rows, selId, sel, confirmDecision, ui.viewerOpen, ui.paletteOpen],
+      [rows, selId, sel, selCanReview, confirmDecision, ui.viewerOpen, ui.paletteOpen],
     ),
   );
 
@@ -225,26 +226,11 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
           }}
         />
       </div>
-      {status === "UNDER_REVIEW" && counts ? (
-        <Card className="card-pad" style={{ marginBottom: 12, padding: "10px 14px", fontSize: 13 }}>
-          <b>{counts.underReview.toLocaleString()}</b> awaiting review (shown below).{" "}
-          {counts.pending > 0 ? (
-            <>
-              A further <b>{counts.pending.toLocaleString()}</b> registered users have not
-              uploaded a document, so there is nothing to review — they are not counted
-              as pending KYC.{" "}
-            </>
-          ) : null}
-          <Button variant="outline" size="sm" style={{ marginLeft: 8 }} onClick={() => { setStatus(""); setSelId(null); }}>
-            Show all statuses
-          </Button>
-        </Card>
-      ) : null}
       <div className="filters">
         <div className="f-search">
           <Search size={15} />
           <input
-            placeholder="Search email, phone or UCID…"
+            placeholder="Search name, Fayda ID, email, phone or UCID…"
             value={page.search}
             onChange={(e) => page.setSearch(e.target.value)}
           />
@@ -255,8 +241,8 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
             setStatus(v);
             setSelId(null);
           }}
-          options={["UNDER_REVIEW", "VERIFIED", "REJECTED", "PENDING"]}
-          allLabel="All statuses"
+          options={["UNDER_REVIEW", "VERIFIED", "REJECTED"]}
+          allLabel="All submitted"
           label="KYC status"
         />
         <Button variant="outline" onClick={reload}>
@@ -278,9 +264,14 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                 onClick={() => setSelId(k.id)}
               >
                 <div className="q-head">
-                  <strong>{k.email}</strong>
+                  <strong>{k.name || k.email}</strong>
                   <span className="q-date">{dt(k.updated)}</span>
                 </div>
+                {k.name ? (
+                  <div style={{ fontSize: 12, color: "var(--ops-text-2)", marginTop: 2 }}>
+                    {k.email}
+                  </div>
+                ) : null}
                 <div className="q-sub">
                   <span className="subject">{k.tier.replace("_", " ")} Request</span>
                   <Pill s={k.status} />
@@ -374,22 +365,27 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                 {/* Was `disabled={busy || !(sel.pep || sel.dup)}`, which meant a
                     reviewer could only reject PEP and duplicate cases — a plain
                     blurry-photo rejection was impossible from the queue. */}
-                <Button variant="destructive" disabled={busy} onClick={() => setConfirmDecision("REJECTED")}>
+                <Button variant="destructive" disabled={busy || !selCanReview} onClick={() => setConfirmDecision("REJECTED")}>
                   Reject{" "}
                   <span className="kbd" style={{ background: "rgba(255,255,255,.25)", borderColor: "rgba(255,255,255,.4)", color: "#fff" }}>
                     R
                   </span>
                 </Button>
-                <Button variant="outline" disabled={busy} onClick={() => setConfirmDecision("CLEARER")}>
+                <Button variant="outline" disabled={busy || !selCanReview} onClick={() => setConfirmDecision("CLEARER")}>
                   Ask for Clearer Photo
                 </Button>
-                <Button disabled={busy} title="Press A" onClick={() => setConfirmDecision("VERIFIED")}>
+                <Button disabled={busy || !selCanReview} title="Press A" onClick={() => setConfirmDecision("VERIFIED")}>
                   <Check size={15} /> Approve{" "}
                   <span className="kbd" style={{ background: "rgba(255,255,255,.25)", borderColor: "rgba(255,255,255,.4)", color: "#fff" }}>
                     A
                   </span>
                 </Button>
               </div>
+              {!selCanReview ? (
+                <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--ops-warn)" }}>
+                  No submitted KYC evidence — unsubmitted records cannot be approved or rejected.
+                </div>
+              ) : null}
               {reason === "custom" ? (
                 <div style={{ marginTop: 10 }}>
                   <input className="inp" placeholder="Type custom rejection reason…" value={custom} onChange={(e) => setCustom(e.target.value)} />

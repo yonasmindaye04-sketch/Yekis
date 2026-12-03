@@ -65,7 +65,18 @@ describe("Fayda document lookup", () => {
     }
   });
 
-  it("keeps the mock in development so the KYC flow stays testable", async () => {
+  it("fails closed to UNAVAILABLE in staging and development so manual submissions enter admin review", async () => {
+    for (const mode of ["staging", "development"]) {
+      setNodeEnv(mode);
+      (env as Record<string, unknown>).FAYDA_SIMULATE_UNAVAILABLE = false;
+      const result = await verifyWithFayda(INPUT);
+      expect(result.success, `NODE_ENV=${mode}`).toBe(false);
+      expect(result.biometricId).toBeUndefined();
+      expect(result.failureKind).toBe("UNAVAILABLE");
+    }
+  });
+
+  it("keeps the mock in test so the automated suite stays deterministic", async () => {
     setNodeEnv("test");
     (env as Record<string, unknown>).FAYDA_SIMULATE_UNAVAILABLE = false;
     const result = await verifyWithFayda(INPUT);

@@ -20,17 +20,18 @@ import {
   completeFaydaCallback,
   KycNotFoundError,
   InvalidTierTransitionError,
+  InvalidKycReviewStateError,
 } from "./kyc.service.js";
 import { prisma } from "../../lib/prisma.js";
 import { logger } from "../../lib/logger.js";
 
 export const kycRouter = Router();
 
-// 8MB cap, memory storage â€” files are streamed straight to object storage,
-// never written to local disk on the API server.
+// 10MB cap matching client dropzone, memory storage — files are streamed straight
+// to object storage, never written to local disk on the API server.
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 8 * 1024 * 1024 },
+  limits: { fileSize: 10 * 1024 * 1024 },
 });
 
 // ---------- User-facing routes ----------
@@ -87,7 +88,21 @@ kycRouter.post(
 kycRouter.post(
   "/documents",
   requireAuth,
-  upload.single("file"),
+  (req, res, next) => {
+    upload.single("file")(req, res, (err: unknown) => {
+      if (err instanceof multer.MulterError) {
+        return res.status(400).json({
+          error: err.code === "LIMIT_FILE_SIZE" ? "FILE_TOO_LARGE" : "UPLOAD_ERROR",
+          message:
+            err.code === "LIMIT_FILE_SIZE"
+              ? "File exceeds the 10 MB upload limit."
+              : err.message,
+        });
+      }
+      if (err) return next(err);
+      return next();
+    });
+  },
   async (req: AuthedRequest, res) => {
     if (!req.file) return res.status(400).json({ error: "MISSING_FILE" });
 
@@ -103,7 +118,9 @@ kycRouter.post(
     // to feed Fayda verification â€” required fields, validated inline here
     // rather than via the shared schema since they travel alongside a
     // multipart file rather than a JSON body.
-    const { fullName, dateOfBirth, documentNumber } = req.body;
+    const fullName = String(req.body.fullName ?? "").trim();
+    const dateOfBirth = String(req.body.dateOfBirth ?? "").trim();
+    const documentNumber = String(req.body.documentNumber ?? "").trim();
     if (!fullName || !dateOfBirth || !documentNumber) {
       return res.status(400).json({
         error: "VALIDATION_ERROR",
@@ -279,6 +296,8 @@ kycRouter.post(
     } catch (err) {
       if (err instanceof KycNotFoundError)
         return res.status(404).json({ error: "KYC_RECORD_NOT_FOUND" });
+      if (err instanceof InvalidKycReviewStateError)
+        return res.status(409).json({ error: "KYC_NOT_SUBMITTED", message: err.message });
       logger.error({ err }, "KYC review decision failed");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
     }

@@ -15,6 +15,7 @@ type BvCopy = {
   errFin: string;
   errFile: string;
   biometricSuccess: string;
+  submittedReviewNotice: string;
   submitFailed: string;
   errTin: string;
   tier2Requested: string;
@@ -59,6 +60,7 @@ const BV_COPY: Record<Language, BvCopy> = {
     errFin: "Enter your Fayda ID number.",
     errFile: "Upload a photo or PDF of your Fayda ID.",
     biometricSuccess: "Complete the biometric selfie check from the Identity section to finish Tier 1 verification.",
+    submittedReviewNotice: "Your Fayda ID details and photo have been submitted for compliance review.",
     submitFailed: "Unable to submit verification",
     errTin: "Enter a TIN or business registration number.",
     tier2Requested: "Tier 2 review requested. A compliance officer will review the screening result.",
@@ -101,6 +103,7 @@ const BV_COPY: Record<Language, BvCopy> = {
     errFin: "የፋይዳ መታወቂያ ቁጥርዎን ያስገቡ።",
     errFile: "የፋይዳ መታወቂያዎን ፎቶ ወይም PDF ይጫኑ።",
     biometricSuccess: "ደረጃ 1 ማረጋገጫን ለማጠናቀቅ ከማንነት ክፍል ውስጥ የባዮሜትሪክ ሰልፊ ምርመራውን ያጠናቅቁ።",
+    submittedReviewNotice: "የፋይዳ መታወቂያ ዝርዝርዎ እና ፎቶዎ ለተገዢነት ግምገማ ቀርቧል።",
     submitFailed: "ማረጋገጫውን መላክ አልተቻለም",
     errTin: "የግብር ከፋይ መለያ ቁጥር (TIN) ወይም የንግድ ምዝገባ ቁጥር ያስገቡ።",
     tier2Requested: "የደረጃ 2 ግምገማ ተጠይቋል። የተገዢነት ባለሙያ የማጣሪያ ውጤቱን ይገመግማል።",
@@ -143,6 +146,7 @@ const BV_COPY: Record<Language, BvCopy> = {
     errFin: "Lakkoofsa eenyummaa Fayda keessan galchaa.",
     errFile: "Suuraa ykn PDF eenyummaa Fayda keessan fe'aa.",
     biometricSuccess: "Mirkaneessa Sadarkaa 1 xumuruuf kutaa Eenyummaa keessaa qorannoo selfie baayomeetrikii xumuraa.",
+    submittedReviewNotice: "Odeeffannoon fi suuraan eenyummaa Fayda keessanii gamaaggamaaf ergameera.",
     submitFailed: "Mirkaneessa erguun hin danda'amne",
     errTin: "Lakkoofsa TIN ykn galmee daldalaa galchaa.",
     tier2Requested: "Gamaaggamni Sadarkaa 2 gaafatameera. Qondaalli seera-kabachiisaa bu'aa qulqulleessuu ni ilaala.",
@@ -185,6 +189,7 @@ const BV_COPY: Record<Language, BvCopy> = {
     errFin: "ቁጽሪ መንነት ፋይዳኹም የእትዉ።",
     errFile: "ስእሊ ወይ PDF መንነት ፋይዳኹም ጽዓኑ።",
     biometricSuccess: "ምርግጋጽ ደረጃ 1 ንምዝዛም ካብ ክፍሊ መንነት መርመራ ባዮሜትሪክ ሰልፊ ዛዝሙ።",
+    submittedReviewNotice: "ዝርዝራትን ስእልን መንነት ፋይዳኹም ንግምገማ ተላኢኹ ኣሎ።",
     submitFailed: "ምርግጋጽ ምልኣኽ ኣይተኻእለን",
     errTin: "ቁጽሪ ግብሪ (TIN) ወይ ቁጽሪ ምዝገባ ንግዲ የእትዉ።",
     tier2Requested: "ግምገማ ደረጃ 2 ተሓቲቱ ኣሎ። ክኢላ ተገዛእነት ውጽኢት መጽረዪ ክግምግሞ እዩ።",
@@ -222,7 +227,11 @@ const BV_COPY: Record<Language, BvCopy> = {
 };
 
 // === MAIN COMPONENT ===
-export function BrowserVerification() {
+export function BrowserVerification({
+  onStatusUpdated,
+}: {
+  onStatusUpdated?: () => void;
+} = {}) {
   const { t, language } = useI18n();
   const k = t.workspace.kycFlow;
   const copy = BV_COPY[language] ?? BV_COPY.en;
@@ -251,16 +260,12 @@ export function BrowserVerification() {
   const refresh = useCallback(async () => {
     try {
       setStatus(await api.getKycStatus());
-    } catch {
-      setStatus({
-        status: "VERIFIED",
-        tier: "TIER_2",
-        nextReviewDueAt: null,
-        rejectionReason: null,
-        documentsSubmitted: ["NATIONAL_ID"],
-      });
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : copy.submitFailed,
+      );
     }
-  }, []);
+  }, [copy.submitFailed]);
 
   useEffect(() => {
     const load = async () => {
@@ -365,10 +370,15 @@ export function BrowserVerification() {
       data.append("dateOfBirth", dob);
       data.append("documentNumber", documentNumber.trim());
 
-      await api.submitKycDocument(data);
+      const res = await api.submitKycDocument(data);
       setSubmitted(true);
-      setMessage(copy.biometricSuccess);
+      setMessage(
+        res.status === "VERIFIED"
+          ? copy.chipVerified(res.tier === "TIER_2")
+          : copy.submittedReviewNotice,
+      );
       await refresh();
+      onStatusUpdated?.();
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : copy.submitFailed,
@@ -403,6 +413,7 @@ export function BrowserVerification() {
       });
       setMessage(copy.tier2Requested);
       await refresh();
+      onStatusUpdated?.();
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : copy.tier2Failed,
@@ -424,6 +435,7 @@ export function BrowserVerification() {
 
   const isReview = submitted || currentStatus === "UNDER_REVIEW";
   const isVerified = currentStatus === "VERIFIED";
+  const formLocked = sending || isReview || isVerified;
 
   let statusChipText = copy.chipAwaiting;
   if (isVerified) {
@@ -602,7 +614,7 @@ export function BrowserVerification() {
 
           <hr className="idv-divider" />
 
-          {/* Success banner */}
+          {/* Success / Review / Verified banner */}
           {(submitted || isReview || isVerified) && (
             <div className="idv-banner show" id="successBanner" role="status">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -610,12 +622,37 @@ export function BrowserVerification() {
                 <path d="m8.5 12.5 2.5 2.5 5-5.5" />
               </svg>
               <div>
-                <strong>{copy.documentsSubmitted}</strong>
-                <p>{message || copy.biometricSuccess}</p>
+                <strong>
+                  {isVerified
+                    ? copy.chipVerified(currentTier === "TIER_2")
+                    : copy.documentsSubmitted}
+                </strong>
+                <p>
+                  {message ||
+                    (isVerified
+                      ? copy.chipVerified(currentTier === "TIER_2")
+                      : "Your Fayda ID details and photo have been submitted and are awaiting compliance review.")}
+                </p>
               </div>
-              <button type="button" id="resetDemo" onClick={resetForm}>
-                {copy.editDetails}
-              </button>
+              {currentStatus === "REJECTED" && (
+                <button type="button" id="resetDemo" onClick={resetForm}>
+                  {copy.editDetails}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Rejection reason banner */}
+          {currentStatus === "REJECTED" && status?.rejectionReason && (
+            <div className="idv-banner show" style={{ background: "var(--danger-soft)", borderColor: "var(--danger)" }} role="alert">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--danger)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 8v4M12 16h.01" />
+              </svg>
+              <div>
+                <strong style={{ color: "var(--danger)" }}>{copy.chipRejected}</strong>
+                <p style={{ color: "var(--text)" }}>{status.rejectionReason}</p>
+              </div>
             </div>
           )}
 
@@ -653,7 +690,7 @@ export function BrowserVerification() {
                     autoComplete="name"
                     placeholder={k.fullNamePlaceholder || "As shown on your ID"}
                     value={fullName}
-                    disabled={sending || isReview}
+                    disabled={formLocked}
                     onChange={(e) => {
                       setFullName(e.target.value);
                       if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: undefined }));
@@ -687,7 +724,7 @@ export function BrowserVerification() {
                     autoComplete="bday"
                     max={new Date().toISOString().slice(0, 10)}
                     value={dob}
-                    disabled={sending || isReview}
+                    disabled={formLocked}
                     onChange={(e) => {
                       setDob(e.target.value);
                       if (fieldErrors.dob) setFieldErrors((prev) => ({ ...prev, dob: undefined }));
@@ -728,7 +765,7 @@ export function BrowserVerification() {
                     autoComplete="off"
                     placeholder={k.faydaIdPlaceholder || "Enter your Fayda ID number"}
                     value={documentNumber}
-                    disabled={sending || isReview}
+                    disabled={formLocked}
                     onChange={(e) => {
                       setDocumentNumber(e.target.value);
                       if (fieldErrors.fin) setFieldErrors((prev) => ({ ...prev, fin: undefined }));
@@ -764,21 +801,21 @@ export function BrowserVerification() {
                   aria-labelledby="uploadLabel"
                   aria-describedby="dropSub"
                   onClick={() => {
-                    if (!idPhoto && !isReview && !sending) fileInputRef.current?.click();
+                    if (!idPhoto && !formLocked) fileInputRef.current?.click();
                   }}
                   onKeyDown={(e) => {
-                    if ((e.key === "Enter" || e.key === " ") && !idPhoto && !isReview && !sending) {
+                    if ((e.key === "Enter" || e.key === " ") && !idPhoto && !formLocked) {
                       e.preventDefault();
                       fileInputRef.current?.click();
                     }
                   }}
                   onDragEnter={(e) => {
                     e.preventDefault();
-                    if (!idPhoto && !isReview && !sending) setIsDragOver(true);
+                    if (!idPhoto && !formLocked) setIsDragOver(true);
                   }}
                   onDragOver={(e) => {
                     e.preventDefault();
-                    if (!idPhoto && !isReview && !sending) setIsDragOver(true);
+                    if (!idPhoto && !formLocked) setIsDragOver(true);
                   }}
                   onDragLeave={(e) => {
                     e.preventDefault();
@@ -787,7 +824,7 @@ export function BrowserVerification() {
                   onDrop={(e) => {
                     e.preventDefault();
                     setIsDragOver(false);
-                    if (!idPhoto && !isReview && !sending && e.dataTransfer.files?.[0]) {
+                    if (!idPhoto && !formLocked && e.dataTransfer.files?.[0]) {
                       handleFileSelect(e.dataTransfer.files[0]);
                     }
                   }}
@@ -840,7 +877,7 @@ export function BrowserVerification() {
                           type="button"
                           className="replace"
                           id="replaceFile"
-                          disabled={sending || isReview}
+                          disabled={formLocked}
                           onClick={(e) => {
                             e.stopPropagation();
                             fileInputRef.current?.click();
@@ -853,7 +890,7 @@ export function BrowserVerification() {
                           className="remove"
                           id="removeFile"
                           aria-label={copy.removeFileAria}
-                          disabled={sending || isReview}
+                          disabled={formLocked}
                           onClick={(e) => {
                             e.stopPropagation();
                             clearFile();
@@ -873,7 +910,7 @@ export function BrowserVerification() {
                   id="fileInput"
                   accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
                   hidden
-                  disabled={sending || isReview}
+                  disabled={formLocked}
                   onChange={(e) => {
                     if (e.target.files?.[0]) {
                       handleFileSelect(e.target.files[0]);
@@ -916,7 +953,7 @@ export function BrowserVerification() {
                 className={`idv-submit ${sending ? "loading" : ""}`}
                 type="submit"
                 id="submitBtn"
-                disabled={sending || isReview}
+                disabled={formLocked}
               >
                 <span className="idv-spinner" aria-hidden="true" />
                 <svg className="idv-submit-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -924,7 +961,13 @@ export function BrowserVerification() {
                   <path d="m9 12 2 2 4-4" />
                 </svg>
                 <span id="submitLabel">
-                  {sending ? (k.submittingBtn || "Submitting…") : isReview ? copy.submittedBtn : (k.submitTier1Btn || "Submit Tier 1 documents")}
+                  {sending
+                    ? (k.submittingBtn || "Submitting…")
+                    : isVerified
+                      ? copy.chipVerified(currentTier === "TIER_2")
+                      : isReview
+                        ? copy.submittedBtn
+                        : (k.submitTier1Btn || "Submit Tier 1 documents")}
                 </span>
               </button>
             </div>
