@@ -883,8 +883,11 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-height: 260px;
-  max-height: 320px;
+  /* The old 320px cap left ~100px of dead panel below the composer inside a
+     620px sheet. The popover owns the height; this area just fills what is
+     left and scrolls. */
+  min-height: 0;
+  max-height: none;
 }
 
 .chat-bubble {
@@ -1467,5 +1470,63 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* ── Support chat internals on phones ────────────────────────────────────
+   The sheet shell is sized in website-icons.css; these rules keep the header,
+   transcript and composer in proportion inside it. Every value is a phone
+   override of a base rule, so layout stays theme-invariant. */
+@media (max-width: 640px) {
+  .landing-support-popover.chat-variant .chat-head {
+    min-height: 0;
+    padding: 12px 14px;
+    gap: 8px;
+  }
+
+  .landing-support-popover.chat-variant .chat-head h3 {
+    font-size: 1rem;
+    margin-bottom: 2px;
+  }
+
+  .landing-support-popover.chat-variant .chat-head p {
+    font-size: 0.76rem;
+    line-height: 1.4;
+  }
+
+  .landing-support-popover.chat-variant .chat-head button {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    font-size: 20px;
+  }
+
+  .landing-support-popover.chat-variant .chat-messages-area {
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .landing-support-popover.chat-variant .chat-bubble {
+    max-width: 88%;
+    padding: 10px 13px;
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  .landing-support-popover.chat-variant .chat-composer-area {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .landing-support-popover.chat-variant .chat-composer-area input {
+    min-height: 42px;
+    padding: 0 11px;
+    font-size: 0.85rem;
+  }
+
+  .landing-support-popover.chat-variant .chat-composer-area button {
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
   }
 }

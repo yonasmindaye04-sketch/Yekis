@@ -1,6 +1,11 @@
 # Yekis Jobs Functional Walkthrough
 
-Last validated: 2026-12-03
+Last validated: 2026-12-04
+
+> **Phone-width Chat Sheet, Notification Feed & Status Tabs (`index.css`, `marketing.css`, `website-icons.css`, `styles/shadcn-dashboard.css`) (2026-12-04):**
+> - **Why**: on phones the support chat was pushed off the left edge and left a dead strip under its composer, the notification feed was clipped in half off the right edge, the contracts status tabs wrapped into two ragged rows, and the dashboard's secondary "View full list" / "View All" actions stretched into full-width white slabs.
+> - **What changed**: the support chat is now a full-width bottom sheet (`left/right: 12px`, `bottom: calc(84px + env(safe-area-inset-bottom))`, `height: min(560px, calc(100dvh - 160px))`) with compact header / transcript / composer and the launcher hidden while open; the transcript lost its 320px cap so it fills the sheet. The notification override now targets `.notification-center > .notification-popover` so it out-specifies the base absolute rule, and `.sh-card.sh-filter-card` is `min-width: 0` with a one-row, proximity-snapped, horizontally scrolling `.sh-segmented`. Card-header buttons become 36px primary pills that hug their label.
+> - **Verified**: frontend build; browser probes at 320x844, 360x844, 390x844, 451x866, 545x900, 600x900 and 747x900 (light + dark) show no horizontal page overflow, the chat sheet at 12px insets and 560px height, the feed 12px inside both edges, the tab strip scrolling 462px of tabs in a 338px shell, and 121x36 / 96x36 green pills.
 
 > **Landing V2 Mobile CTA Cleanup & Two-Up Expertise Grid (`landing-v2.css`) (2026-12-03):**
 > - **Why**: mobile visitors saw the hero's Post a Job / Milestone escrow pair and then the fixed Post a Job / Find Work bar, while the six expertise cards and the Let's Build buttons each consumed a full row.

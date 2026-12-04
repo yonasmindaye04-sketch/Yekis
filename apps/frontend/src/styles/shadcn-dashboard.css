@@ -2274,10 +2274,19 @@
   flex-wrap: wrap;
   min-height: 0;
   height: auto;
+  /* As a grid item this card defaulted to min-width: auto, so the status strip
+     inside it (462px of nowrap tabs) forced the card to 488px inside a 364px
+     column and the shell clipped it. min-width: 0 lets the card take the
+     column width and the strip scroll instead. */
+  min-width: 0;
 }
 
 .sh-filter-card .sh-segmented {
   display: flex;
+  /* The base .sh-segmented sets flex-wrap: wrap, so the status tabs stacked
+     into two ragged rows on phones. A single non-wrapping row scrolls
+     horizontally inside the padded shell instead. */
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 4px;
   padding: 4px 6px 0;
@@ -4263,11 +4272,21 @@ dialog.sh-kanban-dialog::backdrop {
   .sh-filter-card .sh-segmented {
     width: 100%;
     max-width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    /* Proximity (not mandatory) snapping keeps a whole tab edge in view after
+       a swipe without preventing the user from stopping between two tabs. */
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 6px;
   }
 
   .sh-filter-card .sh-seg-btn {
+    scroll-snap-align: start;
     min-height: 38px;
     padding: 6px 12px 10px;
     font-size: 0.8rem;
@@ -6588,3 +6607,35 @@ dialog.sh-confirm-dialog::backdrop {
 
 
 
+
+/* ── Phone card-header actions ───────────────────────────────────────────
+   At <=640px .sh-card-header stacks into a column and stretches its children,
+   so the secondary "View full list" / "View All" buttons became 334x44 slabs
+   with a white background, unlike every other pill on the page. Keep the
+   stack, but let the action size to its label as a primary pill. 36px matches
+   the desktop control height (the earlier 44px floor applied to full-width
+   form controls, not inline pills). */
+@media (max-width: 640px) {
+  .sh-card-header > .sh-btn {
+    align-self: flex-start;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 9999px;
+    font-size: 0.76rem;
+    background: var(--color-primary-hover, #15803d);
+    color: #ffffff;
+    border-color: var(--color-primary-hover, #15803d);
+    touch-action: manipulation;
+  }
+
+  .sh-card-header > .sh-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .sh-card-header > .sh-btn:not(:disabled):hover {
+    background: var(--color-primary-active, #166534);
+    border-color: var(--color-primary-active, #166534);
+  }
+}

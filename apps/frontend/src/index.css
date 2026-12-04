@@ -1912,14 +1912,19 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
 @media (max-width: 640px) {
   .landing-chat-fab { right: 16px; bottom: max(20px, env(safe-area-inset-bottom, 0px)); }
   .landing-chat-fab span { display: none; }
-  .notification-popover {
+  /* Phones show the feed as a viewport-anchored sheet. The base rule is
+     `position: absolute; right: 0` against the 44px bell wrapper, which placed
+     a 366px panel 225px past the right edge at 390px — the list was clipped in
+     half. The child combinator out-specifies the base `.notification-popover`
+     rule even though that base rule is defined further down this file. */
+  .notification-center > .notification-popover {
     position: fixed;
     left: 12px;
     right: 12px;
     top: 64px;
     width: auto;
     max-width: none;
-    max-height: calc(100dvh - 140px);
+    max-height: min(440px, calc(100dvh - 140px));
   }
   .staff-shell { display: block; padding-bottom: 20px; }
   .staff-sidebar { display: none; }
