@@ -1047,6 +1047,7 @@ export function MarketplaceShadcnDashboard({
             <button
               type="button"
               className="sh-kpi-card sh-kpi-nav-card"
+              data-tour="dashboard-kpi-primary"
               onClick={() => onNavigateView("wallet")}
             >
               <span className="sh-kpi-top">
@@ -1255,6 +1256,7 @@ export function MarketplaceShadcnDashboard({
           <div className="sh-kpi-grid" data-tour="dashboard-kpis">
             <article
               className={`sh-kpi-card ${expandedKpi === "wallet" ? "expanded" : ""}`}
+              data-tour="dashboard-kpi-primary"
               onClick={() => setExpandedKpi(expandedKpi === "wallet" ? null : "wallet")}
               role="button"
               tabIndex={0}

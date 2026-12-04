@@ -23,12 +23,15 @@ export const MODULE_TOURS: Record<GuideModuleId, ModuleTourConfig> = {
     steps: [
       {
         id: "overview-kpis",
-        target: '[data-tour="dashboard-kpis"]',
-        title: "Live Financial & Delivery KPIs",
+        target: [
+          '[data-tour="dashboard-kpi-primary"]',
+          '[data-tour="dashboard-kpis"]',
+        ],
+        title: "Wallet Balance KPI Card",
         description:
-          "Track your available wallet balance, funds locked in escrow, active milestones, and open briefs. Click any card to expand a quick breakdown.",
+          "Track live ETB ready for milestones, escrow funding, or payouts. Click any KPI card in this row for an instant breakdown.",
         whyItMatters:
-          "Gives you an instant pulse on committed escrow funds and delivery health before opening individual contracts.",
+          "Instant pulse on liquid funds and delivery health before opening a contract.",
         placement: "bottom",
         prepareAction: "dashboard-analytics",
         docTopicId: "doc-dashboard",

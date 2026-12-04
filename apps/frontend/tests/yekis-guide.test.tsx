@@ -428,6 +428,19 @@ describe("Yekis Guide frontend system", () => {
       expect(css).toContain("min-width: 44px");
       expect(css).toContain("min-height: 44px");
 
+      // Product tour blurred backdrop, directional speech-bubble tail, and reduced motion guards
+      expect(css).toContain("backdrop-filter: blur(");
+      expect(css).toContain(".yk-tour-bubble-tail");
+      expect(css).toContain('data-placement="bottom"');
+      expect(css).toContain('data-placement="top"');
+      expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+
+      // Overview first step highlights the individual Wallet KPI card
+      expect(MODULE_TOURS.overview.steps[0]?.target).toEqual([
+        '[data-tour="dashboard-kpi-primary"]',
+        '[data-tour="dashboard-kpis"]',
+      ]);
+
       // Zero emojis across all guide source files
       const guideFiles = collectSourceFiles(guideDir, [
         ".ts",

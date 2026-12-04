@@ -37,7 +37,7 @@ export function ProductTourOverlay() {
     top: 24,
     left: 24,
     placement: "center",
-    maxWidth: 360,
+    maxWidth: 304,
   });
 
   const currentStep = activeTour ? activeTour.steps[activeTour.stepIndex] : null;
@@ -68,21 +68,25 @@ export function ProductTourOverlay() {
 
     setTargetRect(nextAnchor);
 
-    const ttRect = tooltipRef.current?.getBoundingClientRect();
+    const ttEl = tooltipRef.current;
+    const overlayW = ttEl?.offsetWidth && ttEl.offsetWidth > 0 ? ttEl.offsetWidth : 296;
+    const overlayH = ttEl?.offsetHeight && ttEl.offsetHeight > 0 ? ttEl.offsetHeight : 168;
     const nextPos = computeOverlayPosition({
       anchorRect: nextAnchor,
       overlaySize: {
-        width: ttRect?.width && ttRect.width > 0 ? ttRect.width : 352,
-        height: ttRect?.height && ttRect.height > 0 ? ttRect.height : 220,
+        width: overlayW,
+        height: overlayH,
       },
       viewport: {
         width: window.innerWidth,
         height: window.innerHeight,
       },
       preferredPlacement: currentStep.placement ?? "auto",
-      offset: 14,
+      offset: 16,
       padding: 12,
-      isMobileSheetFallback: true,
+      isMobileSheetFallback: nextAnchor
+        ? nextAnchor.height > window.innerHeight * 0.58
+        : false,
     });
     setTooltipPos(nextPos);
   }, [activeTour, currentStep]);
@@ -212,10 +216,6 @@ export function ProductTourOverlay() {
 
   if (!activeTour || !currentStep || !moduleConfig) return null;
 
-  const progressPct = Math.round(
-    ((activeTour.stepIndex + 1) / Math.max(1, totalSteps)) * 100,
-  );
-
   const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
 
@@ -229,6 +229,30 @@ export function ProductTourOverlay() {
     : 0;
   const spotW = Math.max(0, spotRight - spotLeft);
   const spotH = Math.max(0, spotBottom - spotTop);
+
+  const bubbleW = tooltipRef.current?.offsetWidth || Math.min(304, tooltipPos.maxWidth);
+  const bubbleH = tooltipRef.current?.offsetHeight || 168;
+  let tailOffsetPx: string | undefined;
+  if (targetRect) {
+    if (tooltipPos.placement === "bottom" || tooltipPos.placement === "top") {
+      const anchorCenterX = targetRect.left + targetRect.width / 2;
+      const clampedX = Math.min(
+        Math.max(anchorCenterX - tooltipPos.left, 24),
+        Math.max(24, bubbleW - 24),
+      );
+      tailOffsetPx = `${Math.round(clampedX)}px`;
+    } else if (
+      tooltipPos.placement === "left" ||
+      tooltipPos.placement === "right"
+    ) {
+      const anchorCenterY = targetRect.top + targetRect.height / 2;
+      const clampedY = Math.min(
+        Math.max(anchorCenterY - tooltipPos.top, 24),
+        Math.max(24, bubbleH - 24),
+      );
+      tailOffsetPx = `${Math.round(clampedY)}px`;
+    }
+  }
 
   return (
     <div className="yk-tour-layer" aria-live="polite">
@@ -286,72 +310,80 @@ export function ProductTourOverlay() {
       )}
 
       <div
+        key={`${activeTour.moduleId}-${activeTour.stepIndex}`}
         ref={tooltipRef}
         role="dialog"
         aria-modal="false"
         aria-labelledby={titleId}
         aria-describedby={descId}
         tabIndex={-1}
+        data-placement={tooltipPos.placement}
         className="yk-tour-tooltip"
-        style={{
-          top: `${tooltipPos.top}px`,
-          left: `${tooltipPos.left}px`,
-          maxWidth: `${tooltipPos.maxWidth}px`,
-        }}
+        style={
+          {
+            top: `${tooltipPos.top}px`,
+            left: `${tooltipPos.left}px`,
+            maxWidth: `${Math.min(304, tooltipPos.maxWidth)}px`,
+            ...(tailOffsetPx ? { "--tour-tail-offset": tailOffsetPx } : {}),
+          } as React.CSSProperties
+        }
       >
+        <span className="yk-tour-bubble-tail" aria-hidden="true" />
+
         <div className="yk-tour-head">
           <div className="yk-tour-meta">
+            <span className="yk-tour-beacon" aria-hidden="true" />
             <span className="yk-tour-module-tag">{moduleConfig.shortLabel}</span>
             <span className="yk-tour-step-count sh-mono">
-              Step {activeTour.stepIndex + 1} of {totalSteps}
+              {activeTour.stepIndex + 1}/{totalSteps}
             </span>
           </div>
           <button
             type="button"
-            className="yk-help-popover-close"
+            className="yk-tour-close"
             onClick={skipTour}
             aria-label="Close product tour"
           >
-            <X size={14} aria-hidden="true" />
+            <X size={13} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="yk-tour-progress-track" aria-hidden="true">
-          <div
-            className="yk-tour-progress-fill"
-            style={{ width: `${progressPct}%` }}
-          />
+        <div className="yk-tour-body">
+          <h3 id={titleId} className="yk-tour-title">
+            {currentStep.title}
+          </h3>
+
+          <p id={descId} className="yk-tour-desc">
+            {currentStep.description}
+          </p>
         </div>
-
-        <h3 id={titleId} className="yk-tour-title">
-          {currentStep.title}
-        </h3>
-
-        <p id={descId} className="yk-tour-desc">
-          {currentStep.description}
-        </p>
-
-        {currentStep.whyItMatters && (
-          <p className="yk-tour-why">{currentStep.whyItMatters}</p>
-        )}
 
         <div className="yk-tour-foot">
-          <button
-            type="button"
-            className="sh-btn sh-btn-secondary"
-            onClick={skipTour}
-          >
-            Skip
-          </button>
+          <div className="yk-tour-dots" aria-hidden="true">
+            {activeTour.steps.map((step, idx) => (
+              <span
+                key={step.id}
+                className={`yk-tour-dot${idx === activeTour.stepIndex ? " is-active" : ""}`}
+              />
+            ))}
+          </div>
 
           <div className="yk-tour-foot-right">
+            <button
+              type="button"
+              className="yk-tour-skip-btn"
+              onClick={skipTour}
+            >
+              Skip
+            </button>
+
             {activeTour.stepIndex > 0 && (
               <button
                 type="button"
-                className="sh-btn sh-btn-secondary"
+                className="yk-tour-nav-btn"
                 onClick={prevStep}
               >
-                <ArrowLeft size={13} aria-hidden="true" />
+                <ArrowLeft size={12} aria-hidden="true" />
                 <span>Back</span>
               </button>
             )}
@@ -359,20 +391,20 @@ export function ProductTourOverlay() {
             {isLastStep ? (
               <button
                 type="button"
-                className="sh-btn sh-btn-primary"
+                className="yk-tour-primary-btn"
                 onClick={finishTour}
               >
-                <Check size={13} aria-hidden="true" />
-                <span>Finish</span>
+                <Check size={12} aria-hidden="true" />
+                <span>Done</span>
               </button>
             ) : (
               <button
                 type="button"
-                className="sh-btn sh-btn-primary"
+                className="yk-tour-primary-btn"
                 onClick={nextStep}
               >
                 <span>Next</span>
-                <ArrowRight size={13} aria-hidden="true" />
+                <ArrowRight size={12} aria-hidden="true" />
               </button>
             )}
           </div>
