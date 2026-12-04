@@ -593,6 +593,8 @@ export interface BroadcastAudienceOption {
   description: string;
   /** Reachable members right now: linked chat, active, not a guest. */
   recipients: number;
+  /** Reachable by email: verified address, active, not a guest, not opted out. */
+  emailRecipients: number;
 }
 
 export interface BroadcastChannels {
@@ -600,6 +602,29 @@ export interface BroadcastChannels {
  publishingEnabled: boolean;
  /** Allow-listed targets the bot may post to. */
  channels: Array<{ id: string; label: string }>;
+ /** Whether SMTP or the Brevo API can actually deliver mail. */
+ emailConfigured: boolean;
+}
+
+export type BroadcastPresetCategory = "PRODUCT" | "LEGAL" | "OPERATIONS" | "SECURITY";
+
+export interface BroadcastPreset {
+  key: string;
+  label: string;
+  description: string;
+  category: BroadcastPresetCategory;
+  name: string;
+  heading: string;
+  body: string;
+  emailSubject: string;
+  linkLabel: string | null;
+  linkUrl: string | null;
+  audience: BroadcastAudience;
+  placeholders: string[];
+}
+
+export interface BroadcastPresetsResponse {
+  presets: BroadcastPreset[];
 }
 
 export interface BroadcastAuthor {
@@ -619,6 +644,18 @@ export interface BroadcastDeliveryRow {
   user?: { id: string; email: string; displayName: string | null } | null;
 }
 
+export interface BroadcastEmailDeliveryRow {
+  id: string;
+  userId: string;
+  email: string;
+  status: "SENT" | "FAILED";
+  messageId: string | null;
+  error: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  user?: { id: string; displayName: string | null } | null;
+}
+
 export interface BroadcastSummary {
   id: string;
   name: string;
@@ -635,6 +672,14 @@ export interface BroadcastSummary {
  channelMessageId: string | null;
  channelError: string | null;
  channelSentAt: string | null;
+ /** Whether this broadcast also goes out by email. */
+ sendToEmail: boolean;
+ emailSubject: string | null;
+ emailRecipientCount: number;
+ emailDeliveredCount: number;
+ emailFailedCount: number;
+ emailError: string | null;
+ emailSentAt: string | null;
   audience: BroadcastAudience;
   status: BroadcastStatus;
   recipientCount: number;
@@ -654,6 +699,8 @@ export interface BroadcastDetail extends BroadcastSummary {
   deliveries: BroadcastDeliveryRow[];
   /** Total failures, even beyond the 100 delivery rows carried above. */
   failureCount: number;
+  emailDeliveries: BroadcastEmailDeliveryRow[];
+  emailFailureCount: number;
 }
 
 export interface BroadcastList {

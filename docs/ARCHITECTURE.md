@@ -81,6 +81,7 @@ The payment webhook routes are deliberately mounted before `express.json()` so r
 | `chat` | `/api/v1/chat` | Guest/authenticated support conversations, direct 2-party negotiation threads, auto staff assignment, file attachments, Mini-Me AI co-pilot |
 | `profiles` | `/api/v1/users` | Public profiles, bio/skills/portfolio, visibility gates, completeness score, profile reporting, PDPP data-subject export and erasure |
 | `privacy` | N/A (Internal service) | PDPP data-subject rights: full personal-data export, and erasure that destroys personal content while retaining the AML and financial records the law requires (`modules/privacy/privacy.service.ts`) |
+| `email` | `/api/v1/email` | Public, signed-token opt-out from broadcast email (`POST /unsubscribe`). The SMTP/Brevo transport and `sendEmail()` live in `lib/email/email.service.ts`; broadcast rendering and fan-out live in the bot module |
 | `skills` | `/api/v1/skills` | Standardized skill taxonomy |
 | `reviews` | `/api/v1/reviews` | Double-blind contract review system, Bayesian rating averages, public responses |
 | `featured` | `/api/v1/featured` | Talent carousel (staff-pinned, completed-jobs/Bayesian-rating ranking, recently verified algorithm) and user-scoped `SavedTalent` bookmark shortlist (`/saved`) |

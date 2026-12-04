@@ -8,6 +8,7 @@ import { ThemeProvider } from "./theme/ThemeContext";
 import { LanguageProvider, useI18n, type Language } from "./i18n";
 import { HashRouter } from "./router/HashRouter";
 import App from "./App.tsx";
+import { UnsubscribePage } from "./UnsubscribePage";
 
 const CRASH_COPY: Record<
   Language,
@@ -87,13 +88,18 @@ class AppErrorBoundary extends Component<
   }
 }
 
+function RootView() {
+  // The unsubscribe link arrives from an email and must work signed out.
+  return window.location.hash.startsWith("#/unsubscribe") ? <UnsubscribePage /> : <App />;
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <HashRouter>
       <ThemeProvider>
         <LanguageProvider>
           <AppErrorBoundary>
-            <App />
+            <RootView />
           </AppErrorBoundary>
         </LanguageProvider>
       </ThemeProvider>

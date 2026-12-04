@@ -41,6 +41,10 @@ export interface TelegramBroadcastInput {
  sendToUsers?: boolean;
  /** One allow-listed channel target; null for a members-only send. */
  channelTarget?: string | null;
+ /** Deliver one email per verified, subscribed member. */
+ sendToEmail?: boolean;
+ /** Subject line for the email leg; the API falls back to the heading. */
+ emailSubject?: string | null;
 }
 
 export interface PaginatedResponse<T> {
@@ -2870,6 +2874,9 @@ export class ApiClient {
   async listBroadcastChannels(): Promise<unknown> {
  return this.request("/api/v1/broadcasts/channels");
  }
+  async listBroadcastPresets(): Promise<unknown> {
+    return this.request("/api/v1/broadcasts/presets");
+  }
  async listBroadcastAudiences(): Promise<unknown> {
     return this.request("/api/v1/broadcasts/audiences");
   }
@@ -2901,6 +2908,18 @@ export class ApiClient {
   }
   async duplicateBroadcast(id: string): Promise<unknown> {
     return this.request(`/api/v1/broadcasts/${id}/duplicate`, { method: "POST" });
+  }
+  async unsubscribeEmail(token: string): Promise<unknown> {
+    return this.request(
+      "/api/v1/email/unsubscribe",
+      {
+        method: "POST",
+        body: JSON.stringify({ token }),
+      },
+      // The public page must never treat the mock fallback as a successful
+      // opt-out: a 404 or a network failure has to surface as an error.
+      { strictHttpErrors: true },
+    );
   }
   async testBroadcast(id: string): Promise<unknown> {
     return this.request(`/api/v1/broadcasts/${id}/test`, { method: "POST" });

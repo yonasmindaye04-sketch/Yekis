@@ -218,6 +218,7 @@ export async function buildUserDataExport(userId: string) {
       profileVisibility: user.profileVisibility,
       profileCompleteness: user.profileCompleteness,
       notificationSettings: user.notificationSettings,
+      emailBroadcastOptOutAt: user.emailBroadcastOptOutAt,
       guideProgress: user.guideProgress,
       skills: user.skills,
       portfolioItems: user.portfolioItems,

@@ -327,6 +327,8 @@ circumventionAlertCount Int        @default(0)
   passwordResetTokens  PasswordResetToken[]
   telegramLoginCodes   TelegramLoginCode[]
   notificationSettings Json?
+  /// Set when the account opts out of broadcast email. Null means still subscribed.
+  emailBroadcastOptOutAt DateTime?
   guideProgress        Json?
   workspaceReminders   WorkspaceReminder[]
   savedTalents         SavedTalent[]        @relation("SavedTalentOwner")
@@ -334,6 +336,7 @@ circumventionAlertCount Int        @default(0)
   broadcastsAuthored   TelegramBroadcast[]  @relation("BroadcastAuthor")
   broadcastsSent       TelegramBroadcast[]  @relation("BroadcastSender")
   broadcastDeliveries  TelegramBroadcastDelivery[]
+  broadcastEmailDeliveries BroadcastEmailDelivery[]
 
   @@index([faydaPsut])
   @@index([isGuestContact])
@@ -1567,6 +1570,16 @@ model TelegramBroadcast {
   channelMessageId String? @db.VarChar(32)
   channelError String? @db.Text
   channelSentAt DateTime?
+  /// Whether this broadcast is also delivered as one email per member.
+  sendToEmail Boolean @default(false)
+  /// Subject line for the email leg. Falls back to the heading/name when blank.
+  emailSubject String? @db.VarChar(160)
+  /// Email fan-out counters, separate from the Telegram DM counters.
+  emailRecipientCount Int @default(0)
+  emailDeliveredCount Int @default(0)
+  emailFailedCount Int @default(0)
+  emailError String? @db.Text
+  emailSentAt DateTime?
 
   createdById String
   createdBy User @relation("BroadcastAuthor", fields: [createdById], references: [id])
@@ -1588,6 +1601,7 @@ model TelegramBroadcast {
   updatedAt DateTime @updatedAt
 
   deliveries TelegramBroadcastDelivery[]
+  emailDeliveries BroadcastEmailDelivery[]
 
   @@index([status, createdAt])
   @@index([createdById])
@@ -1603,6 +1617,28 @@ model TelegramBroadcastDelivery {
   chatId String
   status BroadcastDeliveryStatus
   /// Telegram's refusal reason, or the transport error, per recipient.
+  error String? @db.Text
+  sentAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@unique([broadcastId, userId])
+  @@index([broadcastId, status])
+}
+
+/// One email per member for a broadcast run. The email address is captured at
+/// send time because the account may change it (or need to change it) later;
+/// the row is the evidence of where the message actually went.
+model BroadcastEmailDelivery {
+  id String @id @default(cuid())
+  broadcastId String
+  broadcast TelegramBroadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email String @db.VarChar(320)
+  status BroadcastDeliveryStatus
+  /// Provider message id (SMTP/SES style) when the transport returned one.
+  messageId String? @db.VarChar(64)
+  /// Transport refusal reason, per recipient.
   error String? @db.Text
   sentAt DateTime?
   createdAt DateTime @default(now())

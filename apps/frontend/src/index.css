@@ -5892,3 +5892,36 @@ dialog.bw-checkout-dialog::backdrop {
     text-align: center;
   }
 }
+
+/* Public email unsubscribe page. Colors come from the active theme variables;
+   geometry is shared so light and dark keep identical layout. */
+.unsub-page {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+.unsub-card {
+  width: min(100%, 520px);
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  padding: 36px;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+}
+.unsub-logo { width: 120px; height: auto; }
+.unsub-card h1 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: clamp(1.6rem, 4vw, 2.1rem);
+  line-height: 1.15;
+}
+.unsub-body { margin: 0; color: var(--color-text-secondary); line-height: 1.6; }
+@media (max-width: 480px) {
+  .unsub-card { padding: 24px; }
+}

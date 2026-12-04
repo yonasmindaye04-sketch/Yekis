@@ -31,6 +31,7 @@
    - 3.18 [Module: Search & OpenSearch Integration](#318-module-search--opensearch-integration-appsbackendsrcmodulessearch)
 - 3.19 [Module: SLA Enforcement](#319-module-sla-enforcement-appsbackendsrcmodulessla)
    - 3.20 [Module: Workspace Personal Reminders](#320-module-workspace-personal-reminders-appsbackendsrcmodulesreminders)
+- 3.21 [Module: Email Delivery & Unsubscribe](#321-module-email-delivery--unsubscribe-appsbackendsrcmodulesemail)
 4. [Cross-Cutting Concerns](#4-cross-cutting-concerns)
    - 4.1 [Authentication & Permission Enforcement Model](#41-authentication--permission-enforcement-model)
    - 4.2 [Audit Logging & Append-Only AML Guarantee](#42-audit-logging--append-only-aml-guarantee)
@@ -1484,26 +1485,28 @@ Defined in `notification.service.ts:CRITICAL_NOTIFICATION_TYPES`:
 
 #### Broadcast Center
 
-Admins write Telegram announcements from the Operations Console (Administration → Telegram Bot → Broadcasts) and deliver them through the same grammY bot that serves members. Each broadcast chooses one or both destinations: direct messages to a resolved audience and a single post in an allow-listed channel.
+Admins write announcements from the Operations Console (Administration → Telegram Bot → Broadcasts) and deliver them through the same grammY bot that serves members and the configured email transport. Each broadcast chooses any combination of three destinations: direct Telegram messages to a resolved audience, one post in an allow-listed channel, and an email to verified members who have not opted out.
 
-* **Files:** `broadcast.message.ts` (audiences, HTML rendering, limits, 429 parsing — pure and unit-tested), `broadcast.service.ts` (CRUD, audience counts, dispatch, per-recipient delivery), `broadcast.routes.ts` (`/api/v1/broadcasts`), `apps/backend/src/queue/broadcast.worker.ts` (the `telegram-broadcasts` queue worker), `apps/frontend/src/pages/ops/pages/BroadcastCenter.tsx` (composer, preview, library, delivery log).
-* **Destinations:** `sendToUsers` (default true) gates the audience send. `channelTarget` is optional and must match `PUBLISHING_ALLOWED_CHANNELS` while `PUBLISHING_ENABLED=true`; `GET /broadcasts/channels` exposes that allow-list to the composer. At least one destination is required, and a channel-only broadcast may have zero reachable members. The channel post is tracked on the broadcast row (`channelStatus`, `channelMessageId`, `channelError`, `channelSentAt`) rather than in `TelegramBroadcastDelivery`, whose rows require a `userId`.
-* **Audience resolution:** `audienceWhere()` is the single filter for every audience. It always requires `isSuspended: false`, `isGuestContact: false` and `telegramChatId: { not: null }` before adding the audience clause (`role` for clients/freelancers, `staffRole: { not: null }` for staff, `cachedKycStatus: "VERIFIED"` for KYC). A member without a linked chat is unreachable by definition, and support-widget guest identities can never receive marketing.
+* **Files:** `broadcast.message.ts` (audiences, HTML rendering, limits, 429 parsing — pure and unit-tested), `broadcast.email.ts` (email subject, signed unsubscribe token, inline-styled HTML/plain-text renderer — pure and unit-tested), `broadcast.presets.ts` (the selectable announcement templates), `broadcast.service.ts` (CRUD, audience counts, dispatch, per-recipient delivery), `broadcast.routes.ts` (`/api/v1/broadcasts`), `apps/backend/src/queue/broadcast.worker.ts` (the `telegram-broadcasts` queue worker), `apps/frontend/src/pages/ops/pages/BroadcastCenter.tsx` (composer, presets, preview, library, delivery log), `apps/frontend/src/UnsubscribePage.tsx` (public opt-out page).
+* **Destinations:** `sendToUsers` (default true) gates the Telegram audience send. `channelTarget` is optional and must match `PUBLISHING_ALLOWED_CHANNELS` while `PUBLISHING_ENABLED=true`; `GET /broadcasts/channels` exposes that allow-list plus `emailConfigured` to the composer. `sendToEmail` gates the email audience and `emailSubject` is the inbox subject (falling back to the heading, then the internal name). At least one destination is required, and a channel-only broadcast may have zero reachable members. The channel post is tracked on the broadcast row (`channelStatus`, `channelMessageId`, `channelError`, `channelSentAt`) rather than in `TelegramBroadcastDelivery`, whose rows require a `userId`. Email rows live in `BroadcastEmailDelivery`, snapshot the address at send time, and carry their own counters (`emailRecipientCount`, `emailDeliveredCount`, `emailFailedCount`, `emailError`, `emailSentAt`) on the broadcast. Email is only offered when SMTP or the Brevo API is configured; the development mock is never counted as delivery.
+* **Audience resolution:** `audienceRoleWhere()` is the one audience clause (`role` for clients/freelancers, `staffRole: { not: null }` for staff, `cachedKycStatus: "VERIFIED"` for KYC). `audienceWhere()` adds `isSuspended: false`, `isGuestContact: false` and `telegramChatId: { not: null }`; `emailAudienceWhere()` adds `isSuspended: false`, `isGuestContact: false`, `emailVerified: true` and `emailBroadcastOptOutAt: null`. A member without a linked chat is unreachable by Telegram, an unverified address may belong to somebody else, and a support-widget guest identity can never receive either destination.
 * **Rendering:** the message is always sent with `parse_mode: "HTML"`, but only the platform writes markup: `<b>${escapeTelegramHtml(heading)}</b>` followed by the escaped body. Admin text containing `<`, `>` or `&` therefore cannot produce Telegram’s “can not parse entities” failure. The optional button is an inline URL keyboard built only when `linkUrl` parses as an http(s) URL.
-* **Limits:** visible characters after entity parsing — 4,096 for text, 1,024 when an image makes the message a photo caption. `fitsTelegramLimits()` is checked on create/update, on send and on test, so an over-long row cannot be queued.
+* **Limits:** visible characters after entity parsing — 4,096 for text, 1,024 when an image makes the message a photo caption. `fitsTelegramLimits()` is checked on create/update, on send and on test, so an over-long row cannot be queued. The same 4,096-character body cap applies to an email-only broadcast, which keeps one body valid for every destination.
+* **Email rendering:** `renderBroadcastEmail()` builds a single-column, 580px, inline-styled HTML message plus a plain-text alternative. It escapes all admin copy, accepts an image and one button only when they parse as public http(s) URLs, and adds a signed unsubscribe link only on real sends (a test message says so instead). `broadcastUnsubscribeUrl()` returns the hash route `/#/unsubscribe?token=…` so the static SPA opens the public `UnsubscribePage` without a server route.
+* **Presets:** `broadcast.presets.ts` exposes eight code-defined starters — new release, terms, privacy, fees, feature, maintenance, security and welcome — through `GET /broadcasts/presets`. Selecting one fills the name, heading, body, email subject, link, button label and audience; nothing is sent until the admin reviews and saves. Links are absolute URLs built from `FRONTEND_URL` so they work in Telegram and email alike.
 
 | From | To | Trigger |
 |---|---|---|
 | (new) | `DRAFT` | `POST /broadcasts` (content validated) |
-| `DRAFT` | `SENDING` | `POST /:id/send` — conditional `updateMany` claim; records `recipientCount`, `queuedAt` and `sentById` (the worker refreshes the count when it resolves the audience) |
-| `SENDING` | `SENT` | Every requested destination succeeded: all resolved recipients delivered and/or the channel post was accepted |
-| `SENDING` | `PARTIAL` | Both member and channel delivery were requested and exactly one succeeded |
+| `DRAFT` | `SENDING` | `POST /:id/send` — conditional `updateMany` claim; records `recipientCount`, `emailRecipientCount`, `queuedAt` and `sentById` (the worker refreshes both counts when it resolves the audiences) |
+| `SENDING` | `SENT` | Every requested destination succeeded: all resolved Telegram and email recipients delivered and/or the channel post was accepted |
+| `SENDING` | `PARTIAL` | At least one requested destination succeeded and at least one failed (for example Telegram delivered but email failed, or the channel post was refused) |
 | `SENDING` | `FAILED` | No requested destination succeeded, including a channel-only post Telegram refused |
 | `SENDING` | `CANCELLED` | `POST /:id/cancel`; the worker re-checks the status before each batch |
 
 `DRAFT` is the only editable and sendable state. `SENDING`, `SENT`, `PARTIAL` and `CANCELLED` are read-only in the console; any of them can be duplicated into a fresh draft. Deleting is refused for `SENDING` (a run would lose its log), and for `SENT`/`PARTIAL` (the row is delivery evidence); `FAILED` and `CANCELLED` may be removed.
 
-The worker processes recipients in batches of 20 with a one-second pause, checks for cancellation before each batch, and writes one `TelegramBroadcastDelivery` per recipient (`@@unique([broadcastId, userId])`, `skipDuplicates`), updating `deliveredCount`/`failedCount` per batch. A Telegram 429 is retried once after `parameters.retry_after` (clamped to 1–60 s); other failures are stored as a bounded one-line reason and counted. Photo sends fall back to a text send if Telegram cannot fetch the image, unless the failure was a 429. Retries never re-send an already-recorded recipient. When `channelTarget` is set, the worker posts the same rendered content once (no batching, one 429 retry) and records the outcome before finalising the status; a channel-only run skips the member batches and does not fail on an empty audience. `resolveBroadcastStatus()` combines the two outcomes: `SENT` only when every requested side succeeded, `PARTIAL` when exactly one of two requested sides succeeded, `FAILED` when neither did.
+The worker processes Telegram recipients in batches of 20 with a one-second pause and email recipients in batches of 8 with a 750 ms pause, checks for cancellation before each batch, and writes one `TelegramBroadcastDelivery` or `BroadcastEmailDelivery` per recipient (both unique on `(broadcastId, userId)`), updating the matching counters per batch. A Telegram 429 is retried once after `parameters.retry_after` (clamped to 1–60 s); other failures are stored as a bounded one-line reason and counted. Photo sends fall back to a text send if Telegram cannot fetch the image, unless the failure was a 429. Retries never re-send an already-recorded recipient. When `channelTarget` is set, the worker posts the same rendered content once (no batching, one 429 retry) and records the outcome before finalising the status; a channel-only run skips the member batches and does not fail on an empty audience. `resolveBroadcastStatus()` combines every requested destination: `SENT` only when all succeeded, `PARTIAL` when at least one succeeded and one failed, `FAILED` when none did. An email-only run can therefore be `SENT`, `PARTIAL` or `FAILED` with no Telegram counts, and a run with no resolvable destination is failed rather than silently completed.
 
 `POST /:id/send` and `POST /:id/cancel` are behind `requireFreshAuth(600)`; the console translates `REAUTH_REQUIRED` / `STEP_UP_REQUIRED` into a “sign in again” explanation instead of a generic failure. Every transition is audited (`broadcast.created`, `broadcast.updated`, `broadcast.duplicated`, `broadcast.deleted`, `broadcast.queued`, `broadcast.completed`, `broadcast.failed`, `broadcast.cancel_requested`, `broadcast.test_sent`).
 
@@ -1944,6 +1947,31 @@ There is **no escalation**. A breach is visible, countable and filterable, but n
 * **Files:** `reminders.routes.ts`.
 * **Routes:** `GET /api/v1/reminders`, `POST /api/v1/reminders`, `PATCH /api/v1/reminders/:reminderId`, `DELETE /api/v1/reminders/:reminderId` (all authenticated via `requireAuth`, Zod-validated, and scoped strictly to `userId: req.user!.id`).
 * **Isolation Boundary:** Personal reminders are strictly personal calendar items and never enter escrow ledger calculations, Kanban columns, or KPI metrics. Push notifications for reminders are deferred out of v1.
+
+---
+
+### 3.21 Module: Email Delivery & Unsubscribe (`apps/backend/src/modules/email/`)
+
+* **Purpose:** the public, no-session edge of broadcast email: a recipient clicks the footer link in their inbox and opts out without signing in.
+* **Files:** `email.routes.ts`. The transport itself is `lib/email/email.service.ts` (`sendEmail()`, `isEmailTransportConfigured()`); the broadcast renderer and fan-out live in §3.12.
+* **Routes:** `POST /api/v1/email/unsubscribe` (public, 20 requests/minute per client, `{ token }`).
+
+#### The token is the authorization
+
+The link carries a stateless HMAC-SHA256 token over `v1.<userId>`, domain-separated with `email-broadcast-unsubscribe:` and keyed by `JWT_ACCESS_SECRET`. Verification is timing-safe and returns only the user id; there is no token table to expire, clean up, or leak. A tampered payload or signature is `400 INVALID_TOKEN`, an account that no longer exists is `404 NOT_FOUND`.
+
+#### What the route can and cannot do
+
+The only write is `User.emailBroadcastOptOutAt = now()`. It cannot read the account, change an address, or touch authentication. The write is idempotent: a mail scanner that follows the link twice, or a member who clicks again, keeps the original timestamp and receives `{ unsubscribed: true }`. The first successful change writes `email.broadcast_unsubscribed`; a failed audit write is logged but does not turn the member's opt-out into a retryable error.
+
+The opt-out applies **only** to broadcast email. Sign-in codes, receipts, contract and security notices still use the transactional path and are unaffected. `emailAudienceWhere()` excludes any account with a non-null `emailBroadcastOptOutAt`.
+
+#### Why there is a frontend page
+
+Email clients open a URL, not a React route. The link points at `/#/unsubscribe?token=…`; `main.tsx` recognises that hash before mounting the authenticated app and renders `UnsubscribePage`, which posts the token once and reports working, done or invalid. The page is deliberately outside the workspace so it works while signed out and shows no account data.
+
+---
+
 
 ---
 

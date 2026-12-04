@@ -1,10 +1,12 @@
 /* ────────────────────────────────────────────────────────────────────────
-   BroadcastCenter.tsx — compose, preview, test and send Telegram broadcasts.
+   BroadcastCenter.tsx — compose, preview, test and send broadcasts.
 
-   The composer holds one draft at a time. What the preview shows is what the
-   backend renders: escaped Telegram HTML with a bold heading, an optional image
-   (which drops the caption limit), and an optional URL button. Sending is
-   save → confirm → queue, because a delivered message cannot be recalled.
+   One draft reaches three destinations: Telegram DMs to bot users, one
+   allow-listed channel post, and email to verified, subscribed members. What
+   the preview shows is what the backend renders. Common announcements (a new
+   version, changed terms, maintenance, security notices) start from a preset
+   whose placeholders stay editable. Sending is save → confirm → queue,
+   because a delivered message cannot be recalled.
    ──────────────────────────────────────────────────────────────────────── */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -13,7 +15,9 @@ import {
   Copy,
   FlaskConical,
   History,
+  LayoutTemplate,
   Link2,
+  Mail,
   Megaphone,
   RefreshCw,
   Save,
@@ -29,6 +33,7 @@ import type {
  BroadcastChannels,
   BroadcastDetail,
   BroadcastList,
+  BroadcastPreset,
   BroadcastSummary,
 } from "../opsTypes";
 import {
@@ -55,6 +60,13 @@ const AUDIENCE_LABELS: Record<BroadcastAudience, string> = {
   KYC_VERIFIED: "KYC verified",
 };
 
+const PRESET_CATEGORY_LABELS: Record<BroadcastPreset["category"], string> = {
+  PRODUCT: "Product",
+  LEGAL: "Legal and policies",
+  OPERATIONS: "Operations",
+  SECURITY: "Security",
+};
+
 const STATUS_OPTIONS = [
   "DRAFT",
   "SENDING",
@@ -75,6 +87,8 @@ interface FormState {
  sendToUsers: boolean;
  /** Empty string means no channel; the API stores null. */
  channelTarget: string;
+ sendToEmail: boolean;
+ emailSubject: string;
 }
 
 const EMPTY_FORM: FormState = {
@@ -87,6 +101,8 @@ const EMPTY_FORM: FormState = {
   audience: "ALL",
  sendToUsers: true,
  channelTarget: "",
+ sendToEmail: false,
+ emailSubject: "",
 };
 
 const trimmed = (value: string) => value.trim();
@@ -103,6 +119,8 @@ function fromDetail(broadcast: BroadcastDetail): FormState {
     audience: broadcast.audience,
  sendToUsers: broadcast.sendToUsers,
  channelTarget: broadcast.channelTarget ?? "",
+ sendToEmail: broadcast.sendToEmail,
+ emailSubject: broadcast.emailSubject ?? "",
   };
 }
 
@@ -117,6 +135,8 @@ function toInput(form: FormState): TelegramBroadcastInput {
     audience: form.audience,
  sendToUsers: form.sendToUsers,
  channelTarget: form.channelTarget || null,
+ sendToEmail: form.sendToEmail,
+ emailSubject: orNull(form.emailSubject),
   };
 }
 
@@ -148,6 +168,8 @@ export default function BroadcastCenter() {
   const toast = useToast();
   const [audiences, setAudiences] = useState<BroadcastAudienceOption[]>([]);
  const [channels, setChannels] = useState<BroadcastChannels | null>(null);
+ const [presets, setPresets] = useState<BroadcastPreset[]>([]);
+ const [presetKey, setPresetKey] = useState("");
   const [list, setList] = useState<BroadcastList | null>(null);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -169,6 +191,21 @@ export default function BroadcastCenter() {
 
   const composerRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    opsApi
+      .broadcastPresets()
+      .then((result) => {
+        if (alive) setPresets(result.presets);
+      })
+      .catch(() => {
+        /* Presets are a convenience; the composer still works without them. */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [reloadToken]);
 
   const refresh = useCallback(() => setReloadToken((n) => n + 1), []);
 
@@ -272,8 +309,31 @@ export default function BroadcastCenter() {
     setSelected(null);
     setEditingId(null);
     setForm(EMPTY_FORM);
+    setPresetKey("");
     setFormError(null);
     scrollToComposer();
+  };
+
+  const applyPreset = () => {
+    const preset = presets.find((item) => item.key === presetKey);
+    if (!preset) return;
+    setForm((prev) => ({
+      ...prev,
+      name: preset.name,
+      heading: preset.heading,
+      body: preset.body,
+      imageUrl: "",
+      emailSubject: preset.emailSubject,
+      linkLabel: preset.linkLabel ?? "",
+      linkUrl: preset.linkUrl ?? "",
+      audience: preset.audience,
+    }));
+    setFormError(null);
+    toast(
+      preset.placeholders.length > 0
+        ? `Template loaded. Replace ${preset.placeholders.join(", ")} before sending.`
+        : "Template loaded. Review the copy before sending.",
+    );
   };
 
   /** Creates or updates the draft; returns the saved row, or null on failure. */
@@ -296,8 +356,11 @@ export default function BroadcastCenter() {
   };
 
   const validateForm = (): string | null => {
-    if (!form.sendToUsers && !form.channelTarget) {
-      return "Choose at least one destination: bot users, a channel, or both.";
+    if (!form.sendToUsers && !form.channelTarget && !form.sendToEmail) {
+      return "Choose at least one destination: bot users, a channel, or email.";
+    }
+    if (form.sendToEmail && !emailConfigured) {
+      return "Email delivery is not configured on this server yet. Turn email off or ask a developer to add SMTP_HOST/SMTP_USER/SMTP_PASS or BREVO_API_KEY.";
     }
     if (form.channelTarget && !channelPublishing) {
       return "That channel is not available on this server. Pick another destination.";
@@ -351,8 +414,16 @@ export default function BroadcastCenter() {
       return;
     }
     try {
-      await opsApi.testBroadcast(id);
-      toast("Test sent to your own Telegram chat.");
+      const result = await opsApi.testBroadcast(id);
+      const sentBy = [
+        result.telegramSent ? "Telegram" : null,
+        result.emailSent ? "email" : null,
+      ].filter(Boolean);
+      toast(
+        result.warnings.length > 0
+          ? `Test sent by ${sentBy.join(" and ")}. ${result.warnings.join(" ")}`
+          : `Test sent by ${sentBy.join(" and ")}.`,
+      );
     } catch (error) {
       setFormError(describeError(error));
     } finally {
@@ -388,13 +459,15 @@ export default function BroadcastCenter() {
         setSelected(detail);
         setEditingId(detail.id);
         setForm(fromDetail(detail));
-        toast(
- detail.channelTarget && detail.sendToUsers
- ? `Delivery started for ${detail.recipientCount.toLocaleString()} members and ${detail.channelTarget}.`
- : detail.channelTarget
- ? `Delivery started for ${detail.channelTarget}.`
- : `Delivery started for ${detail.recipientCount.toLocaleString()} members.`
-);
+        const started: string[] = [];
+        if (detail.sendToUsers) {
+          started.push(`${detail.recipientCount.toLocaleString()} Telegram members`);
+        }
+        if (detail.sendToEmail) {
+          started.push(`${detail.emailRecipientCount.toLocaleString()} email recipients`);
+        }
+        if (detail.channelTarget) started.push(detail.channelTarget);
+        toast(`Delivery started for ${started.join(", ")}.`);
       } else if (kind === "cancel") {
         const detail = await opsApi.cancelBroadcast(id);
         setSelected(detail);
@@ -437,6 +510,16 @@ export default function BroadcastCenter() {
 
   const audienceOption = audiences.find((option) => option.audience === form.audience);
   const reach = audienceOption?.recipients ?? null;
+  const emailReach = audienceOption?.emailRecipients ?? null;
+  const emailConfigured = Boolean(channels?.emailConfigured);
+  const sendLabel =
+    form.sendToUsers && reach !== null && !form.channelTarget && !form.sendToEmail
+      ? ` Send to ${reach.toLocaleString()}`
+      : form.sendToEmail && !form.sendToUsers && !form.channelTarget && emailReach !== null
+        ? ` Email ${emailReach.toLocaleString()}`
+        : form.channelTarget && !form.sendToUsers && !form.sendToEmail
+          ? " Post broadcast"
+          : " Send broadcast";
   const editable = !selected || selected.status === "DRAFT";
   const overLimit = composedLength(form) > draftLimit(form);
  const channelOptions = channels?.channels ?? [];
@@ -445,6 +528,7 @@ export default function BroadcastCenter() {
  const destinationsLabel = (broadcast: BroadcastSummary) => {
  const parts: string[] = [];
  if (broadcast.sendToUsers) parts.push(audienceLabel(broadcast.audience));
+ if (broadcast.sendToEmail) parts.push("Email");
  if (broadcast.channelTarget) parts.push(broadcast.channelTarget);
  return parts.join(" + ");
  };
@@ -460,40 +544,61 @@ export default function BroadcastCenter() {
   const failures = selected
     ? selected.deliveries.filter((delivery) => delivery.status === "FAILED")
     : [];
+  const emailFailures = selected
+    ? selected.emailDeliveries.filter((delivery) => delivery.status === "FAILED")
+    : [];
 
   const confirmView = (() => {
     if (!confirm) return null;
     if (confirm.kind === "send") {
- const toUsers = selected?.sendToUsers ?? form.sendToUsers;
- const target = selected?.channelTarget ?? (form.channelTarget || null);
- const count = toUsers
- ? audiences.find((option) => option.audience === selected?.audience)?.recipients ??
- selected?.recipientCount ??
- 0
- : 0;
- const parts: string[] = [];
- if (toUsers) {
- parts.push(
- `one Telegram message to each of ${count.toLocaleString()} reachable ${audienceLabel(selected?.audience ?? form.audience).toLowerCase()}`
- );
- }
- if (target) parts.push(`one post in ${target}`);
- return {
- title:
- toUsers && target
- ? "Send to members and the channel?"
- : target
- ? "Post to the channel?"
- : "Send this broadcast?",
- description: `This sends ${parts.join(" and ")}. Delivery starts immediately and cannot be recalled. Send a test first if you have not.`,
- confirmLabel:
- target && !toUsers
- ? "Post now"
- : count > 0
- ? `Send to ${count.toLocaleString()}`
- : "Send now",
- };
- }
+      const toUsers = selected?.sendToUsers ?? form.sendToUsers;
+      const toEmail = selected?.sendToEmail ?? form.sendToEmail;
+      const target = selected?.channelTarget ?? (form.channelTarget || null);
+      const telegramCount = toUsers
+        ? audiences.find((option) => option.audience === selected?.audience)?.recipients ??
+          selected?.recipientCount ??
+          0
+        : 0;
+      const emailCount = toEmail
+        ? audiences.find((option) => option.audience === selected?.audience)?.emailRecipients ??
+          selected?.emailRecipientCount ??
+          0
+        : 0;
+      const parts: string[] = [];
+      if (toUsers) {
+        parts.push(
+          `one Telegram message to each of ${telegramCount.toLocaleString()} reachable ${audienceLabel(selected?.audience ?? form.audience).toLowerCase()}`,
+        );
+      }
+      if (toEmail) {
+        parts.push(
+          `one email to each of ${emailCount.toLocaleString()} verified, subscribed addresses`,
+        );
+      }
+      if (target) parts.push(`one post in ${target}`);
+      const destinationCount = Number(toUsers) + Number(toEmail) + Number(Boolean(target));
+      return {
+        title:
+          destinationCount > 1
+            ? "Send to every selected destination?"
+            : target
+              ? "Post to the channel?"
+              : toEmail
+                ? "Email this broadcast?"
+                : "Send this broadcast?",
+        description: `This sends ${parts.join(", ")}. Delivery starts immediately and cannot be recalled. Send a test first if you have not.`,
+        confirmLabel:
+          destinationCount > 1
+            ? "Send now"
+            : target
+              ? "Post now"
+              : toEmail
+                ? `Email ${emailCount.toLocaleString()}`
+                : telegramCount > 0
+                  ? `Send to ${telegramCount.toLocaleString()}`
+                  : "Send now",
+      };
+    }
   if (confirm.kind === "cancel") {
       return {
         title: "Cancel this broadcast?",
@@ -530,6 +635,70 @@ export default function BroadcastCenter() {
                 </span>
                 {dirty ? <span className="hint">Unsaved changes</span> : null}
               </h2>
+
+              {presets.length > 0 ? (
+                <fieldset className="field bc-preset" disabled={!editable}>
+                  <legend className="field-l">
+                    <span>Common messages</span>
+                  </legend>
+                  <div className="bc-preset-row">
+                    <label className="visually-hidden" htmlFor="bc-preset">
+                      Choose a common message
+                    </label>
+                    <select
+                      id="bc-preset"
+                      name="preset"
+                      className="sel"
+                      value={presetKey}
+                      onChange={(event) => setPresetKey(event.target.value)}
+                    >
+                      <option value="">Choose a template…</option>
+                      {(Object.keys(PRESET_CATEGORY_LABELS) as Array<
+                        BroadcastPreset["category"]
+                      >).map((category) => {
+                        const options = presets.filter((preset) => preset.category === category);
+                        if (options.length === 0) return null;
+                        return (
+                          <optgroup key={category} label={PRESET_CATEGORY_LABELS[category]}>
+                            {options.map((preset) => (
+                              <option key={preset.key} value={preset.key}>
+                                {preset.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        );
+                      })}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={!presetKey || !editable}
+                      onClick={applyPreset}
+                    >
+                      <LayoutTemplate size={14} /> Use template
+                    </button>
+                  </div>
+                  {(() => {
+                    const activePreset = presets.find((preset) => preset.key === presetKey);
+                    if (!activePreset) {
+                      return (
+                        <p className="hint">
+                          Start from a ready-written announcement. You can change every word before
+                          saving; nothing is sent until you press Send.
+                        </p>
+                      );
+                    }
+                    return (
+                      <p className="hint">
+                        {activePreset.description}
+                        {activePreset.placeholders.length > 0
+                          ? ` Replace ${activePreset.placeholders.join(", ")} before sending.`
+                          : ""}
+                      </p>
+                    );
+                  })()}
+                </fieldset>
+              ) : null}
 
               {!editable ? (
                 <p className="hint">
@@ -613,6 +782,29 @@ export default function BroadcastCenter() {
         </small>
       </span>
     </label>
+    <label className="bc-dest-opt" htmlFor="bc-send-email">
+      <input
+        id="bc-send-email"
+        name="sendToEmail"
+        type="checkbox"
+        checked={form.sendToEmail}
+        disabled={!emailConfigured}
+        onChange={(event) => {
+          setFormError(null);
+          setForm((prev) => ({ ...prev, sendToEmail: event.target.checked }));
+        }}
+      />
+      <span>
+        <strong>Email</strong>
+        <small>
+          {!emailConfigured
+            ? "No email transport is configured on this server"
+            : emailReach !== null
+              ? `${emailReach.toLocaleString()} verified, subscribed addresses`
+              : "One email per verified, subscribed member"}
+        </small>
+      </span>
+    </label>
   </div>
   {form.channelTarget ? (
     <div className="bc-channel-pick">
@@ -665,28 +857,61 @@ export default function BroadcastCenter() {
                         audience: option.audience,
                         label: option.label,
                         recipients: option.recipients,
+                        emailRecipients: option.emailRecipients,
                       }))
                     : (Object.keys(AUDIENCE_LABELS) as BroadcastAudience[]).map((audience) => ({
                         audience,
                         label: AUDIENCE_LABELS[audience],
                         recipients: null as number | null,
+                        emailRecipients: null as number | null,
                       }))
                   ).map((option) => (
                     <option key={option.audience} value={option.audience}>
                       {option.label}
                       {option.recipients !== null
-                        ? ` — ${option.recipients.toLocaleString()} reachable`
+                        ? ` — ${option.recipients.toLocaleString()} Telegram`
+                        : ""}
+                      {option.emailRecipients !== null && form.sendToEmail
+                        ? ` · ${option.emailRecipients.toLocaleString()} email`
                         : ""}
                     </option>
                   ))}
                 </select>
                 <p className="hint">
-                  {!form.sendToUsers
- ? "Audience is ignored while Bot users is off."
+                  {!form.sendToUsers && !form.sendToEmail && !form.channelTarget
+ ? "Audience is ignored while every destination is off."
  : audienceOption?.description ??
-                    "Only members with a linked Telegram chat, an active account and a non-guest role receive broadcasts."}
+                    "Telegram counts members with a linked chat; email counts verified addresses that have not unsubscribed. Guests and suspended accounts are excluded."}
                 </p>
               </div>
+
+              {form.sendToEmail ? (
+                <div className="field">
+                  <label className="field-l" htmlFor="bc-email-subject">
+                    <span>Email subject</span>
+                    <em>{form.emailSubject.length}/160</em>
+                  </label>
+                  <input
+                    id="bc-email-subject"
+                    name="emailSubject"
+                    className="inp"
+                    type="text"
+                    value={form.emailSubject}
+                    maxLength={160}
+                    readOnly={!editable}
+                    placeholder="A new version of Yekis is ready"
+                    aria-describedby="bc-email-subject-hint"
+                    onChange={(event) =>
+                      setForm((prev) => ({ ...prev, emailSubject: event.target.value }))
+                    }
+                  />
+                  <p className="hint" id="bc-email-subject-hint">
+                    Used only for the email leg. Leave it empty and the API uses the heading, then
+                    the internal name. Delivery is skipped for unverified addresses and anyone who
+                    unsubscribed.
+                  </p>
+                </div>
+              ) : null}
 
               <div className="field">
                 <label className="field-l" htmlFor="bc-heading">
@@ -842,7 +1067,7 @@ export default function BroadcastCenter() {
                     onClick={() => void handleSendRequest()}
                   >
                     <Send size={14} />
-                    {form.sendToUsers && reach !== null ? ` Send to ${reach.toLocaleString()}` : form.channelTarget ? " Post broadcast" : " Send broadcast"}
+                    {sendLabel}
                   </button>
                 ) : null}
                 <button type="button" className="btn btn-ghost" disabled={busy !== null} onClick={startNew}>
@@ -894,20 +1119,32 @@ export default function BroadcastCenter() {
               <Users size={16} /> Reach
             </h2>
             <span className="eyebrow">
- {form.sendToUsers ? audienceLabel(form.audience) : "Bot users off"}
- </span>
- <div className="bc-reach">
- <strong>
- {!form.sendToUsers ? "—" : reach === null ? "—" : reach.toLocaleString()}
- </strong>
- <span className="hint">
- {form.sendToUsers
- ? "members can receive this now"
- : "this broadcast does not message bot users"}
- </span>
- </div>
+              {form.sendToUsers || form.sendToEmail ? audienceLabel(form.audience) : "No audience"}
+            </span>
+            <div className="bc-reach">
+              <strong>
+                {!form.sendToUsers ? "—" : reach === null ? "—" : reach.toLocaleString()}
+              </strong>
+              <span className="hint">
+                {form.sendToUsers
+                  ? "Telegram members can receive this now"
+                  : "Telegram direct messages are off"}
+              </span>
+            </div>
+            {form.sendToEmail ? (
+              <div className="bc-reach">
+                <strong>{emailReach === null ? "—" : emailReach.toLocaleString()}</strong>
+                <span className="hint">
+                  {emailConfigured
+                    ? "verified addresses can receive this email now"
+                    : "email is not configured on this server"}
+                </span>
+              </div>
+            ) : null}
             <p className="hint">
-              Counted at the moment the page loads: active accounts with a linked Telegram chat, excluding guests. The audience is resolved again when the send runs.
+              Counted at the moment the page loads: Telegram needs a linked chat; email needs a
+              verified address that has not unsubscribed. Guests and suspended accounts are
+              excluded. The audience is resolved again when the send runs.
             </p>
             <button type="button" className="btn btn-ghost btn-sm" disabled={busy !== null} onClick={refresh}>
               <RefreshCw size={13} /> Recount and refresh
@@ -957,7 +1194,62 @@ export default function BroadcastCenter() {
  </div>
  </div>
 
- {selected.channelTarget ? (
+           {selected.sendToEmail ? (
+            <>
+              <h2 className="sec-title" style={{ marginTop: 16 }}>
+                <Mail size={15} /> Email delivery
+              </h2>
+              <div className="bc-stats">
+                <div className="bc-stat">
+                  <span className="eyebrow">Recipients</span>
+                  <strong>{selected.emailRecipientCount.toLocaleString()}</strong>
+                </div>
+                <div className="bc-stat">
+                  <span className="eyebrow">Delivered</span>
+                  <strong>{selected.emailDeliveredCount.toLocaleString()}</strong>
+                </div>
+                <div className="bc-stat">
+                  <span className="eyebrow">Failed</span>
+                  <strong>{selected.emailFailedCount.toLocaleString()}</strong>
+                </div>
+                <div className="bc-stat">
+                  <span className="eyebrow">Remaining</span>
+                  <strong>
+                    {Math.max(
+                      0,
+                      selected.emailRecipientCount -
+                        selected.emailDeliveredCount -
+                        selected.emailFailedCount,
+                    ).toLocaleString()}
+                  </strong>
+                </div>
+              </div>
+              <div
+                className={
+                  selected.emailFailedCount > 0 || selected.emailError
+                    ? "bc-channel-state is-bad"
+                    : "bc-channel-state"
+                }
+              >
+                <div>
+                  <span className="eyebrow">Email</span>
+                  <strong>
+                    {selected.emailSentAt
+                      ? `Sent ${dts(selected.emailSentAt)}`
+                      : selected.status === "SENDING"
+                        ? "Sending…"
+                        : "Not sent"}
+                  </strong>
+                </div>
+                <span className="hint">
+                  {selected.emailError ??
+                    "Each recipient gets a signed unsubscribe link. Unverified addresses and opted-out members are skipped."}
+                </span>
+              </div>
+            </>
+          ) : null}
+
+{selected.channelTarget ? (
  <div
  className={
  selected.channelStatus === "FAILED"
@@ -1023,6 +1315,32 @@ export default function BroadcastCenter() {
               {selected.failureCount > 20 ? (
                 <p className="hint">
                   Showing the first 20 of {selected.failureCount.toLocaleString()} failures. The rest are in the delivery table.
+                </p>
+              ) : null}
+            </>
+          ) : null}
+
+          {selected.sendToEmail && emailFailures.length > 0 ? (
+            <>
+              <h2 className="sec-title" style={{ marginTop: 16 }}>
+                <AlertTriangle size={15} /> Failed emails
+              </h2>
+              <ul className="bc-fail">
+                {emailFailures.slice(0, 20).map((delivery) => (
+                  <li key={delivery.id}>
+                    <span>
+                      <strong>{delivery.user?.displayName ?? delivery.email}</strong>
+                      <br />
+                      {delivery.error ?? "The email transport refused the message."}
+                    </span>
+                    <span className="mono">{delivery.email}</span>
+                  </li>
+                ))}
+              </ul>
+              {selected.emailFailureCount > 20 ? (
+                <p className="hint">
+                  Showing the first 20 of {selected.emailFailureCount.toLocaleString()} failed
+                  emails. The API retains the full per-recipient log.
                 </p>
               ) : null}
             </>
@@ -1178,20 +1496,34 @@ export default function BroadcastCenter() {
                   <td>
                     <Pill s={broadcast.status} />
                   </td>
-                  <td className="mono">
- {broadcast.sendToUsers ? (
- <>
- {broadcast.deliveredCount.toLocaleString()}/
- {broadcast.recipientCount.toLocaleString()}
- {broadcast.failedCount > 0 ? (
- <span className="hint"> · {broadcast.failedCount.toLocaleString()} failed</span>
- ) : null}
- </>
- ) : (
- <span className="hint">{broadcast.channelStatus ?? "channel"}</span>
- )}
- </td>
-                  <td className="hint">{dts(broadcast.createdAt)}</td>
+                                    <td className="mono">
+                    {broadcast.sendToUsers ? (
+                      <>
+                        {broadcast.deliveredCount.toLocaleString()}/
+                        {broadcast.recipientCount.toLocaleString()}
+                        {broadcast.failedCount > 0 ? (
+                          <span className="hint">
+                            {" "}
+                            · {broadcast.failedCount.toLocaleString()} failed
+                          </span>
+                        ) : null}
+                      </>
+                    ) : null}
+                    {broadcast.sendToEmail ? (
+                      <span className={broadcast.sendToUsers ? "hint" : undefined}>
+                        {broadcast.sendToUsers ? " · " : ""}
+                        email {broadcast.emailDeliveredCount.toLocaleString()}/
+                        {broadcast.emailRecipientCount.toLocaleString()}
+                        {broadcast.emailFailedCount > 0
+                          ? ` · ${broadcast.emailFailedCount.toLocaleString()} failed`
+                          : ""}
+                      </span>
+                    ) : null}
+                    {!broadcast.sendToUsers && !broadcast.sendToEmail ? (
+                      <span className="hint">{broadcast.channelStatus ?? "channel"}</span>
+                    ) : null}
+                  </td>
+<td className="hint">{dts(broadcast.createdAt)}</td>
                   <td>
                     <span className="bc-row-actions">
                       <button

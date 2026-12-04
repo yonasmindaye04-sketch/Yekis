@@ -619,16 +619,17 @@ Mounted at `/api/v1/broadcasts`. Every route requires `requireAuth` and the `bot
 
 | Method | Path | Input | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/broadcasts/audiences` | — | Recipient counts for every audience (`ALL`, `CLIENTS`, `FREELANCERS`, `STAFF`, `KYC_VERIFIED`), counted against linked, active, non-guest accounts |
-| `GET` | `/api/v1/broadcasts/channels` | — | Destinations the bot may post to: `{ publishingEnabled, channels: [{ id, label }] }`, read from `PUBLISHING_ENABLED` and `PUBLISHING_ALLOWED_CHANNELS`. Empty when publishing is off |
+| `GET` | `/api/v1/broadcasts/audiences` | — | Reach for every audience (`ALL`, `CLIENTS`, `FREELANCERS`, `STAFF`, `KYC_VERIFIED`): `recipients` counted against linked, active, non-guest Telegram accounts and `emailRecipients` counted against verified, opted-in, active addresses |
+| `GET` | `/api/v1/broadcasts/channels` | — | Destinations the composer may offer: `{ publishingEnabled, channels: [{ id, label }], emailConfigured }`. Channels come from `PUBLISHING_ENABLED` and `PUBLISHING_ALLOWED_CHANNELS`; `emailConfigured` is true only when SMTP or the Brevo API can really deliver |
+| `GET` | `/api/v1/broadcasts/presets` | — | Code-defined announcement templates (new release, terms, privacy, fees, feature, maintenance, security, welcome) returning `{ presets: [{ key, category, name, description, heading, body, emailSubject, linkUrl, linkLabel, audience, placeholders }] }` with absolute links built from `FRONTEND_URL` |
 | `GET` | `/api/v1/broadcasts` | `page`, `limit` (≤100), `status`, `q` | Content library: paginated broadcasts with author and sender, newest first |
 | `POST` | `/api/v1/broadcasts` | content body | Create a `DRAFT` |
-| `GET` | `/api/v1/broadcasts/:id` | — | Detail plus the first 100 delivery rows and `failureCount` |
+| `GET` | `/api/v1/broadcasts/:id` | — | Detail plus the first 100 Telegram delivery rows (`deliveries`), the first 100 email rows (`emailDeliveries`), `failureCount` and `emailFailureCount` |
 | `PATCH` | `/api/v1/broadcasts/:id` | content body | Edit a `DRAFT` only (`409 BROADCAST_NOT_EDITABLE` otherwise) |
 | `DELETE` | `/api/v1/broadcasts/:id` | — | Delete a draft; refused for `SENDING`, and for `SENT`/`PARTIAL` because the row is delivery evidence |
 | `POST` | `/api/v1/broadcasts/:id/duplicate` | — | Copy any broadcast into a new `DRAFT` |
-| `POST` | `/api/v1/broadcasts/:id/test` | — | Send the saved content to the caller’s own linked Telegram chat; `400 TEST_RECIPIENT_NOT_LINKED` when the admin has no chat |
-| `POST` | `/api/v1/broadcasts/:id/send` | — | Claim a `DRAFT`, record the audience count, enqueue one `telegram-broadcasts` job, return the row in `SENDING` |
+| `POST` | `/api/v1/broadcasts/:id/test` | — | Send the saved content to the caller’s own linked Telegram chat and/or verified email, whichever destinations are selected; `400 TEST_RECIPIENT_NOT_LINKED` when a Telegram-only test has no linked chat, otherwise `400 BROADCAST_INVALID` lists every unreachable destination |
+| `POST` | `/api/v1/broadcasts/:id/send` | — | Claim a `DRAFT`, count the Telegram and email audiences, enqueue one `telegram-broadcasts` job, return the row in `SENDING`. Email is refused when `emailConfigured` is false |
 | `POST` | `/api/v1/broadcasts/:id/cancel` | — | Move `SENDING` to `CANCELLED`; batches already in flight still complete |
 
 Content body (Zod `contentSchema`):
@@ -647,11 +648,17 @@ Content body (Zod `contentSchema`):
 }
 ```
 
-`sendToUsers` (default `true`) controls direct messages; `channelTarget` is one allow-listed channel from `GET /channels`, or `null`/`undefined` for a members-only broadcast. At least one destination is required: a request with `sendToUsers: false` and no `channelTarget` is refused with `BROADCAST_INVALID`. A channel target that is no longer allow-listed is refused on save and again when the run is queued. The channel post is sent once per run and tracked separately (`channelStatus`, `channelMessageId`, `channelError`, `channelSentAt`); it is not a `TelegramBroadcastDelivery` row because it has no `userId`.
+`sendToUsers` (default `true`) controls direct messages; `channelTarget` is one allow-listed channel from `GET /channels`, or `null`/`undefined` for a members-only broadcast; `sendToEmail` (default `false`) adds the verified, opted-in email audience, and `emailSubject` (≤160) overrides the heading as the inbox subject. At least one destination is required: a request with all three destinations off is refused with `BROADCAST_INVALID`. Email is also refused at queue time when no SMTP or Brevo transport is configured, rather than treating the development mock as delivery. A channel target that is no longer allow-listed is refused on save and again when the run is queued. The channel post is sent once per run and tracked separately (`channelStatus`, `channelMessageId`, `channelError`, `channelSentAt`); it is not a `TelegramBroadcastDelivery` row because it has no `userId`. Email delivery is tracked in `BroadcastEmailDelivery`, and the address is snapshotted at send time.
 
-`name` is internal and never delivered. `heading` (≤200) is rendered as the platform’s own `<b>` line, so no admin-supplied markup or `parse_mode` is trusted. The body is escaped for Telegram HTML; `linkLabel` is used only when `linkUrl` is also set. Limits are checked against **visible** characters — 4,096 for text, 1,024 when `imageUrl` makes the message a photo caption. The audience is resolved again when the worker starts and `recipientCount` is refreshed to that resolved set — the queue-time count is what the confirmation named, and the run records who it actually reached.
+`name` is internal and never delivered. `heading` (≤200) is rendered as the platform’s own `<b>` line, so no admin-supplied markup or `parse_mode` is trusted. The body is escaped for Telegram HTML; `linkLabel` is used only when `linkUrl` is also set. Limits are checked against **visible** characters — 4,096 for text, 1,024 when `imageUrl` makes the message a photo caption. The audience is resolved again when the worker starts and the Telegram `recipientCount` and `emailRecipientCount` are refreshed to the resolved sets — the queue-time count is what the confirmation named, and the run records who it actually reached. Email batches use eight messages with a short pause; Telegram batches remain twenty per second, and a cancellation is checked before each batch.
 
-Error codes: `BROADCAST_NOT_FOUND` (404), `BROADCAST_INVALID` / `BROADCAST_AUDIENCE_EMPTY` / `TEST_RECIPIENT_NOT_LINKED` (400), `BROADCAST_NOT_EDITABLE` / `BROADCAST_NOT_SENDABLE` (409), `BOT_UNAVAILABLE` / `QUEUE_UNAVAILABLE` (503). The delivery worker records `SENT`/`PARTIAL`/`FAILED`, writes `broadcast.completed` or `broadcast.failed` to the audit log, and `broadcast.queued`, `broadcast.cancel_requested` and `broadcast.test_sent` are written by the routes’ services.
+Error codes: `BROADCAST_NOT_FOUND` (404), `BROADCAST_INVALID` / `BROADCAST_AUDIENCE_EMPTY` / `TEST_RECIPIENT_NOT_LINKED` (400), `BROADCAST_NOT_EDITABLE` / `BROADCAST_NOT_SENDABLE` (409), `BOT_UNAVAILABLE` / `QUEUE_UNAVAILABLE` (503). The delivery worker records `SENT`/`PARTIAL`/`FAILED` across every requested destination, writes `broadcast.completed` or `broadcast.failed` to the audit log, and `broadcast.queued`, `broadcast.cancel_requested` and `broadcast.test_sent` are written by the routes’ services. A broadcast is `SENT` only when all requested destinations succeeded, `PARTIAL` when at least one succeeded and one failed, and `FAILED` when none succeeded.
+
+#### Public email unsubscribe (`/api/v1/email`)
+
+| Method | Path | Input | Purpose |
+|---|---|---|---|
+| `POST` | `/api/v1/email/unsubscribe` | `{ token }` | Public, rate-limited (20/minute) opt-out from broadcast email. The token is an HMAC of the user id; a valid token sets `User.emailBroadcastOptOutAt` and writes `email.broadcast_unsubscribed`. Idempotent, returns `{ unsubscribed: true }`; `400 INVALID_TOKEN` for a missing, tampered or expired token and `404 NOT_FOUND` for a deleted account. Account email (sign-in codes, receipts, security notices) is unaffected |
 
 Staff queue and moderation routers (`kyc`, `tms`, `topups`, `finance`, `featured`, `bot`, `staff/reports`) enforce granular `requirePermission(...)` guards aligned with the RBAC matrix.
 

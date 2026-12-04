@@ -2721,6 +2721,16 @@
 .ops-root .bc-dest-opt strong { font-size: 12.5px; font-weight: 800; }
 .ops-root .bc-dest-opt small { color: var(--ops-text-3); font-size: 11.5px; line-height: 1.4; }
 .ops-root .bc-dest:disabled .bc-dest-opt { cursor: not-allowed; opacity: 0.7; }
+.ops-root .bc-preset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.ops-root .bc-preset > legend { padding: 0; margin-bottom: 6px; }
+.ops-root .bc-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ops-root .bc-preset-row .sel { flex: 1 1 260px; min-width: 0; }
+.ops-root .bc-preset-row .btn { flex: none; }
 .ops-root .bc-channel-pick { display: grid; gap: 6px; margin-top: 10px; }
 .ops-root .bc-channel-pick .field-l { margin: 0; }
 .ops-root .bc-channel-state {

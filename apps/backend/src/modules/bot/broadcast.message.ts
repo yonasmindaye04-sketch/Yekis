@@ -30,9 +30,9 @@ export const AUDIENCE_COPY: Record<
   { label: string; description: string }
 > = {
   ALL: {
-    label: "Everyone with Telegram",
+    label: "Everyone",
     description:
-      "Every active member who has linked a Telegram chat with the bot. Members without a linked chat cannot be reached on Telegram.",
+      "Every active member who can be reached on the selected destination. Telegram needs a linked chat; email needs a verified address that has not unsubscribed.",
   },
   CLIENTS: {
     label: "Clients",
@@ -44,7 +44,8 @@ export const AUDIENCE_COPY: Record<
   },
   STAFF: {
     label: "Staff",
-    description: "Staff accounts (any staff role) that have linked a Telegram chat.",
+    description:
+      "Staff accounts (any staff role). Telegram delivery needs a linked chat; email needs a verified address.",
   },
   KYC_VERIFIED: {
     label: "KYC verified",
@@ -54,34 +55,55 @@ export const AUDIENCE_COPY: Record<
 };
 
 /**
- * The Prisma filter for an audience.
+ * The Prisma filter for a Telegram audience.
  *
  * Every audience starts from the same reachability rules: suspended accounts
  * are excluded, guest support identities are excluded (they are synthetic and
  * must never receive marketing), and an account with no telegramChatId cannot
  * be reached no matter what the audience says. Building the filter in one place
- * is what stops "ALL" from accidentally meaning "every row in User".
+ * is what stops "ALL" from accidentally meaning "every row in User". Email has
+ * its own equivalent below, with its own proof and opt-out requirements.
  */
+function audienceRoleWhere(audience: BroadcastAudience): Prisma.UserWhereInput {
+  switch (audience) {
+    case "CLIENTS":
+      return { role: { in: ["CLIENT", "BOTH"] } };
+    case "FREELANCERS":
+      return { role: { in: ["FREELANCER", "BOTH"] } };
+    case "STAFF":
+      return { staffRole: { not: null } };
+    case "KYC_VERIFIED":
+      return { cachedKycStatus: "VERIFIED" };
+    case "ALL":
+    default:
+      return {};
+  }
+}
+
 export function audienceWhere(audience: BroadcastAudience): Prisma.UserWhereInput {
-  const reachable: Prisma.UserWhereInput = {
+  return {
     isSuspended: false,
     isGuestContact: false,
     telegramChatId: { not: null },
+    ...audienceRoleWhere(audience),
   };
+}
 
-  switch (audience) {
-    case "CLIENTS":
-      return { ...reachable, role: { in: ["CLIENT", "BOTH"] } };
-    case "FREELANCERS":
-      return { ...reachable, role: { in: ["FREELANCER", "BOTH"] } };
-    case "STAFF":
-      return { ...reachable, staffRole: { not: null } };
-    case "KYC_VERIFIED":
-      return { ...reachable, cachedKycStatus: "VERIFIED" };
-    case "ALL":
-    default:
-      return reachable;
-  }
+/**
+ * The email equivalent of `audienceWhere`.
+ *
+ * Only an address the account holder proved is deliverable, and only while the
+ * account has not opted out. An unverified address belongs to somebody else, so
+ * a broadcast must never be the first message it receives.
+ */
+export function emailAudienceWhere(audience: BroadcastAudience): Prisma.UserWhereInput {
+  return {
+    isSuspended: false,
+    isGuestContact: false,
+    emailVerified: true,
+    emailBroadcastOptOutAt: null,
+    ...audienceRoleWhere(audience),
+  };
 }
 
 // === CHANNEL TARGETS ===
@@ -148,22 +170,37 @@ export function resolveBroadcastStatus(input: {
   failed: number;
   channelTarget: string | null;
   channelStatus: "SENT" | "FAILED" | null;
+  sendToEmail?: boolean;
+  emailDelivered?: number;
+  emailFailed?: number;
 }): BroadcastFinalStatus {
-  const usersOk = input.delivered > 0;
-  const channelOk = input.channelStatus === "SENT";
+  const outcomes: { ok: boolean; any: boolean }[] = [];
 
+  if (input.sendToUsers) {
+    outcomes.push({
+      ok: input.delivered > 0 && input.failed === 0,
+      any: input.delivered > 0,
+    });
+  }
   if (input.channelTarget) {
-    if (input.sendToUsers) {
-      if (usersOk && channelOk) return "SENT";
-      if (usersOk || channelOk) return "PARTIAL";
-      return "FAILED";
-    }
-    return channelOk ? "SENT" : "FAILED";
+    outcomes.push({
+      ok: input.channelStatus === "SENT",
+      any: input.channelStatus === "SENT",
+    });
+  }
+  if (input.sendToEmail) {
+    const emailDelivered = input.emailDelivered ?? 0;
+    const emailFailed = input.emailFailed ?? 0;
+    outcomes.push({
+      ok: emailDelivered > 0 && emailFailed === 0,
+      any: emailDelivered > 0,
+    });
   }
 
-  if (input.failed === 0 && usersOk) return "SENT";
-  if (usersOk) return "PARTIAL";
-  return "FAILED";
+  if (outcomes.length === 0) return "FAILED";
+  if (outcomes.every((outcome) => outcome.ok)) return "SENT";
+  if (outcomes.every((outcome) => !outcome.any)) return "FAILED";
+  return "PARTIAL";
 }
 
 // === MESSAGE RENDERING ===

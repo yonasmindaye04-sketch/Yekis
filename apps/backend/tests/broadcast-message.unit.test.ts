@@ -8,7 +8,8 @@ import {
   describeSendError,
   escapeTelegramHtml,
   fitsTelegramLimits,
- findChannelTarget,
+ emailAudienceWhere,
+findChannelTarget,
  isChannelTarget,
  parseChannelTargets,
  resolveBroadcastStatus,
@@ -262,4 +263,84 @@ describe("resolveBroadcastStatus", () => {
  }),
  ).toBe("FAILED");
  });
+});
+
+describe("emailAudienceWhere", () => {
+  it("requires a verified address and no broadcast opt-out", () => {
+    const where = emailAudienceWhere("ALL") as Record<string, unknown>;
+    expect(where).toMatchObject({
+      isSuspended: false,
+      isGuestContact: false,
+      emailVerified: true,
+      emailBroadcastOptOutAt: null,
+    });
+    expect(where.telegramChatId).toBeUndefined();
+  });
+
+  it("keeps the audience role filter", () => {
+    expect(emailAudienceWhere("CLIENTS")).toMatchObject({ role: { in: ["CLIENT", "BOTH"] } });
+    expect(emailAudienceWhere("STAFF")).toMatchObject({ staffRole: { not: null } });
+  });
+});
+
+describe("resolveBroadcastStatus email", () => {
+  it("is SENT for an email-only broadcast when every email landed", () => {
+    expect(
+      resolveBroadcastStatus({
+        sendToUsers: false,
+        delivered: 0,
+        failed: 0,
+        channelTarget: null,
+        channelStatus: null,
+        sendToEmail: true,
+        emailDelivered: 4,
+        emailFailed: 0,
+      }),
+    ).toBe("SENT");
+  });
+
+  it("is PARTIAL when some email landed and some failed", () => {
+    expect(
+      resolveBroadcastStatus({
+        sendToUsers: false,
+        delivered: 0,
+        failed: 0,
+        channelTarget: null,
+        channelStatus: null,
+        sendToEmail: true,
+        emailDelivered: 3,
+        emailFailed: 1,
+      }),
+    ).toBe("PARTIAL");
+  });
+
+  it("is FAILED when every email failed", () => {
+    expect(
+      resolveBroadcastStatus({
+        sendToUsers: false,
+        delivered: 0,
+        failed: 0,
+        channelTarget: null,
+        channelStatus: null,
+        sendToEmail: true,
+        emailDelivered: 0,
+        emailFailed: 4,
+      }),
+    ).toBe("FAILED");
+  });
+
+  it("combines email with Telegram and the channel", () => {
+    const base = {
+      sendToUsers: true,
+      delivered: 2,
+      failed: 0,
+      channelTarget: "@yekis_channel",
+      channelStatus: "SENT" as const,
+      sendToEmail: true,
+      emailDelivered: 2,
+      emailFailed: 0,
+    };
+    expect(resolveBroadcastStatus(base)).toBe("SENT");
+    expect(resolveBroadcastStatus({ ...base, emailFailed: 1 })).toBe("PARTIAL");
+  });
 });

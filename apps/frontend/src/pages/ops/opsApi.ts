@@ -51,9 +51,10 @@ import type { ListFetchParams } from "./opsList";
 import type {
   ActivityEvent,
   BroadcastAudienceOption,
- BroadcastChannels,
+  BroadcastChannels,
   BroadcastDetail,
   BroadcastList,
+  BroadcastPresetsResponse,
   Contract,
   DisputeItem,
   DisputeOutcome,
@@ -1496,6 +1497,8 @@ export const opsApi = {
     api.listBroadcastAudiences() as Promise<{ audiences: BroadcastAudienceOption[] }>,
  broadcastChannels: () =>
  api.listBroadcastChannels() as Promise<BroadcastChannels>,
+ broadcastPresets: () =>
+   api.listBroadcastPresets() as Promise<BroadcastPresetsResponse>,
   broadcasts: (params?: { page?: number; limit?: number; status?: string; q?: string }) =>
     api.listBroadcasts(params) as Promise<BroadcastList>,
   broadcast: (id: string) => api.getBroadcast(id) as Promise<BroadcastDetail>,
@@ -1507,7 +1510,12 @@ export const opsApi = {
   duplicateBroadcast: (id: string) =>
     api.duplicateBroadcast(id) as Promise<BroadcastDetail>,
   testBroadcast: (id: string) =>
-    api.testBroadcast(id) as Promise<{ sent: boolean }>,
+    api.testBroadcast(id) as Promise<{
+      sent: boolean;
+      telegramSent: boolean;
+      emailSent: boolean;
+      warnings: string[];
+    }>,
   sendBroadcast: (id: string) => api.sendBroadcast(id) as Promise<BroadcastDetail>,
   cancelBroadcast: (id: string) => api.cancelBroadcast(id) as Promise<BroadcastDetail>,
   withholdingReports: (params?: { page?: number; limit?: number }) => api.getWithholdingReports(params),

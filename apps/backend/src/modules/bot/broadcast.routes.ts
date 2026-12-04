@@ -5,6 +5,7 @@ import { requireAuth, requireFreshAuth, type AuthedRequest } from "../../middlew
 import { requirePermission } from "../admin/permissions.js";
 import { logger } from "../../lib/logger.js";
 import { BROADCAST_AUDIENCES } from "./broadcast.message.js";
+import { listBroadcastPresets } from "./broadcast.presets.js";
 import {
   BroadcastAudienceEmptyError,
   BroadcastBotUnavailableError,
@@ -20,7 +21,7 @@ import {
   duplicateBroadcast,
   getBroadcast,
   listAudiences,
- listDestinations,
+  listDestinations,
   listBroadcasts,
   queueBroadcast,
   sendBroadcastTest,
@@ -38,8 +39,10 @@ const contentSchema = z.object({
   linkUrl: z.string().trim().url().max(500).nullish(),
   linkLabel: z.string().trim().max(60).nullish(),
   audience: z.enum(BROADCAST_AUDIENCES),
- sendToUsers: z.boolean().default(true),
- channelTarget: z.string().trim().max(100).nullish(),
+  sendToUsers: z.boolean().default(true),
+  channelTarget: z.string().trim().max(100).nullish(),
+  sendToEmail: z.boolean().default(false),
+  emailSubject: z.string().trim().max(160).nullish(),
 });
 
 const listSchema = z.object({
@@ -114,6 +117,15 @@ broadcastRouter.get(
   requirePermission("bot.manage"),
   (_req: AuthedRequest, res: Response) => {
     return res.json(listDestinations());
+  },
+);
+
+broadcastRouter.get(
+  "/presets",
+  requireAuth,
+  requirePermission("bot.manage"),
+  (_req: AuthedRequest, res: Response) => {
+    return res.json({ presets: listBroadcastPresets() });
   },
 );
 
