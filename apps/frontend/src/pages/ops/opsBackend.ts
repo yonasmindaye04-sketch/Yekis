@@ -467,10 +467,12 @@ export interface RawKycItem {
   faydaVerificationAttempted: boolean;
   faydaVerificationSucceeded: boolean;
   rejectionReason: string | null;
+  submittedDateOfBirth?: string | null;
   updatedAt: string;
   user: {
     id: string;
     email: string;
+    phone?: string | null;
     ucid: string;
     firstName?: string | null;
     lastName?: string | null;

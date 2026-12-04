@@ -6,7 +6,7 @@
    ──────────────────────────────────────────────────────────────────────── */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Eye, RefreshCw, Search, ShieldCheck, UserCheck } from "lucide-react";
+import { Check, Eye, FileWarning, Loader2, Maximize2, PencilLine, RefreshCw, Search, ShieldCheck, UserCheck } from "lucide-react";
 import { dt, opsApi, opsListApi } from "../opsApi";
 import { useListPage } from "../opsList";
 import type { KycDecision, KycItem } from "../opsTypes";
@@ -30,8 +30,9 @@ import {
 import { useOpsUi } from "../opsUiContext";
 
 const KYC_REASONS = [
-  "Photo is unclear, blurry, or cropped. Please re-upload a clear image.",
+  "Fayda ID number on uploaded card does not match submitted number.",
   "Name on document does not match submitted name.",
+  "Photo is unclear, blurry, or cropped. Please re-upload a clear image.",
   "Document appears to be expired.",
 ];
 
@@ -44,6 +45,15 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmDecision, setConfirmDecision] = useState<KycDecision | null>(null);
+  const [previewIdx, setPreviewIdx] = useState(0);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewMime, setPreviewMime] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewErr, setPreviewErr] = useState<string | null>(null);
+  const [previewReloadTick, setPreviewReloadTick] = useState(0);
+  const [editingAccuracy, setEditingAccuracy] = useState(false);
+  const [verifiedFullName, setVerifiedFullName] = useState("");
+  const [verifiedDocNumber, setVerifiedDocNumber] = useState("");
 
   const page = useListPage<KycItem>(
     (p) => opsListApi.kycQueue({ ...p, status: status || undefined }),
@@ -93,6 +103,58 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
     [sel, history],
   );
 
+  useEffect(() => {
+    setPreviewIdx(0);
+    setEditingAccuracy(false);
+    setVerifiedFullName(sel?.name ?? "");
+    setVerifiedDocNumber(sel?.doc && sel.doc !== "—" ? sel.doc : "");
+  }, [selId, sel?.name, sel?.doc]);
+
+  const activeDocId = detail?.docs[previewIdx]?.id ?? null;
+
+  useEffect(() => {
+    if (!activeDocId) {
+      setPreviewUrl(null);
+      setPreviewMime(null);
+      setPreviewErr(null);
+      setPreviewLoading(false);
+      return;
+    }
+    let alive = true;
+    let cleanupBlob: (() => void) | null = null;
+    setPreviewLoading(true);
+    setPreviewErr(null);
+    setPreviewUrl(null);
+    setPreviewMime(null);
+
+    opsApi
+      .kycDocumentBlob(activeDocId)
+      .then((res) => {
+        if (!alive) {
+          res.cleanup();
+          return;
+        }
+        cleanupBlob = res.cleanup;
+        setPreviewMime(res.contentType);
+        setPreviewUrl(res.blobUrl);
+      })
+      .catch((e: unknown) => {
+        if (alive) {
+          setPreviewErr(
+            e instanceof Error ? e.message : "Could not load uploaded document photo.",
+          );
+        }
+      })
+      .finally(() => {
+        if (alive) setPreviewLoading(false);
+      });
+
+    return () => {
+      alive = false;
+      cleanupBlob?.();
+    };
+  }, [activeDocId, previewReloadTick]);
+
   /* Fetch the selected applicant's decision history once per selection. */
   useEffect(() => {
     if (!selId) {
@@ -129,17 +191,40 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
       let r = reasonOverride ?? reason;
       if (r === "custom") r = custom.trim();
       if (decision === "CLEARER")
-        r = KYC_REASONS[0];
+        r = KYC_REASONS[2];
       if (decision === "REJECTED" && !r) {
         toast("Please provide a rejection reason.");
         return false;
       }
+      const trimmedName = verifiedFullName.trim();
+      const trimmedDoc = verifiedDocNumber.trim();
+      const corrections =
+        decision === "VERIFIED" && editingAccuracy
+          ? {
+              ...(trimmedName && trimmedName !== sel.name
+                ? { verifiedFullName: trimmedName }
+                : {}),
+              ...(trimmedDoc && trimmedDoc !== sel.doc
+                ? { verifiedDocumentNumber: trimmedDoc }
+                : {}),
+            }
+          : undefined;
+      if (decision === "VERIFIED" && editingAccuracy) {
+        if (trimmedName.length < 2) {
+          toast("Verified full name must be at least 2 characters.");
+          return false;
+        }
+        if (trimmedDoc.length < 4) {
+          toast("Verified Fayda / ID number must be at least 4 characters.");
+          return false;
+        }
+      }
       setBusy(true);
       try {
-        await opsApi.kycDecide(sel.id, decision, r || undefined);
+        await opsApi.kycDecide(sel.id, decision, r || undefined, corrections);
         toast(
           decision === "VERIFIED"
-            ? `${sel.name || sel.email} verified for ${sel.tier.replace("_", " ")}.`
+            ? `${trimmedName || sel.name || sel.email} verified for ${sel.tier.replace("_", " ")}.`
             : decision === "CLEARER"
               ? "Clearer photo requested from user."
               : "Application rejected.",
@@ -147,6 +232,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
         setSelId(null);
         setReason("");
         setCustom("");
+        setEditingAccuracy(false);
         reload();
         ui.refreshBadges();
         return true;
@@ -157,7 +243,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
         setBusy(false);
       }
     },
-    [sel, reason, custom, reload, toast, ui],
+    [sel, reason, custom, editingAccuracy, verifiedFullName, verifiedDocNumber, reload, toast, ui],
   );
 
   useHotkeys(
@@ -196,8 +282,17 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
 
   const openDocs = (i: number) => {
     if (!sel) return;
+    const effectiveName = editingAccuracy && verifiedFullName.trim() ? verifiedFullName.trim() : sel.name;
+    const effectiveDoc = editingAccuracy && verifiedDocNumber.trim() ? verifiedDocNumber.trim() : sel.doc;
     ui.openViewer(
-      sel.docs.map((d) => ({ ...d, name: sel.name, doc: sel.doc, tin: sel.tin ?? undefined })),
+      sel.docs.map((d) => ({
+        ...d,
+        name: effectiveName,
+        accountName: sel.accountName,
+        doc: effectiveDoc,
+        dob: sel.dob ?? undefined,
+        tin: sel.tin ?? undefined,
+      })),
       i,
     );
   };
@@ -361,14 +456,159 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                   </span>
                 </div>
               ) : null}
-              <div className="sec-title" style={{ marginTop: 20 }}>Submitted Evidence</div>
-              <div className="doc-tiles">
-                {detail.docs.map((d, i) => (
-                  <button type="button" className="doc-tile" key={d.id} onClick={() => openDocs(i)}>
-                    <Eye size={14} /> {d.t}
-                  </button>
-                ))}
-              </div>
+              <div className="sec-title" style={{ marginTop: 20 }}>Submitted Evidence &amp; Card vs Filled Check</div>
+              {detail.docs.length === 0 ? (
+                <div style={{ fontSize: 12.5, color: "var(--ops-text-3)", marginTop: 6 }}>
+                  No ID photos or supporting documents attached to this record.
+                </div>
+              ) : (
+                <div className="kyc-review-split">
+                  <div className="kyc-inline-card">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <div className="doc-tiles">
+                        {detail.docs.map((d, i) => (
+                          <button
+                            type="button"
+                            className={`doc-tile ${i === previewIdx ? "active" : ""}`}
+                            key={d.id}
+                            style={i === previewIdx ? { borderColor: "var(--ops-primary)", color: "var(--ops-primary)" } : undefined}
+                            onClick={() => setPreviewIdx(i)}
+                          >
+                            <Eye size={14} /> {d.t}
+                          </button>
+                        ))}
+                      </div>
+                      <Button variant="outline" size="sm" onClick={() => openDocs(previewIdx)}>
+                        <Maximize2 size={13} /> Zoom / Rotate
+                      </Button>
+                    </div>
+                    <div className="kyc-inline-frame">
+                      {previewLoading ? (
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--ops-text-2)" }}>
+                          <Loader2 size={16} className="spin" /> Loading uploaded photo…
+                        </div>
+                      ) : previewErr ? (
+                        <div role="alert" style={{ textAlign: "center", padding: 12, color: "var(--ops-red)" }}>
+                          <FileWarning size={20} style={{ margin: "0 auto 6px" }} />
+                          <div style={{ fontSize: 12.5, fontWeight: 700 }}>{previewErr}</div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            style={{ marginTop: 8 }}
+                            onClick={() => setPreviewReloadTick((n) => n + 1)}
+                          >
+                            <RefreshCw size={12} /> Retry load
+                          </Button>
+                        </div>
+                      ) : previewUrl && previewMime === "application/pdf" ? (
+                        <iframe
+                          className="kyc-inline-pdf"
+                          src={previewUrl}
+                          title={detail.docs[previewIdx]?.t ?? "KYC PDF"}
+                        />
+                      ) : previewUrl ? (
+                        <img
+                          className="kyc-inline-img"
+                          src={previewUrl}
+                          alt={detail.docs[previewIdx]?.t ?? "Uploaded KYC document"}
+                          onClick={() => openDocs(previewIdx)}
+                          onError={() => setPreviewErr("The uploaded file could not be rendered as an image.")}
+                        />
+                      ) : null}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: "var(--ops-text-3)", marginTop: 6 }}>
+                      Inspect the printed ID number and name on the photo directly against the filled values on the right. Click image to zoom &amp; rotate.
+                    </div>
+                  </div>
+
+                  <div className="kyc-compare-card">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                      <strong style={{ fontSize: 12.5, color: "var(--ops-text-1)" }}>
+                        Filled Applicant Details
+                      </strong>
+                      {selCanReview ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => {
+                            if (editingAccuracy) {
+                              setEditingAccuracy(false);
+                              setVerifiedFullName(detail.name ?? "");
+                              setVerifiedDocNumber(detail.doc && detail.doc !== "—" ? detail.doc : "");
+                            } else {
+                              setEditingAccuracy(true);
+                            }
+                          }}
+                        >
+                          <PencilLine size={12} /> {editingAccuracy ? "Cancel edit" : "Correct to match card"}
+                        </Button>
+                      ) : null}
+                    </div>
+
+                    {editingAccuracy ? (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                        <div>
+                          <label htmlFor="kyc-verify-name" style={{ display: "block", fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>
+                            Full Name on Card
+                          </label>
+                          <input
+                            id="kyc-verify-name"
+                            className="inp"
+                            value={verifiedFullName}
+                            maxLength={160}
+                            onChange={(e) => setVerifiedFullName(e.target.value)}
+                            placeholder="Exact full name printed on card"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="kyc-verify-doc" style={{ display: "block", fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>
+                            Fayda / Document Number on Card
+                          </label>
+                          <input
+                            id="kyc-verify-doc"
+                            className="inp mono"
+                            value={verifiedDocNumber}
+                            maxLength={64}
+                            onChange={(e) => setVerifiedDocNumber(e.target.value)}
+                            placeholder="Exact number printed on card"
+                          />
+                        </div>
+                        <div style={{ fontSize: 11.5, color: "var(--ops-amber)", fontWeight: 600 }}>
+                          Any edited values are saved to the KYC record and logged in the audit trail when you click Approve.
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 12.5 }}>
+                        <div>
+                          <div style={{ fontSize: 11, color: "var(--ops-text-3)" }}>Filled Full Name</div>
+                          <div style={{ fontWeight: 700 }}>{detail.name || "—"}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 11, color: "var(--ops-text-3)" }}>Filled Fayda / ID Number</div>
+                          <div className="mono" style={{ fontWeight: 800, fontSize: 14 }}>{detail.doc || "—"}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 11, color: "var(--ops-text-3)" }}>Filled Date of Birth</div>
+                          <div className="mono" style={{ fontWeight: 600 }}>{detail.dob || "—"}</div>
+                        </div>
+                        {detail.accountName && detail.accountName !== detail.name ? (
+                          <div>
+                            <div style={{ fontSize: 11, color: "var(--ops-text-3)" }}>Account Profile Name</div>
+                            <div style={{ fontWeight: 600 }}>{detail.accountName}</div>
+                          </div>
+                        ) : null}
+                        {detail.phone ? (
+                          <div>
+                            <div style={{ fontSize: 11, color: "var(--ops-text-3)" }}>Account Phone</div>
+                            <div className="mono">{detail.phone}</div>
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
               {historyErr ? (
                 <div style={{ marginTop: 12, fontSize: 12, color: "var(--ops-text-3)" }}>
                   {historyErr}
@@ -462,7 +702,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
         }
         description={
           detail
-            ? `${detail.name || detail.email} (${detail.email}) · ${detail.tier.replace("_", " ")} · Doc ${detail.doc}`
+            ? `${editingAccuracy && verifiedFullName.trim() ? verifiedFullName.trim() : detail.name || detail.email} (${detail.email}) · ${detail.tier.replace("_", " ")} · Card/Fayda No: ${editingAccuracy && verifiedDocNumber.trim() ? verifiedDocNumber.trim() : detail.doc}`
             : undefined
         }
         tone={confirmDecision === "REJECTED" ? "danger" : "primary"}

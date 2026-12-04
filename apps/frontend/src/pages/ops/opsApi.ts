@@ -502,6 +502,9 @@ const toKyc = (r: RawKycItem): KycItem => ({
   dup: r.rejectionReason?.startsWith(KYC_FLAG.duplicate) ?? false,
   flag: r.status === "UNDER_REVIEW" ? r.rejectionReason : null,
   name: r.fullName?.trim() || resolveMemberDisplayName(r.user),
+  accountName: resolveMemberDisplayName(r.user),
+  phone: r.user.phone ?? null,
+  dob: r.submittedDateOfBirth ?? null,
   doc: r.documentNumber ?? "—",
   status: r.status,
   updated: r.updatedAt,
@@ -1365,11 +1368,21 @@ export const opsApi = {
   },
   kycHistory: (userId: string) => api.getKycReviewHistory(userId),
   kycDocumentUrl: (documentId: string) => api.getKycDocumentUrl(documentId),
-  kycDecide: (userId: string, decision: KycDecision, reason?: string) =>
+  kycDocumentBlob: (documentId: string) => api.getKycDocumentBlob(documentId),
+  kycDecide: (
+    userId: string,
+    decision: KycDecision,
+    reason?: string,
+    corrections?: {
+      verifiedFullName?: string;
+      verifiedDocumentNumber?: string;
+    },
+  ) =>
     api.reviewKyc(
       userId,
       decision === "VERIFIED" ? "VERIFIED" : "REJECTED",
       decision === "VERIFIED" ? undefined : reason ?? KYC_CLEARER_REASON,
+      decision === "VERIFIED" ? corrections : undefined,
     ),
 
   disputes: async () => {

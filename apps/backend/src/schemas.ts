@@ -354,6 +354,8 @@ export type UpgradeToTier2Input = z.infer<typeof UpgradeToTier2Input>;
 export const KycReviewDecisionInput = z.object({
   decision: z.enum(["VERIFIED", "REJECTED"]),
   rejectionReason: z.string().min(5).max(500).optional(),
+  verifiedFullName: z.string().trim().min(2).max(160).optional(),
+  verifiedDocumentNumber: z.string().trim().min(4).max(64).optional(),
 }).refine((data) => data.decision !== "REJECTED" || !!data.rejectionReason, {
   message: "rejectionReason is required when rejecting.",
 });

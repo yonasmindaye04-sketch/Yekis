@@ -371,7 +371,9 @@ export interface ViewerDoc {
   t: string;
   k: "id-front" | "id-back" | "tin" | "license" | "selfie" | "deliverable" | "receipt";
   name?: string;
+  accountName?: string;
   doc?: string;
+  dob?: string | null;
   tin?: string;
   scope?: string;
   contractId?: string;
@@ -417,6 +419,9 @@ export interface KycItem {
    *  identity). Null when the case is awaiting a first decision. */
   flag: string | null;
   name: string;
+  accountName?: string;
+  phone?: string | null;
+  dob?: string | null;
   doc: string;
   status: KycState;
   updated: string;

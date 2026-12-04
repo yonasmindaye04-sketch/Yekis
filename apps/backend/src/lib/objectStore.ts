@@ -163,6 +163,24 @@ export async function getKycDocumentUrl(
 }
 
 /**
+ * Streams a KYC document directly from private object storage for authenticated
+ * staff review so the frontend never relies on file-extension heuristics or
+ * third-party S3 CORS/CSP origins.
+ */
+export async function getKycDocumentStream(storageKey: string) {
+  const command = new GetObjectCommand({
+    Bucket: env.OBJECT_STORE_BUCKET,
+    Key: storageKey,
+  });
+  const response = await objectStoreClient.send(command);
+  return {
+    stream: response.Body as import("node:stream").Readable,
+    contentType: response.ContentType || "application/octet-stream",
+    contentLength: response.ContentLength,
+  };
+}
+
+/**
  * T2-G: Uploads a compiled evidence bundle (JSON) for a dispute to the object
  * store. Returns the storage key (not a public URL). The bundle includes
  * contract terms, evidence statements, and the direct message log.

@@ -1,4 +1,5 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { Readable } from "node:stream";
 import type { Express } from "express";
 import request from "supertest";
 import { prisma } from "../src/lib/prisma.js";
@@ -286,5 +287,39 @@ describe("KYC review queue integrity & manual submission routing", () => {
     expect(queueRes.status).toBe(200);
     expect(queueRes.body.items).toHaveLength(1);
     expect(queueRes.body.items[0].userId).toBe(legacyUser.id);
+    expect(queueRes.body.items[0].submittedDateOfBirth).toBe("1994-07-20");
+
+    const docId = queueRes.body.items[0].docs?.[0]?.id ?? queueRes.body.items[0].documents?.[0]?.id;
+    expect(docId).toBeTruthy();
+
+    vi.spyOn(objectStore, "getKycDocumentStream").mockResolvedValue({
+      stream: Readable.from(Buffer.from("PNG_REAL_BYTES")),
+      contentType: "image/png",
+      contentLength: 14,
+    });
+
+    const streamRes = await request(app)
+      .get(`/api/v1/kyc/documents/${docId}/url?stream=1`)
+      .set("Authorization", `Bearer ${adminTokens.accessToken}`);
+    expect(streamRes.status).toBe(200);
+    expect(streamRes.headers["content-type"]).toContain("image/png");
+    expect(Buffer.from(streamRes.body).toString("utf8")).toBe("PNG_REAL_BYTES");
+
+    const correctedApprove = await request(app)
+      .post(`/api/v1/kyc/${legacyUser.id}/review`)
+      .set("Authorization", `Bearer ${adminTokens.accessToken}`)
+      .send({
+        decision: "VERIFIED",
+        verifiedFullName: "Dawit Bekele Tadesse",
+        verifiedDocumentNumber: `FIN-CARD-${STAMP}`,
+      });
+    expect(correctedApprove.status).toBe(200);
+    expect(correctedApprove.body).toEqual({ tier: "TIER_1", status: "VERIFIED" });
+
+    const saved = await prisma.kycRecord.findUniqueOrThrow({
+      where: { userId: legacyUser.id },
+    });
+    expect(saved.fullName).toBe("Dawit Bekele Tadesse");
+    expect(saved.documentNumber).toBe(`FIN-CARD-${STAMP}`);
   });
 });

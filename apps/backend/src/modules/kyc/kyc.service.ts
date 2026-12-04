@@ -2,7 +2,7 @@ import type { KycDocumentType, KycStatus, KycTier } from "../../schemas";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
 import { notifyStaffOfEvent } from "../../lib/staffAlerts.js";
-import { uploadKycDocument, getKycDocumentUrl } from "../../lib/objectStore.js";
+import { uploadKycDocument, getKycDocumentUrl, getKycDocumentStream } from "../../lib/objectStore.js";
 import { verifyWithFayda } from "./fayda.client.js";
 import {
   screenForPep,
@@ -122,7 +122,12 @@ export async function submitKycDocument(params: {
     eventType: "KYC_DOCUMENT_SUBMITTED",
     entityType: "KycRecord",
     entityId: kyc.id,
-    metadata: { documentType: params.documentType },
+    metadata: {
+      documentType: params.documentType,
+      submittedFullName: params.fullName.trim(),
+      submittedDocumentNumber: params.documentNumber.trim(),
+      submittedDateOfBirth: params.dateOfBirth.trim(),
+    },
   });
 
   // Persist the declared identity alongside the document. These two fields are
@@ -460,6 +465,8 @@ export async function reviewKycRecord(params: {
   targetUserId: string;
   decision: "VERIFIED" | "REJECTED";
   rejectionReason?: string;
+  verifiedFullName?: string;
+  verifiedDocumentNumber?: string;
 }) {
   const kyc = await prisma.kycRecord.findUnique({
     where: { userId: params.targetUserId },
@@ -503,6 +510,8 @@ export async function reviewKycRecord(params: {
   // revert to, so it stays as requested but the status makes clear it
   // isn't usable.
   const revertedTier = kyc.highestVerifiedTier ?? kyc.tier;
+  const trimmedVerifiedName = params.verifiedFullName?.trim();
+  const trimmedVerifiedDoc = params.verifiedDocumentNumber?.trim();
 
   const updated = await prisma.kycRecord.update({
     where: { id: kyc.id },
@@ -511,6 +520,12 @@ export async function reviewKycRecord(params: {
       tier: params.decision === "REJECTED" ? revertedTier : kyc.tier,
       highestVerifiedTier:
         params.decision === "VERIFIED" ? kyc.tier : kyc.highestVerifiedTier,
+      ...(params.decision === "VERIFIED" && trimmedVerifiedName
+        ? { fullName: trimmedVerifiedName }
+        : {}),
+      ...(params.decision === "VERIFIED" && trimmedVerifiedDoc
+        ? { documentNumber: trimmedVerifiedDoc }
+        : {}),
       reviewedByStaffId: params.staffUserId,
       rejectionReason:
         params.decision === "REJECTED" ? params.rejectionReason : null,
@@ -566,13 +581,29 @@ export async function reviewKycRecord(params: {
     action: params.decision === "VERIFIED" ? "kyc.verify" : "kyc.reject",
     entityType: "KycRecord",
     entityId: kyc.id,
-    previousState: { status: kyc.status, tier: kyc.tier },
-    newState: { status: updated.status, tier: updated.tier },
+    previousState: {
+      status: kyc.status,
+      tier: kyc.tier,
+      fullName: kyc.fullName,
+      documentNumber: kyc.documentNumber,
+    },
+    newState: {
+      status: updated.status,
+      tier: updated.tier,
+      fullName: updated.fullName,
+      documentNumber: updated.documentNumber,
+    },
     metadata: {
       targetUserId: params.targetUserId,
       reviewedBy: params.staffUserId,
       reason: params.rejectionReason,
       revertedTier: params.decision === "REJECTED" ? revertedTier : undefined,
+      correctedByReviewer:
+        params.decision === "VERIFIED" &&
+        ((trimmedVerifiedName && trimmedVerifiedName !== kyc.fullName) ||
+          (trimmedVerifiedDoc && trimmedVerifiedDoc !== kyc.documentNumber))
+          ? true
+          : undefined,
     },
   });
 
@@ -660,6 +691,7 @@ export async function getReviewQueue(filters?: {
             firstName: true,
             lastName: true,
             displayName: true,
+            dateOfBirth: true,
           },
         },
         documents: true,
@@ -680,11 +712,41 @@ export async function getReviewQueue(filters?: {
     }),
   ]);
 
+  const kycIds = items.map((item) => item.id);
+  const submittedLogs = kycIds.length
+    ? await prisma.auditLog.findMany({
+        where: {
+          entityType: "KycRecord",
+          eventType: "KYC_DOCUMENT_SUBMITTED",
+          entityId: { in: kycIds },
+        },
+        orderBy: { createdAt: "desc" },
+        select: { entityId: true, metadata: true },
+      })
+    : [];
+
+  const dobByKycId = new Map<string, string>();
+  for (const log of submittedLogs) {
+    if (!log.entityId || dobByKycId.has(log.entityId)) continue;
+    const meta = log.metadata as { submittedDateOfBirth?: unknown } | null;
+    if (meta && typeof meta.submittedDateOfBirth === "string" && meta.submittedDateOfBirth.trim()) {
+      dobByKycId.set(log.entityId, meta.submittedDateOfBirth.trim());
+    }
+  }
+
+  const enrichedItems = items.map((item) => ({
+    ...item,
+    submittedDateOfBirth:
+      dobByKycId.get(item.id) ??
+      item.esignetVerifiedDob ??
+      (item.user.dateOfBirth ? item.user.dateOfBirth.toISOString().slice(0, 10) : null),
+  }));
+
   const count = (status: KycStatus) =>
     byStatus.find((g) => g.status === status)?._count._all ?? 0;
 
   return {
-    items,
+    items: enrichedItems,
     total,
     page,
     limit,
@@ -706,6 +768,22 @@ export async function getDocumentViewUrl(documentId: string) {
 
   const url = await getKycDocumentUrl(document.storagePath);
   return { url, documentType: document.documentType, expiresInSeconds: 300 };
+}
+
+/**
+ * Staff-only. Streams the raw KYC document directly through the API with
+ * its real Content-Type so the admin console can preview it via a same-origin
+ * authenticated blob URL without exposing bucket endpoints or relying on
+ * filename extensions.
+ */
+export async function getDocumentStream(documentId: string) {
+  const document = await prisma.kycDocument.findUnique({
+    where: { id: documentId },
+  });
+  if (!document) throw new KycNotFoundError();
+
+  const file = await getKycDocumentStream(document.storagePath);
+  return { ...file, documentType: document.documentType };
 }
 
 /**

@@ -46,6 +46,8 @@ function renderDocumentSheet(d: ViewerDoc, directUrl?: string | null) {
     d.k === "deliverable" ||
     titleUpper.includes("DELIVERABLE");
   const isReceipt = d.k === "receipt";
+  const isUploadedKycDoc =
+    d.k === "id-front" || d.k === "id-back" || d.k === "selfie";
   const isContractAgreement =
     !isDeliverable &&
     !isReceipt &&
@@ -59,6 +61,33 @@ function renderDocumentSheet(d: ViewerDoc, directUrl?: string | null) {
       titleUpper.includes("WITHHOLDING") ||
       titleUpper.includes("TAX_SCHEDULE") ||
       titleUpper.includes("ERCA"));
+
+  if (isUploadedKycDoc) {
+    return (
+      <div className="viewer-status err" role="alert">
+        <FileWarning size={24} />
+        <div style={{ marginTop: 10, fontWeight: 700, fontSize: 14 }}>
+          Uploaded KYC document image is unavailable
+        </div>
+        <div style={{ marginTop: 6, fontSize: 12.5, opacity: 0.85, maxWidth: 420 }}>
+          {directUrl
+            ? "The uploaded file could not be rendered inline as an image. Open it in a new tab or request a clearer photo from the applicant."
+            : "No downloadable file was returned for this KYC document. Do not approve without inspecting a valid uploaded photo."}
+        </div>
+        {directUrl ? (
+          <a
+            href={directUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="btn btn-primary btn-sm"
+            style={{ marginTop: 14, display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none" }}
+          >
+            Open uploaded file <ExternalLink size={14} />
+          </a>
+        ) : null}
+      </div>
+    );
+  }
 
   if (isReceipt) {
     return (
@@ -803,6 +832,7 @@ export default function EvidenceViewer({
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const [drag, setDrag] = useState<{ sx: number; sy: number } | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  const [mimeType, setMimeType] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [imgErr, setImgErr] = useState(false);
@@ -826,6 +856,13 @@ export default function EvidenceViewer({
     [docs.length],
   );
 
+  const isUploadedKycDoc = Boolean(
+    d &&
+      (d.k === "id-front" || d.k === "id-back" || d.k === "selfie") &&
+      d.id &&
+      d.id !== "doc-1",
+  );
+
   const needsStructuredOnlySheet = Boolean(
     d &&
       (d.k === "deliverable" ||
@@ -838,6 +875,7 @@ export default function EvidenceViewer({
   useEffect(() => {
     if (!d) return;
     setImgErr(false);
+    setMimeType(null);
     if (d.url) {
       setUrl(d.url);
       setLoadErr(null);
@@ -851,26 +889,52 @@ export default function EvidenceViewer({
       return;
     }
     let alive = true;
+    let cleanupBlob: (() => void) | null = null;
     setLoading(true);
     setLoadErr(null);
     setUrl(null);
-    opsApi
-      .kycDocumentUrl(d.id)
-      .then((r) => {
-        if (alive) setUrl(r.url);
-      })
-      .catch((e: unknown) => {
-        if (alive) {
-          setLoadErr(e instanceof Error ? e.message : "Could not load document");
-        }
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
+
+    if (isUploadedKycDoc) {
+      opsApi
+        .kycDocumentBlob(d.id)
+        .then((res) => {
+          if (!alive) {
+            res.cleanup();
+            return;
+          }
+          cleanupBlob = res.cleanup;
+          setMimeType(res.contentType);
+          setUrl(res.blobUrl);
+        })
+        .catch((e: unknown) => {
+          if (alive) {
+            setLoadErr(e instanceof Error ? e.message : "Could not load uploaded KYC document");
+          }
+        })
+        .finally(() => {
+          if (alive) setLoading(false);
+        });
+    } else {
+      opsApi
+        .kycDocumentUrl(d.id)
+        .then((r) => {
+          if (alive) setUrl(r.url);
+        })
+        .catch((e: unknown) => {
+          if (alive) {
+            setLoadErr(e instanceof Error ? e.message : "Could not load document");
+          }
+        })
+        .finally(() => {
+          if (alive) setLoading(false);
+        });
+    }
+
     return () => {
       alive = false;
+      cleanupBlob?.();
     };
-  }, [d, needsStructuredOnlySheet]);
+  }, [d, isUploadedKycDoc, needsStructuredOnlySheet]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -899,16 +963,27 @@ export default function EvidenceViewer({
   };
   const onUp = () => setDrag(null);
 
+  const isPdfDocument = Boolean(
+    url &&
+      (mimeType === "application/pdf" ||
+        url.split("?")[0].toLowerCase().endsWith(".pdf")),
+  );
+
   const showRealImage = Boolean(
     url &&
-      (isImageFileUrl(url) ||
-        (d.k === "receipt" &&
-          !isPlaceholderLogoUrl(url) &&
-          !url.split("?")[0].toLowerCase().endsWith(".pdf"))) &&
+      !isPdfDocument &&
+      (mimeType?.startsWith("image/") ||
+        isUploadedKycDoc ||
+        isImageFileUrl(url) ||
+        (d.k === "receipt" && !isPlaceholderLogoUrl(url))) &&
       !imgErr &&
       d.k !== "deliverable" &&
       !d.milestones &&
       !d.extraRows,
+  );
+
+  const showKycCompareBar = Boolean(
+    d.k === "id-front" || d.k === "id-back" || d.k === "selfie" || d.k === "tin",
   );
 
   return (
@@ -972,6 +1047,33 @@ export default function EvidenceViewer({
           </button>
         </div>
       </div>
+      {showKycCompareBar ? (
+        <div className="viewer-compare-bar" aria-label="Submitted details to compare against card">
+          <div>
+            <span className="vc-k">Filled Name</span>
+            <strong className="vc-v">{d.name || "—"}</strong>
+            {d.accountName && d.accountName !== d.name ? (
+              <span className="vc-sub"> (Profile: {d.accountName})</span>
+            ) : null}
+          </div>
+          <div>
+            <span className="vc-k">Filled Fayda / ID No.</span>
+            <strong className="vc-v mono">{d.doc || "—"}</strong>
+          </div>
+          {d.dob ? (
+            <div>
+              <span className="vc-k">Filled DOB</span>
+              <strong className="vc-v mono">{d.dob}</strong>
+            </div>
+          ) : null}
+          {d.tin ? (
+            <div>
+              <span className="vc-k">TIN</span>
+              <strong className="vc-v mono">{d.tin}</strong>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <div
         className={`viewer-stage ${drag ? "dragging" : ""}`}
         onPointerMove={onMove}
@@ -1010,12 +1112,15 @@ export default function EvidenceViewer({
         >
           {loading ? (
             <div className="viewer-status">
-              <Loader2 size={22} className="spin" /> Loading official document…
+              <Loader2 size={22} className="spin" /> Loading uploaded document…
             </div>
           ) : loadErr ? (
-            <div className="viewer-status err">
+            <div className="viewer-status err" role="alert">
               <FileWarning size={22} />
-              <div style={{ marginTop: 8 }}>{loadErr}</div>
+              <div style={{ marginTop: 8, fontWeight: 700 }}>{loadErr}</div>
+              <div style={{ marginTop: 4, fontSize: 12, opacity: 0.85 }}>
+                Verify object storage connectivity or request a clearer upload from the applicant.
+              </div>
             </div>
           ) : showRealImage && url ? (
             <img
@@ -1024,6 +1129,12 @@ export default function EvidenceViewer({
               alt={d.t}
               draggable={false}
               onError={() => setImgErr(true)}
+            />
+          ) : isPdfDocument && url ? (
+            <iframe
+              className="viewer-pdf"
+              src={url}
+              title={d.t.replace(/_/g, " ")}
             />
           ) : (
             renderDocumentSheet(d, url)

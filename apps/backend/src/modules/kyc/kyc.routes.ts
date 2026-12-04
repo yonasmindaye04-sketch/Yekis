@@ -15,6 +15,7 @@ import {
   getKycStatus,
   getReviewQueue,
   getDocumentViewUrl,
+  getDocumentStream,
   getReviewHistory,
   initiateFaydaVerification,
   completeFaydaCallback,
@@ -244,11 +245,40 @@ kycRouter.get(
   requirePermission("kyc.review"),
   async (req: AuthedRequest, res) => {
     try {
+      const wantStream = req.query.stream === "1" || req.query.stream === "true";
+      if (wantStream) {
+        const file = await getDocumentStream(req.params.documentId as string);
+        res.setHeader("Content-Type", file.contentType);
+        res.setHeader("Content-Disposition", "inline");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "private, no-store");
+        if (typeof file.contentLength === "number") {
+          res.setHeader("Content-Length", String(file.contentLength));
+        }
+        file.stream.on("error", (streamErr) => {
+          logger.error({ err: streamErr }, "KYC document stream failed");
+          if (!res.headersSent) {
+            res.status(502).json({ error: "DOCUMENT_STREAM_FAILED" });
+          } else {
+            res.end();
+          }
+        });
+        file.stream.pipe(res);
+        return;
+      }
+
       const result = await getDocumentViewUrl(req.params.documentId as string);
       return res.json(result);
     } catch (err) {
       if (err instanceof KycNotFoundError)
         return res.status(404).json({ error: "DOCUMENT_NOT_FOUND" });
+      const errObj = err as { name?: string; $metadata?: { httpStatusCode?: number } };
+      if (errObj?.name === "NoSuchKey" || errObj?.$metadata?.httpStatusCode === 404) {
+        return res.status(404).json({
+          error: "DOCUMENT_FILE_MISSING",
+          message: "The uploaded file could not be found in object storage.",
+        });
+      }
       logger.error({ err }, "Failed to generate document view URL");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
     }
@@ -291,6 +321,8 @@ kycRouter.post(
         targetUserId: req.params.targetUserId as string,
         decision: parsed.data.decision,
         rejectionReason: parsed.data.rejectionReason,
+        verifiedFullName: parsed.data.verifiedFullName,
+        verifiedDocumentNumber: parsed.data.verifiedDocumentNumber,
       });
       return res.json({ tier: result.tier, status: result.status });
     } catch (err) {

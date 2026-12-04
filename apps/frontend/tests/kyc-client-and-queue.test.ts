@@ -100,5 +100,43 @@ describe("KYC submission & Ops review queue frontend guards", () => {
     expect(kycQueueSrc).toContain('options={["UNDER_REVIEW", "VERIFIED", "REJECTED"]}');
     expect(kycQueueSrc).not.toContain('"UNDER_REVIEW", "VERIFIED", "REJECTED", "PENDING"');
     expect(kycQueueSrc).toContain("disabled={busy || !selCanReview}");
+    expect(kycQueueSrc).toContain("kycDocumentBlob");
+    expect(kycQueueSrc).toContain("Correct to match card");
+
+    const viewerSrc = fs.readFileSync(
+      path.resolve(__dirname, "../src/pages/ops/components/EvidenceViewer.tsx"),
+      "utf8",
+    );
+    expect(viewerSrc).toContain("kycDocumentBlob");
+    expect(viewerSrc).toContain("viewer-compare-bar");
+    expect(viewerSrc).toContain("isUploadedKycDoc");
+  });
+
+  it("api.getKycDocumentBlob streams raw KYC file bytes with Authorization header and returns blob URL", async () => {
+    api.setToken("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzdGFmZi0xIn0.sig");
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(new Blob(["img-bytes"], { type: "image/jpeg" }), {
+        status: 200,
+        headers: { "Content-Type": "image/jpeg" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const createObjSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:kyc-doc-1");
+    const revokeObjSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const res = await api.getKycDocumentBlob("doc-123");
+    expect(res.blobUrl).toBe("blob:kyc-doc-1");
+    expect(res.contentType).toBe("image/jpeg");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("/api/v1/kyc/documents/doc-123/url?stream=1");
+    expect((init.headers as Record<string, string>).Authorization).toMatch(/^Bearer /);
+
+    res.cleanup();
+    expect(revokeObjSpy).toHaveBeenCalledWith("blob:kyc-doc-1");
+    createObjSpy.mockRestore();
+    revokeObjSpy.mockRestore();
   });
 });

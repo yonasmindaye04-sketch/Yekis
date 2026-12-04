@@ -1917,8 +1917,28 @@ export class ApiClient {
     return this.request(`/api/v1/kyc/review-queue?${searchParams.toString()}`);
   }
 
-  async reviewKyc(userId: string, decision: "VERIFIED" | "REJECTED", rejectionReason?: string): Promise<unknown> {
-    return this.request(`/api/v1/kyc/${userId}/review`, { method: "POST", body: JSON.stringify({ decision, rejectionReason }) });
+  async reviewKyc(
+    userId: string,
+    decision: "VERIFIED" | "REJECTED",
+    rejectionReason?: string,
+    corrections?: {
+      verifiedFullName?: string;
+      verifiedDocumentNumber?: string;
+    },
+  ): Promise<unknown> {
+    return this.request(`/api/v1/kyc/${userId}/review`, {
+      method: "POST",
+      body: JSON.stringify({
+        decision,
+        rejectionReason,
+        ...(corrections?.verifiedFullName
+          ? { verifiedFullName: corrections.verifiedFullName }
+          : {}),
+        ...(corrections?.verifiedDocumentNumber
+          ? { verifiedDocumentNumber: corrections.verifiedDocumentNumber }
+          : {}),
+      }),
+    });
   }
   async getKycReviewHistory(userId: string): Promise<KycReviewEvent[]> {
     return this.request(`/api/v1/kyc/${userId}/history`);
@@ -2338,6 +2358,61 @@ export class ApiClient {
 
   async getKycDocumentUrl(documentId: string): Promise<{ url: string }> {
     return this.request(`/api/v1/kyc/documents/${documentId}/url`);
+  }
+
+  async getKycDocumentBlob(
+    documentId: string,
+  ): Promise<{ blobUrl: string; contentType: string; cleanup: () => void }> {
+    const path = `/api/v1/kyc/documents/${encodeURIComponent(documentId)}/url?stream=1`;
+    const fetchWithToken = async (token: string | null) =>
+      fetch(`${API_BASE_URL}${path}`, {
+        method: "GET",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+    let response = await fetchWithToken(this.accessToken);
+    if (response.status === 401 && (await this.isReauthRequiredResponse(response))) {
+      const reauthenticated = await this.promptReauth();
+      if (reauthenticated) {
+        response = await fetchWithToken(this.accessToken);
+      } else {
+        throw new Error("Re-authentication required to view KYC documents.");
+      }
+    }
+    if (response.status === 401 && this.refreshToken && this.canRefreshAuthForPath(path)) {
+      try {
+        await this.tryRefresh();
+        response = await fetchWithToken(this.accessToken);
+      } catch {
+        // Let the error handler below report the original 401.
+      }
+    }
+    if (response.status === 401) {
+      this.handleUnauthorized(path);
+    }
+    if (!response.ok) {
+      let message = `Could not load KYC document (HTTP ${response.status}).`;
+      try {
+        const body = (await response.json()) as { message?: string; error?: string };
+        if (body.message) message = body.message;
+        else if (body.error) message = body.error;
+      } catch {
+        // Non-JSON error response; keep status message.
+      }
+      throw new Error(message);
+    }
+
+    const blob = await response.blob();
+    const contentType =
+      blob.type ||
+      response.headers.get("content-type")?.split(";")[0]?.trim() ||
+      "application/octet-stream";
+    const blobUrl = URL.createObjectURL(blob);
+    return {
+      blobUrl,
+      contentType,
+      cleanup: () => URL.revokeObjectURL(blobUrl),
+    };
   }
 
   async upgradeKycTier2(input: { tin?: string; businessRegNumber?: string }): Promise<{ tier: string; status: string }> {

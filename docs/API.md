@@ -92,8 +92,8 @@ unambiguous and safe to distinguish:
 | `POST` | `/api/v1/kyc/documents` | Authenticated | Upload one KYC document and trigger verification/review |
 | `GET` | `/api/v1/kyc/status` | Authenticated | Return tier, status, review metadata, and submitted documents |
 | `POST` | `/api/v1/kyc/upgrade-tier2` | Authenticated Tier 1 user | Submit optional TIN/business registration for Tier 2 review (held/optional for MVP) |
-| `GET` | `/api/v1/kyc/review-queue` | Staff (`kyc.review`) | Paginated submitted KYC records (excludes guest contacts and unsubmitted empty `PENDING` shells). Omit `status` for all submitted records; pass `status=UNDER_REVIEW` for the actionable queue. Supports `search` across name, Fayda number, email, phone, and UCID. Response also carries `counts: { underReview, pending }` |
-| `POST` | `/api/v1/kyc/:targetUserId/review` | Staff (`kyc.review`) | Verify or reject a submitted KYC application (`409 KYC_NOT_SUBMITTED` on unsubmitted `PENDING` or guest records) |
+| `GET` | `/api/v1/kyc/review-queue` | Staff (`kyc.review`) | Paginated submitted KYC records (excludes guest contacts and unsubmitted empty `PENDING` shells). Omit `status` for all submitted records; pass `status=UNDER_REVIEW` for the actionable queue. Supports `search` across name, Fayda number, email, phone, and UCID, and returns `submittedDateOfBirth` alongside applicant fields. Response also carries `counts: { underReview, pending }` |
+| `POST` | `/api/v1/kyc/:targetUserId/review` | Staff (`kyc.review`) | Verify or reject a submitted KYC application (`409 KYC_NOT_SUBMITTED` on unsubmitted `PENDING` or guest records); optional `verifiedFullName` / `verifiedDocumentNumber` on `VERIFIED` updates the KYC record to match the inspected ID card and records the before/after diff in `AuditLog` |
 
 `POST /documents` is `multipart/form-data` with `file`, `documentType`, `fullName`, `dateOfBirth`, and `documentNumber`. Maximum file size is 10 MB (`400 FILE_TOO_LARGE` when exceeded). In `development`, `staging`, and `production`, manual document submissions fail closed in `verifyWithFayda()` (`UNAVAILABLE`) and route to `UNDER_REVIEW` for compliance review.
 
@@ -834,7 +834,7 @@ Additional routes not in the original table:
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/kyc/documents/:documentId/url` | Staff (`kyc.review`) | Get a temporary signed URL for an identity document (evidence viewer) |
+| `GET` | `/api/v1/kyc/documents/:documentId/url` | Staff (`kyc.review`) | Get a temporary signed URL for an identity document, or pass `?stream=1` to stream raw bytes with the stored `Content-Type` directly for inline/lightbox review (`EvidenceViewer` and `KycQueue`) |
 | `GET` | `/api/v1/kyc/:userId/history` | Staff (`kyc.review`) | KYC decision history for a user |
 
 ## Finance (Staff Only)
