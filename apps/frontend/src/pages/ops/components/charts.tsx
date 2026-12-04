@@ -5,7 +5,7 @@
    (the shell renders the single floating tooltip element).
    ──────────────────────────────────────────────────────────────────────── */
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useId } from "react";
 import type { MouseEvent as RMouseEvent, ReactElement } from "react";
 import { fmt, fmtE } from "../opsApi";
 
@@ -90,6 +90,7 @@ export interface AreaChartProps {
 }
 export function AreaChart({ labels, values, color }: AreaChartProps) {
   const tip = useChartTip();
+  const rawGid = useId();
   if (values.length < 2) {
     return <div className="empty">Not enough history to plot yet.</div>;
   }
@@ -101,7 +102,7 @@ export function AreaChart({ labels, values, color }: AreaChartProps) {
   const pts = values.map((v, i) => ({ x: X(i), y: Y(v) }));
   const line = buildSmoothCurve(pts);
   const area = `${line} L${X(values.length - 1).toFixed(1)} ${H - B} L${X(0).toFixed(1)} ${H - B} Z`;
-  const gid = `ops-g${color.replace(/[^a-zA-Z0-9]/g, "")}`;
+  const gid = `ops-g-${rawGid.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const step = Math.max(1, Math.ceil(labels.length / 7));
   const grid: ReactElement[] = [];
   for (let t = 0; t <= 4; t++) {
@@ -265,8 +266,8 @@ export function Donut({
   unit?: "money" | "count";
 }) {
   const tip = useChartTip();
-  if (segs.length === 0) return <div className="empty">Nothing to split yet.</div>;
-  const total = segs.reduce((s, x) => s + x.value, 0) || 1;
+  const total = segs.reduce((s, x) => s + x.value, 0);
+  if (segs.length === 0 || total <= 0) return <div className="empty">Nothing to split yet.</div>;
   const formatVal = (v: number) =>
     unit === "count" ? v.toLocaleString() : fmtE(v);
   const formatTipVal = (v: number) =>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Megaphone, MessageSquare, Play, RefreshCw, Square, TriangleAlert } from "lucide-react";
 import { opsApi } from "../opsApi";
-import { Banner, Card, LoadingBox, OpsActionModal, PageHead, Pill, useToast } from "../components/ui";
+import { Banner, Card, ErrorBox, LoadingBox, OpsActionModal, PageHead, Pill, useToast } from "../components/ui";
 import BroadcastCenter from "./BroadcastCenter";
 
 type BotTab = "status" | "broadcasts";
@@ -63,6 +63,7 @@ export default function BotOperations() {
   const [health, setHealth] = useState<any>(null);
   const [info, setInfo] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<BotTab>("status");
@@ -70,12 +71,15 @@ export default function BotOperations() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [h, i] = await Promise.all([opsApi.botHealth(), opsApi.botInfo()]);
       setHealth(h);
       setInfo(i);
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not load bot status");
+      const msg = e instanceof Error ? e.message : "Could not load bot status";
+      setLoadError(msg);
+      toast(msg);
     } finally {
       setLoading(false);
     }
@@ -143,6 +147,7 @@ export default function BotOperations() {
               type="button"
               role="tab"
               id={`bot-tab-${entry.id}`}
+              aria-controls={`bot-panel-${entry.id}`}
               aria-selected={selected}
               tabIndex={selected ? 0 : -1}
               className="ops-tab"
@@ -164,6 +169,8 @@ export default function BotOperations() {
       >
         {loading && !health ? (
           <LoadingBox />
+        ) : loadError && !health ? (
+          <ErrorBox error={loadError} reload={() => void load()} />
         ) : (
           <>
             {(() => {

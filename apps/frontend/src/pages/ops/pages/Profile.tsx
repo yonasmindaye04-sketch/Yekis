@@ -24,8 +24,6 @@ import { api } from "../../../api/client";
 import type { SelfProfile, UpdateProfilePayload } from "../../../api/client";
 import { useOpsUi } from "../opsUiContext";
 import { Banner, Card, ErrorBox, Kv, LoadingBox, PageHead, Pill, SecTitle } from "../components/ui";
-import { Alert, AlertTitle } from "@/components/base-ui/alert";
-import { Avatar, AvatarFallback } from "@/components/base-ui/avatar";
 
 type Visibility = "PUBLIC" | "PROPOSERS" | "PRIVATE";
 
@@ -147,12 +145,12 @@ export default function ProfilePage() {
     }
 
     const payload: UpdateProfilePayload = {
-      firstName: draft.firstName.trim(),
-      lastName: draft.lastName.trim(),
       bio: draft.bio.trim(),
       isAvailableForWork: draft.isAvailableForWork,
       profileVisibility: draft.profileVisibility,
     };
+    if (draft.firstName.trim()) payload.firstName = draft.firstName.trim();
+    if (draft.lastName.trim()) payload.lastName = draft.lastName.trim();
 
     setSaving(true);
     setFieldError(null);
@@ -171,6 +169,14 @@ export default function ProfilePage() {
     }
   };
 
+  if (!account) {
+    return (
+      <ErrorBox
+        error="Your signed-in staff session could not be resolved."
+        reload={() => window.location.reload()}
+      />
+    );
+  }
   if (loading && !draft) return <LoadingBox />;
   if (error && !draft) return <ErrorBox error={error} reload={() => void load()} />;
   if (!draft) return null;
@@ -188,10 +194,10 @@ export default function ProfilePage() {
         sub="How you appear to clients, and to other staff reviewing your account"
         right={
           <div className="action-bar" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <button className="btn btn-ghost" onClick={() => void load()} disabled={saving}>
+            <button type="button" className="btn btn-ghost" onClick={() => void load()} disabled={saving}>
               <RefreshCw size={14} /> Refresh
             </button>
-            <button className="btn btn-primary" onClick={() => void save()} disabled={saving || !dirty}>
+            <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={saving || !dirty}>
               <Save size={14} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
           </div>
@@ -239,14 +245,7 @@ export default function ProfilePage() {
           <SecTitle icon={BadgeCheck}>Public details</SecTitle>
 
           {fieldError ? (
-            <Alert variant="destructive" className="flex items-center gap-2.5 mb-2.5">
-              <Avatar className="size-6 rounded-[5px] shrink-0">
-                <AvatarFallback className="bg-destructive dark:bg-destructive/60 rounded-[5px] text-white">
-                  <TriangleAlert className="size-4" />
-                </AvatarFallback>
-              </Avatar>
-              <AlertTitle>{fieldError}</AlertTitle>
-            </Alert>
+            <Banner tone="b-red" icon={TriangleAlert} strong="Invalid input:" rest={fieldError} />
           ) : null}
 
           <div className="grid g2" style={{ gap: 12 }}>
@@ -344,8 +343,13 @@ export default function ProfilePage() {
 
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
             <button
+              type="button"
               className="btn btn-ghost"
-              onClick={() => profile && setDraft(toDraft(profile))}
+              onClick={() => {
+                if (profile) setDraft(toDraft(profile));
+                setFieldError(null);
+                setSaved(false);
+              }}
               disabled={saving || !dirty}
             >
               Discard

@@ -189,16 +189,27 @@ export async function refreshFeaturedCarousel() {
   }
 }
 
+export class FeaturedTargetNotFoundError extends Error {}
+
 export async function pinUser(
   staffId: string,
-  userId: string,
+  userIdentifier: string,
   category: string,
   notes?: string,
 ) {
+  const trimmed = userIdentifier.trim();
+  const target = await prisma.user.findFirst({
+    where: { OR: [{ id: trimmed }, { ucid: trimmed }] },
+    select: { id: true },
+  });
+  if (!target) {
+    throw new FeaturedTargetNotFoundError("User not found for id or UCID");
+  }
+
   try {
     await prisma.featuredLog.create({
       data: {
-        userId,
+        userId: target.id,
         reason: "STAFF_PINNED",
         pinnedByStaffId: staffId,
         category: category as any,
@@ -211,7 +222,7 @@ export async function pinUser(
     await recordAuditEvent({
       eventType: "PIN_FEATURED_USER",
       entityType: "User",
-      entityId: userId,
+      entityId: target.id,
       userId: staffId,
       metadata: { category, notes },
     });

@@ -52,12 +52,12 @@ function clearingAccountLabel(provider: string): string {
   return "Legacy CHAPA (Discontinued)";
 }
 
-export default function Reconciliation() {
+export default function Reconciliation({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
 
   const [recStatus, setRecStatus] = useState("");
   const [provider, setProvider] = useState("");
-  const [selId, setSelId] = useState<string | null>(null);
+  const [selId, setSelId] = useState<string | null>(focusId ?? null);
 
   const list = useListPage<ReconRow>(
     (p) => opsListApi.reconciliation({ ...p, recStatus, provider }),
@@ -67,12 +67,22 @@ export default function Reconciliation() {
   const { rows, total, page, pages, loading, error, search, setSearch, setPage, reload } = list;
 
   useEffect(() => {
+    if (!focusId) return;
+    setSelId(focusId);
+    if (rows.length > 0 && !rows.some((r) => r.id === focusId) && (recStatus || provider)) {
+      setRecStatus("");
+      setProvider("");
+    }
+  }, [focusId, rows, recStatus, provider]);
+
+  useEffect(() => {
+    if (focusId && rows.some((r) => r.id === focusId)) return;
     if (rows.length > 0 && (!selId || !rows.some((r) => r.id === selId))) {
       setSelId(rows[0].id);
     } else if (rows.length === 0) {
       setSelId(null);
     }
-  }, [rows, selId]);
+  }, [rows, selId, focusId]);
 
   const sel = useMemo(() => rows.find((r) => r.id === selId) ?? null, [rows, selId]);
 
@@ -154,7 +164,7 @@ export default function Reconciliation() {
               downloadCsv(
                 `yekis-reconciliation-page-${page}`,
                 toCsv(
-                  ["Recon ID", "Provider TX ID", "Provider", "Internal Minor", "Escrow State", "Recon Status", "Difference Minor"],
+                  ["Recon ID", "Provider TX ID", "Provider", "Provider Amount Minor", "Escrow State", "Recon Status", "Difference Minor"],
                   rows.map((r) => [
                     r.id,
                     r.txId,
@@ -162,7 +172,7 @@ export default function Reconciliation() {
                     r.amt,
                     r.esc,
                     r.rec,
-                    r.diff ?? 0,
+                    r.diff ?? "",
                   ]),
                 ),
               )
@@ -221,6 +231,7 @@ export default function Reconciliation() {
         <div className="f-search">
           <Search size={15} />
           <input
+            aria-label="Search reconciliation records by provider transaction ID"
             placeholder="Search provider transaction ID…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -274,7 +285,9 @@ export default function Reconciliation() {
                   <div className="qi-foot">
                     <Rail p={r.provider} />
                     <span>·</span>
-                    {r.diff ? (
+                    {r.diff == null ? (
+                      <span style={{ color: "var(--ops-text-3)", fontWeight: 600 }}>Awaiting verification</span>
+                    ) : r.diff !== 0 ? (
                       <span className="mono" style={{ color: "var(--ops-red)", fontWeight: 700 }}>
                         Diff: {r.diff > 0 ? `+${fmt(r.diff)}` : fmt(r.diff)}
                       </span>
@@ -335,12 +348,16 @@ export default function Reconciliation() {
                 </div>
 
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button className="btn btn-ghost btn-sm" onClick={() => ui.navigate("ledger")}>
-                    <ExternalLink size={13} /> Double-Entry Ledger
-                  </button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => ui.navigate("payments")}>
-                    <ExternalLink size={13} /> Inbound Payments
-                  </button>
+                  {ui.can("ledger") ? (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => ui.navigate("ledger")}>
+                      <ExternalLink size={13} /> Double-Entry Ledger
+                    </button>
+                  ) : null}
+                  {ui.can("payments") ? (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => ui.navigate("payments")}>
+                      <ExternalLink size={13} /> Inbound Payments
+                    </button>
+                  ) : null}
                 </div>
               </div>
 
@@ -429,7 +446,7 @@ export default function Reconciliation() {
                   Settlement Manifest & Ledger Proof (Click to Inspect)
                 </div>
                 <div className="doc-tiles">
-                  <div className="doc-tile" onClick={() => openReconEvidence(0)}>
+                  <button type="button" className="doc-tile" onClick={() => openReconEvidence(0)}>
                     <div className="dt-ico">
                       <FileText size={20} />
                     </div>
@@ -437,8 +454,8 @@ export default function Reconciliation() {
                     <div className="dt-tag">
                       <Eye size={10} /> Inspect
                     </div>
-                  </div>
-                  <div className="doc-tile" onClick={() => openReconEvidence(1)}>
+                  </button>
+                  <button type="button" className="doc-tile" onClick={() => openReconEvidence(1)}>
                     <div className="dt-ico">
                       <FileText size={20} />
                     </div>
@@ -446,7 +463,7 @@ export default function Reconciliation() {
                     <div className="dt-tag">
                       <Eye size={10} /> Inspect
                     </div>
-                  </div>
+                  </button>
                 </div>
               </div>
 
@@ -472,35 +489,41 @@ export default function Reconciliation() {
                       downloadCsv(
                         `recon-${sel.txId}`,
                         toCsv(
-                          ["Recon ID", "Provider TX ID", "Provider", "Internal Minor", "Diff Minor", "Escrow State", "Status"],
-                          [[sel.id, sel.txId, sel.provider, sel.amt, sel.diff ?? 0, sel.esc, sel.rec]],
+                          ["Recon ID", "Provider TX ID", "Provider", "Provider Amount Minor", "Diff Minor", "Escrow State", "Status"],
+                          [[sel.id, sel.txId, sel.provider, sel.amt, sel.diff ?? "", sel.esc, sel.rec]],
                         ),
                       )
                     }
                   >
                     <Download size={14} /> Export Exception CSV
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => ui.navigate("ledger")}
-                  >
-                    <BookOpen size={14} /> Inspect Ledger Journal
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => ui.navigate("escrow")}
-                  >
-                    <ExternalLink size={14} /> Hold / Inspect Escrow
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => ui.navigate("payments")}
-                  >
-                    <ExternalLink size={14} /> Inbound Payments
-                  </button>
+                  {ui.can("ledger") ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => ui.navigate("ledger")}
+                    >
+                      <BookOpen size={14} /> Inspect Ledger Journal
+                    </button>
+                  ) : null}
+                  {ui.can("escrow") ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => ui.navigate("escrow")}
+                    >
+                      <ExternalLink size={14} /> Hold / Inspect Escrow
+                    </button>
+                  ) : null}
+                  {ui.can("payments") ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => ui.navigate("payments")}
+                    >
+                      <ExternalLink size={14} /> Inbound Payments
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </Card>

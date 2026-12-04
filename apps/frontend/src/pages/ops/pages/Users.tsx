@@ -19,6 +19,7 @@ import {
 import { dt, fmt, opsApi, opsListApi, withUserDetail } from "../opsApi";
 import { useListPage } from "../opsList";
 import { USER_ROLES } from "../opsConst";
+import { useOpsUi } from "../opsUiContext";
 import type { User } from "../opsTypes";
 import {
   Card,
@@ -35,10 +36,11 @@ import {
   Button,
 } from "../components/ui";
 
-export default function UsersPage() {
+export default function UsersPage({ focusId }: { focusId?: string }) {
+  const ui = useOpsUi();
   const toast = useToast();
   const [role, setRole] = useState("");
-  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(focusId ?? null);
 
   const list = useListPage<User>(
     (p) => opsListApi.users({ ...p, role }),
@@ -53,6 +55,7 @@ export default function UsersPage() {
   const [detailRaw, setDetailRaw] = useState<Awaited<ReturnType<typeof opsApi.userDetail>> | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
   const [detailErr, setDetailErr] = useState<string | null>(null);
+  const [modBusy, setModBusy] = useState(false);
   const [suspendPromptOpen, setSuspendPromptOpen] = useState(false);
   const [suspendReason, setSuspendReason] = useState("");
   const rowsRef = useRef(rows);
@@ -113,13 +116,26 @@ export default function UsersPage() {
     setSuspendReason("");
   }, []);
 
+  useEffect(() => {
+    if (!focusId) return;
+    if (detailIdRef.current !== focusId || !detail) {
+      void openDetail(focusId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId, openDetail]);
+
+  const canSuspend = !ui.account || ui.hasPermission("users.suspend");
+  const canForceKyc = !ui.account || ui.hasPermission("kyc.review");
+
   const moderate = async (u: User, action: "suspend" | "unsuspend" | "rereview") => {
+    if (modBusy) return;
+    if (action === "suspend" && suspendReason.trim().length < 5) {
+      toast("A reason of at least 5 characters is required.");
+      return;
+    }
+    setModBusy(true);
     try {
       if (action === "suspend") {
-        if (suspendReason.trim().length < 5) {
-          toast("A reason of at least 5 characters is required.");
-          return;
-        }
         await opsApi.suspendUser(u.id, suspendReason.trim());
         setSuspendPromptOpen(false);
         setSuspendReason("");
@@ -141,29 +157,38 @@ export default function UsersPage() {
       if (detailIdRef.current === u.id) await openDetail(u.id);
     } catch (e) {
       toast(e instanceof Error ? e.message : "Action failed");
+    } finally {
+      setModBusy(false);
     }
   };
 
-  if (loading && rows.length === 0) return <LoadingBox />;
-  if (error && rows.length === 0) return <ErrorBox error={error} reload={reload} />;
-
   if (detailId) {
-    if (detailBusy && !detail) return <LoadingBox />;
+    if (detailBusy && !detail) {
+      return (
+        <div className="fade">
+          <button type="button" className="back-link" onClick={closeDetail}>
+            <ChevronLeft size={15} /> Back to users
+          </button>
+          <LoadingBox />
+        </div>
+      );
+    }
     if (detailErr)
       return (
         <div className="fade">
-          <button className="back-link" onClick={closeDetail}>
+          <button type="button" className="back-link" onClick={closeDetail}>
             <ChevronLeft size={15} /> Back to users
           </button>
           <ErrorBox error={detailErr} reload={() => void openDetail(detailId)} />
         </div>
       );
-    if (!detail) return <LoadingBox />;
+    if (!detail) return null;
     const recentConversations = detailRaw?.recentConversations ?? [];
     const recentAudit = detailRaw?.recentAudit ?? [];
+    const isStaffAccount = Boolean(detail.staffRole);
     return (
       <div className="fade">
-        <button className="back-link" onClick={closeDetail}>
+        <button type="button" className="back-link" onClick={closeDetail}>
           <ChevronLeft size={15} /> Back to users
         </button>
         <Card className="card-pad">
@@ -175,11 +200,14 @@ export default function UsersPage() {
               <div>
                 <div style={{ fontSize: 10.5, fontWeight: 800, color: "var(--ops-text-3)", textTransform: "uppercase", letterSpacing: ".08em" }}>User Profile</div>
                 <h2 style={{ fontSize: 20, margin: "3px 0 2px", letterSpacing: "-.02em", fontWeight: 800 }}>{detail.name.trim() || detail.email}</h2>
-                <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>{detail.email} · {detail.phone} · <span className="mono">{detail.ucid}</span></div>
+                <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
+                  {detail.email} · {detail.phone} · UCID <span className="mono">{detail.ucid}</span> · ID <span className="mono">{detail.id}</span>
+                </div>
               </div>
             </div>
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <Pill s={detail.role} />
+              {detail.staffRole ? <Pill s={detail.staffRole} /> : null}
               {detail.suspended ? <Pill s="SUSPENDED" /> : null}
             </div>
           </div>
@@ -206,31 +234,76 @@ export default function UsersPage() {
           <div className="sec-title" style={{ marginTop: 22 }}>Moderation</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             {detail.suspended ? (
-              <Button size="sm" onClick={() => void moderate(detail, "unsuspend")}>
+              <Button
+                size="sm"
+                disabled={modBusy || !canSuspend || isStaffAccount}
+                title={
+                  isStaffAccount
+                    ? "Manage staff account status in Staff & Roles"
+                    : !canSuspend
+                      ? "Requires users.suspend permission"
+                      : undefined
+                }
+                onClick={() => void moderate(detail, "unsuspend")}
+              >
                 <UserCheck size={13} /> Reinstate account
               </Button>
             ) : (
-              <Button variant="destructive" size="sm" onClick={() => setSuspendPromptOpen((v) => !v)}>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={modBusy || !canSuspend || isStaffAccount}
+                title={
+                  isStaffAccount
+                    ? "Staff accounts must be suspended from Staff & Roles"
+                    : !canSuspend
+                      ? "Requires users.suspend permission"
+                      : undefined
+                }
+                onClick={() => setSuspendPromptOpen((v) => !v)}
+              >
                 <UserX size={13} /> Suspend account
               </Button>
             )}
-            <Button variant="outline" size="sm" onClick={() => void moderate(detail, "rereview")}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={modBusy || !canForceKyc}
+              title={!canForceKyc ? "Requires kyc.review permission" : undefined}
+              onClick={() => void moderate(detail, "rereview")}
+            >
               <ShieldAlert size={13} /> Force KYC re-review
             </Button>
           </div>
-          {suspendPromptOpen && !detail.suspended ? (
+          {suspendPromptOpen && !detail.suspended && !isStaffAccount ? (
             <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", maxWidth: 560 }}>
+              <label htmlFor="user-suspend-reason" className="sr-only">
+                Suspension reason
+              </label>
               <input
+                id="user-suspend-reason"
                 className="inp"
                 style={{ flex: 1, minWidth: 240 }}
+                maxLength={500}
+                disabled={modBusy}
                 placeholder={`Suspension reason for ${detail.email} (min 5 chars)…`}
                 value={suspendReason}
                 onChange={(e) => setSuspendReason(e.target.value)}
               />
-              <Button variant="destructive" size="sm" onClick={() => void moderate(detail, "suspend")}>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={modBusy}
+                onClick={() => void moderate(detail, "suspend")}
+              >
                 Confirm Suspend
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => { setSuspendPromptOpen(false); setSuspendReason(""); }}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={modBusy}
+                onClick={() => { setSuspendPromptOpen(false); setSuspendReason(""); }}
+              >
                 Cancel
               </Button>
             </div>
@@ -263,6 +336,7 @@ export default function UsersPage() {
         <div className="f-search">
           <Search size={15} />
           <input
+            aria-label="Search users by email, phone, name or UCID"
             placeholder="Search email, phone, name or UCID…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -273,26 +347,43 @@ export default function UsersPage() {
           <RefreshCw size={14} /> Refresh
         </Button>
       </div>
-      <OpsTable
-        heads={["User", "Contact", "Role", "KYC", "Status", "Joined", ""]}
-        foot={<Pager page={page} pages={pages} total={total} onPage={setPage} unit="accounts" />}
-      >
-        {rows.length === 0 ? (
-          <tr><td colSpan={7}><Empty icon={UsersIcon}>No users match this search.</Empty></td></tr>
-        ) : (
-          rows.map((u) => (
-            <tr key={u.id} className="clickable" onClick={() => void openDetail(u.id)}>
-              <td><div className="cell-main">{u.name.trim() || u.email}</div><div className="cell-sub mono">{u.ucid}</div></td>
-              <td><div style={{ fontSize: 12.5 }}>{u.email}</div><div className="cell-sub">{u.phone}</div></td>
-              <td><Pill s={u.role} /></td>
-              <td><Pill s={u.kyc} /></td>
-              <td><Pill s={u.suspended ? "SUSPENDED" : "ACTIVE"} /></td>
-              <td style={{ color: "var(--ops-text-2)" }}>{dt(u.created)}</td>
-              <td style={{ color: "var(--ops-text-3)" }}><ChevronRight size={15} /></td>
-            </tr>
-          ))
-        )}
-      </OpsTable>
+      {error && rows.length === 0 ? (
+        <ErrorBox error={error} reload={reload} />
+      ) : loading && rows.length === 0 ? (
+        <LoadingBox />
+      ) : (
+        <OpsTable
+          heads={["User", "Contact", "Role", "KYC", "Status", "Joined", ""]}
+          foot={<Pager page={page} pages={pages} total={total} onPage={setPage} unit="accounts" />}
+        >
+          {rows.length === 0 ? (
+            <tr><td colSpan={7}><Empty icon={UsersIcon}>No users match this search.</Empty></td></tr>
+          ) : (
+            rows.map((u) => (
+              <tr
+                key={u.id}
+                className="clickable"
+                tabIndex={0}
+                onClick={() => void openDetail(u.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    void openDetail(u.id);
+                  }
+                }}
+              >
+                <td><div className="cell-main">{u.name.trim() || u.email}</div><div className="cell-sub mono">{u.ucid}</div></td>
+                <td><div style={{ fontSize: 12.5 }}>{u.email}</div><div className="cell-sub">{u.phone}</div></td>
+                <td><Pill s={u.role} /></td>
+                <td><Pill s={u.kyc} /></td>
+                <td><Pill s={u.suspended ? "SUSPENDED" : "ACTIVE"} /></td>
+                <td style={{ color: "var(--ops-text-2)" }}>{dt(u.created)}</td>
+                <td style={{ color: "var(--ops-text-3)" }}><ChevronRight size={15} /></td>
+              </tr>
+            ))
+          )}
+        </OpsTable>
+      )}
     </div>
   );
 }

@@ -230,4 +230,61 @@ describe("KYC review queue integrity & manual submission routing", () => {
     expect(approveRes.status).toBe(200);
     expect(approveRes.body).toEqual({ tier: "TIER_1", status: "VERIFIED" });
   });
+
+  it("auto-creates missing KycRecord on submitKycDocument for an existing user and surfaces it in admin review queue", async () => {
+    const [legacyUser, admin] = await Promise.all([
+      prisma.user.create({
+        data: {
+          email: `kyc-no-record-${STAMP}@test.et`,
+          phone: `+25194${String(STAMP).slice(-7)}8`,
+          passwordHash: "hash",
+          role: "FREELANCER",
+          wallet: { create: { balanceMinor: 0 } },
+        },
+      }),
+      prisma.user.create({
+        data: {
+          email: `kyc-admin3-${STAMP}@test.et`,
+          phone: `+25194${String(STAMP).slice(-7)}9`,
+          passwordHash: "hash",
+          role: "CLIENT",
+          staffRole: "COMPLIANCE_ADMIN",
+          wallet: { create: { balanceMinor: 0 } },
+        },
+      }),
+    ]);
+
+    cleanupUserIds.push(legacyUser.id, admin.id);
+    vi.spyOn(objectStore, "uploadKycDocument").mockResolvedValue(
+      `kyc-documents/${legacyUser.id}/NATIONAL_ID/mock-key.png`,
+    );
+    (env as Record<string, unknown>).NODE_ENV = "staging";
+
+    const userTokens = await createAuthTokens(legacyUser, ["pwd"]);
+    const adminTokens = await createAuthTokens(admin, ["pwd"]);
+
+    const uploadRes = await request(app)
+      .post("/api/v1/kyc/documents")
+      .set("Authorization", `Bearer ${userTokens.accessToken}`)
+      .field("documentType", "NATIONAL_ID")
+      .field("fullName", "Dawit Bekele")
+      .field("dateOfBirth", "1994-07-20")
+      .field("documentNumber", `FIN-NOREQ-${STAMP}`)
+      .attach("file", Buffer.from("fake-id-image"), {
+        filename: "fayda-id.png",
+        contentType: "image/png",
+      });
+
+    expect(uploadRes.status).toBe(201);
+    expect(uploadRes.body).toEqual({ tier: "TIER_1", status: "UNDER_REVIEW" });
+
+    const queueRes = await request(app)
+      .get(
+        `/api/v1/kyc/review-queue?status=UNDER_REVIEW&search=${encodeURIComponent(`FIN-NOREQ-${STAMP}`)}`,
+      )
+      .set("Authorization", `Bearer ${adminTokens.accessToken}`);
+    expect(queueRes.status).toBe(200);
+    expect(queueRes.body.items).toHaveLength(1);
+    expect(queueRes.body.items[0].userId).toBe(legacyUser.id);
+  });
 });

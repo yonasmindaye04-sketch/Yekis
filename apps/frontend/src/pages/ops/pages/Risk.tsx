@@ -5,7 +5,7 @@
    POST /tms/:flagId/file-str · /tms/:flagId/dismiss · /tms/users/:userId/lift-hold
    ──────────────────────────────────────────────────────────────────────── */
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   RefreshCw,
   Search,
@@ -41,12 +41,12 @@ type RiskDialogState =
   | { kind: "lift"; flag: RiskFlag }
   | null;
 
-export default function Risk() {
+export default function Risk({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
   const toast = useToast();
   const [flagType, setFlagType] = useState("");
   const [status, setStatus] = useState("PENDING_REVIEW");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(focusId ?? null);
   const [dialog, setDialog] = useState<RiskDialogState>(null);
   const [busy, setBusy] = useState(false);
 
@@ -56,6 +56,15 @@ export default function Risk() {
     [flagType, status],
   );
   const { rows, total, page, pages, loading, error, search, setSearch, setPage, reload } = list;
+
+  useEffect(() => {
+    if (!focusId) return;
+    setOpenId(focusId);
+    if (rows.length > 0 && !rows.some((r) => r.id === focusId) && (status !== "" || flagType !== "")) {
+      setStatus("");
+      setFlagType("");
+    }
+  }, [focusId, rows, status, flagType]);
 
   const handleConfirm = async ({
     values,
@@ -157,6 +166,7 @@ export default function Risk() {
         <div className="f-search">
           <Search size={15} />
           <input
+            aria-label="Search risk flags by user email, phone or UCID"
             placeholder="Search by user email, phone or UCID…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -256,12 +266,20 @@ export default function Risk() {
                           <Kv k="Flags on this user" v={String(f.user.flagCount)} />
                           <Kv k="STR reference" v={f.strRef ?? "—"} />
                           <Kv k="KYC tier" v={f.user.kycTier ?? "—"} />
-                          <Kv k="KYC status" v={f.user.kycStatus ?? "—"} />
+                          <Kv k="Phone / KYC" v={f.user.phone ? `${f.user.phone} · ${f.user.kycStatus ?? "—"}` : f.user.kycStatus ?? "—"} />
                         </div>
+                        {f.reviewNotes ? (
+                          <div className="kv" style={{ marginTop: 10 }}>
+                            <div className="kv-k">Compliance Review Notes</div>
+                            <div className="kv-v" style={{ fontSize: 12.5 }}>{f.reviewNotes}</div>
+                          </div>
+                        ) : null}
                         <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
                           <button
                             type="button"
                             className="btn btn-red btn-sm"
+                            disabled={f.status !== "OPEN"}
+                            title={f.status !== "OPEN" ? "STR can only be filed on OPEN flags" : undefined}
                             onClick={() => setDialog({ kind: "str", flag: f })}
                           >
                             <TriangleAlert size={13} /> File STR
@@ -269,6 +287,8 @@ export default function Risk() {
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
+                            disabled={f.status === "RESOLVED"}
+                            title={f.status === "RESOLVED" ? "Flag is already resolved" : undefined}
                             onClick={() => setDialog({ kind: "dismiss", flag: f })}
                           >
                             Dismiss flag

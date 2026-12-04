@@ -24,6 +24,7 @@ import type { DisputeItem, DisputeOutcome, DisputeSplitPreview } from "../opsTyp
 import {
   Banner,
   Card,
+  ConfirmActionModal,
   Empty,
   ErrorBox,
   FilterSelect,
@@ -39,9 +40,6 @@ import {
   useToast,
   Button,
 } from "../components/ui";
-import { TbFileAlert } from "react-icons/tb";
-import { Alert, AlertTitle } from "@/components/base-ui/alert";
-import { Avatar, AvatarFallback } from "@/components/base-ui/avatar";
 import { useOpsUi } from "../opsUiContext";
 
 const OUTCOMES: { id: DisputeOutcome; label: string }[] = [
@@ -61,6 +59,8 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
   const [rec, setRec] = useState("");
   const [busy, setBusy] = useState(false);
   const [evidenceModalOpen, setEvidenceModalOpen] = useState(false);
+  const [confirmResolveOpen, setConfirmResolveOpen] = useState(false);
+  const [awardModalOpen, setAwardModalOpen] = useState(false);
   const [splitPreview, setSplitPreview] = useState<DisputeSplitPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -83,6 +83,17 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
       ? rows.filter((d) => d.sla?.breached ?? d.slaH < 0)
       : rows;
   const sel = visibleRows.find((d) => d.id === selId) ?? rows.find((d) => d.id === selId) ?? null;
+
+  useEffect(() => {
+    if (!focusId) return;
+    setSelId(focusId);
+    setOutcome("");
+    setRec("");
+    if (rows.length > 0 && !rows.some((d) => d.id === focusId) && stage !== "") {
+      setStage("");
+      setKpiFilter("ALL");
+    }
+  }, [focusId, rows, stage]);
 
   useEffect(() => {
     if (!sel || !outcome) {
@@ -129,10 +140,10 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
         if (ui.viewerOpen || ui.paletteOpen || isTyping() || !visibleRows.length) return;
         const idx = visibleRows.findIndex((d) => d.id === selId);
         if (e.key === "ArrowDown" && idx >= 0 && idx < visibleRows.length - 1) {
-          e.preventDefault(); setSelId(visibleRows[idx + 1].id); setOutcome("");
+          e.preventDefault(); setSelId(visibleRows[idx + 1].id); setOutcome(""); setRec("");
         }
         if (e.key === "ArrowUp" && idx > 0) {
-          e.preventDefault(); setSelId(visibleRows[idx - 1].id); setOutcome("");
+          e.preventDefault(); setSelId(visibleRows[idx - 1].id); setOutcome(""); setRec("");
         }
       },
       [visibleRows, selId, ui.viewerOpen, ui.paletteOpen],
@@ -152,6 +163,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
         recommendation: rec.trim(),
       });
       toast(`Dispute resolved — ${outcome.replace(/_/g, " ").toLowerCase()}.`);
+      setConfirmResolveOpen(false);
       setSelId(null); setOutcome(""); setRec("");
       reload();
       ui.refreshBadges();
@@ -162,23 +174,40 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
     }
   };
 
+  const awardArbitration = async ({ values }: { values: Record<string, string> }) => {
+    if (!sel || !outcome || !rec.trim()) {
+      toast("Select an outcome and write the recommendation.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await opsApi.awardDispute(sel.id, {
+        awardReferenceNumber: values.awardReferenceNumber,
+        outcome,
+        recommendation: rec.trim(),
+        split:
+          outcome === "PARTIAL_SPLIT"
+            ? (splitPreview?.freelancerGrossMinor ?? Math.round((sel.amt * split) / 100))
+            : undefined,
+      });
+      toast(`Arbitration award recorded — ${outcome.replace(/_/g, " ").toLowerCase()}.`);
+      setAwardModalOpen(false);
+      setSelId(null); setOutcome(""); setRec("");
+      reload();
+      ui.refreshBadges();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Arbitration award failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   /* Non-terminal case actions. Each maps to a real backend route; the UI
      disables transitions that do not apply to the active stage and the server
-     enforces the same stage & disputes.mediate rules. */
-  const staffRole = ui.account?.staffRole ?? "";
+     enforces the same stage & permission rules. */
   const hasAccount = Boolean(ui.account);
-  const canMediate =
-    !hasAccount ||
-    [
-      "SUPER_ADMIN",
-      "ADMIN",
-      "DISPUTE_MEDIATOR",
-      "COMPLIANCE_ADMIN",
-      "COMPLIANCE_OFFICER",
-    ].includes(staffRole);
-  const canResolve =
-    !hasAccount ||
-    ["SUPER_ADMIN", "ADMIN", "DISPUTE_MEDIATOR"].includes(staffRole);
+  const canMediate = !hasAccount || ui.hasPermission("disputes.mediate");
+  const canResolve = !hasAccount || ui.hasPermission("disputes.resolve");
 
   const workflow = async (kind: "claim" | "escalate" | "arbitration") => {
     if (!sel) return;
@@ -221,6 +250,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
       );
       setEvidenceModalOpen(false);
       reload();
+      ui.refreshBadges();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Action failed");
       setEvidenceModalOpen(false);
@@ -282,21 +312,21 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
         />
         <Kv
           k="SLA breached"
-          v={String(rows.filter((d) => d.slaH < 0).length)}
-          warn={rows.some((d) => d.slaH < 0)}
+          v={String(rows.filter((d) => d.sla?.breached ?? d.slaH < 0).length)}
+          warn={rows.some((d) => d.sla?.breached ?? d.slaH < 0)}
           active={kpiFilter === "BREACHED"}
           title="Filter to SLA-breached disputes"
           onClick={() => {
             const next = kpiFilter === "BREACHED" ? "ALL" : "BREACHED";
             setKpiFilter(next);
-            const firstBreached = rows.find((d) => d.slaH < 0);
+            const firstBreached = rows.find((d) => d.sla?.breached ?? d.slaH < 0);
             if (next === "BREACHED" && firstBreached) {
               setSelId(firstBreached.id);
             }
           }}
         />
       </div>
-      {rows.some((d) => d.slaH < 0) ? (
+      {rows.some((d) => d.sla?.breached ?? d.slaH < 0) ? (
         <Banner tone="b-red" icon={Clock} strong="SLA breach detected." rest="At least one dispute exceeded its mediation deadline — resolve it first." />
       ) : null}
 
@@ -304,6 +334,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
         <div className="f-search">
           <Search size={15} />
           <input
+            aria-label="Search disputes by client or freelancer email"
             placeholder="Search by client or freelancer email…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -332,6 +363,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
             visibleRows.map((d) => (
               <button
                 key={d.id}
+                type="button"
                 className={`q-card ${selId === d.id ? "selected" : ""}`}
                 onClick={() => { setSelId(d.id); setOutcome(""); setRec(""); }}
               >
@@ -362,6 +394,14 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
               <div className="qd-meta">
                 Dispute category: <b style={{ color: "var(--ops-text)" }}>{sel.cat.replace(/_/g, " ")}</b> ·{" "}
                 <Pill s={sel.stage} /> · opened {dt(sel.created)}
+                {sel.clientEmail || sel.freelancerEmail ? (
+                  <>
+                    <br />
+                    <span className="mono" style={{ fontSize: 12 }}>
+                      Client: {sel.clientEmail ?? "—"} · Freelancer: {sel.freelancerEmail ?? "—"}
+                    </span>
+                  </>
+                ) : null}
               </div>
             </div>
             <div className="qd-body">
@@ -408,10 +448,11 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                                   },
                                   {
                                     label: "SLA Status",
-                                    value:
-                                      sel.slaH < 0
-                                        ? `Breached ${Math.abs(sel.slaH)}h ago`
-                                        : `Due in ${sel.slaH}h`,
+                                    value: !Number.isFinite(sel.slaH)
+                                      ? "No SLA deadline"
+                                      : sel.slaH < 0
+                                        ? `Breached ${Math.round(Math.abs(sel.slaH))}h ago`
+                                        : `Due in ${Math.round(sel.slaH)}h`,
                                   },
                                 ],
                               },
@@ -424,14 +465,12 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                       </button>
                     </div>
                   ) : (
-                    <Alert variant="destructive" className="flex items-center gap-2.5">
-                      <Avatar className="size-6 rounded-[5px] shrink-0">
-                        <AvatarFallback className="bg-destructive dark:bg-destructive/60 rounded-[5px] text-white">
-                          <TbFileAlert className="size-4" />
-                        </AvatarFallback>
-                      </Avatar>
-                      <AlertTitle>No deliverable file or link was formally attached to this milestone.</AlertTitle>
-                    </Alert>
+                    <Banner
+                      tone="b-amber"
+                      icon={FileText}
+                      strong="No deliverable attached."
+                      rest="No deliverable file or link was formally attached to this milestone."
+                    />
                   )}
                 </div>
                 <div>
@@ -511,7 +550,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                   {previewLoading ? (
                     <div className="kbd-hint">Calculating authoritative split on server…</div>
                   ) : previewError ? (
-                    <div className="kbd-hint" style={{ color: "var(--color-danger, #dc2626)" }}>
+                    <div className="kbd-hint" style={{ color: "var(--ops-red)" }}>
                       {previewError}
                     </div>
                   ) : splitPreview ? (
@@ -519,33 +558,56 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                       <div className="calc-row"><span>Client receives (refund)</span><b>{fmt2(cRefund)}</b></div>
                       <div className="calc-row"><span>Freelancer gross allocation</span><b>{fmt2(fGross)}</b></div>
                       <div className="calc-row sub"><span>− Platform &amp; rail fee ({feePctLabel}%)</span><span>{fmt2(fee)}</span></div>
-                      <div className="calc-row sub"><span>− Withholding tax (deferred / 0%)</span><span>{fmt2(wh)}</span></div>
+                      <div className="calc-row sub"><span>− Withholding tax ({wh > 0 ? "WHT applied" : "deferred / 0%"})</span><span>{fmt2(wh)}</span></div>
                       <div className="calc-row total"><span>Freelancer net receivable</span><b style={{ color: "var(--ops-green)" }}>{fmt2(net)}</b></div>
                     </>
                   ) : null}
                 </div>
               ) : null}
-              <label className="lbl" style={{ marginTop: 10 }}>Mediator recommendation &amp; rationale</label>
+              <label htmlFor="dispute-recommendation" className="lbl" style={{ marginTop: 10 }}>
+                Mediator recommendation &amp; rationale
+              </label>
               <textarea
+                id="dispute-recommendation"
                 className="inp-t"
                 placeholder="Explain the reason for this decision. This will be visible to both parties."
                 value={rec}
                 onChange={(e) => setRec(e.target.value)}
               />
               <div style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                <Button
-                  disabled={!outcome || busy || !canResolve || sel.stage === "RESOLVED"}
-                  title={!canResolve ? "Resolving disputes requires DISPUTE_MEDIATOR or SUPER_ADMIN permission" : undefined}
-                  onClick={() => void resolve()}
-                >
-                  Confirm Final Resolution
-                </Button>
+                {sel.stage === "STAGE_4_ARBITRATION" ? (
+                  <Button
+                    disabled={!outcome || !rec.trim() || busy || !canResolve || previewLoading}
+                    title={!canResolve ? "Recording arbitration awards requires disputes.resolve permission" : undefined}
+                    onClick={() => setAwardModalOpen(true)}
+                  >
+                    Record Arbitration Award
+                  </Button>
+                ) : (
+                  <Button
+                    disabled={!outcome || !rec.trim() || busy || !canResolve || sel.stage !== "STAGE_3_MEDIATION"}
+                    title={
+                      !canResolve
+                        ? "Resolving disputes requires disputes.resolve permission"
+                        : sel.stage !== "STAGE_3_MEDIATION"
+                          ? `Final mediation resolution applies only in Stage 3 Mediation (current: ${sel.stage})`
+                          : undefined
+                    }
+                    onClick={() => setConfirmResolveOpen(true)}
+                  >
+                    Confirm Final Resolution
+                  </Button>
+                )}
                 <span className="kbd-hint">
                   {!canResolve
-                    ? "View/mediation role only — final financial resolution requires DISPUTE_MEDIATOR or SUPER_ADMIN."
-                    : outcome
-                      ? `Outcome: ${outcome.replace(/_/g, " ")}`
-                      : "Select an outcome to preview the settlement math"}
+                    ? "View/mediation role only — final financial resolution requires disputes.resolve."
+                    : sel.stage === "RESOLVED"
+                      ? "Dispute is already resolved."
+                      : sel.stage === "STAGE_1_NEGOTIATION" || sel.stage === "STAGE_2_EVIDENCE"
+                        ? `Current stage is ${sel.stage.replace(/_/g, " ")}. Advance to Stage 3 Mediation to settle.`
+                        : outcome
+                          ? `Outcome: ${outcome.replace(/_/g, " ")}`
+                          : "Select an outcome to preview the settlement math"}
                 </span>
               </div>
 
@@ -661,6 +723,56 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
         }}
         onConfirm={submitEvidenceNote}
         onCancel={() => !busy && setEvidenceModalOpen(false)}
+      />
+
+      <ConfirmActionModal
+        open={confirmResolveOpen}
+        title="Confirm Dispute Mediation Resolution"
+        description={
+          sel
+            ? `Apply financial settlement (${outcome ? outcome.replace(/_/g, " ") : ""}) to "${sel.ms}" on "${sel.job}".`
+            : undefined
+        }
+        amountEtb={sel ? fmt2(sel.amt) : undefined}
+        summaryRows={
+          sel
+            ? [
+                { label: "Freelancer Net Receivable", value: fmt2(net) },
+                { label: "Client Refund", value: fmt2(cRefund) },
+                { label: "Total Fees", value: fmt2(fee) },
+              ]
+            : undefined
+        }
+        confirmLabel="Execute Resolution"
+        tone="primary"
+        loading={busy}
+        onConfirm={() => void resolve()}
+        onCancel={() => !busy && setConfirmResolveOpen(false)}
+      />
+
+      <OpsActionModal
+        open={awardModalOpen}
+        title="Record Stage 4 Arbitration Award"
+        description={
+          sel
+            ? `Record the binding external/institutional arbitration award for "${sel.job}" (${fmt2(sel.amt)}).`
+            : undefined
+        }
+        confirmLabel="Execute Arbitration Award"
+        busy={busy}
+        disableSubmitUntilValid
+        fields={[
+          {
+            name: "awardReferenceNumber",
+            label: "Arbitration Award Reference Number",
+            placeholder: "e.g. AACCSA-ARB-2026-0142",
+            required: true,
+            minLength: 4,
+            maxLength: 200,
+          },
+        ]}
+        onConfirm={awardArbitration}
+        onCancel={() => !busy && setAwardModalOpen(false)}
       />
     </div>
   );

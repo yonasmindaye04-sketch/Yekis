@@ -1,7 +1,7 @@
 /**
  * Reports.tsx — Honest, Live-Data Financial & Marketplace Analytics Workbench.
  * Powered exclusively by `opsApi.reports()` and `opsApi.overview()`:
- * - Real 12-month settled volume & rail breakdown (Telebirr vs CBE Birr)
+ * - Real monthly settled volume & rail breakdown (Telebirr, CBE Birr, M-Pesa, legacy CHAPA)
  * - Real financial & marketplace summary KPIs + CSV export
  * - Actionable queue breakdown linking directly to authoritative workbenches
  *   (no synthetic time-range multipliers, fallback mock arrays, or hardcoded cohorts)
@@ -65,36 +65,41 @@ const STATUS_COLORS: Record<string, string> = {
 export default function Reports() {
   const ui = useOpsUi();
   const reportsLoader = useCallback(async () => {
-    const [rep, ov] = await Promise.all([opsApi.reports(), opsApi.overview()]);
+    const [rep, ov] = await Promise.all([
+      opsApi.reports(),
+      opsApi.overview().catch(() => null),
+    ]);
     return { rep, ov };
   }, []);
-  const { data, error, loading, reload } = useApi<{ rep: ReportsBundle; ov: OverviewBundle }>(
-    reportsLoader,
-  );
+  const { data, error, loading, reload } = useApi<{
+    rep: ReportsBundle;
+    ov: OverviewBundle | null;
+  }>(reportsLoader);
   const [selectedQueueId, setSelectedQueueId] = useState<string>("payouts");
 
   const cohorts = useMemo<LiveQueueCohort[]>(() => {
     if (!data) return [];
     const { ov, rep } = data;
-    const pendingPayouts = ov.queues.payouts.filter(
+    const pendingPayouts = (ov?.queues.payouts ?? []).filter(
       (p) => p.status === "PENDING" || p.status === "PROCESSING" || p.status === "FAILED",
     );
-    const openDisputes = ov.queues.disputes.filter((d) => d.stage !== "RESOLVED");
-    const reconSummary = ov.reconSummary ?? rep.reconSummary;
+    const openDisputes = (ov?.queues.disputes ?? []).filter((d) => d.stage !== "RESOLVED");
+    const reconSummary = ov?.reconSummary ?? rep.reconSummary;
     const reconExceptions = reconSummary
       ? reconSummary.exceptions
-      : ov.recon.filter((r) => r.isException ?? r.rec === "MISMATCH");
+      : (ov?.recon ?? []).filter((r) => r.isException ?? r.rec === "MISMATCH");
     const reconCount = reconSummary ? reconSummary.exceptionCount : reconExceptions.length;
     const reconExposureMinor = reconSummary
       ? reconSummary.totalAbsoluteVarianceMinor
       : reconExceptions.reduce((s, r) => s + Math.abs(r.diff ?? 0), 0);
-    const heldEscrows = ov.escrows.filter((e) => e.held || e.state === "DISPUTED");
-    const openRisks = ov.riskFlags.filter(
+    const heldEscrows = (ov?.escrows ?? []).filter((e) => e.held || e.state === "DISPUTED");
+    const openRisks = (ov?.riskFlags ?? []).filter(
       (f) => f.status === "OPEN" || f.status === "REVIEWING",
     );
 
-    return [
-      {
+    const out: LiveQueueCohort[] = [];
+    if (ui.can("payouts")) {
+      out.push({
         id: "payouts",
         title: "Payouts Awaiting Settlement / Retry",
         sub: "Pending, processing, or failed freelancer rail disbursements",
@@ -113,8 +118,10 @@ export default function Reports() {
           amountMinor: p.net,
           status: p.status,
         })),
-      },
-      {
+      });
+    }
+    if (ui.can("reconciliation")) {
+      out.push({
         id: "recon",
         title: "Reconciliation Exceptions",
         sub: "Amount variances, unheld successes, and overdue pending rail transactions",
@@ -127,8 +134,8 @@ export default function Reports() {
             ? "PENDING"
             : "MATCHED",
         items: reconExceptions.slice(0, 8).map((r) => ({
-          id: r.txId,
-          party: r.provider,
+          id: r.id,
+          party: `${r.provider} · ${r.txId}`,
           detail: [
             ...(r.reasons ?? []).map((x) => x.replace(/_/g, " ")),
             r.diff ? `Diff: ${fmt(r.diff)}` : `State: ${r.esc}`,
@@ -136,15 +143,17 @@ export default function Reports() {
           amountMinor: r.amt,
           status: r.rec,
         })),
-      },
-      {
+      });
+    }
+    if (ui.can("dispute-queue")) {
+      out.push({
         id: "disputes",
         title: "Open Escrow Disputes",
         sub: "Milestones requiring mediation or arbitration ruling",
         targetTab: "dispute-queue",
         count: openDisputes.length,
         exposureMinor: openDisputes.reduce((s, d) => s + d.amt, 0),
-        status: openDisputes.some((d) => d.slaH < 0)
+        status: openDisputes.some((d) => d.sla?.breached ?? d.slaH < 0)
           ? "SLA_BREACHED"
           : openDisputes.length > 0
             ? "STAGE_3_MEDIATION"
@@ -152,12 +161,18 @@ export default function Reports() {
         items: openDisputes.slice(0, 8).map((d) => ({
           id: d.id,
           party: d.job,
-          detail: d.slaH < 0 ? `${Math.abs(d.slaH)}h SLA overdue` : `${d.slaH}h SLA remaining`,
+          detail: !Number.isFinite(d.slaH)
+            ? "No SLA deadline"
+            : d.slaH < 0
+              ? `${Math.round(Math.abs(d.slaH))}h SLA overdue`
+              : `${Math.round(d.slaH)}h SLA remaining`,
           amountMinor: d.amt,
           status: d.stage,
         })),
-      },
-      {
+      });
+    }
+    if (ui.can("escrow")) {
+      out.push({
         id: "escrows",
         title: "Flagged / Admin-Held Escrows",
         sub: "Custody milestones paused by Admin Hold or active dispute",
@@ -172,8 +187,10 @@ export default function Reports() {
           amountMinor: e.amt,
           status: e.held ? "ADMIN_HOLD" : e.state,
         })),
-      },
-      {
+      });
+    }
+    if (ui.can("risk")) {
+      out.push({
         id: "risk",
         title: "Open AML / TMS Compliance Flags",
         sub: "Transaction monitoring alerts requiring STR filing or dismissal",
@@ -188,9 +205,10 @@ export default function Reports() {
           amountMinor: f.user.walletMinor,
           status: f.status,
         })),
-      },
-    ];
-  }, [data]);
+      });
+    }
+    return out;
+  }, [data, ui]);
 
   const selCohort = useMemo(
     () => cohorts.find((c) => c.id === selectedQueueId) ?? cohorts[0] ?? null,
@@ -268,7 +286,7 @@ export default function Reports() {
       />
 
       <SecTitle icon={CreditCard}>Financial Totals (All-Time Verified)</SecTitle>
-      <div className="grid g4" style={{ marginBottom: 18 }}>
+      <div className="grid g3" style={{ marginBottom: 18 }}>
         <Kv k="Settled Payment Volume" v={fmt(fin.vol)} title="Inspect inbound payments" onClick={() => ui.navigate("payments")} />
         <Kv k="Escrow Released" v={fmt(fin.released)} title="Open escrow oversight" onClick={() => ui.navigate("escrow")} />
         <Kv k="Confirmed Payouts" v={fmt(fin.payouts)} title="Open payouts workbench" onClick={() => ui.navigate("payouts")} />
@@ -435,7 +453,7 @@ export default function Reports() {
               {selCohort.items.length === 0 ? (
                 <Empty icon={BarChart3}>No pending items in this operational queue.</Empty>
               ) : (
-                <div className="tbl-wrap" tabIndex={0}>
+                <div className="tbl-wrap" tabIndex={0} role="region" aria-label="Live queue records">
                   <table className="tbl">
                     <thead>
                       <tr>
@@ -450,8 +468,15 @@ export default function Reports() {
                       {selCohort.items.map((item) => (
                         <tr
                           key={item.id}
+                          tabIndex={0}
                           style={{ cursor: "pointer" }}
                           onClick={() => ui.navigate(selCohort.targetTab, item.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              ui.navigate(selCohort.targetTab, item.id);
+                            }
+                          }}
                         >
                           <td className="mono" style={{ fontWeight: 700 }}>
                             {item.id}

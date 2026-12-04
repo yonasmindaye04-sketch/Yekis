@@ -808,11 +808,14 @@ export class ApiClient {
       clean.startsWith("/api/v1/tms/") ||
       clean.startsWith("/api/v1/finance/") ||
       clean.startsWith("/api/v1/wallet/topups/queue") ||
+      /^\/api\/v1\/wallet\/topups\/[^/]+\/(approve|reject|flag|receipt-url)$/.test(clean) ||
       clean.startsWith("/api/v1/kyc/review-queue") ||
       /^\/api\/v1\/kyc\/documents\/[^/]+\/url$/.test(clean) ||
       /^\/api\/v1\/kyc\/[^/]+\/(history|review)$/.test(clean) ||
       clean.startsWith("/api/v1/disputes/staff/") ||
+      /^\/api\/v1\/disputes\/[^/]+\/(resolve|claim|escalate|arbitration|arbitration-award|notes)$/.test(clean) ||
       clean.startsWith("/api/v1/chat/admin/") ||
+      clean.startsWith("/api/v1/telegram/") ||
       clean.startsWith("/api/v1/bot/") ||
       clean.startsWith("/api/v1/broadcasts") ||
       clean.startsWith("/api/v1/featured/staff/")
@@ -2358,8 +2361,38 @@ export class ApiClient {
   async markNotificationRead(id: string): Promise<void> { await this.request(`/api/v1/notifications/${id}/read`, { method: "POST" }); }
 
   async submitFreelancerFaydaSelfie(data: FormData): Promise<{ tier: string; status: string; faydaIdNumber: string }> {
-    void data;
-    return { tier: "TIER_2", status: "VERIFIED", faydaIdNumber: "FIN-8849-2026-ET" };
+    const faydaIdNumber = String(
+      data.get("faydaIdNumber") || data.get("documentNumber") || "",
+    ).trim();
+    const fullName = String(data.get("fullName") || "").trim();
+    const dateOfBirth = String(data.get("dateOfBirth") || "").trim();
+    const idPhoto = data.get("idPhoto") || data.get("file");
+    const selfieWithId = data.get("selfieWithId");
+
+    if (!(idPhoto instanceof Blob)) {
+      throw new Error("Please attach your Fayda ID photo.");
+    }
+
+    const idForm = new FormData();
+    idForm.append("file", idPhoto);
+    idForm.append("documentType", "NATIONAL_ID");
+    idForm.append("fullName", fullName);
+    idForm.append("dateOfBirth", dateOfBirth);
+    idForm.append("documentNumber", faydaIdNumber);
+    const primary = await this.submitKycDocument(idForm);
+
+    if (selfieWithId instanceof Blob) {
+      const selfieForm = new FormData();
+      selfieForm.append("file", selfieWithId);
+      selfieForm.append("documentType", "SELFIE");
+      selfieForm.append("fullName", fullName);
+      selfieForm.append("dateOfBirth", dateOfBirth);
+      selfieForm.append("documentNumber", faydaIdNumber);
+      const secondary = await this.submitKycDocument(selfieForm);
+      return { tier: secondary.tier, status: secondary.status, faydaIdNumber };
+    }
+
+    return { tier: primary.tier, status: primary.status, faydaIdNumber };
   }
 
   // Jobs
@@ -2891,21 +2924,25 @@ export class ApiClient {
   async getPermissionMatrix(): Promise<PermissionMatrix> {
     return this.request("/api/v1/admin/permissions/matrix");
   }
-  async getStaffUsers(params?: { page?: number }): Promise<{ items: StaffUser[]; total: number; page: number; limit: number }> {
+  async getStaffUsers(params?: { page?: number; limit?: number }): Promise<{ items: StaffUser[]; total: number; page: number; limit: number }> {
     const qs = new URLSearchParams();
     if (params?.page) qs.set("page", String(params.page));
+    if (params?.limit) qs.set("limit", String(params.limit));
     return this.request(`/api/v1/admin/staff?${qs.toString()}`);
   }
   async setStaffRole(userId: string, staffRole: string | null): Promise<{ id: string; email: string; staffRole: string | null }> {
     return this.request(`/api/v1/admin/staff/${userId}/role`, { method: "POST", body: JSON.stringify({ staffRole }) });
   }
-  async getAuditLogs(params?: { page?: number; limit?: number; userId?: string; entityType?: string; action?: string; from?: string; to?: string }): Promise<AuditLogList> {
+  async getAuditLogs(params?: { page?: number; limit?: number; userId?: string; entityType?: string; action?: string; q?: string; from?: string; to?: string }): Promise<AuditLogList> {
     const qs = new URLSearchParams();
     if (params?.page) qs.set("page", String(params.page));
     if (params?.limit) qs.set("limit", String(params.limit));
     if (params?.userId) qs.set("userId", params.userId);
     if (params?.entityType) qs.set("entityType", params.entityType);
     if (params?.action) qs.set("eventType", params.action);
+    if (params?.q) qs.set("q", params.q);
+    if (params?.from) qs.set("from", params.from);
+    if (params?.to) qs.set("to", params.to);
     return this.request(`/api/v1/admin/audit-logs?${qs.toString()}`);
   }
 
@@ -3013,12 +3050,13 @@ export class ApiClient {
   }
 
   // --- Admin ops (Phase 4-8) ---
-  async adminListReconciliation(params?: { page?: number; limit?: number; recStatus?: string; provider?: string }): Promise<unknown> {
+  async adminListReconciliation(params?: { page?: number; limit?: number; recStatus?: string; provider?: string; q?: string }): Promise<unknown> {
     const qs = new URLSearchParams();
     if (params?.page) qs.set("page", String(params.page));
     if (params?.limit) qs.set("limit", String(params.limit));
     if (params?.recStatus) qs.set("recStatus", params.recStatus);
     if (params?.provider) qs.set("provider", params.provider);
+    if (params?.q) qs.set("q", params.q);
     return this.request(`/api/v1/admin/reconciliation?${qs.toString()}`);
   }
   async adminReportsSummary(): Promise<unknown> {

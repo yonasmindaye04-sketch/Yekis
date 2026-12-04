@@ -125,7 +125,7 @@ async function buildRecordEntries(
             t: p.user.displayName,
             sub: `Payout · ${p.id}`,
             icon: iconFor("payouts"),
-            run: () => onPick("payouts"),
+            run: () => onPick("payouts", p.id),
           })),
         )
         .catch(() => []),
@@ -157,6 +157,7 @@ export default function CommandPalette({
   const labelId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
@@ -168,6 +169,8 @@ export default function CommandPalette({
     if (!dlg) return;
 
     if (open) {
+      setQ("");
+      setSel(0);
       if (!dlg.open) dlg.showModal();
       if (!loaded.current) {
         loaded.current = true;
@@ -178,6 +181,14 @@ export default function CommandPalette({
       dlg.close();
     }
   }, [open, can, onPick]);
+
+  useEffect(() => {
+    if (!open || !listRef.current) return;
+    const activeEl = listRef.current.querySelector<HTMLElement>(".pal-item.sel");
+    if (activeEl && typeof activeEl.scrollIntoView === "function") {
+      activeEl.scrollIntoView({ block: "nearest" });
+    }
+  }, [open, sel, q]);
 
   /* Sync native Esc / backdrop close back to React state, plus light-dismiss
      fallback when HTMLDialogElement.closedBy is unsupported. */
@@ -390,7 +401,7 @@ export default function CommandPalette({
         </button>
       </div>
 
-      <div className="pal-list">
+      <div ref={listRef} className="pal-list">
         {items.length ? (
           grouped.map(([groupName, groupItems]) => (
             <div key={groupName}>

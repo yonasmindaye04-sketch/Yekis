@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { Check, RefreshCw, Search, X } from "lucide-react";
-import { opsApi, opsListApi } from "../opsApi";
+import { useEffect, useState } from "react";
+import { Archive, Check, Pause, RefreshCw, Search, X } from "lucide-react";
+import { dt, fmt, opsApi, opsListApi } from "../opsApi";
 import { useListPage } from "../opsList";
 import type { RawGigModeration } from "../opsBackend";
 import {
@@ -16,12 +16,10 @@ import {
   useToast,
 } from "../components/ui";
 
-const money = (minor: number) => `${(minor / 100).toLocaleString()} ETB`;
-
-export default function GigModeration() {
+export default function GigModeration({ focusId }: { focusId?: string }) {
   const toast = useToast();
   const [status, setStatus] = useState("DRAFT");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(focusId ?? null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const list = useListPage<RawGigModeration>(
@@ -31,7 +29,16 @@ export default function GigModeration() {
   );
   const active = list.rows.find((g) => g.id === selected) ?? null;
 
-  const decide = async (next: "ACTIVE" | "REJECTED") => {
+  useEffect(() => {
+    if (!focusId) return;
+    setSelected(focusId);
+    setReason("");
+    if (list.rows.length > 0 && !list.rows.some((g) => g.id === focusId) && status !== "") {
+      setStatus("");
+    }
+  }, [focusId, list.rows, status]);
+
+  const decide = async (next: "ACTIVE" | "REJECTED" | "PAUSED" | "ARCHIVED") => {
     if (!active || busy) return;
     if (next === "REJECTED" && reason.trim().length < 10) {
       toast("Add a rejection reason of at least 10 characters.");
@@ -40,7 +47,15 @@ export default function GigModeration() {
     setBusy(true);
     try {
       await opsApi.moderateGig(active.id, next, reason.trim() || undefined);
-      toast(next === "ACTIVE" ? "Gig approved and published." : "Gig rejected.");
+      const label =
+        next === "ACTIVE"
+          ? "Gig approved and published."
+          : next === "REJECTED"
+            ? "Gig rejected."
+            : next === "PAUSED"
+              ? "Gig paused."
+              : "Gig archived.";
+      toast(label);
       setSelected(null);
       setReason("");
       list.reload();
@@ -69,6 +84,7 @@ export default function GigModeration() {
         <div className="f-search">
           <Search size={15} />
           <input
+            aria-label="Search gigs by title or freelancer"
             placeholder="Search title or freelancer…"
             value={list.search}
             onChange={(e) => list.setSearch(e.target.value)}
@@ -76,7 +92,11 @@ export default function GigModeration() {
         </div>
         <FilterSelect
           value={status}
-          onChange={setStatus}
+          onChange={(v) => {
+            setStatus(v);
+            setSelected(null);
+            setReason("");
+          }}
           options={["DRAFT", "ACTIVE", "REJECTED", "PAUSED", "ARCHIVED"]}
           allLabel="All statuses"
           label="Gig status"
@@ -91,9 +111,13 @@ export default function GigModeration() {
           ) : (
             list.rows.map((gig) => (
               <button
+                type="button"
                 key={gig.id}
                 className={`q-card ${selected === gig.id ? "selected" : ""}`}
-                onClick={() => setSelected(gig.id)}
+                onClick={() => {
+                  setSelected(gig.id);
+                  setReason("");
+                }}
               >
                 <div className="q-head">
                   <strong>{gig.title}</strong>
@@ -104,7 +128,7 @@ export default function GigModeration() {
                     {gig.freelancer.displayName || gig.freelancer.email}
                   </span>
                   <span className="q-date">
-                    {new Date(gig.updatedAt).toLocaleDateString()}
+                    {dt(gig.updatedAt)}
                   </span>
                 </div>
                 <div className="q-sub" style={{ marginTop: 5 }}>
@@ -138,10 +162,14 @@ export default function GigModeration() {
                 <p>
                   <strong>Packages:</strong>{" "}
                   {active.packages
-                    .map((p) => `${p.tier} ${money(p.priceMinor)} / ${p.deliveryDays}d`)
+                    .map((p) => `${p.tier} ${fmt(p.priceMinor)} / ${p.deliveryDays}d`)
                     .join(" · ") || "None"}
                 </p>
+                <label htmlFor="gig-mod-reason" className="lbl">
+                  Moderation reason or internal note (min 10 chars to reject)
+                </label>
                 <textarea
+                  id="gig-mod-reason"
                   className="inp-t"
                   rows={4}
                   placeholder="Reason for rejection or internal moderation note…"
@@ -149,12 +177,29 @@ export default function GigModeration() {
                   onChange={(e) => setReason(e.target.value)}
                 />
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-                  <Button disabled={busy} onClick={() => void decide("ACTIVE")}>
+                  <Button
+                    disabled={busy || active.status === "ACTIVE"}
+                    onClick={() => void decide("ACTIVE")}
+                  >
                     <Check size={14} /> Approve &amp; publish
                   </Button>
                   <Button
+                    variant="outline"
+                    disabled={busy || active.status === "PAUSED"}
+                    onClick={() => void decide("PAUSED")}
+                  >
+                    <Pause size={14} /> Pause
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={busy || active.status === "ARCHIVED"}
+                    onClick={() => void decide("ARCHIVED")}
+                  >
+                    <Archive size={14} /> Archive
+                  </Button>
+                  <Button
                     variant="destructive"
-                    disabled={busy}
+                    disabled={busy || active.status === "REJECTED"}
                     onClick={() => void decide("REJECTED")}
                   >
                     <X size={14} /> Reject
@@ -163,7 +208,7 @@ export default function GigModeration() {
               </div>
             </>
           ) : (
-            <div className="qd-body">
+            <div className="empty-detail">
               <Empty>Select a gig to review.</Empty>
             </div>
           )}

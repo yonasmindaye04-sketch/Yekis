@@ -86,7 +86,9 @@ export async function getTopUpQueue(params?: {
 
   const where: any = {};
   if (params?.status) {
-    if (params.status === "PENDING_REVIEW") {
+    if (params.status === "ALL") {
+      // Explicit "ALL" returns every status for staff queue filtering.
+    } else if (params.status === "PENDING_REVIEW") {
       where.status = "PENDING";
     } else {
       where.status = params.status;

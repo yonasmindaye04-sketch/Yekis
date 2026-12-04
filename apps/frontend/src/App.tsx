@@ -215,9 +215,26 @@ export function App() {
   const [activeTab, setActiveTab] = useState<Tab>("home");
   const [walletBalance, setWalletBalance] = useState(0);
   const [kycStatus, setKycStatus] = useState<KycStatus>("NOT_SUBMITTED");
+  const [kycFullName, setKycFullName] = useState("");
+  const [kycDateOfBirth, setKycDateOfBirth] = useState("");
   const [faydaIdNumber, setFaydaIdNumber] = useState("");
   const [faydaIdPhoto, setFaydaIdPhoto] = useState<File | null>(null);
   const [selfieWithIdPhoto, setSelfieWithIdPhoto] = useState<File | null>(null);
+  const [kycError, setKycError] = useState("");
+  const [kycSuccess, setKycSuccess] = useState("");
+  const kycNamePrefilledRef = useRef(false);
+
+  useEffect(() => {
+    if (kycNamePrefilledRef.current || !userProfile) return;
+    const derived =
+      [userProfile.firstName, userProfile.lastName].filter(Boolean).join(" ").trim() ||
+      userProfile.displayName?.trim() ||
+      "";
+    if (derived) {
+      kycNamePrefilledRef.current = true;
+      setKycFullName((prev) => prev || derived);
+    }
+  }, [userProfile]);
   const [topUpMethod, setTopUpMethod] = useState<"INSTANT" | "MANUAL">("MANUAL");
   const [topUpAmount, setTopUpAmount] = useState("");
   const [topUpRail, setTopUpRail] = useState<"TELEBIRR" | "CBE_BIRR" | "M_PESA">("CBE_BIRR");
@@ -897,30 +914,64 @@ export function App() {
   };
 
   const submitKyc = async () => {
+    setKycError("");
+    setKycSuccess("");
+    const effectiveName =
+      kycFullName.trim() ||
+      [userProfile?.firstName, userProfile?.lastName].filter(Boolean).join(" ").trim() ||
+      userProfile?.displayName?.trim() ||
+      "";
+    if (effectiveName.length < 2) {
+      setKycError("Enter your full name as shown on your Fayda ID.");
+      document.getElementById("mini-kyc-fullname")?.focus();
+      return;
+    }
+    if (!kycDateOfBirth || new Date(kycDateOfBirth) > new Date()) {
+      setKycError("Enter a valid date of birth.");
+      document.getElementById("mini-kyc-dob")?.focus();
+      return;
+    }
     if (
       faydaIdNumber.trim().length < 6 ||
       !faydaIdPhoto ||
       !selfieWithIdPhoto
     ) {
-      alert("Add your Fayda ID number, ID photo, and selfie holding the ID.");
+      setKycError("Add your Fayda ID number, ID photo, and selfie holding the ID.");
+      if (faydaIdNumber.trim().length < 6) {
+        document.getElementById("mini-kyc-fin")?.focus();
+      }
       return;
     }
     setIsLoading(true);
     try {
       const formData = new FormData();
+      formData.append("fullName", effectiveName);
+      formData.append("dateOfBirth", kycDateOfBirth);
       formData.append("faydaIdNumber", faydaIdNumber.trim());
       formData.append("idPhoto", faydaIdPhoto);
       formData.append("selfieWithId", selfieWithIdPhoto);
-      await api.submitFreelancerFaydaSelfie(formData);
+      const res = await api.submitFreelancerFaydaSelfie(formData);
+      setKycFullName("");
+      setKycDateOfBirth("");
       setFaydaIdNumber("");
       setFaydaIdPhoto(null);
       setSelfieWithIdPhoto(null);
-      setKycStatus("UNDER_REVIEW");
+      setKycStatus(
+        res.status === "VERIFIED"
+          ? "APPROVED"
+          : res.status === "UNDER_REVIEW"
+            ? "UNDER_REVIEW"
+            : "NOT_SUBMITTED",
+      );
       await fetchKycStatus();
-      alert("Your Fayda review has been submitted.");
+      setKycSuccess(
+        res.status === "VERIFIED"
+          ? "Your Fayda identity is verified."
+          : "Your Fayda review has been submitted and is waiting for admin verification.",
+      );
     } catch (err) {
-      alert(
-        `Error: ${err instanceof Error ? err.message : "Failed to submit KYC"}`,
+      setKycError(
+        err instanceof Error ? err.message : "Failed to submit KYC",
       );
     } finally {
       setIsLoading(false);
@@ -3188,9 +3239,9 @@ export function App() {
                       </div>
                     </section>
 
-                    <section className="panel">
+                    <section className="panel" aria-labelledby="mini-kyc-heading">
                       <div className="panel-heading">
-                        <h2>Identity Verification</h2>
+                        <h2 id="mini-kyc-heading">Identity Verification</h2>
                       </div>
                       <p
                         style={{
@@ -3199,63 +3250,157 @@ export function App() {
                           fontSize: "0.85rem",
                         }}
                       >
-                        Submit your Fayda ID and a selfie holding it to unlock
-                        instant withdrawals.
+                        Submit your Fayda ID details, ID photo, and a selfie holding it
+                        for admin KYC review and withdrawal access.
                       </p>
-                      <label>
-                        Fayda ID number
-                        <input
-                          value={faydaIdNumber}
-                          onChange={(event) =>
-                            setFaydaIdNumber(event.target.value)
-                          }
-                          placeholder="Enter your Fayda ID number"
-                        />
-                      </label>
-                      <div className="mini-kyc-upload-grid">
-                        <div className="flex flex-col gap-1.5">
-                          <FileUploader
-                            compact
-                            showCard={false}
-                            showHeader={false}
-                            maxFiles={1}
-                            accept="image/*"
-                            label="Fayda ID photo"
-                            acceptedLabel="JPG, PNG, WebP · up to 10 MB"
-                            dropSubtitle="Make sure all four corners of the ID are visible"
-                            maxSizeMB={10}
-                            value={faydaIdPhoto}
-                            onFileSelect={(file) => setFaydaIdPhoto(file)}
-                            showFooter={false}
-                            showEncryptionBadge={false}
-                          />
-                        </div>
-                        <div className="flex flex-col gap-1.5">
-                          <FileUploader
-                            compact
-                            showCard={false}
-                            showHeader={false}
-                            maxFiles={1}
-                            accept="image/*"
-                            label="Selfie holding ID"
-                            acceptedLabel="JPG, PNG, WebP · up to 10 MB"
-                            dropSubtitle="Hold your Fayda ID clearly next to your face"
-                            maxSizeMB={10}
-                            value={selfieWithIdPhoto}
-                            onFileSelect={(file) => setSelfieWithIdPhoto(file)}
-                            showFooter={false}
-                            showEncryptionBadge={false}
-                          />
-                        </div>
-                      </div>
-                      <button
-                        className="btn-primary"
-                        style={{ marginTop: 14 }}
-                        onClick={submitKyc}
-                        disabled={isLoading}
+                      <form
+                        aria-labelledby="mini-kyc-heading"
+                        noValidate
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void submitKyc();
+                        }}
                       >
-                        {isLoading ? "Submitting..." : "Submit for review"}
-                      </button>
+                        {kycError && (
+                          <div
+                            role="alert"
+                            style={{
+                              marginBottom: 12,
+                              padding: "10px 12px",
+                              borderRadius: 8,
+                              border: "1px solid var(--color-error, #ef4444)",
+                              color: "var(--color-error, #ef4444)",
+                              fontSize: "0.85rem",
+                              fontWeight: 600,
+                            }}
+                          >
+                            {kycError}
+                          </div>
+                        )}
+                        {kycSuccess && (
+                          <div
+                            role="status"
+                            style={{
+                              marginBottom: 12,
+                              padding: "10px 12px",
+                              borderRadius: 8,
+                              border: "1px solid var(--color-primary, #22c55e)",
+                              color: "var(--color-primary, #22c55e)",
+                              fontSize: "0.85rem",
+                              fontWeight: 600,
+                            }}
+                          >
+                            {kycSuccess}
+                          </div>
+                        )}
+                        <div className="mini-kyc-upload-grid" style={{ marginBottom: 12 }}>
+                          <label htmlFor="mini-kyc-fullname">
+                            Full name as shown on Fayda ID
+                            <input
+                              id="mini-kyc-fullname"
+                              name="fullName"
+                              type="text"
+                              autoComplete="name"
+                              required
+                              value={kycFullName}
+                              onChange={(event) => {
+                                setKycFullName(event.target.value);
+                                if (kycError) setKycError("");
+                              }}
+                              placeholder="As shown on your Fayda ID"
+                            />
+                          </label>
+                          <label htmlFor="mini-kyc-dob">
+                            Date of birth
+                            <input
+                              id="mini-kyc-dob"
+                              name="dateOfBirth"
+                              type="date"
+                              autoComplete="bday"
+                              max={new Date().toISOString().slice(0, 10)}
+                              required
+                              value={kycDateOfBirth}
+                              onChange={(event) => {
+                                setKycDateOfBirth(event.target.value);
+                                if (kycError) setKycError("");
+                              }}
+                            />
+                          </label>
+                        </div>
+                        <label htmlFor="mini-kyc-fin">
+                          Fayda ID number
+                          <input
+                            id="mini-kyc-fin"
+                            name="faydaIdNumber"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            required
+                            value={faydaIdNumber}
+                            onChange={(event) => {
+                              setFaydaIdNumber(event.target.value);
+                              if (kycError) setKycError("");
+                            }}
+                            placeholder="Enter your Fayda ID number"
+                          />
+                        </label>
+                        <div className="mini-kyc-upload-grid">
+                          <div className="flex flex-col gap-1.5">
+                            <FileUploader
+                              compact
+                              showCard={false}
+                              showHeader={false}
+                              maxFiles={1}
+                              accept="image/*"
+                              label="Fayda ID photo"
+                              acceptedLabel="JPG, PNG, WebP · up to 10 MB"
+                              dropSubtitle="Make sure all four corners of the ID are visible"
+                              maxSizeMB={10}
+                              value={faydaIdPhoto}
+                              onFileSelect={(file) => {
+                                setFaydaIdPhoto(file);
+                                if (kycError) setKycError("");
+                              }}
+                              showFooter={false}
+                              showEncryptionBadge={false}
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            <FileUploader
+                              compact
+                              showCard={false}
+                              showHeader={false}
+                              maxFiles={1}
+                              accept="image/*"
+                              label="Selfie holding ID"
+                              acceptedLabel="JPG, PNG, WebP · up to 10 MB"
+                              dropSubtitle="Hold your Fayda ID clearly next to your face"
+                              maxSizeMB={10}
+                              value={selfieWithIdPhoto}
+                              onFileSelect={(file) => {
+                                setSelfieWithIdPhoto(file);
+                                if (kycError) setKycError("");
+                              }}
+                              showFooter={false}
+                              showEncryptionBadge={false}
+                            />
+                          </div>
+                        </div>
+                        <button
+                          type="submit"
+                          className="btn-primary"
+                          style={{ marginTop: 14 }}
+                          disabled={isLoading || kycStatus === "UNDER_REVIEW" || kycStatus === "APPROVED"}
+                        >
+                          {isLoading
+                            ? "Submitting..."
+                            : kycStatus === "APPROVED"
+                              ? "Verified"
+                              : kycStatus === "UNDER_REVIEW"
+                                ? "Under review"
+                                : "Submit for review"}
+                        </button>
+                      </form>
                     </section>
 
                     <section className="panel status-card">

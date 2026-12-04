@@ -7,7 +7,7 @@
    POST /wallet/topups/:id/approve · /reject · /flag
    ──────────────────────────────────────────────────────────────────────── */
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   CheckCircle2,
   ChevronDown,
@@ -44,11 +44,11 @@ type ReceiptDialogState =
   | { kind: "FLAG"; row: RawTopUpItem }
   | null;
 
-export default function Receipts() {
+export default function Receipts({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
   const toast = useToast();
   const [status, setStatus] = useState("PENDING");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(focusId ?? null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<ReceiptDialogState>(null);
 
@@ -58,6 +58,14 @@ export default function Receipts() {
     [status],
   );
   const { rows, total, page, pages, loading, error, search, setSearch, setPage, reload } = list;
+
+  useEffect(() => {
+    if (!focusId) return;
+    setOpenId(focusId);
+    if (rows.length > 0 && !rows.some((r) => r.id === focusId) && status !== "") {
+      setStatus("");
+    }
+  }, [focusId, rows, status]);
 
   const handleModalConfirm = async ({ values }: { values: Record<string, string> }) => {
     if (!dialog) return;
@@ -158,6 +166,7 @@ export default function Receipts() {
         <div className="f-search">
           <Search size={15} />
           <input
+            aria-label="Search top-ups by email or phone"
             placeholder="Search by user email or phone…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -252,6 +261,11 @@ export default function Receipts() {
                         {r.receiptImagePath
                           ? "A receipt image is attached — open it to verify before deciding."
                           : "No receipt image was attached. This is normal for automatic checkout top-ups, which the provider confirms directly."}
+                        {r.rejectionReason ? (
+                          <div style={{ marginTop: 6, color: "var(--ops-red)", fontWeight: 600 }}>
+                            Rejection / flag note: {r.rejectionReason}
+                          </div>
+                        ) : null}
                       </div>
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         <button

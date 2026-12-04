@@ -41,12 +41,12 @@ import {
 import { useOpsUi } from "../opsUiContext";
 import { toCsv, downloadCsv, dateOnly } from "../opsExport";
 
-export default function Payments() {
+export default function Payments({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
 
   const [status, setStatus] = useState("");
   const [provider, setProvider] = useState("");
-  const [selId, setSelId] = useState<string | null>(null);
+  const [selId, setSelId] = useState<string | null>(focusId ?? null);
 
   const list = useListPage<Payment>(
     (p) => opsListApi.payments({ ...p, status, provider }),
@@ -54,6 +54,15 @@ export default function Payments() {
     [status, provider],
   );
   const { rows, total, page, pages, loading, error, search, setSearch, setPage, reload } = list;
+
+  useEffect(() => {
+    if (!focusId) return;
+    setSelId(focusId);
+    if (rows.length > 0 && !rows.some((r) => r.id === focusId) && (status || provider)) {
+      setStatus("");
+      setProvider("");
+    }
+  }, [focusId, rows, status, provider]);
 
   useEffect(() => {
     if (rows.length > 0 && (!selId || !rows.some((r) => r.id === selId))) {
@@ -94,6 +103,10 @@ export default function Payments() {
 
   const openReceiptPreview = (idx: number) => {
     if (!sel) return;
+    const webhookJson =
+      sel.rawWebhookPayload !== undefined && sel.rawWebhookPayload !== null
+        ? JSON.stringify(sel.rawWebhookPayload, null, 2)
+        : "No signed webhook payload recorded for this transaction.";
     ui.openViewer(
       [
         {
@@ -111,6 +124,11 @@ export default function Payments() {
           name: `TX Reference: ${sel.txId}`,
           doc: `Milestone: ${sel.milestoneTitle ?? sel.job} · Gross: ${fmt(sel.amount)}`,
           tin: `Created: ${dts(sel.created)}`,
+          extraRows: [
+            { label: "Provider", value: sel.provider },
+            { label: "Gateway Status", value: sel.status },
+            { label: "Webhook Payload", value: webhookJson },
+          ],
         },
       ],
       idx,
@@ -131,12 +149,27 @@ export default function Payments() {
               downloadCsv(
                 `yekis-payments-page-${page}`,
                 toCsv(
-                  ["Payment ID", "Provider TX ID", "Contract", "Client", "Provider", "Status", "Amount Minor", "Created"],
+                  [
+                    "Payment ID",
+                    "Provider TX ID",
+                    "Contract",
+                    "Milestone",
+                    "Client",
+                    "Client Email",
+                    "Freelancer",
+                    "Provider",
+                    "Status",
+                    "Amount Minor",
+                    "Created",
+                  ],
                   rows.map((p) => [
                     p.id,
                     p.txId,
                     p.job,
+                    p.milestoneTitle ?? "",
                     p.client,
+                    p.clientEmail ?? "",
+                    p.freelancer ?? "",
                     p.provider,
                     p.status,
                     p.amount,
@@ -153,7 +186,7 @@ export default function Payments() {
 
       <div className="grid g4" style={{ marginBottom: 12 }}>
         <Kv
-          k="Confirmed volume (page)"
+          k="Confirmed on page"
           v={fmt(confirmedVolume)}
           active={status === "SUCCESS"}
           title="Filter to confirmed inbound payments"
@@ -170,7 +203,7 @@ export default function Payments() {
           }}
         />
         <Kv
-          k="Pending verification"
+          k="Pending on page"
           v={String(pendingCount)}
           warn={pendingCount > 0}
           active={status === "PENDING"}
@@ -178,7 +211,7 @@ export default function Payments() {
           onClick={() => setStatus((s) => (s === "PENDING" ? "" : "PENDING"))}
         />
         <Kv
-          k="Failed / Reversed"
+          k="Failed on page"
           v={String(failedCount)}
           warn={failedCount > 0}
           active={status === "FAILED"}
@@ -191,6 +224,7 @@ export default function Payments() {
         <div className="f-search">
           <Search size={15} />
           <input
+            aria-label="Search payments by provider TX ID, contract, or client"
             placeholder="Search provider TX ID, contract or client…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -368,7 +402,7 @@ export default function Payments() {
                   Payment Slip & Webhook Payload (Click to Inspect)
                 </div>
                 <div className="doc-tiles">
-                  <div className="doc-tile" onClick={() => openReceiptPreview(0)}>
+                  <button type="button" className="doc-tile" onClick={() => openReceiptPreview(0)}>
                     <div className="dt-ico">
                       <FileText size={20} />
                     </div>
@@ -376,8 +410,8 @@ export default function Payments() {
                     <div className="dt-tag">
                       <Eye size={10} /> Inspect
                     </div>
-                  </div>
-                  <div className="doc-tile" onClick={() => openReceiptPreview(1)}>
+                  </button>
+                  <button type="button" className="doc-tile" onClick={() => openReceiptPreview(1)}>
                     <div className="dt-ico">
                       <FileText size={20} />
                     </div>
@@ -385,7 +419,7 @@ export default function Payments() {
                     <div className="dt-tag">
                       <Eye size={10} /> Inspect
                     </div>
-                  </div>
+                  </button>
                 </div>
               </div>
 
@@ -403,34 +437,42 @@ export default function Payments() {
                   Inbound payments are settled by signed gateway webhooks. To hold/release custody funds, inspect double-entry postings, or mediate refunds, jump to the authoritative workbench:
                 </p>
                 <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => ui.navigate("escrow")}
-                  >
-                    <ExternalLink size={14} /> Manage Linked Escrow
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => ui.navigate("reconciliation")}
-                  >
-                    <ExternalLink size={14} /> Open Reconciliation
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => ui.navigate("ledger")}
-                  >
-                    <ExternalLink size={14} /> Inspect Ledger Journal
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => ui.navigate("dispute-queue")}
-                  >
-                    <ExternalLink size={14} /> Dispute Mediation
-                  </button>
+                  {ui.can("escrow") ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => ui.navigate("escrow")}
+                    >
+                      <ExternalLink size={14} /> Manage Linked Escrow
+                    </button>
+                  ) : null}
+                  {ui.can("reconciliation") ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => ui.navigate("reconciliation")}
+                    >
+                      <ExternalLink size={14} /> Open Reconciliation
+                    </button>
+                  ) : null}
+                  {ui.can("ledger") ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => ui.navigate("ledger")}
+                    >
+                      <ExternalLink size={14} /> Inspect Ledger Journal
+                    </button>
+                  ) : null}
+                  {ui.can("dispute-queue") ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => ui.navigate("dispute-queue")}
+                    >
+                      <ExternalLink size={14} /> Dispute Mediation
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </Card>

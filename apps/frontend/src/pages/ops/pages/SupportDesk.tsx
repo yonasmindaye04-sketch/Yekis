@@ -32,6 +32,7 @@ import { SecureAttachment } from "../../../components/SecureAttachment";
 import { YekisAvatar } from "../../../components/YekisAvatar";
 import { getAttachmentLabel, isImageAttachment } from "../../../components/attachmentMeta";
 import { useListPage } from "../opsList";
+import { useOpsUi } from "../opsUiContext";
 import type { RawChatMessage, RawConversation } from "../opsBackend";
 import {
   Card,
@@ -53,7 +54,8 @@ import {
  * or reported on, and disappeared the moment the page was refreshed.
  */
 
-export default function SupportDesk() {
+export default function SupportDesk({ focusId }: { focusId?: string }) {
+  const ui = useOpsUi();
   const toast = useToast();
   const [scope, setScope] = useState("OPEN");
   const [assignment, setAssignment] = useState("");
@@ -79,17 +81,22 @@ export default function SupportDesk() {
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const composerFormRef = useRef<HTMLFormElement>(null);
+  const latestThreadRef = useRef<string | null>(null);
 
   const active = rows.find((c) => c.id === selected) ?? null;
 
   const loadMessages = useCallback(async (id: string, silent = false) => {
+    latestThreadRef.current = id;
     if (!silent) setMsgLoading(true);
     try {
-      setMessages(await opsApi.chatMessages(id));
+      const next = await opsApi.chatMessages(id);
+      if (latestThreadRef.current === id) setMessages(next);
     } catch (e) {
-      if (!silent) toast(e instanceof Error ? e.message : "Could not load the thread");
+      if (!silent && latestThreadRef.current === id) {
+        toast(e instanceof Error ? e.message : "Could not load the thread");
+      }
     } finally {
-      if (!silent) setMsgLoading(false);
+      if (!silent && latestThreadRef.current === id) setMsgLoading(false);
     }
   }, [toast]);
 
@@ -103,6 +110,13 @@ export default function SupportDesk() {
     },
     [loadMessages],
   );
+
+  useEffect(() => {
+    if (!focusId) return;
+    setSelected(focusId);
+    setMobileShowThread(true);
+    void loadMessages(focusId, false);
+  }, [focusId, loadMessages]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
@@ -173,6 +187,7 @@ export default function SupportDesk() {
       setFile(null);
       await loadMessages(selected, true);
       reload();
+      ui.refreshBadges();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Could not send reply");
     } finally {
@@ -181,7 +196,8 @@ export default function SupportDesk() {
   };
 
   const setStatus = async (status: "OPEN" | "CLOSED") => {
-    if (!selected) return;
+    if (!selected || busy) return;
+    setBusy(true);
     try {
       await opsApi.setConversationStatus(selected, status);
       toast(status === "CLOSED" ? "Conversation closed." : "Conversation reopened.");
@@ -189,8 +205,11 @@ export default function SupportDesk() {
       setMobileShowThread(false);
       setMessages([]);
       reload();
+      ui.refreshBadges();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Could not change status");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -201,6 +220,7 @@ export default function SupportDesk() {
       await opsApi.claimConversation(selected);
       toast("Conversation claimed.");
       reload();
+      ui.refreshBadges();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Could not claim conversation");
     } finally {
@@ -260,7 +280,7 @@ export default function SupportDesk() {
           }
         />
         <Kv
-          k="Waiting &gt; 24h"
+          k="Waiting > 24h"
           v={String(breached)}
           warn={breached > 0}
           active={sort === "waiting"}
@@ -444,6 +464,7 @@ export default function SupportDesk() {
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm rounded-lg"
+                      disabled={busy}
                       onClick={() => void setStatus("CLOSED")}
                     >
                       <CheckCheck size={13} /> Close
@@ -452,6 +473,7 @@ export default function SupportDesk() {
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm rounded-lg"
+                      disabled={busy}
                       onClick={() => void setStatus("OPEN")}
                     >
                       <RotateCcw size={13} /> Reopen
@@ -551,7 +573,10 @@ export default function SupportDesk() {
                       <input
                         type="file"
                         hidden
-                        onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                        onChange={(e) => {
+                          setFile(e.target.files?.[0] ?? null);
+                          e.target.value = "";
+                        }}
                       />
                     </label>
                     <button

@@ -28,6 +28,7 @@ import type { Payout } from "../opsTypes";
 import {
   Banner,
   Card,
+  ConfirmActionModal,
   Empty,
   ErrorBox,
   FilterSelect,
@@ -50,17 +51,18 @@ const PAYOUT_NOTES = [
   "Transfer rejected by provider rail (dormant/invalid account) — freelancer wallet re-credited.",
 ];
 
-export default function Payouts() {
+export default function Payouts({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
   const toast = useToast();
 
   const [status, setStatus] = useState("");
   const [provider, setProvider] = useState("");
-  const [selId, setSelId] = useState<string | null>(null);
+  const [selId, setSelId] = useState<string | null>(focusId ?? null);
 
   const [ref, setRef] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmOutcome, setConfirmOutcome] = useState<"CONFIRMED" | "FAILED" | null>(null);
 
   const list = useListPage<Payout>(
     (p) => opsListApi.payouts({ ...p, status, provider }),
@@ -70,20 +72,46 @@ export default function Payouts() {
   const { rows, total, page, pages, loading, error, search, setSearch, setPage, reload } = list;
 
   useEffect(() => {
+    if (!focusId) return;
+    setSelId(focusId);
+    if (rows.length > 0 && !rows.some((r) => r.id === focusId) && (status || provider)) {
+      setStatus("");
+      setProvider("");
+    }
+  }, [focusId, rows, status, provider]);
+
+  useEffect(() => {
+    if (focusId && rows.some((r) => r.id === focusId)) return;
     if (rows.length > 0 && (!selId || !rows.some((r) => r.id === selId))) {
       setSelId(rows[0].id);
     } else if (rows.length === 0) {
       setSelId(null);
     }
-  }, [rows, selId]);
+  }, [rows, selId, focusId]);
 
   const sel = useMemo(() => rows.find((r) => r.id === selId) ?? null, [rows, selId]);
 
   useEffect(() => {
-    if (sel) {
-      setRef(sel.ref ?? "");
+    setRef(sel?.ref ?? "");
+    setReason("");
+  }, [sel?.id, sel?.ref]);
+
+  const canSettlePayout = !ui.account || ui.hasPermission("payouts.settle");
+
+  const openConfirmSettle = (outcome: "CONFIRMED" | "FAILED") => {
+    if (!sel || busy) return;
+    const trimmedRef = ref.trim();
+    const trimmedReason = reason.trim();
+    if (outcome === "CONFIRMED" && trimmedRef.length < 4) {
+      toast("Provider settlement reference must be at least 4 characters.");
+      return;
     }
-  }, [sel]);
+    if (outcome === "FAILED" && trimmedReason.length < 5) {
+      toast("Failure reason must be at least 5 characters so the freelancer sees why.");
+      return;
+    }
+    setConfirmOutcome(outcome);
+  };
 
   const executeSettle = useCallback(
     async (outcome: "CONFIRMED" | "FAILED") => {
@@ -91,7 +119,7 @@ export default function Payouts() {
       const trimmedRef = ref.trim();
       const trimmedReason = reason.trim();
 
-      if (outcome === "CONFIRMED" && trimmedRef && trimmedRef.length < 4) {
+      if (outcome === "CONFIRMED" && trimmedRef.length < 4) {
         toast("Provider settlement reference must be at least 4 characters.");
         return;
       }
@@ -104,8 +132,13 @@ export default function Payouts() {
       try {
         await opsApi.settlePayout(sel.id, {
           outcome,
-          ref: outcome === "CONFIRMED" ? trimmedRef || undefined : undefined,
-          reason: outcome === "FAILED" ? trimmedReason : trimmedReason || PAYOUT_NOTES[0],
+          ref: outcome === "CONFIRMED" ? trimmedRef : undefined,
+          reason:
+            outcome === "FAILED"
+              ? trimmedReason
+              : trimmedReason.length >= 5
+                ? trimmedReason
+                : PAYOUT_NOTES[0],
         });
 
         toast(
@@ -113,6 +146,7 @@ export default function Payouts() {
             ? `Payout ${sel.id} confirmed on ${sel.provider}.`
             : `Payout ${sel.id} marked failed — freelancer wallet re-credited.`,
         );
+        setConfirmOutcome(null);
         setReason("");
         reload();
         ui.refreshBadges();
@@ -146,9 +180,11 @@ export default function Payouts() {
   if (loading && rows.length === 0) return <LoadingBox />;
   if (error && rows.length === 0) return <ErrorBox error={error} reload={reload} />;
 
+  const serverPendingPayouts = (list.extra as { pendingPayouts?: number } | null)?.pendingPayouts;
   const pendingOnPage = rows.filter(
     (p) => p.status === "PENDING" || p.status === "PROCESSING",
   ).length;
+  const awaitingCount = typeof serverPendingPayouts === "number" ? serverPendingPayouts : pendingOnPage;
   const pendingVolume = rows
     .filter((p) => p.status === "PENDING" || p.status === "PROCESSING")
     .reduce((s, p) => s + p.net, 0);
@@ -192,7 +228,7 @@ export default function Payouts() {
     <div className="fade">
       <PageHead
         title="Payouts & Disbursements Workbench"
-        sub="Inspect freelancer withdrawals, verify tax & fee deductions, switch rails, and settle transfers"
+        sub="Inspect freelancer withdrawals, verify tax & fee deductions, and settle transfers"
         right={
           <Button
             variant="outline"
@@ -225,20 +261,20 @@ export default function Payouts() {
       <div className="grid g4" style={{ marginBottom: 12 }}>
         <Kv
           k="Awaiting settlement"
-          v={String(pendingOnPage)}
-          warn={pendingOnPage > 0}
+          v={String(awaitingCount)}
+          warn={awaitingCount > 0}
           active={status === "PENDING"}
           title="Filter to pending payouts awaiting settlement"
           onClick={() => setStatus((s) => (s === "PENDING" ? "" : "PENDING"))}
         />
         <Kv
-          k="Pending net volume"
+          k="Pending net (on page)"
           v={fmt(pendingVolume)}
           title="Filter to pending payouts"
           onClick={() => setStatus("PENDING")}
         />
         <Kv
-          k="Settled net volume"
+          k="Settled net (on page)"
           v={fmt(confirmedVolume)}
           active={status === "CONFIRMED"}
           title="Filter to confirmed settled payouts"
@@ -261,7 +297,7 @@ export default function Payouts() {
           tone="b-amber"
           icon={Clock}
           strong={`${pendingOnPage} payout(s) awaiting disbursement on this page (${fmt(pendingVolume)}).`}
-          rest="Select a payout below to inspect deductions, switch rails if needed, or confirm settlement."
+          rest="Select a payout below to inspect deductions, enter a rail settlement reference, or fail & re-credit back to wallet."
         />
       ) : null}
 
@@ -269,6 +305,7 @@ export default function Payouts() {
         <div className="f-search">
           <Search size={15} />
           <input
+            aria-label="Search payouts by provider ref, payout account or freelancer email"
             placeholder="Search provider ref, payout account or freelancer email…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -475,7 +512,7 @@ export default function Payouts() {
                   Disbursement Voucher & Tax Receipt (Click to Inspect)
                 </div>
                 <div className="doc-tiles">
-                  <div className="doc-tile" onClick={() => openDisbursementDocs(0)}>
+                  <button type="button" className="doc-tile" onClick={() => openDisbursementDocs(0)}>
                     <div className="dt-ico">
                       <FileText size={20} />
                     </div>
@@ -483,8 +520,8 @@ export default function Payouts() {
                     <div className="dt-tag">
                       <Eye size={10} /> Inspect
                     </div>
-                  </div>
-                  <div className="doc-tile" onClick={() => openDisbursementDocs(1)}>
+                  </button>
+                  <button type="button" className="doc-tile" onClick={() => openDisbursementDocs(1)}>
                     <div className="dt-ico">
                       <FileText size={20} />
                     </div>
@@ -492,7 +529,7 @@ export default function Payouts() {
                     <div className="dt-tag">
                       <Eye size={10} /> Inspect
                     </div>
-                  </div>
+                  </button>
                 </div>
               </div>
 
@@ -507,58 +544,108 @@ export default function Payouts() {
                   Rail Settlement Decision
                 </div>
 
-                <div className="grid g2" style={{ gap: 10, marginBottom: 10 }}>
-                  <div className="fld">
-                    <label className="lbl">Provider Reference / Bank Slip ID (min 4 chars)</label>
-                    <input
-                      className="inp mono"
-                      placeholder="e.g. TB-OUT-99412"
-                      value={ref}
-                      onChange={(e) => setRef(e.target.value)}
-                    />
-                  </div>
-                  <div className="fld">
-                    <label className="lbl">Failure Reason (required min 5 chars if failing)</label>
-                    <input
-                      className="inp"
-                      placeholder="Enter reason if failing transfer back to wallet…"
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                    />
-                  </div>
-                </div>
+                {(() => {
+                  const isTerminal =
+                    sel.status === "CONFIRMED" ||
+                    sel.status === "FAILED" ||
+                    sel.status === "REVERSED";
+                  const lockInputs = busy || isTerminal || !canSettlePayout;
+                  return (
+                    <>
+                      <div className="grid g2" style={{ gap: 10, marginBottom: 10 }}>
+                        <div className="fld">
+                          <label htmlFor="payout-ref-input" className="lbl">
+                            Provider Reference / Bank Slip ID (min 4 chars)
+                          </label>
+                          <input
+                            id="payout-ref-input"
+                            className="inp mono"
+                            disabled={lockInputs}
+                            placeholder="e.g. TB-OUT-99412"
+                            value={ref}
+                            onChange={(e) => setRef(e.target.value)}
+                          />
+                        </div>
+                        <div className="fld">
+                          <label htmlFor="payout-reason-input" className="lbl">
+                            Failure Reason (required min 5 chars if failing)
+                          </label>
+                          <input
+                            id="payout-reason-input"
+                            className="inp"
+                            disabled={lockInputs}
+                            placeholder="Enter reason if failing transfer back to wallet…"
+                            value={reason}
+                            onChange={(e) => setReason(e.target.value)}
+                          />
+                        </div>
+                      </div>
 
-                <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
-                  <button
-                    className="btn btn-success"
-                    disabled={
-                      busy ||
-                      sel.status === "CONFIRMED" ||
-                      sel.status === "FAILED" ||
-                      sel.status === "REVERSED"
-                    }
-                    onClick={() => void executeSettle("CONFIRMED")}
-                  >
-                    <Check size={14} /> Confirm Disbursement
-                  </button>
-                  <button
-                    className="btn btn-danger"
-                    disabled={
-                      busy ||
-                      sel.status === "CONFIRMED" ||
-                      sel.status === "FAILED" ||
-                      sel.status === "REVERSED"
-                    }
-                    onClick={() => void executeSettle("FAILED")}
-                  >
-                    <X size={14} /> Fail & Re-Credit Wallet
-                  </button>
-                </div>
+                      <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
+                        <button
+                          type="button"
+                          className="btn btn-success"
+                          disabled={lockInputs}
+                          title={!canSettlePayout ? "Requires payouts.settle permission" : undefined}
+                          onClick={() => openConfirmSettle("CONFIRMED")}
+                        >
+                          <Check size={14} /> Confirm Disbursement
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger"
+                          disabled={lockInputs}
+                          title={!canSettlePayout ? "Requires payouts.settle permission" : undefined}
+                          onClick={() => openConfirmSettle("FAILED")}
+                        >
+                          <X size={14} /> Fail &amp; Re-Credit Wallet
+                        </button>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </Card>
           ) : null}
         </div>
       )}
+
+      <ConfirmActionModal
+        open={confirmOutcome !== null && sel !== null}
+        title={
+          confirmOutcome === "CONFIRMED"
+            ? "Confirm Payout Disbursement"
+            : "Fail Payout & Re-Credit Wallet"
+        }
+        description={
+          sel
+            ? confirmOutcome === "CONFIRMED"
+              ? `Mark payout ${sel.id} to ${sel.user.displayName} as CONFIRMED on ${sel.provider}.`
+              : `Mark payout ${sel.id} as FAILED and re-credit ${fmt(grossAmt)} to ${sel.user.displayName}'s wallet.`
+            : undefined
+        }
+        amountEtb={sel ? fmt(confirmOutcome === "CONFIRMED" ? sel.net : grossAmt) : undefined}
+        summaryRows={
+          sel
+            ? [
+                { label: "Provider & Account", value: `${sel.provider} · ${sel.acct}` },
+                {
+                  label: confirmOutcome === "CONFIRMED" ? "Settlement Reference" : "Failure Reason",
+                  value: confirmOutcome === "CONFIRMED" ? ref.trim() : reason.trim(),
+                },
+              ]
+            : undefined
+        }
+        confirmLabel={
+          confirmOutcome === "CONFIRMED" ? "Execute Disbursement Confirmation" : "Fail & Re-Credit Wallet"
+        }
+        tone={confirmOutcome === "FAILED" ? "danger" : "primary"}
+        loading={busy}
+        onConfirm={() => {
+          if (confirmOutcome) void executeSettle(confirmOutcome);
+        }}
+        onCancel={() => !busy && setConfirmOutcome(null)}
+      />
     </div>
   );
 }

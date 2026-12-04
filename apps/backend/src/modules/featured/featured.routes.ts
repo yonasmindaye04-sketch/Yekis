@@ -7,6 +7,7 @@ import {
   getFeaturedTalent,
   refreshFeaturedCarousel,
   pinUser,
+  FeaturedTargetNotFoundError,
   getSavedTalentIdsForUser,
   saveTalentsForUser,
   removeSavedTalentForUser,
@@ -76,10 +77,23 @@ featuredRouter.delete(
   },
 );
 
+const SKILL_CATEGORIES = [
+  "DEVELOPMENT",
+  "DESIGN",
+  "MARKETING",
+  "WRITING",
+  "TRANSLATION",
+  "DATA_ENTRY",
+  "VIDEO_AUDIO",
+  "BUSINESS",
+  "ENGINEERING",
+  "OTHER",
+] as const;
+
 const pinUserSchema = z.object({
-  userId: z.string(),
-  category: z.string(),
-  notes: z.string().optional(),
+  userId: z.string().trim().min(1),
+  category: z.enum(SKILL_CATEGORIES),
+  notes: z.string().trim().max(500).optional(),
 });
 
 featuredRouter.post(
@@ -92,10 +106,13 @@ featuredRouter.post(
       await pinUser(req.user.id, data.userId, data.category, data.notes);
       res.json({ message: "User pinned successfully" });
     } catch (error) {
-      logger.error({ err: error }, "POST /featured/staff/pin error");
       if (error instanceof z.ZodError) {
         return res.status(400).json({ error: error.errors });
       }
+      if (error instanceof FeaturedTargetNotFoundError) {
+        return res.status(404).json({ error: "USER_NOT_FOUND", message: error.message });
+      }
+      logger.error({ err: error }, "POST /featured/staff/pin error");
       res.status(500).json({ error: "Failed to pin user" });
     }
   },

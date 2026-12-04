@@ -95,7 +95,6 @@ export function useListPage<T>(
 
   const setSearch = useCallback((v: string) => {
     setSearchRaw(v);
-    setPage(1);
   }, []);
 
   /* Results are tagged with the query that produced them (`queryKey`) and with

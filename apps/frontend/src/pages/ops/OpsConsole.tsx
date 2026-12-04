@@ -48,6 +48,7 @@ import CommandPalette from "./components/CommandPalette";
 import NotificationBell from "./components/NotificationBell";
 import { SoundToggle } from "../../components/SoundToggle";
 import { YekisAvatar } from "../../components/YekisAvatar";
+import { resolveMemberDisplayName } from "../../lib/memberDisplayName";
 import EvidenceViewer from "./components/EvidenceViewer";
 import type { ViewerDoc } from "./components/EvidenceViewer";
 import {
@@ -276,6 +277,7 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
 
   const email = user?.email ?? "";
   const roleLabel = user?.staffRole ? ROLE_LABEL[user.staffRole] ?? user.staffRole : "Staff desk";
+  const staffDisplayName = resolveMemberDisplayName(user);
 
   const ui = useMemo(
     () => ({
@@ -287,6 +289,7 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
       refreshBadges: badges.reload,
       account: user ? { id: user.id, email, staffRole: user.staffRole, roleLabel } : null,
       can: perms.can,
+      hasPermission: perms.hasPermission,
       pageLabel,
     }),
     [
@@ -299,6 +302,7 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
       email,
       roleLabel,
       perms.can,
+      perms.hasPermission,
       pageLabel,
     ],
   );
@@ -435,8 +439,10 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
                         )}
                       </span>
                       <span className="user-chip-id">
-                        <span className="nm">{roleLabel}</span>
-                        <span className="em">{email || "—"}</span>
+                        <span className="nm">{staffDisplayName || roleLabel}</span>
+                        <span className="em">
+                          {staffDisplayName && email ? `${roleLabel} · ${email}` : email || "—"}
+                        </span>
                       </span>
                     </button>
                     {onExit ? (
@@ -635,7 +641,6 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
             ) : null}
 
             <CommandPalette
-              key={commandPaletteOpen ? "palette-open" : "palette-closed"}
               open={commandPaletteOpen}
               onClose={() => setCommandPaletteOpen(false)}
               onPick={(p, id) => navigate(p, id)}

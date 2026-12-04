@@ -26,7 +26,6 @@ import { fmt } from "../opsApi";
 import type { Rail as RailT } from "../opsTypes";
 import { Sparkline } from "./charts";
 import { Alert, AlertTitle } from "@/components/ui/alert";
-import { Avatar, AvatarFallback } from "@/components/base-ui/avatar";
 import { Button as ShadcnButton } from "@/components/ui/button";
 import { Card as ShadcnCard } from "@/components/ui/card";
 import {
@@ -94,7 +93,7 @@ const PILL: Record<string, string> = {
   ACTIVE: "p-green", CONFIRMED: "p-green", MATCHED: "p-green", SUCCESS: "p-green",
   VERIFIED: "p-green", RELEASED: "p-green", COMPLETED: "p-green", RESOLVED: "p-green",
   ACCEPTED: "p-green", TIER_2: "p-green", LIVE: "p-green", FILED: "p-green",
-  POSTED: "p-green", RECONCILED: "p-green", PAID: "p-green",
+  POSTED: "p-green", RECONCILED: "p-green", PAID: "p-green", BALANCED: "p-green",
   ESCROW_HELD: "p-sky", WORK_IN_PROGRESS: "p-sky", WALLET_TOPUP: "p-sky",
   SENDING: "p-sky", SENT: "p-green", PARTIAL: "p-amber",
   SHORTLISTED: "p-sky", TIER_1: "p-sky", PARTIAL_RELEASE: "p-sky", FORCE_MATCHED: "p-sky",
@@ -104,22 +103,25 @@ const PILL: Record<string, string> = {
   SUBMITTED: "p-amber", PENDING_SIGNATURES: "p-amber", PENDING_FUNDING: "p-amber",
   PAYMENT_PENDING: "p-amber", PAUSED: "p-amber", AWAITING_REVIEW: "p-amber",
   ADMIN_HOLD: "p-amber", VARIANCE: "p-amber", FLAGGED: "p-amber", UNPAID: "p-amber",
+  LIABILITY: "p-amber",
   REVIEWING: "p-violet", STAGE_3_MEDIATION: "p-violet", BOTH: "p-violet",
-  SUPER_ADMIN: "p-violet", WITHDRAWAL_PAYOUT: "p-violet",
+  SUPER_ADMIN: "p-violet", WITHDRAWAL_PAYOUT: "p-violet", EQUITY: "p-violet",
   STAGE_2_EVIDENCE: "p-blue", MEDIUM: "p-blue", FREELANCER: "p-blue",
-  ESCROW_FUND: "p-blue", OPERATIONS_ADMIN: "p-blue", ADJUSTED: "p-blue",
+  ESCROW_FUND: "p-blue", OPERATIONS_ADMIN: "p-blue", ADJUSTED: "p-blue", ASSET: "p-blue",
   FAILED: "p-red", SUSPENDED: "p-red", TERMINATED: "p-red", MISMATCH: "p-red", EXCEPTION: "p-red",
   PAID_NOT_HELD: "p-red", AMOUNT_VARIANCE: "p-red", PENDING_OVERDUE: "p-amber",
   DISPUTED: "p-red", CRITICAL: "p-red", REJECTED: "p-red", RESOLVED_PROFILE_BANNED: "p-red",
-  DISCREPANCY: "p-red", RESTRICTED: "p-gray",
-  ESCALATED: "p-red", REVERSED: "p-red", OVERDUE: "p-red",
-  CANCELLED: "p-gray", REFUNDED: "p-gray", NONE: "p-gray",
+  DISCREPANCY: "p-red", RESTRICTED: "p-gray", UNBALANCED: "p-red",
+  ESCALATED: "p-red", REVERSED: "p-red", OVERDUE: "p-red", SLA_BREACHED: "p-red",
+  STAGE_4_ARBITRATION: "p-red", EXPENSE: "p-red",
+  CANCELLED: "p-gray", REFUNDED: "p-gray", NONE: "p-gray", CLOSED: "p-gray",
   RESOLVED_NO_ACTION: "p-gray", ADMIN: "p-gray", DRAFT: "p-gray",
   ARCHIVED: "p-gray", WITHDRAWN: "p-gray", TIER_0: "p-gray",
   OK: "p-green", HEALTHY: "p-green", DEGRADED: "p-amber", NOT_CONFIGURED: "p-gray",
-  INVALID_TOKEN: "p-red", UNREACHABLE: "p-red",
+  INVALID_TOKEN: "p-red", UNREACHABLE: "p-red", REVENUE: "p-green",
   CLIENT: "p-green", FINANCE_ADMIN: "p-green", MILESTONE_RELEASE: "p-green", LOW: "p-green",
-  SUPPORT: "p-amber", COMPLIANCE_ADMIN: "p-sky", DISPUTE_MEDIATOR: "p-violet",
+  SUPPORT: "p-amber", COMPLIANCE_ADMIN: "p-sky", COMPLIANCE_OFFICER: "p-sky",
+  DISPUTE_MEDIATOR: "p-violet",
   RESOLVED_WARNED: "p-blue", RESOLVED_ACCOUNT_RESTRICTED: "p-violet",
   OFF_PLATFORM_CONTACT: "p-amber", IMPERSONATION: "p-red", FRAUD: "p-red",
   ABUSIVE_LANGUAGE: "p-amber", SPAM: "p-blue",
@@ -175,6 +177,8 @@ const URGENT_STATUSES = new Set([
   "HIGH",
   "SUSPENDED",
   "OVERDUE",
+  "SLA_BREACHED",
+  "UNBALANCED",
   "REVERSED",
   "FRAUD",
   "IMPERSONATION",
@@ -258,10 +262,11 @@ export function SlaBadge({
   // h === Infinity means the case carries no mediation deadline at all.
   if (!Number.isFinite(h))
     return <span className="sla ok">● No SLA deadline</span>;
+  const roundedH = Math.round(h);
   if (h < 0)
-    return <span className="sla breach">● SLA breached {Math.abs(h)}h ago</span>;
-  if (h < 24) return <span className="sla warn">● SLA due in {h}h</span>;
-  return <span className="sla ok">● SLA due in {Math.floor(h / 24)}d</span>;
+    return <span className="sla breach">● SLA breached {Math.round(Math.abs(h))}h ago</span>;
+  if (h < 24) return <span className="sla warn">● SLA due in {Math.max(0, roundedH)}h</span>;
+  return <span className="sla ok">● SLA due in {Math.floor(roundedH / 24)}d</span>;
 }
 
 /* ── layout bits ── */
@@ -323,22 +328,18 @@ export function Banner({
       ? "success"
       : "info";
 
-  const fallbackBg =
+  const iconColor =
     tone === "b-red"
-      ? "bg-destructive dark:bg-destructive/60"
+      ? "text-destructive"
       : tone === "b-amber"
-      ? "bg-amber-600 dark:bg-amber-600/80"
+      ? "text-amber-600 dark:text-amber-400"
       : tone === "b-green"
-      ? "bg-emerald-600 dark:bg-emerald-600/80"
-      : "bg-sky-600 dark:bg-sky-600/80";
+      ? "text-emerald-600 dark:text-emerald-400"
+      : "text-sky-600 dark:text-sky-400";
 
   return (
     <Alert variant={variant} className={cn("flex items-center gap-2.5 mb-3", tone)}>
-      <Avatar className="size-6 rounded-[5px] shrink-0">
-        <AvatarFallback className={cn("rounded-[5px] text-white", fallbackBg)}>
-          <Icon className="size-3.5" />
-        </AvatarFallback>
-      </Avatar>
+      <Icon className={cn("size-4 shrink-0", iconColor)} aria-hidden="true" />
       <div className="flex-1 min-w-0">
         <AlertTitle className="inline font-semibold">{strong}</AlertTitle>{" "}
         <span className="text-xs text-muted-foreground">{rest}</span>
@@ -639,11 +640,7 @@ export function Empty({
 export function ErrorBox({ error, reload }: { error: string; reload: () => void }) {
   return (
     <Alert variant="destructive" className="flex items-center gap-2.5 mb-3 b-red">
-      <Avatar className="size-6 rounded-[5px] shrink-0">
-        <AvatarFallback className="bg-destructive dark:bg-destructive/60 rounded-[5px] text-white">
-          <XCircle className="size-4" />
-        </AvatarFallback>
-      </Avatar>
+      <XCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
       <div className="flex-1 min-w-0">
         <AlertTitle className="inline font-semibold">Could not load data.</AlertTitle>{" "}
         <span className="text-xs text-muted-foreground">{error}</span>
@@ -1010,7 +1007,10 @@ export function OpsActionModal({
   onCancel,
 }: OpsActionModalProps) {
   const titleId = useId();
+  const fieldIdPrefix = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const firstFieldRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(fields.map((f) => [f.name, f.initialValue ?? ""])),
   );
@@ -1024,8 +1024,12 @@ export function OpsActionModal({
       setValues(Object.fromEntries(fields.map((f) => [f.name, f.initialValue ?? ""])));
       setChecked(Boolean(checkbox?.defaultChecked));
       setValidationErr(null);
-      if (!dlg.open) dlg.showModal();
-    } else if (dlg.open) {
+      if (!dlg.open && typeof dlg.showModal === "function") dlg.showModal();
+      requestAnimationFrame(() => {
+        if (fields.length > 0) firstFieldRef.current?.focus();
+        else if (tone === "danger") cancelBtnRef.current?.focus();
+      });
+    } else if (dlg.open && typeof dlg.close === "function") {
       dlg.close();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1034,10 +1038,14 @@ export function OpsActionModal({
   useEffect(() => {
     const dlg = dialogRef.current;
     if (!dlg) return;
+    const handleCancel = (e: Event) => {
+      if (busy) e.preventDefault();
+    };
     const handleClose = () => {
       dlg.returnValue = "";
-      onCancel();
+      if (!busy) onCancel();
     };
+    dlg.addEventListener("cancel", handleCancel);
     dlg.addEventListener("close", handleClose);
 
     if (!("closedBy" in HTMLDialogElement.prototype)) {
@@ -1056,13 +1064,17 @@ export function OpsActionModal({
       dlg.addEventListener("pointerdown", onDown);
       dlg.addEventListener("pointerup", onUp);
       return () => {
+        dlg.removeEventListener("cancel", handleCancel);
         dlg.removeEventListener("close", handleClose);
         dlg.removeEventListener("pointerdown", onDown);
         dlg.removeEventListener("pointerup", onUp);
       };
     }
 
-    return () => dlg.removeEventListener("close", handleClose);
+    return () => {
+      dlg.removeEventListener("cancel", handleCancel);
+      dlg.removeEventListener("close", handleClose);
+    };
   }, [onCancel, busy]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -1129,9 +1141,10 @@ export function OpsActionModal({
             {fields.map((f, idx) => {
               const val = values[f.name] ?? "";
               const trimmedLen = val.trim().length;
+              const fieldId = `${fieldIdPrefix}-${f.name}`;
               return (
                 <div className="field" key={f.name}>
-                  <label className="field-l" htmlFor={`ops-dlg-${f.name}`}>
+                  <label className="field-l" htmlFor={fieldId}>
                     <span>{f.label}</span>
                     {f.minLength ? (
                       <em className={trimmedLen < f.minLength ? "over" : undefined}>
@@ -1141,11 +1154,19 @@ export function OpsActionModal({
                   </label>
                   {f.multiline ? (
                     <textarea
-                      id={`ops-dlg-${f.name}`}
+                      ref={
+                        idx === 0
+                          ? (el) => {
+                              firstFieldRef.current = el;
+                            }
+                          : undefined
+                      }
+                      id={fieldId}
                       className="inp-t"
                       rows={3}
                       placeholder={f.placeholder}
                       value={val}
+                      maxLength={f.maxLength}
                       autoFocus={idx === 0}
                       onChange={(e) => {
                         setValidationErr(null);
@@ -1154,10 +1175,18 @@ export function OpsActionModal({
                     />
                   ) : (
                     <input
-                      id={`ops-dlg-${f.name}`}
+                      ref={
+                        idx === 0
+                          ? (el) => {
+                              firstFieldRef.current = el;
+                            }
+                          : undefined
+                      }
+                      id={fieldId}
                       className="inp"
                       placeholder={f.placeholder}
                       value={val}
+                      maxLength={f.maxLength}
                       autoFocus={idx === 0}
                       onChange={(e) => {
                         setValidationErr(null);
@@ -1203,6 +1232,7 @@ export function OpsActionModal({
 
         <div className="ops-dlg-foot">
           <button
+            ref={cancelBtnRef}
             type="button"
             className="btn btn-ghost"
             disabled={busy}

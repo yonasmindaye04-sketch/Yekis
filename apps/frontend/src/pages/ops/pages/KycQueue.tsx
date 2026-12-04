@@ -54,6 +54,17 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
 
   /* Review history lives on its own route; load it for the open record. */
   const [history, setHistory] = useState<Record<string, KycItem["history"]>>({});
+  const [historyErr, setHistoryErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!focusId) return;
+    setSelId(focusId);
+    setReason("");
+    setCustom("");
+    if (rows.length > 0 && !rows.some((k) => k.id === focusId) && status !== "") {
+      setStatus("");
+    }
+  }, [focusId, rows, status]);
 
   const sel = rows.find((k) => k.id === selId) ?? null;
   const selCanReview = Boolean(
@@ -84,8 +95,12 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
 
   /* Fetch the selected applicant's decision history once per selection. */
   useEffect(() => {
-    if (!selId) return;
+    if (!selId) {
+      setHistoryErr(null);
+      return;
+    }
     let alive = true;
+    setHistoryErr(null);
     void opsApi
       .kycHistory(selId)
       .then((events) => {
@@ -101,7 +116,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
         }));
       })
       .catch(() => {
-        /* history is supplementary — a failure must not block the review */
+        if (alive) setHistoryErr("Audit history could not be loaded.");
       });
     return () => {
       alive = false;
@@ -109,15 +124,15 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
   }, [selId]);
 
   const decide = useCallback(
-    async (decision: KycDecision, reasonOverride?: string) => {
-      if (!sel) return;
+    async (decision: KycDecision, reasonOverride?: string): Promise<boolean> => {
+      if (!sel) return false;
       let r = reasonOverride ?? reason;
       if (r === "custom") r = custom.trim();
       if (decision === "CLEARER")
         r = KYC_REASONS[0];
       if (decision === "REJECTED" && !r) {
         toast("Please provide a rejection reason.");
-        return;
+        return false;
       }
       setBusy(true);
       try {
@@ -134,8 +149,10 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
         setCustom("");
         reload();
         ui.refreshBadges();
+        return true;
       } catch (e) {
         toast(e instanceof Error ? e.message : "Decision failed");
+        return false;
       } finally {
         setBusy(false);
       }
@@ -146,15 +163,26 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
   useHotkeys(
     useCallback(
       (e: KeyboardEvent) => {
-        if (ui.viewerOpen || ui.paletteOpen || isTyping() || !rows.length) return;
+        if (ui.viewerOpen || ui.paletteOpen || confirmDecision || isTyping() || !rows.length) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         const idx = rows.findIndex((k) => k.id === selId);
-        if (e.key === "ArrowDown" && idx >= 0 && idx < rows.length - 1) { e.preventDefault(); setSelId(rows[idx + 1].id); }
-        if (e.key === "ArrowUp" && idx > 0) { e.preventDefault(); setSelId(rows[idx - 1].id); }
-        if ((e.key === "a" || e.key === "A") && sel && selCanReview && !confirmDecision) {
+        if (e.key === "ArrowDown" && idx >= 0 && idx < rows.length - 1) {
+          e.preventDefault();
+          setSelId(rows[idx + 1].id);
+          setReason("");
+          setCustom("");
+        }
+        if (e.key === "ArrowUp" && idx > 0) {
+          e.preventDefault();
+          setSelId(rows[idx - 1].id);
+          setReason("");
+          setCustom("");
+        }
+        if ((e.key === "a" || e.key === "A") && sel && selCanReview) {
           e.preventDefault();
           setConfirmDecision("VERIFIED");
         }
-        if ((e.key === "r" || e.key === "R") && sel && selCanReview && !confirmDecision) {
+        if ((e.key === "r" || e.key === "R") && sel && selCanReview) {
           e.preventDefault();
           setConfirmDecision("REJECTED");
         }
@@ -203,7 +231,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
           title="Filter to pending KYC reviews"
           onClick={() => {
             setStatus("UNDER_REVIEW");
-            setSelId(rows[0]?.id ?? null);
+            setSelId(null);
           }}
         />
         <Kv
@@ -230,6 +258,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
         <div className="f-search">
           <Search size={15} />
           <input
+            aria-label="Search KYC applications"
             placeholder="Search name, Fayda ID, email, phone or UCID…"
             value={page.search}
             onChange={(e) => page.setSearch(e.target.value)}
@@ -259,9 +288,14 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
           ) : (
             rows.map((k) => (
               <button
+                type="button"
                 key={k.id}
                 className={`q-card ${selId === k.id ? "selected" : ""}`}
-                onClick={() => setSelId(k.id)}
+                onClick={() => {
+                  setSelId(k.id);
+                  setReason("");
+                  setCustom("");
+                }}
               >
                 <div className="q-head">
                   <strong>{k.name || k.email}</strong>
@@ -330,11 +364,16 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
               <div className="sec-title" style={{ marginTop: 20 }}>Submitted Evidence</div>
               <div className="doc-tiles">
                 {detail.docs.map((d, i) => (
-                  <button className="doc-tile" key={d.k} onClick={() => openDocs(i)}>
+                  <button type="button" className="doc-tile" key={d.id} onClick={() => openDocs(i)}>
                     <Eye size={14} /> {d.t}
                   </button>
                 ))}
               </div>
+              {historyErr ? (
+                <div style={{ marginTop: 12, fontSize: 12, color: "var(--ops-text-3)" }}>
+                  {historyErr}
+                </div>
+              ) : null}
               {detail.history.length ? (
                 <>
                   <div className="sec-title" style={{ marginTop: 20 }}>Review History</div>
@@ -352,6 +391,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                 <select
                   className="sel"
                   id="kyc-reason"
+                  aria-label="Select rejection reason"
                   style={{ flex: "1 1 220px", minWidth: 0 }}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
@@ -382,7 +422,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                 </Button>
               </div>
               {!selCanReview ? (
-                <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--ops-warn)" }}>
+                <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--ops-amber)" }}>
                   No submitted KYC evidence — unsubmitted records cannot be approved or rejected.
                 </div>
               ) : null}
@@ -453,8 +493,8 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
         onConfirm={async ({ values }) => {
           const d = confirmDecision;
           if (!d) return;
-          await decide(d, d === "REJECTED" ? values.reason : undefined);
-          setConfirmDecision(null);
+          const ok = await decide(d, d === "REJECTED" ? values.reason : undefined);
+          if (ok) setConfirmDecision(null);
         }}
         onCancel={() => !busy && setConfirmDecision(null)}
       />

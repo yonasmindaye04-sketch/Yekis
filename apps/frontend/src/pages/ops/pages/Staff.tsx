@@ -10,8 +10,10 @@ import { Check, RefreshCw, Shield, UserCheck, UserX } from "lucide-react";
 import { opsApi, opsListApi, useApi } from "../opsApi";
 import type { StaffMember, StaffRole } from "../opsTypes";
 import { useListPage } from "../opsList";
+import { useOpsUi } from "../opsUiContext";
 import {
   Card,
+  Empty,
   ErrorBox,
   LoadingBox,
   OpsActionModal,
@@ -34,6 +36,7 @@ const ROLE_LABELS: Record<StaffRole, string> = {
 };
 
 export default function StaffPage() {
+  const ui = useOpsUi();
   const toast = useToast();
   const list = useListPage<StaffMember>(opsListApi.staff);
   const { rows, total, page, pages, loading, error, reload } = list;
@@ -48,8 +51,7 @@ export default function StaffPage() {
     return Object.keys(roles).filter((r) => r !== "ADMIN");
   }, [matrix.data]);
 
-  if (loading && rows.length === 0) return <LoadingBox />;
-  if (error && rows.length === 0) return <ErrorBox error={error} reload={reload} />;
+  const selfId = ui.account?.id;
 
   const save = async (id: string) => {
     setBusy(true);
@@ -113,95 +115,123 @@ export default function StaffPage() {
           </button>
         }
       />
-      <OpsTable
-        heads={["Email", "UCID", "User Role", "Staff Role", "Status", ""]}
-        foot={<Pager page={page} pages={pages} total={total} onPage={list.setPage} unit="accounts" />}
-      >
-        {rows.map((s) => (
-          <tr key={s.id}>
-            <td className="cell-main" style={{ fontWeight: 600 }}>
-              {s.email}
-            </td>
-            <td className="mono" style={{ fontSize: 12, color: "var(--ops-text-2)" }}>
-              {s.ucid}
-            </td>
-            <td>
-              <Pill s={s.userRole} />
-            </td>
-            <td>
-              {editId === s.id ? (
-                <select
-                  className="sel"
-                  style={{ padding: "5px 9px" }}
-                  value={draft ?? ""}
-                  onChange={(e) =>
-                    setDraft(e.target.value ? (e.target.value as StaffRole) : null)
-                  }
-                >
-                  <option value="">No console access</option>
-                  {(Object.keys(ROLE_LABELS) as StaffRole[]).map((r) => (
-                    <option value={r} key={r}>
-                      {ROLE_LABELS[r]}
-                    </option>
-                  ))}
-                </select>
-              ) : s.staffRole ? (
-                <Pill s={s.staffRole} />
-              ) : (
-                <span style={{ color: "var(--ops-text-3)" }}>—</span>
-              )}
-            </td>
-            <td>
-              <Pill s={s.suspended ? "SUSPENDED" : "ACTIVE"} />
-            </td>
-            <td>
-              {editId === s.id ? (
-                <span style={{ display: "flex", gap: 6 }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={busy}
-                    onClick={() => void save(s.id)}
-                  >
-                    <Check size={12} /> Save
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setEditId(null)}
-                  >
-                    Cancel
-                  </button>
-                </span>
-              ) : (
-                <span style={{ display: "flex", gap: 6 }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => {
-                      setEditId(s.id);
-                      setDraft(s.staffRole);
-                    }}
-                  >
-                    Edit role
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    disabled={busy}
-                    onClick={() =>
-                      s.suspended ? void reactivate(s) : setSuspendTarget(s)
-                    }
-                  >
-                    {s.suspended ? <UserCheck size={12} /> : <UserX size={12} />}
-                    {s.suspended ? "Reactivate" : "Suspend"}
-                  </button>
-                </span>
-              )}
-            </td>
-          </tr>
-        ))}
-      </OpsTable>
+      {error && rows.length === 0 ? (
+        <ErrorBox error={error} reload={reload} />
+      ) : loading && rows.length === 0 ? (
+        <LoadingBox />
+      ) : (
+        <OpsTable
+          heads={["Email", "UCID", "User Role", "Staff Role", "Status", ""]}
+          foot={<Pager page={page} pages={pages} total={total} onPage={list.setPage} unit="accounts" />}
+        >
+          {rows.length === 0 ? (
+            <tr>
+              <td colSpan={6}>
+                <Empty icon={Shield}>No staff accounts found.</Empty>
+              </td>
+            </tr>
+          ) : (
+            rows.map((s) => {
+              const isSelf = Boolean(selfId && s.id === selfId);
+              return (
+                <tr key={s.id}>
+                  <td className="cell-main" style={{ fontWeight: 600 }}>
+                    {s.email}
+                    {isSelf ? (
+                      <span style={{ marginLeft: 6, fontSize: 11, color: "var(--ops-text-3)" }}>
+                        (You)
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="mono" style={{ fontSize: 12, color: "var(--ops-text-2)" }}>
+                    {s.ucid}
+                  </td>
+                  <td>
+                    <Pill s={s.userRole} />
+                  </td>
+                  <td>
+                    {editId === s.id ? (
+                      <select
+                        className="sel"
+                        aria-label={`Staff role for ${s.email}`}
+                        style={{ padding: "5px 9px" }}
+                        disabled={busy}
+                        value={draft ?? ""}
+                        onChange={(e) =>
+                          setDraft(e.target.value ? (e.target.value as StaffRole) : null)
+                        }
+                      >
+                        <option value="">No console access</option>
+                        {(Object.keys(ROLE_LABELS) as StaffRole[]).map((r) => (
+                          <option value={r} key={r}>
+                            {ROLE_LABELS[r]}
+                          </option>
+                        ))}
+                      </select>
+                    ) : s.staffRole ? (
+                      <Pill s={s.staffRole} />
+                    ) : (
+                      <span style={{ color: "var(--ops-text-3)" }}>—</span>
+                    )}
+                  </td>
+                  <td>
+                    <Pill s={s.suspended ? "SUSPENDED" : "ACTIVE"} />
+                  </td>
+                  <td>
+                    {editId === s.id ? (
+                      <span style={{ display: "flex", gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={busy}
+                          onClick={() => void save(s.id)}
+                        >
+                          <Check size={12} /> Save
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={busy}
+                          onClick={() => setEditId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </span>
+                    ) : (
+                      <span style={{ display: "flex", gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={busy || isSelf}
+                          title={isSelf ? "You cannot modify your own staff role" : undefined}
+                          onClick={() => {
+                            setEditId(s.id);
+                            setDraft(s.staffRole);
+                          }}
+                        >
+                          Edit role
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={busy || isSelf}
+                          title={isSelf ? "You cannot suspend your own account" : undefined}
+                          onClick={() =>
+                            s.suspended ? void reactivate(s) : setSuspendTarget(s)
+                          }
+                        >
+                          {s.suspended ? <UserCheck size={12} /> : <UserX size={12} />}
+                          {s.suspended ? "Reactivate" : "Suspend"}
+                        </button>
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })
+          )}
+        </OpsTable>
+      )}
 
       <Card className="card-pad" style={{ marginTop: 24 }}>
         <div className="sec-title">

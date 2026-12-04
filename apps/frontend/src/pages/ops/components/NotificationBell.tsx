@@ -28,9 +28,13 @@ export default function NotificationBell() {
   const wrapRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
-    const next = await api.getNotifications();
-    setItems(next);
-    setError(null);
+    try {
+      const next = await api.getNotifications();
+      setItems(next);
+      setError(null);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not load notifications");
+    }
   }, []);
 
   /* Initial fetch. State is only written from the promise callbacks, never
@@ -127,6 +131,7 @@ export default function NotificationBell() {
   return (
     <div ref={wrapRef} style={{ position: "relative" }}>
       <button
+        type="button"
         className="icon-btn"
         onClick={() => setOpen((o) => !o)}
         aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
@@ -144,7 +149,7 @@ export default function NotificationBell() {
               Notifications{unread ? ` · ${unread} unread` : ""}
             </span>
             {unread ? (
-              <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void markAll()}>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void markAll()}>
                 <CheckCheck size={12} /> Mark all read
               </button>
             ) : null}

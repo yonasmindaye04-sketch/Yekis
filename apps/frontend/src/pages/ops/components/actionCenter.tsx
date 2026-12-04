@@ -45,21 +45,22 @@ export function buildActionItems(d: ActionSource): ActionItem[] {
   const A: ActionItem[] = [];
 
   d.disputes.forEach((x) => {
+    const roundedH = Number.isFinite(x.slaH) ? Math.round(x.slaH) : x.slaH;
     if (x.slaH < 0)
       A.push({
         sev: 3,
         tag: "SLA BREACH",
         t: `Mediate “${x.job}”`,
-        why: `Deadline passed ${Math.abs(x.slaH)}h ago — ${fmt(x.amt)} of escrow stays locked until this is resolved.`,
+        why: `Deadline passed ${Math.round(Math.abs(x.slaH))}h ago — ${fmt(x.amt)} of escrow stays locked until this is resolved.`,
         page: "dispute-queue",
         refId: x.id,
       });
-    else if (x.slaH < 24)
+    else if (Number.isFinite(x.slaH) && x.slaH < 24)
       A.push({
         sev: 2,
         tag: "DUE TODAY",
         t: `Resolve “${x.job}”`,
-        why: `Mediation SLA due in ${x.slaH}h — schedule the decision now.`,
+        why: `Mediation SLA due in ${Math.max(0, roundedH)}h — schedule the decision now.`,
         page: "dispute-queue",
         refId: x.id,
       });
@@ -173,6 +174,9 @@ const SEV_C: Record<1 | 2 | 3, string> = {
   1: "var(--ops-blue)",
 };
 
+export const actionItemKey = (it: ActionItem) =>
+  `${it.tag}:${it.page}:${it.refId ?? it.t}`;
+
 export function ActionCenter({
   items,
   done,
@@ -180,12 +184,12 @@ export function ActionCenter({
   onOpen,
 }: {
   items: ActionItem[];
-  done: Record<number, boolean>;
-  onToggle: (i: number) => void;
+  done: Record<string, boolean>;
+  onToggle: (key: string) => void;
   onOpen: (item: ActionItem) => void;
 }) {
-  const open = items.filter((_, i) => !done[i]).length;
-  const crit = items.filter((x, i) => x.sev === 3 && !done[i]).length;
+  const open = items.filter((it) => !done[actionItemKey(it)]).length;
+  const crit = items.filter((x) => x.sev === 3 && !done[actionItemKey(x)]).length;
   const pct = items.length
     ? Math.round(((items.length - open) / items.length) * 100)
     : 100;
@@ -220,11 +224,13 @@ export function ActionCenter({
       ) : (
         <div className="ac-grid">
           {items.map((it, i) => {
-            const isUrgent = it.sev >= 2 && !done[i];
+            const key = actionItemKey(it);
+            const isDone = Boolean(done[key]);
+            const isUrgent = it.sev >= 2 && !isDone;
             return (
               <div
-                className={`ac-item ${done[i] ? "done" : ""}`}
-                key={`${it.page}-${it.refId ?? i}-${it.t}`}
+                className={`ac-item ${isDone ? "done" : ""}`}
+                key={`${key}-${i}`}
               >
                 {isUrgent && (
                   <span
@@ -243,10 +249,10 @@ export function ActionCenter({
                   <div className="ac-w">{it.why}</div>
                 </div>
                 <div className="ac-acts">
-                  <button className="btn btn-ghost btn-sm" onClick={() => onToggle(i)}>
-                    {done[i] ? "Undo" : "Done"}
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => onToggle(key)}>
+                    {isDone ? "Undo" : "Done"}
                   </button>
-                  <button className="btn btn-primary btn-sm" onClick={() => onOpen(it)}>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpen(it)}>
                     Open <ChevronRight size={12} />
                   </button>
                 </div>

@@ -37,6 +37,33 @@ describe("KYC submission & Ops review queue frontend guards", () => {
     expect(init.body).toBeInstanceOf(FormData);
   });
 
+  it("api.submitFreelancerFaydaSelfie uploads NATIONAL_ID and SELFIE to /api/v1/kyc/documents instead of returning fake VERIFIED mock", async () => {
+    api.setToken("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyLTEifQ.sig");
+
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      new Response(JSON.stringify({ tier: "TIER_1", status: "UNDER_REVIEW" }), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const form = new FormData();
+    form.append("fullName", "Yonas Mindaye");
+    form.append("dateOfBirth", "1995-01-15");
+    form.append("faydaIdNumber", "FIN-998877");
+    form.append("idPhoto", new File(["id"], "id.png", { type: "image/png" }));
+    form.append("selfieWithId", new File(["selfie"], "selfie.png", { type: "image/png" }));
+
+    const res = await api.submitFreelancerFaydaSelfie(form);
+    expect(res).toEqual({ tier: "TIER_1", status: "UNDER_REVIEW", faydaIdNumber: "FIN-998877" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const firstBody = fetchMock.mock.calls[0]?.[1]?.body as FormData;
+    const secondBody = fetchMock.mock.calls[1]?.[1]?.body as FormData;
+    expect(firstBody.get("documentType")).toBe("NATIONAL_ID");
+    expect(secondBody.get("documentType")).toBe("SELFIE");
+  });
+
   it("api.submitKycDocument surfaces real backend errors instead of faking mock success", async () => {
     api.setToken("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyLTEifQ.sig");
 

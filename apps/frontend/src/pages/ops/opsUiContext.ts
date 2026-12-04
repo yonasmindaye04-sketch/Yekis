@@ -29,6 +29,8 @@ export interface OpsUiApi {
   /** Whether the current role may open a page — shared so consumers do not
    *  each fetch the permission matrix. */
   can: (page: OpsPageId) => boolean;
+  /** True when the signed-in role holds an explicit backend permission key. */
+  hasPermission: (key: string) => boolean;
   /** Human name of a page, for labels such as a notification's destination. */
   pageLabel: (page: OpsPageId) => string;
 }
@@ -42,6 +44,7 @@ export const OpsUiContext = createContext<OpsUiApi>({
   refreshBadges: () => {},
   account: null,
   can: () => false,
+  hasPermission: () => false,
   pageLabel: (page) => page,
 });
 

@@ -253,6 +253,7 @@ export async function listReconciliation(params: {
   limit: number;
   recStatus?: string;
   provider?: string;
+  q?: string;
 }) {
   const { page, limit } = params;
   const now = new Date();
@@ -265,7 +266,7 @@ export async function listReconciliation(params: {
       ? allClassified.filter((r) => r.provider === params.provider)
       : allClassified;
 
-  const filtered =
+  const byStatus =
     params.recStatus && params.recStatus !== "ALL"
       ? byProvider.filter((r) =>
           params.recStatus === "EXCEPTION"
@@ -273,6 +274,19 @@ export async function listReconciliation(params: {
             : r.reconciliationStatus === params.recStatus,
         )
       : byProvider;
+
+  const needle = params.q?.trim().toLowerCase() ?? "";
+  const filtered =
+    needle.length >= 2
+      ? byStatus.filter(
+          (r) =>
+            r.providerTransactionId.toLowerCase().includes(needle) ||
+            r.id.toLowerCase().includes(needle) ||
+            (r.milestone?.title?.toLowerCase().includes(needle) ?? false) ||
+            (r.milestone?.contract?.job?.title?.toLowerCase().includes(needle) ?? false) ||
+            (r.milestone?.contract?.client?.email?.toLowerCase().includes(needle) ?? false),
+        )
+      : byStatus;
 
   const paged = filtered.slice((page - 1) * limit, page * limit);
   return {

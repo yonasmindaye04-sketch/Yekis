@@ -53,14 +53,14 @@ const DEFAULT_NOTES_BY_ACTION: Record<ReportResolution, string> = {
   RESOLVED_PROFILE_BANNED: ENFORCEMENT_TEMPLATES[1],
 };
 
-export default function ReportsQueue() {
+export default function ReportsQueue({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
   const toast = useToast();
 
   const [status, setStatus] = useState("OPEN");
   const [reasonFilter, setReasonFilter] = useState("");
   const [severityFilter, setSeverityFilter] = useState("");
-  const [selId, setSelId] = useState<string | null>(null);
+  const [selId, setSelId] = useState<string | null>(focusId ?? null);
   const [templateNote, setTemplateNote] = useState("");
   const [customNote, setCustomNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -80,15 +80,32 @@ export default function ReportsQueue() {
   );
   const { rows, total, loading, error, reload } = page;
 
+  useEffect(() => {
+    if (!focusId) return;
+    setSelId(focusId);
+    setTemplateNote("");
+    setCustomNote("");
+    if (
+      rows.length > 0 &&
+      !rows.some((r) => r.id === focusId) &&
+      (status !== "ALL" || reasonFilter || severityFilter)
+    ) {
+      setStatus("ALL");
+      setReasonFilter("");
+      setSeverityFilter("");
+    }
+  }, [focusId, rows, status, reasonFilter, severityFilter]);
+
   /* Auto-select the first row when the queue loads or filters change so the
      detail pane is immediately populated for the administrator. */
   useEffect(() => {
+    if (focusId && rows.some((r) => r.id === focusId)) return;
     if (rows.length > 0 && (!selId || !rows.some((r) => r.id === selId))) {
       setSelId(rows[0].id);
     } else if (rows.length === 0) {
       setSelId(null);
     }
-  }, [rows, selId]);
+  }, [rows, selId, focusId]);
 
   const sel = useMemo(() => rows.find((r) => r.id === selId) ?? null, [rows, selId]);
 
@@ -149,14 +166,19 @@ export default function ReportsQueue() {
     useCallback(
       (e: KeyboardEvent) => {
         if (ui.viewerOpen || ui.paletteOpen || confirmAction || isTyping() || !rows.length) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         const idx = rows.findIndex((r) => r.id === selId);
         if (e.key === "ArrowDown" && idx >= 0 && idx < rows.length - 1) {
           e.preventDefault();
           setSelId(rows[idx + 1].id);
+          setTemplateNote("");
+          setCustomNote("");
         }
         if (e.key === "ArrowUp" && idx > 0) {
           e.preventDefault();
           setSelId(rows[idx - 1].id);
+          setTemplateNote("");
+          setCustomNote("");
         }
         if ((e.key === "h" || e.key === "H") && sel) {
           e.preventDefault();
@@ -207,9 +229,11 @@ export default function ReportsQueue() {
         title="Profile Reports"
         sub={`User-to-user abuse reports, circumvention & fraud moderation — ${total.toLocaleString()} ${status === "OPEN" ? "pending" : status === "ALL" ? "total" : status.toLowerCase().replace(/_/g, " ")}`}
         right={
-          <Button variant="outline" size="sm" onClick={() => void refreshFeatured()} disabled={busyFeatured}>
-            <RefreshCw size={14} /> Refresh Featured Carousel
-          </Button>
+          !ui.account || ui.hasPermission("featured.manage") ? (
+            <Button variant="outline" size="sm" onClick={() => void refreshFeatured()} disabled={busyFeatured}>
+              <RefreshCw size={14} /> Refresh Featured Carousel
+            </Button>
+          ) : undefined
         }
       />
 
@@ -260,6 +284,7 @@ export default function ReportsQueue() {
         <div className="f-search">
           <Search size={15} />
           <input
+            aria-label="Search profile reports"
             placeholder="Search reported user, reporter, UCID, email or flagged excerpt…"
             value={page.search}
             onChange={(e) => page.setSearch(e.target.value)}
@@ -333,9 +358,14 @@ export default function ReportsQueue() {
           ) : (
             rows.map((r) => (
               <button
+                type="button"
                 key={r.id}
                 className={`q-card ${selId === r.id ? "selected" : ""}`}
-                onClick={() => setSelId(r.id)}
+                onClick={() => {
+                  setSelId(r.id);
+                  setTemplateNote("");
+                  setCustomNote("");
+                }}
               >
                 <div className="q-head">
                   <strong>{r.reported}</strong>
@@ -364,17 +394,17 @@ export default function ReportsQueue() {
                   <div style={{ marginTop: 7, display: "flex", gap: 6, flexWrap: "wrap" }}>
                     {r.checks.repeatOffender ? (
                       <span className="check fail" style={{ fontSize: 11 }}>
-                        ⚠ {r.priorWarningsCount} prior strike(s)
+                        <TriangleAlert size={11} aria-hidden="true" /> {r.priorWarningsCount} prior strike(s)
                       </span>
                     ) : null}
                     {r.checks.regexFlagged ? (
                       <span className="check warn" style={{ fontSize: 11 }}>
-                        ⚠ Regex match
+                        <TriangleAlert size={11} aria-hidden="true" /> Regex match
                       </span>
                     ) : null}
                     {r.checks.escrowAtRisk ? (
                       <span className="check warn" style={{ fontSize: 11 }}>
-                        ⚠ Escrow {fmt(r.escrowExposureMinor)}
+                        <TriangleAlert size={11} aria-hidden="true" /> Escrow {fmt(r.escrowExposureMinor)}
                       </span>
                     ) : null}
                   </div>
@@ -428,13 +458,16 @@ export default function ReportsQueue() {
                   <span className="mono">{sel.reportedUcid}</span>) · Reporter:{" "}
                   <b>{sel.reporter}</b> (<span className="mono">{sel.reporterUcid}</span>)
                 </span>
-                <button
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => ui.navigate("users")}
-                  title="Open Users directory"
-                >
-                  <ExternalLink size={12} /> Inspect User Directory
-                </button>
+                {ui.can("users") ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => ui.navigate("users", sel.reportedUserId)}
+                    title="Inspect reported user in Users directory"
+                  >
+                    <ExternalLink size={12} /> Inspect User Directory
+                  </button>
+                ) : null}
               </div>
             </div>
 
@@ -535,7 +568,7 @@ export default function ReportsQueue() {
               </div>
               <div className="doc-tiles">
                 {sel.evidence.map((d, i) => (
-                  <button className="doc-tile" key={d.id} onClick={() => openEvidence(i)}>
+                  <button type="button" className="doc-tile" key={d.id} onClick={() => openEvidence(i)}>
                     <Eye size={14} /> {d.t}
                   </button>
                 ))}
@@ -563,6 +596,7 @@ export default function ReportsQueue() {
                 <select
                   className="sel"
                   id="report-enforcement-note"
+                  aria-label="Enforcement note template"
                   style={{ width: "100%" }}
                   value={templateNote}
                   onChange={(e) => setTemplateNote(e.target.value)}

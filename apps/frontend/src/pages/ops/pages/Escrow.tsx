@@ -27,6 +27,7 @@ import {
   Banner,
   Button,
   Card,
+  ConfirmActionModal,
   Empty,
   ErrorBox,
   FilterSelect,
@@ -51,15 +52,16 @@ const ESCROW_REASON_TEMPLATES = [
   "Administrative hold lifted after compliance & counterparty verification.",
 ];
 
-export default function EscrowPage() {
+export default function EscrowPage({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
   const toast = useToast();
 
   const [state, setState] = useState("");
-  const [selId, setSelId] = useState<string | null>(null);
+  const [selId, setSelId] = useState<string | null>(focusId ?? null);
   const [templateReason, setTemplateReason] = useState("");
   const [customReason, setCustomReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<"RELEASE" | "HOLD" | "UNHOLD" | null>(null);
 
   const list = useListPage<Escrow>(
     (p) => opsListApi.escrows({ ...p, escrowState: state }),
@@ -69,22 +71,50 @@ export default function EscrowPage() {
   const { rows, total, page, pages, loading, error, search, setSearch, setPage, reload } = list;
 
   useEffect(() => {
+    if (!focusId) return;
+    setSelId(focusId);
+    setTemplateReason("");
+    setCustomReason("");
+    if (rows.length > 0 && !rows.some((r) => r.id === focusId) && state !== "") {
+      setState("");
+    }
+  }, [focusId, rows, state]);
+
+  useEffect(() => {
+    if (focusId && rows.some((r) => r.id === focusId)) return;
     if (rows.length > 0 && (!selId || !rows.some((r) => r.id === selId))) {
       setSelId(rows[0].id);
     } else if (rows.length === 0) {
       setSelId(null);
     }
-  }, [rows, selId]);
+  }, [rows, selId, focusId]);
 
   const sel = useMemo(() => rows.find((r) => r.id === selId) ?? null, [rows, selId]);
+
+  useEffect(() => {
+    setTemplateReason("");
+    setCustomReason("");
+  }, [sel?.id]);
+
+  const canRelease = !ui.account || ui.hasPermission("escrow.release");
+  const canFreeze = !ui.account || ui.hasPermission("escrow.freeze");
+
+  const resolvedReason =
+    templateReason === "custom" ? customReason.trim() : templateReason.trim();
+
+  const requestEscrowTask = (action: "RELEASE" | "HOLD" | "UNHOLD") => {
+    if (!sel || busy) return;
+    if (resolvedReason.length < 10) {
+      toast("Please select a preset reason or enter at least 10 characters for the audit log.");
+      return;
+    }
+    setConfirmAction(action);
+  };
 
   const executeEscrowTask = useCallback(
     async (action: "RELEASE" | "HOLD" | "UNHOLD") => {
       if (!sel || busy) return;
-      const finalReason =
-        templateReason === "custom"
-          ? customReason.trim()
-          : templateReason.trim() || ESCROW_REASON_TEMPLATES[0];
+      const finalReason = resolvedReason;
 
       if (finalReason.length < 10) {
         toast("Please select a preset reason or enter at least 10 characters for the audit log.");
@@ -108,6 +138,7 @@ export default function EscrowPage() {
         };
 
         toast(msgMap[action]);
+        setConfirmAction(null);
         setTemplateReason("");
         setCustomReason("");
         reload();
@@ -118,7 +149,7 @@ export default function EscrowPage() {
         setBusy(false);
       }
     },
-    [sel, busy, templateReason, customReason, reload, toast, ui],
+    [sel, busy, resolvedReason, reload, toast, ui],
   );
 
   useHotkeys(
@@ -142,9 +173,11 @@ export default function EscrowPage() {
   if (loading && rows.length === 0) return <LoadingBox />;
   if (error && rows.length === 0) return <ErrorBox error={error} reload={reload} />;
 
-  const held = rows
+  const heldOnPage = rows
     .filter((e) => HELD_STATES.includes(e.state as (typeof HELD_STATES)[number]))
     .reduce((s, e) => s + e.amt, 0);
+  const serverHeldMinor = (list.extra as { escrowHeldMinor?: number } | null)?.escrowHeldMinor;
+  const heldTotal = typeof serverHeldMinor === "number" ? serverHeldMinor : heldOnPage;
 
   const openEscrowEvidence = (idx: number) => {
     if (!sel) return;
@@ -154,10 +187,11 @@ export default function EscrowPage() {
           id: "doc-1",
           t: "MILESTONE_DELIVERABLE_MANIFEST",
           k: "deliverable",
+          url: sel.deliverableUrl ?? undefined,
           name: `${sel.title} (${sel.id})`,
           doc: `${sel.job} · Freelancer: ${sel.fl}`,
           tin: `Escrow Amount: ${fmt(sel.amt)} · Rail: ${sel.rail}`,
-          contractId: sel.id,
+          contractId: sel.contractId ?? sel.id,
           status: sel.held ? "ADMIN_HOLD" : sel.state,
           createdAt: dt(sel.created),
           extraRows: [
@@ -219,8 +253,8 @@ export default function EscrowPage() {
 
       <div className="grid g4" style={{ marginBottom: 12 }}>
         <Kv
-          k="Held on this page"
-          v={fmt(held)}
+          k="Active escrow custody"
+          v={fmt(heldTotal)}
           active={state === ""}
           title="Show all held escrow milestones"
           onClick={() => setState("")}
@@ -255,12 +289,12 @@ export default function EscrowPage() {
         />
       </div>
 
-      {held > 0 ? (
+      {heldTotal > 0 ? (
         <Banner
           tone="b-green"
           icon={DollarSign}
-          strong={`Currently held in custody on this page: ${fmt(held)}`}
-          rest="Backed 1:1 in Telebirr & CBE Commercial Escrow Custody accounts (1010 / 1020)."
+          strong={`Platform escrow custody: ${fmt(heldTotal)}${state || search ? ` (page: ${fmt(heldOnPage)})` : ""}`}
+          rest="Backed 1:1 in Telebirr (1000-ASSET-TELEBIRR), CBE Birr (1010-ASSET-CBE), and M-Pesa (1020-ASSET-MPESA) clearing accounts."
         />
       ) : null}
 
@@ -268,6 +302,7 @@ export default function EscrowPage() {
         <div className="f-search">
           <Search size={15} />
           <input
+            aria-label="Search escrow milestones by title, contract or freelancer"
             placeholder="Search milestone, contract or freelancer…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -458,7 +493,7 @@ export default function EscrowPage() {
                   Deliverable Package & Custody Receipt (Click to Inspect)
                 </div>
                 <div className="doc-tiles">
-                  <div className="doc-tile" onClick={() => openEscrowEvidence(0)}>
+                  <button type="button" className="doc-tile" onClick={() => openEscrowEvidence(0)}>
                     <div className="dt-ico">
                       <FileText size={20} />
                     </div>
@@ -466,8 +501,8 @@ export default function EscrowPage() {
                     <div className="dt-tag">
                       <Eye size={10} /> Inspect
                     </div>
-                  </div>
-                  <div className="doc-tile" onClick={() => openEscrowEvidence(1)}>
+                  </button>
+                  <button type="button" className="doc-tile" onClick={() => openEscrowEvidence(1)}>
                     <div className="dt-ico">
                       <FileText size={20} />
                     </div>
@@ -475,7 +510,7 @@ export default function EscrowPage() {
                     <div className="dt-tag">
                       <Eye size={10} /> Inspect
                     </div>
-                  </div>
+                  </button>
                 </div>
               </div>
 
@@ -491,8 +526,11 @@ export default function EscrowPage() {
                 </div>
 
                 <div className="fld" style={{ marginBottom: 10 }}>
-                  <label className="lbl">Preset Audit Reason (Min 10 chars)</label>
+                  <label htmlFor="escrow-reason-select" className="lbl">
+                    Preset Audit Reason (Min 10 chars)
+                  </label>
                   <select
+                    id="escrow-reason-select"
                     className="sel"
                     style={{ width: "100%" }}
                     value={templateReason}
@@ -510,8 +548,11 @@ export default function EscrowPage() {
 
                 {templateReason === "custom" ? (
                   <div className="fld" style={{ marginBottom: 10 }}>
-                    <label className="lbl">Custom Audit Reason (Minimum 10 characters)</label>
+                    <label htmlFor="escrow-custom-reason" className="lbl">
+                      Custom Audit Reason (Minimum 10 characters)
+                    </label>
                     <input
+                      id="escrow-custom-reason"
                       className="inp"
                       placeholder="Enter detailed justification for releasing or holding this escrow…"
                       value={customReason}
@@ -520,35 +561,108 @@ export default function EscrowPage() {
                   </div>
                 ) : null}
 
-                <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
-                  <button
-                    className="btn btn-success"
-                    disabled={busy || sel.state === "RELEASED" || sel.state === "REFUNDED"}
-                    onClick={() => void executeEscrowTask("RELEASE")}
-                  >
-                    <Check size={14} /> Full Release to Freelancer
-                  </button>
-                  <button
-                    className="btn btn-warn"
-                    disabled={busy || sel.state === "RELEASED" || sel.state === "REFUNDED"}
-                    onClick={() => void executeEscrowTask(sel.held ? "UNHOLD" : "HOLD")}
-                  >
-                    {sel.held ? <Unlock size={14} /> : <Lock size={14} />}
-                    {sel.held ? "Remove Admin Hold" : "Place Admin Hold"}
-                  </button>
-                  <button
-                    className="btn btn-outline"
-                    type="button"
-                    onClick={() => ui.navigate("dispute-queue")}
-                  >
-                    <ExternalLink size={14} /> Open Dispute Mediation (Splits &amp; Refunds)
-                  </button>
-                </div>
+                {(() => {
+                  const canReleaseState =
+                    !sel.held && (sel.state === "SUBMITTED_FOR_REVIEW" || sel.state === "DISPUTED");
+                  const canHoldOrUnholdState =
+                    sel.held ||
+                    ["ESCROW_HELD", "WORK_IN_PROGRESS", "SUBMITTED_FOR_REVIEW", "ACCEPTED", "DISPUTED"].includes(
+                      sel.state,
+                    );
+                  return (
+                    <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn btn-success"
+                        disabled={busy || !canRelease || !canReleaseState}
+                        title={
+                          !canRelease
+                            ? "Requires escrow.release permission"
+                            : sel.held
+                              ? "Remove admin hold before releasing funds"
+                              : !canReleaseState
+                                ? `Release applies only to SUBMITTED_FOR_REVIEW or DISPUTED milestones (current: ${sel.state})`
+                                : undefined
+                        }
+                        onClick={() => requestEscrowTask("RELEASE")}
+                      >
+                        <Check size={14} /> Full Release to Freelancer
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-warn"
+                        disabled={busy || !canFreeze || !canHoldOrUnholdState}
+                        title={
+                          !canFreeze
+                            ? "Requires escrow.freeze permission"
+                            : !canHoldOrUnholdState
+                              ? `Holds apply only to active escrow states (current: ${sel.state})`
+                              : undefined
+                        }
+                        onClick={() => requestEscrowTask(sel.held ? "UNHOLD" : "HOLD")}
+                      >
+                        {sel.held ? <Unlock size={14} /> : <Lock size={14} />}
+                        {sel.held ? "Remove Admin Hold" : "Place Admin Hold"}
+                      </button>
+                      {ui.can("dispute-queue") ? (
+                        <button
+                          className="btn btn-outline"
+                          type="button"
+                          onClick={() => ui.navigate("dispute-queue")}
+                        >
+                          <ExternalLink size={14} /> Open Dispute Mediation (Splits &amp; Refunds)
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })()}
               </div>
             </Card>
           ) : null}
         </div>
       )}
+
+      <ConfirmActionModal
+        open={confirmAction !== null && sel !== null}
+        title={
+          confirmAction === "RELEASE"
+            ? "Confirm Full Escrow Release"
+            : confirmAction === "HOLD"
+              ? "Place Administrative Hold"
+              : "Remove Administrative Hold"
+        }
+        description={
+          sel
+            ? confirmAction === "RELEASE"
+              ? `Release escrow milestone "${sel.title}" (${sel.job}) to ${sel.fl}.`
+              : confirmAction === "HOLD"
+                ? `Freeze automatic and manual releases on "${sel.title}" (${sel.job}).`
+                : `Lift the administrative hold on "${sel.title}" (${sel.job}).`
+            : undefined
+        }
+        amountEtb={sel ? fmt(sel.amt) : undefined}
+        summaryRows={
+          sel
+            ? [
+                { label: "Milestone State", value: sel.state.replace(/_/g, " ") },
+                { label: "Audit Reason", value: resolvedReason },
+              ]
+            : undefined
+        }
+        confirmLabel={
+          confirmAction === "RELEASE"
+            ? "Execute Full Release"
+            : confirmAction === "HOLD"
+              ? "Confirm Admin Hold"
+              : "Confirm Remove Hold"
+        }
+        tone={confirmAction === "HOLD" ? "warning" : "primary"}
+        loading={busy}
+        onConfirm={() => {
+          if (confirmAction) void executeEscrowTask(confirmAction);
+        }}
+        onCancel={() => !busy && setConfirmAction(null)}
+      />
     </div>
   );
 }

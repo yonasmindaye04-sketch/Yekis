@@ -133,11 +133,8 @@ function draftLimit(form: FormState): number {
 function describeError(error: unknown): string {
   if (!error || typeof error !== "object") return String(error);
   const e = error as { status?: number; code?: string; message?: string };
-  if (e.code === "REAUTH_REQUIRED" || e.status === 401) {
-    return "Your session needs a fresh sign-in before this can be sent. Sign out and back in, then retry.";
-  }
-  if (e.code === "STEP_UP_REQUIRED" || (e.status === 403 && e.code === "STEP_UP_REQUIRED")) {
-    return "Confirm your identity again (fresh sign-in) before sending.";
+  if (e.code === "REAUTH_REQUIRED" || e.code === "STEP_UP_REQUIRED" || e.status === 401) {
+    return "Confirm your identity when prompted (or refresh your sign-in) before continuing.";
   }
   if (e.status === 403) return "Your staff role does not include bot.manage.";
   return e.message ?? "The request failed.";
@@ -298,20 +295,30 @@ export default function BroadcastCenter() {
     }
   };
 
-  const handleSave = async () => {
- if (!form.sendToUsers && !form.channelTarget) {
- setFormError("Choose at least one destination: bot users, a channel, or both.");
- return;
- }
- if (form.channelTarget && !channelPublishing) {
- setFormError("That channel is not available on this server. Pick another destination.");
- return;
- }
+  const validateForm = (): string | null => {
+    if (!form.sendToUsers && !form.channelTarget) {
+      return "Choose at least one destination: bot users, a channel, or both.";
+    }
+    if (form.channelTarget && !channelPublishing) {
+      return "That channel is not available on this server. Pick another destination.";
+    }
+    if (!trimmed(form.name)) {
+      return "Enter an internal name before saving or sending.";
+    }
+    if (!trimmed(form.body)) {
+      return "Enter the message body before saving or sending.";
+    }
     if (composedLength(form) > draftLimit(form)) {
-      setFormError(
-        `The message is ${composedLength(form)} characters. Telegram accepts ${draftLimit(form)} with ${form.imageUrl.trim() ? "an image" : "text only"}. Shorten the body and save again.`
-      );
       bodyRef.current?.focus();
+      return `The message is ${composedLength(form)} characters. Telegram accepts ${draftLimit(form)} with ${form.imageUrl.trim() ? "an image" : "text only"}. Shorten the body and retry.`;
+    }
+    return null;
+  };
+
+  const handleSave = async () => {
+    const err = validateForm();
+    if (err) {
+      setFormError(err);
       return;
     }
     setBusy("save");
@@ -321,6 +328,13 @@ export default function BroadcastCenter() {
   };
 
   const handleTest = async () => {
+    if (editable) {
+      const err = validateForm();
+      if (err) {
+        setFormError(err);
+        return;
+      }
+    }
     setBusy("test");
     let id = editingId;
     if (editable) {
@@ -347,6 +361,11 @@ export default function BroadcastCenter() {
   };
 
   const handleSendRequest = async () => {
+    const err = validateForm();
+    if (err) {
+      setFormError(err);
+      return;
+    }
     setBusy("save");
     const saved = await persist();
     setBusy(null);
@@ -432,8 +451,7 @@ export default function BroadcastCenter() {
 
 
   const dirty = useMemo(() => {
-    if (!selected) return Boolean(form.name || form.heading || form.body);
-    const base = fromDetail(selected);
+    const base = selected ? fromDetail(selected) : EMPTY_FORM;
     return (Object.keys(base) as (keyof FormState)[]).some(
       (key) => base[key] !== form[key]
     );
@@ -1139,6 +1157,15 @@ export default function BroadcastCenter() {
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
+                      style={{
+                        maxWidth: 240,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        justifyContent: "flex-start",
+                        display: "inline-block",
+                      }}
+                      title={broadcast.name}
                       onClick={() => void openBroadcast(broadcast.id)}
                     >
                       {broadcast.name}

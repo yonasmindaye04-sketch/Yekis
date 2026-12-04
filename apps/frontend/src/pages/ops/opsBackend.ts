@@ -288,6 +288,7 @@ export interface RawPayment {
   providerTransactionId: string;
   amountMinor: number;
   status: string;
+  rawWebhookPayload?: unknown;
   createdAt: string;
   milestone: {
     id: string;
@@ -305,6 +306,7 @@ export interface RawEscrow {
   title: string;
   amountMinor: number;
   escrowState: PrismaEscrowState;
+  deliverableUrl?: string | null;
   createdAt: string;
   contract: {
     id: string;
@@ -374,10 +376,11 @@ export interface RawContractDetail {
   }>;
   payments: Array<{
     provider: PrismaProvider;
+    providerTransactionId?: string;
     amountMinor: number;
     status: string;
     createdAt: string;
-    milestone: { title: string };
+    milestone?: { title?: string };
   }>;
   disputes: Array<{ id: string; stage: PrismaDisputeStage; category: string }>;
   totals: { escrowHeldMinor: number; milestoneCount: number };

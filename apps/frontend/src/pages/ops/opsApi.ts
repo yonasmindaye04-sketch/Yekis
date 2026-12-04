@@ -175,11 +175,11 @@ const paymentStatus = (s: string): Payment["status"] =>
   s === "SUCCESS" || s === "FAILED" ? s : "PENDING";
 
 const ACCOUNT_COLOR: Record<PrismaLedgerAccountType, string> = {
-  ASSET: "#2563eb",
-  LIABILITY: "#d97706",
-  EQUITY: "#7c3aed",
-  REVENUE: "#059669",
-  EXPENSE: "#dc2626",
+  ASSET: "var(--ops-blue)",
+  LIABILITY: "var(--ops-amber)",
+  EQUITY: "var(--ops-violet)",
+  REVENUE: "var(--ops-green)",
+  EXPENSE: "var(--ops-red)",
 };
 
 /** TMS flag status → the console's OPEN / REVIEWING / RESOLVED vocabulary. */
@@ -277,8 +277,6 @@ const rDashboard = () => api.adminDashboardSummary() as Promise<RawDashboardSumm
 const rHealth = () => api.adminSystemHealth() as Promise<RawSystemHealth>;
 const rReportsSummary = () => api.adminReportsSummary() as Promise<RawReportsSummary>;
 const rLedger = () => api.adminLedgerSummary() as Promise<RawLedgerSummary>;
-const rJournals = () =>
-  api.adminLedgerJournals({ limit: LIST_LIMIT }) as Promise<{ items: RawJournal[] }>;
 const rPayments = () =>
   api.adminListPayments({ limit: LIST_LIMIT }) as Promise<{ items: RawPayment[] }>;
 const rEscrows = () =>
@@ -300,7 +298,8 @@ const rDisputes = () =>
   api.getDisputeQueue({ pageSize: TABLE_LIMIT }) as unknown as Promise<{
     items: RawDisputeItem[];
   }>;
-const rFlags = () => api.getTmsQueue({ pageSize: TABLE_LIMIT }) as Promise<{ items: RawRiskFlag[] }>;
+const rFlags = () =>
+  api.getTmsQueue({ pageSize: TABLE_LIMIT }) as Promise<{ items: RawRiskFlag[]; total?: number }>;
 const rProfileReports = (params?: { status?: string; reason?: string; search?: string }) =>
   api.getProfileReports({ limit: TABLE_LIMIT, ...params }) as Promise<RawProfileReportPage>;
 const rTopUps = (status: string) =>
@@ -327,6 +326,7 @@ const toPayment = (r: RawPayment): Payment => ({
   provider: r.provider,
   status: paymentStatus(r.status),
   amount: r.amountMinor,
+  rawWebhookPayload: r.rawWebhookPayload,
   created: r.createdAt,
 });
 
@@ -350,24 +350,29 @@ const toPayout = (r: RawPayout): Payout => ({
   created: r.createdAt,
 });
 
-const toEscrow = (r: RawEscrow): Escrow => ({
-  id: r.id,
-  title: r.title,
-  amt: r.amountMinor,
-  state: escrowState(r.escrowState),
-  job: r.contract.job.title,
-  contractId: r.contract.id,
-  client: nameOf(r.contract.client),
-  clientEmail: r.contract.client.email,
-  fl: nameOf(r.contract.freelancer),
-  flEmail: r.contract.freelancer.email,
-  rail: r.paymentTransactions[0]?.provider ?? "WALLET",
-  txId: r.paymentTransactions[0]?.providerTransactionId,
-  hasPaymentTx: r.paymentTransactions.length > 0,
-  created: r.createdAt,
-  held: r.escrowHolds.length > 0,
-  holdReason: r.escrowHolds[0]?.reason ?? null,
-});
+const toEscrow = (r: RawEscrow): Escrow => {
+  const primaryTx =
+    r.paymentTransactions.find((p) => p.status === "SUCCESS") ?? r.paymentTransactions[0];
+  return {
+    id: r.id,
+    title: r.title,
+    amt: r.amountMinor,
+    state: escrowState(r.escrowState),
+    job: r.contract.job.title,
+    contractId: r.contract.id,
+    client: nameOf(r.contract.client),
+    clientEmail: r.contract.client.email,
+    fl: nameOf(r.contract.freelancer),
+    flEmail: r.contract.freelancer.email,
+    rail: primaryTx?.provider ?? "WALLET",
+    txId: primaryTx?.providerTransactionId,
+    hasPaymentTx: r.paymentTransactions.length > 0,
+    deliverableUrl: r.deliverableUrl ?? null,
+    created: r.createdAt,
+    held: r.escrowHolds.length > 0,
+    holdReason: r.escrowHolds[0]?.reason ?? null,
+  };
+};
 
 const toRecon = (r: RawReconRow): ReconRow => ({
   id: r.id,
@@ -426,6 +431,8 @@ export const withContractDetail = (row: Contract, d: RawContractDetail): Contrac
     s: paymentStatus(p.status),
     a: p.amountMinor,
     c: p.createdAt,
+    txId: p.providerTransactionId,
+    milestoneTitle: p.milestone?.title,
   })),
   disputes: (d.disputes ?? []).map((x) => ({ cat: x.category, stage: x.stage })),
 });
@@ -437,6 +444,7 @@ export const toUser = (r: RawUserRow): User => ({
   phone: r.phone,
   name: resolveMemberDisplayName(r),
   role: r.role,
+  staffRole: r.staffRole,
   kyc: kycState(r.cachedKycStatus),
   created: r.createdAt,
   suspended: r.isSuspended,
@@ -453,6 +461,7 @@ export const withUserDetail = (row: User, d: RawUserSummary): User => ({
   phone: d.user?.phone ?? row.phone,
   name: (d.user ? resolveMemberDisplayName(d.user) : "") || row.name,
   role: d.user?.role ?? row.role,
+  staffRole: d.user?.staffRole ?? row.staffRole,
   suspended: d.user?.isSuspended ?? row.suspended,
   wallet: d.walletBalance ?? 0,
   kyc: kycState(d.kyc?.status ?? d.user?.cachedKycStatus ?? row.kyc),
@@ -521,6 +530,8 @@ export const toDispute = (r: RawDisputeItem): DisputeItem => {
     stage: r.stage,
     job: r.contract?.job.title ?? "—",
     clientId: r.contract?.client.id ?? "—",
+    clientEmail: r.contract?.client.email,
+    freelancerEmail: r.contract?.freelancer.email,
     scope: r.description,
     ms: linkedMs?.title || disputedList.map((m) => m.title).join(", ") || "—",
     amt,
@@ -616,10 +627,12 @@ const toRiskFlag = (f: RawRiskFlag): RiskFlag => ({
   status: flagStatus(f.status),
   created: f.createdAt,
   details: f.details ?? {},
+  reviewNotes: f.reviewNotes ?? null,
   strRef: f.strReferenceNumber ?? null,
   user: {
     id: f.user.id,
     email: f.user.email,
+    phone: f.user.phone,
     ucid: f.user.ucid,
     kycTier: f.user.kyc?.tier ?? null,
     kycStatus: f.user.kyc?.status ?? null,
@@ -632,7 +645,7 @@ const toHealth = (h: RawSystemHealth): HealthState => ({
   checks: Object.fromEntries(
     Object.entries(h.checks).map(([k, v]) => [
       k,
-      { ok: v.ok, d: v.ok ? "OK" : v.detail ?? "Unavailable" },
+      { ok: v.ok, d: v.ok ? (v.detail?.trim() || "OK") : (v.detail?.trim() || "Unavailable") },
     ]),
   ),
   ledger: {
@@ -681,12 +694,20 @@ async function loadOverview(): Promise<OverviewBundle> {
   const d14 = lastNDays(14);
   const w8 = lastNWeeks(8);
 
+  const HELD_ESCROW_STATES = new Set([
+    "ESCROW_HELD",
+    "WORK_IN_PROGRESS",
+    "SUBMITTED_FOR_REVIEW",
+    "ACCEPTED",
+  ]);
   const metrics = dash?.metrics ?? {
     totalUsers: 0,
     activeContracts: 0,
     openDisputes: disputes.items.length,
     pendingIdentity: kyc.items.length,
-    fundsInEscrowMinor: escrows.items.reduce((s, e) => s + e.amountMinor, 0),
+    fundsInEscrowMinor: escrows.items
+      .filter((e) => HELD_ESCROW_STATES.has(e.escrowState))
+      .reduce((s, e) => s + e.amountMinor, 0),
     pendingPayments: payments.items.filter((p) => p.status === "PENDING").length,
     pendingPayouts: payouts.items.filter((p) => p.status === "PENDING").length,
     pendingTopUps: 0,
@@ -757,7 +778,7 @@ async function loadBadges(): Promise<OpsBadges> {
     kyc: m.pendingIdentity,
     disputes: m.openDisputes,
     reports: reports?.pagination?.total ?? (reports?.data ?? []).filter((r) => reportStatus(r.status) === "OPEN").length,
-    risk: flags.items.filter((f) => flagStatus(f.status) === "OPEN").length,
+    risk: flags.total ?? flags.items.filter((f) => flagStatus(f.status) === "OPEN").length,
     recon: dash.reconSummary ? dash.reconSummary.exceptionCount : 0,
     monitoring: ledgerBalanced ? 0 : 1,
     tickets: tickets.total,
@@ -883,10 +904,7 @@ async function loadReports(): Promise<ReportsBundle> {
 }
 
 async function loadLedger(): Promise<LedgerBundle> {
-  const [summary, journals] = await Promise.all([
-    rLedger(),
-    soft(rJournals(), { items: [] as RawJournal[] }),
-  ]);
+  const summary = await rLedger();
   return {
     accounts: (summary.accounts ?? []).map((a) => ({
       code: a.code,
@@ -895,23 +913,7 @@ async function loadLedger(): Promise<LedgerBundle> {
       bal: a.balanceMinor,
       c: ACCOUNT_COLOR[a.type],
     })),
-    journal: journals.items.map((j) => ({
-      id: j.id,
-      desc: j.description,
-      ref: j.referenceType,
-      refId: j.referenceId,
-      idempotencyKey: j.idempotencyKey ?? null,
-      dr: j.totalDebitsMinor,
-      cr: j.totalCreditsMinor,
-      posted: j.postedAt,
-      entries: (j.entries ?? []).map((e) => ({
-        code: e.account.code,
-        name: e.account.name,
-        type: e.account.type,
-        dr: e.debitMinor,
-        cr: e.creditMinor,
-      })),
-    })),
+    journal: [],
     integrity: {
       dr: summary.integrity?.totalDebitsMinor ?? 0,
       cr: summary.integrity?.totalCreditsMinor ?? 0,
@@ -973,8 +975,20 @@ export const opsListApi = {
       q: q || undefined,
       status: status || undefined,
       provider: provider || undefined,
-    })) as { items: RawPayout[]; total: number; page: number; pageSize: number };
-    return { rows: r.items.map(toPayout), total: r.total, page: r.page, pageSize: r.pageSize };
+    })) as {
+      items: RawPayout[];
+      total: number;
+      page: number;
+      pageSize: number;
+      pendingPayouts?: number;
+    };
+    return {
+      rows: r.items.map(toPayout),
+      total: r.total,
+      page: r.page,
+      pageSize: r.pageSize,
+      extra: { pendingPayouts: r.pendingPayouts ?? 0 },
+    };
   },
 
   escrows: async ({ page, limit, q, escrowState }: ListFilters) => {
@@ -987,14 +1001,27 @@ export const opsListApi = {
       limit,
       q: q || undefined,
       escrowState: escrowState || undefined,
-    })) as { items: RawEscrow[]; total: number; page: number; pageSize: number };
-    return { rows: r.items.map(toEscrow), total: r.total, page: r.page, pageSize: r.pageSize };
+    })) as {
+      items: RawEscrow[];
+      total: number;
+      page: number;
+      pageSize: number;
+      escrowHeldMinor?: number;
+    };
+    return {
+      rows: r.items.map(toEscrow),
+      total: r.total,
+      page: r.page,
+      pageSize: r.pageSize,
+      extra: { escrowHeldMinor: r.escrowHeldMinor ?? 0 },
+    };
   },
 
   reconciliation: async ({ page, limit, q, provider, recStatus }: ListFilters) => {
     const r = (await api.adminListReconciliation({
       page,
       limit,
+      q: q.trim() || undefined,
       provider: provider || undefined,
       recStatus: recStatus || undefined,
     })) as {
@@ -1004,13 +1031,9 @@ export const opsListApi = {
       pageSize: number;
       summary?: RawReconSummary;
     };
-    const needle = q.trim().toLowerCase();
-    const rows = r.items
-      .filter((x) => !needle || x.providerTransactionId.toLowerCase().includes(needle))
-      .map(toRecon);
     return {
-      rows,
-      total: needle ? rows.length : r.total,
+      rows: r.items.map(toRecon),
+      total: r.total,
       page: r.page,
       pageSize: r.pageSize,
       extra: r.summary ? { summary: toReconSummary(r.summary) } : undefined,
@@ -1050,13 +1073,12 @@ export const opsListApi = {
     // rejection, so a missing or shadowed route shows up as a failure
     // instead of looking exactly like "there is no data" — which is how
     // the top-up queue 404 went unnoticed.
-    const r = (await api.getStaffUsers({ page })) as {
+    const r = (await api.getStaffUsers({ page, limit })) as {
       items: RawStaffRow[];
       total: number;
       page: number;
       limit: number;
     };
-    void limit;
     return {
       rows: r.items.map(
         (x): StaffMember => ({
@@ -1150,16 +1172,8 @@ export const opsListApi = {
     // rejection, so a missing or shadowed route shows up as a failure
     // instead of looking exactly like "there is no data" — which is how
     // the top-up queue 404 went unnoticed.
-    const r = await api.getAuditLogs({ page, limit });
-    const needle = q.trim().toLowerCase();
-    const rows = needle
-      ? r.items.filter((x) =>
-          [x.eventType, x.entityType, x.entityId, x.action, x.actorRole, x.userId]
-            .filter(Boolean)
-            .some((f) => String(f).toLowerCase().includes(needle)),
-        )
-      : r.items;
-    return { rows, total: r.total, page: r.page, pageSize: r.limit };
+    const r = await api.getAuditLogs({ page, limit, q: q.trim() || undefined });
+    return { rows: r.items, total: r.total, page: r.page, pageSize: r.limit };
   },
 
   /** Receives wallet top-ups awaiting receipt verification. */
@@ -1172,7 +1186,7 @@ export const opsListApi = {
       page,
       pageSize: limit,
       search: q || undefined,
-      status: status || "PENDING",
+      status: status === undefined ? "PENDING" : status === "" ? "ALL" : status,
     })) as RawTopUpPage;
     return { rows: r.items, total: r.total, page: r.page, pageSize: r.pageSize };
   },
@@ -1224,9 +1238,10 @@ export const opsListApi = {
     const filtered = role ? mapped.filter((item) => item.severity === role) : mapped;
     return {
       rows: filtered,
-      total: role ? filtered.length : (r.pagination?.total ?? filtered.length),
+      total: r.pagination?.total ?? filtered.length,
       page: r.pagination?.page ?? 1,
       pageSize: r.pagination?.limit ?? limit,
+      extra: role ? { filteredOnPage: filtered.length } : undefined,
     };
   },
 
@@ -1573,6 +1588,7 @@ export const dts = (s: string) =>
   new Date(s).toLocaleString("en-GB", {
     day: "numeric",
     month: "short",
+    year: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
   });

@@ -40,11 +40,11 @@ import {
 import { useOpsUi } from "../opsUiContext";
 import { toCsv, downloadCsv, dateOnly } from "../opsExport";
 
-export default function Contracts() {
+export default function Contracts({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
 
   const [status, setStatus] = useState("");
-  const [selId, setSelId] = useState<string | null>(null);
+  const [selId, setSelId] = useState<string | null>(focusId ?? null);
   const [detailMap, setDetailMap] = useState<Record<string, Contract>>({});
   const [detailBusy, setDetailBusy] = useState(false);
 
@@ -54,6 +54,14 @@ export default function Contracts() {
     [status],
   );
   const { rows, page, pages, total, loading, error, reload } = list;
+
+  useEffect(() => {
+    if (!focusId) return;
+    setSelId(focusId);
+    if (rows.length > 0 && !rows.some((r) => r.id === focusId) && status !== "") {
+      setStatus("");
+    }
+  }, [focusId, rows, status]);
 
   const loadContractDetail = useCallback(
     async (row: Contract) => {
@@ -115,9 +123,7 @@ export default function Contracts() {
   const totalMilestonesOnPage = rows.reduce((s, c) => s + c.ms, 0);
 
   const feeRate = sel?.feeConfiguration
-    ? sel.feeConfiguration.freelancerFeeRate +
-      sel.feeConfiguration.providerFeeRate +
-      (sel.feeConfiguration.clientFeeRate ?? 0)
+    ? sel.feeConfiguration.freelancerFeeRate + sel.feeConfiguration.providerFeeRate
     : 0.075;
   const whtEnabled = Boolean(sel?.feeConfiguration?.withholdingEnabled);
   const feePctLabel = `${(feeRate * 100).toFixed(1).replace(/\.0$/, "")}%`;
@@ -263,7 +269,7 @@ export default function Contracts() {
           onClick={() => setStatus("")}
         />
         <Kv
-          k="Active contracts"
+          k="Active on page"
           v={String(activeCount)}
           active={status === "ACTIVE"}
           title="Filter to active contracts"
@@ -277,10 +283,10 @@ export default function Contracts() {
           onClick={() => setStatus((s) => (s === "COMPLETED" ? "" : "COMPLETED"))}
         />
         <Kv
-          k="Total milestones"
+          k="Milestones on page"
           v={String(totalMilestonesOnPage)}
           title="Open Escrow Oversight Workbench"
-          onClick={() => ui.navigate("escrow")}
+          onClick={() => ui.can("escrow") && ui.navigate("escrow")}
         />
       </div>
 
@@ -288,6 +294,7 @@ export default function Contracts() {
         <div className="f-search">
           <Search size={15} />
           <input
+            aria-label="Search contracts by ID, job title, client or freelancer"
             placeholder="Search contract ID, job title, client or freelancer…"
             value={list.search}
             onChange={(e) => list.setSearch(e.target.value)}
@@ -378,25 +385,32 @@ export default function Contracts() {
                     {sel.title}
                   </h3>
                   <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
-                    Created {dt(sel.created)} · {sel.ms} Milestone(s) · 10% Platform Commission · 3% ERCA WHT
+                    Created {dt(sel.created)} · {sel.ms} Milestone(s) · {feePctLabel} Platform &amp; Rail Fee ·{" "}
+                    {whtEnabled ? "ERCA WHT Active" : "WHT Deferred (0%)"}
                   </div>
                 </div>
 
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => ui.navigate("escrow")}
-                    title="Inspect milestones in Escrow tab"
-                  >
-                    <ExternalLink size={13} /> Escrow Queue
-                  </button>
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => ui.navigate("users")}
-                    title="Inspect party profiles"
-                  >
-                    <ExternalLink size={13} /> Party Directory
-                  </button>
+                  {ui.can("escrow") ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => ui.navigate("escrow")}
+                      title="Inspect milestones in Escrow tab"
+                    >
+                      <ExternalLink size={13} /> Escrow Queue
+                    </button>
+                  ) : null}
+                  {ui.can("users") ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => ui.navigate("users")}
+                      title="Inspect party profiles"
+                    >
+                      <ExternalLink size={13} /> Party Directory
+                    </button>
+                  ) : null}
                 </div>
               </div>
 
@@ -480,9 +494,16 @@ export default function Contracts() {
                   <div style={{ fontSize: 12.5, color: "var(--ops-text-3)", padding: "8px 0" }}>
                     Loading milestone schedule…
                   </div>
+                ) : sel.milestones.length === 0 ? (
+                  <div style={{ fontSize: 12.5, color: "var(--ops-text-3)", padding: "8px 0" }}>
+                    No milestones recorded on this contract yet.
+                  </div>
                 ) : (
                   <div
                     className="tbl-wrap"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Contract milestone schedule"
                     style={{ border: "1px solid var(--ops-border-soft)", borderRadius: 10 }}
                   >
                     <table className="tbl">
@@ -534,12 +555,17 @@ export default function Contracts() {
                 ) : (
                   <div
                     className="tbl-wrap"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Inbound rail funding transactions"
                     style={{ border: "1px solid var(--ops-border-soft)", borderRadius: 10 }}
                   >
                     <table className="tbl">
                       <thead>
                         <tr>
                           <th>Provider Rail</th>
+                          <th>TX Reference</th>
+                          <th>Milestone</th>
                           <th>Status</th>
                           <th>Amount</th>
                           <th>Timestamp</th>
@@ -551,6 +577,8 @@ export default function Contracts() {
                             <td>
                               <Rail p={p.p} />
                             </td>
+                            <td className="mono" style={{ fontSize: 11.5 }}>{p.txId ?? "—"}</td>
+                            <td>{p.milestoneTitle ?? "—"}</td>
                             <td>
                               <Pill s={p.s} />
                             </td>
@@ -569,7 +597,7 @@ export default function Contracts() {
                   Contract Documents & Tax Schedules (Click to Inspect)
                 </div>
                 <div className="doc-tiles">
-                  <div className="doc-tile" onClick={() => openContractDoc(0)}>
+                  <button type="button" className="doc-tile" onClick={() => openContractDoc(0)}>
                     <div className="dt-ico">
                       <FileText size={20} />
                     </div>
@@ -577,8 +605,8 @@ export default function Contracts() {
                     <div className="dt-tag">
                       <Eye size={10} /> Inspect
                     </div>
-                  </div>
-                  <div className="doc-tile" onClick={() => openContractDoc(1)}>
+                  </button>
+                  <button type="button" className="doc-tile" onClick={() => openContractDoc(1)}>
                     <div className="dt-ico">
                       <FileText size={20} />
                     </div>
@@ -586,7 +614,7 @@ export default function Contracts() {
                     <div className="dt-tag">
                       <Eye size={10} /> Inspect
                     </div>
-                  </div>
+                  </button>
                 </div>
               </div>
 
@@ -605,34 +633,42 @@ export default function Contracts() {
                 </p>
 
                 <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => ui.navigate("escrow")}
-                  >
-                    <ExternalLink size={14} /> Release or Hold Milestone in Escrow
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => ui.navigate("dispute-queue")}
-                  >
-                    <Scale size={14} /> Open Dispute Mediation
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => ui.navigate("payments")}
-                  >
-                    <ExternalLink size={14} /> Inspect Inbound Funding
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => ui.navigate("users")}
-                  >
-                    <ExternalLink size={14} /> Review Parties in User Directory
-                  </button>
+                  {ui.can("escrow") ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => ui.navigate("escrow")}
+                    >
+                      <ExternalLink size={14} /> Release or Hold Milestone in Escrow
+                    </button>
+                  ) : null}
+                  {ui.can("dispute-queue") ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => ui.navigate("dispute-queue")}
+                    >
+                      <Scale size={14} /> Open Dispute Mediation
+                    </button>
+                  ) : null}
+                  {ui.can("payments") ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => ui.navigate("payments")}
+                    >
+                      <ExternalLink size={14} /> Inspect Inbound Funding
+                    </button>
+                  ) : null}
+                  {ui.can("users") ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => ui.navigate("users")}
+                    >
+                      <ExternalLink size={14} /> Review Parties in User Directory
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </Card>

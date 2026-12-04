@@ -20,15 +20,18 @@ import { dt, fmt, opsApi } from "../opsApi";
 import {
   Button,
   Card,
+  ConfirmActionModal,
   Empty,
+  ErrorBox,
   Kv,
   LoadingBox,
   PageHead,
+  Pager,
   Pill,
   useToast,
 } from "../components/ui";
 import { useOpsUi } from "../opsUiContext";
-import { downloadCsv, toCsv } from "../opsExport";
+import { dateOnly, downloadCsv, toCsv } from "../opsExport";
 
 interface WithholdingReport {
   id: string;
@@ -39,38 +42,52 @@ interface WithholdingReport {
   filedAt: string | null;
 }
 
-export default function WithholdingReports() {
+export default function WithholdingReports({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
   const toast = useToast();
 
   const [rows, setRows] = useState<WithholdingReport[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [whtEnabled, setWhtEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [selId, setSelId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [selId, setSelId] = useState<string | null>(focusId ?? null);
   const [eraRefInput, setEraRefInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmFileOpen, setConfirmFileOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const res = (await opsApi.withholdingReports({ limit: 50 })) as {
+      const res = (await opsApi.withholdingReports({ page, limit: 25 })) as {
         items?: WithholdingReport[];
+        total?: number;
+        totalPages?: number;
         withholdingEnabled?: boolean;
       };
       const items = (res.items ?? []) as WithholdingReport[];
       setRows(items);
+      setTotal(res.total ?? items.length);
+      setTotalPages(Math.max(1, res.totalPages ?? 1));
       if (typeof res.withholdingEnabled === "boolean") {
         setWhtEnabled(res.withholdingEnabled);
       }
-      if (items.length > 0 && (!selId || !items.some((r) => r.id === selId))) {
-        setSelId(items[0].id);
-      }
-    } catch {
-      toast("Failed to load ERCA withholding reports");
+      setSelId((cur) => {
+        if (focusId && items.some((r) => r.id === focusId)) return focusId;
+        if (cur && items.some((r) => r.id === cur)) return cur;
+        return items[0]?.id ?? null;
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Failed to load ERCA withholding reports";
+      setError(msg);
+      toast(msg);
     } finally {
       setLoading(false);
     }
-  }, [selId, toast]);
+  }, [page, focusId, toast]);
 
   useEffect(() => {
     void load();
@@ -79,10 +96,17 @@ export default function WithholdingReports() {
   const sel = useMemo(() => rows.find((r) => r.id === selId) ?? null, [rows, selId]);
 
   useEffect(() => {
-    if (sel) {
-      setEraRefInput(sel.eraReferenceNumber ?? "");
+    setEraRefInput(sel?.eraReferenceNumber ?? "");
+  }, [sel?.id, sel?.eraReferenceNumber]);
+
+  const openConfirmFile = () => {
+    if (!sel || busy) return;
+    if (eraRefInput.trim().length < 4) {
+      toast("Enter the official ERA / MOR filing reference number (min 4 characters).");
+      return;
     }
-  }, [sel]);
+    setConfirmFileOpen(true);
+  };
 
   const fileWithEra = async () => {
     if (!sel || busy) return;
@@ -95,6 +119,7 @@ export default function WithholdingReports() {
     try {
       await opsApi.fileWithholdingReport(sel.id, value);
       toast(`Tax period ${sel.periodMonth} marked as filed with ERA (${value}).`);
+      setConfirmFileOpen(false);
       await load();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Could not file withholding report");
@@ -104,6 +129,7 @@ export default function WithholdingReports() {
   };
 
   if (loading && rows.length === 0) return <LoadingBox />;
+  if (error && rows.length === 0) return <ErrorBox error={error} reload={() => void load()} />;
 
   const totalLiability = rows.reduce((s, r) => s + r.totalWithholdingMinor, 0);
   const unfiledCount = rows.filter((r) => !r.filedAt).length;
@@ -143,7 +169,7 @@ export default function WithholdingReports() {
                       r.totalWithholdingMinor,
                       r.transactionCount,
                       r.eraReferenceNumber ?? "",
-                      r.filedAt ?? "",
+                      r.filedAt ? dateOnly(r.filedAt) : "",
                     ]),
                   ),
                 )
@@ -225,6 +251,7 @@ export default function WithholdingReports() {
                 </button>
               );
             })}
+            <Pager page={page} pages={totalPages} total={total} onPage={setPage} unit="periods" />
           </div>
 
           {sel ? (
@@ -354,8 +381,8 @@ export default function WithholdingReports() {
                     <button
                       type="button"
                       className="btn btn-success"
-                      disabled={busy || !eraRefInput.trim()}
-                      onClick={() => void fileWithEra()}
+                      disabled={busy || eraRefInput.trim().length < 4}
+                      onClick={openConfirmFile}
                     >
                       <FileCheck size={14} /> Mark Filed with ERA Reference
                     </button>
@@ -382,7 +409,7 @@ export default function WithholdingReports() {
                               sel.totalWithholdingMinor,
                               sel.transactionCount,
                               sel.eraReferenceNumber ?? "UNFILED",
-                              sel.filedAt ?? "UNFILED",
+                              sel.filedAt ? dateOnly(sel.filedAt) : "UNFILED",
                             ],
                           ],
                         ),
@@ -397,6 +424,31 @@ export default function WithholdingReports() {
           ) : null}
         </div>
       )}
+
+      <ConfirmActionModal
+        open={confirmFileOpen && sel !== null}
+        title="Confirm ERCA / MOR Tax Period Filing"
+        description={
+          sel
+            ? `Record official filing reference "${eraRefInput.trim()}" for WHT period ${sel.periodMonth}.`
+            : undefined
+        }
+        amountEtb={sel ? fmt(sel.totalWithholdingMinor) : undefined}
+        summaryRows={
+          sel
+            ? [
+                { label: "Tax Period", value: sel.periodMonth },
+                { label: "Withheld Payout Count", value: String(sel.transactionCount) },
+                { label: "ERA Reference", value: eraRefInput.trim() },
+              ]
+            : undefined
+        }
+        confirmLabel="Mark Period as Filed"
+        tone="primary"
+        loading={busy}
+        onConfirm={() => void fileWithEra()}
+        onCancel={() => !busy && setConfirmFileOpen(false)}
+      />
     </div>
   );
 }

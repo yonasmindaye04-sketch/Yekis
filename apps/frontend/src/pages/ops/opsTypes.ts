@@ -133,6 +133,7 @@ export interface Payment {
   provider: Rail;
   status: PaymentStatus;
   amount: number;
+  rawWebhookPayload?: unknown;
   created: string;
 }
 
@@ -160,7 +161,14 @@ export interface Contract {
   escrowHeld: number;
   feeConfiguration?: FeeConfiguration;
   milestones: Milestone[];
-  pays: { p: Rail; s: PaymentStatus; a: number; c: string }[];
+  pays: {
+    p: Rail;
+    s: PaymentStatus;
+    a: number;
+    c: string;
+    txId?: string;
+    milestoneTitle?: string;
+  }[];
   disputes: { cat: string; stage: DisputeStage }[];
 }
 
@@ -178,6 +186,7 @@ export interface Escrow {
   rail: string;
   txId?: string;
   hasPaymentTx?: boolean;
+  deliverableUrl?: string | null;
   created: string;
   held: boolean;
   holdReason?: string | null;
@@ -198,6 +207,7 @@ export interface User {
   phone: string;
   name: string;
   role: UserRole;
+  staffRole?: StaffRole | null;
   kyc: KycState;
   created: string;
   suspended: boolean;
@@ -285,10 +295,12 @@ export interface RiskFlag {
   created: string;
   /** Rule-specific payload (STRUCTURING counts, VELOCITY windows, …). */
   details: Record<string, unknown>;
+  reviewNotes?: string | null;
   strRef: string | null;
   user: {
     id: string;
     email: string;
+    phone?: string;
     ucid: string;
     kycTier: string | null;
     kycStatus: string | null;
@@ -426,6 +438,8 @@ export interface DisputeItem {
   stage: DisputeStage;
   job: string;
   clientId: string;
+  clientEmail?: string;
+  freelancerEmail?: string;
   scope: string;
   ms: string;
   amt: number;

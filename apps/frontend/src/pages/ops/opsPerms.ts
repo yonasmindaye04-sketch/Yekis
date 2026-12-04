@@ -71,12 +71,12 @@ const FALLBACK_MATRIX: Record<string, readonly string[]> = {
   COMPLIANCE_ADMIN: [
     "dashboard.view", "users.view", "kyc.review", "tms.review",
     "support.handle", "disputes.view", "disputes.mediate", "monitoring.view",
-    "audit.view", "topups.review", "profiles.moderate",
+    "incidents.manage", "audit.view", "topups.review", "profiles.moderate",
   ],
   COMPLIANCE_OFFICER: [
     "dashboard.view", "users.view", "kyc.review", "tms.review",
     "support.handle", "disputes.view", "disputes.mediate", "monitoring.view",
-    "audit.view", "topups.review", "profiles.moderate",
+    "incidents.manage", "audit.view", "topups.review", "profiles.moderate",
   ],
   SUPPORT: ["dashboard.view", "users.view", "support.handle"],
 };
@@ -84,6 +84,8 @@ const FALLBACK_MATRIX: Record<string, readonly string[]> = {
 export interface PermsApi {
   /** True when `staffRole` may open the given console page. */
   can: (page: OpsPageId) => boolean;
+  /** True when `staffRole` holds the given backend permission key. */
+  hasPermission: (key: string) => boolean;
   /** Raw permission keys granted to the current staff role. */
   keys: readonly string[];
   /** Staff role string as reported by /auth/me, or null. */
@@ -129,6 +131,7 @@ export function useOpsPerms(staffRole: string | null | undefined): PermsApi {
         const needed = OPS_PERMS[page];
         return set.has("*") || set.has(needed);
       },
+      hasPermission: (key: string) => isSuper || set.has("*") || set.has(key),
     };
   }, [matrix, staffRole, loading]);
 }

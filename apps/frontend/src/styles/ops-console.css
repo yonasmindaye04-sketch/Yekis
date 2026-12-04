@@ -347,7 +347,7 @@
 }
 
 .ops-root .nav-item.active .nav-badge {
-  color: #ffffff;
+  color: var(--color-primary-text, #ffffff);
 }
 
 .ops-root .sidebar-foot {
@@ -617,7 +617,7 @@
 .ops-root .ui-button-default {
   background: var(--ops-primary);
   border-color: var(--ops-primary);
-  color: #ffffff;
+  color: var(--color-primary-text, #ffffff);
 }
 
 .ops-root .btn-primary:hover,
@@ -627,6 +627,7 @@
 }
 
 .ops-root .btn-ghost,
+.ops-root .btn-outline,
 .ops-root .ui-button-outline {
   background: var(--ops-panel);
   border-color: var(--ops-border);
@@ -634,6 +635,7 @@
 }
 
 .ops-root .btn-ghost:hover,
+.ops-root .btn-outline:hover,
 .ops-root .ui-button-outline:hover {
   background: var(--ops-row-hover);
   border-color: var(--ops-primary);
@@ -699,6 +701,28 @@
   border-radius: calc(var(--ops-radius) - 1px);
 }
 
+.ops-root .btn-xs {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  border-radius: calc(var(--ops-radius) - 2px);
+}
+
+.ops-root .pdot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ops-primary);
+  display: inline-block;
+  flex-shrink: 0;
+  animation: ops-pdot 1.2s ease-in-out infinite;
+}
+
+@keyframes ops-pdot {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
 .ops-root .ui-button-icon {
   width: 32px;
   height: 32px;
@@ -762,7 +786,7 @@
 
 .ops-root .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ops-root .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.ops-root .g2, .ops-root .g21 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ops-root .g2, .ops-root .g21, .ops-root .g2-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ops-root .g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ops-root .g6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .ops-root .gc-2-1 { grid-template-columns: 2fr 1fr; }
@@ -2617,6 +2641,15 @@
 
 /* iOS zooms a control whose text is below 16px; only the composer is raised so
    the rest of the console keeps its compact scale. */
+@media (max-width: 960px) {
+  .ops-root .fdoc-two-col {
+    grid-template-columns: 1fr;
+  }
+  .ops-root .queue-detail .g2 {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 768px) {
   .ops-root .bc-form input,
   .ops-root .bc-form textarea,
@@ -2874,6 +2907,15 @@
 
   .ops-root .ac-grid { grid-template-columns: 1fr; }
   .ops-root .content { padding: 14px 14px 32px; }
+}
+
+@media (max-width: 960px) {
+  .ops-root .fdoc-two-col {
+    grid-template-columns: 1fr;
+  }
+  .ops-root .queue-detail .g2 {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 768px) {

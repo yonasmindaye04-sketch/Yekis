@@ -88,10 +88,19 @@ export async function submitKycDocument(params: {
   dateOfBirth: string;
   documentNumber: string;
 }) {
-  const kyc = await prisma.kycRecord.findUnique({
+  let kyc = await prisma.kycRecord.findUnique({
     where: { userId: params.userId },
   });
-  if (!kyc) throw new KycNotFoundError();
+  if (!kyc) {
+    const user = await prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { id: true },
+    });
+    if (!user) throw new KycNotFoundError();
+    kyc = await prisma.kycRecord.create({
+      data: { userId: params.userId, tier: "TIER_1", status: "PENDING" },
+    });
+  }
 
   const storageKey = await uploadKycDocument({
     userId: params.userId,
@@ -338,10 +347,19 @@ export async function upgradeToTier2(params: {
   tin?: string;
   businessRegNumber?: string;
 }) {
-  const kyc = await prisma.kycRecord.findUnique({
+  let kyc = await prisma.kycRecord.findUnique({
     where: { userId: params.userId },
   });
-  if (!kyc) throw new KycNotFoundError();
+  if (!kyc) {
+    const user = await prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { id: true },
+    });
+    if (!user) throw new KycNotFoundError();
+    kyc = await prisma.kycRecord.create({
+      data: { userId: params.userId, tier: "TIER_1", status: "PENDING" },
+    });
+  }
 
   if (kyc.status !== "VERIFIED" || kyc.tier !== "TIER_1") {
     throw new InvalidTierTransitionError(
@@ -571,7 +589,20 @@ export async function getKycStatus(userId: string) {
     where: { userId },
     include: { documents: true },
   });
-  if (!kyc) throw new KycNotFoundError();
+  if (!kyc) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+    if (!user) throw new KycNotFoundError();
+    return {
+      tier: "TIER_1" as const,
+      status: "PENDING" as const,
+      nextReviewDueAt: null,
+      rejectionReason: null,
+      documentsSubmitted: [] as KycDocumentType[],
+    };
+  }
 
   return {
     tier: kyc.tier,

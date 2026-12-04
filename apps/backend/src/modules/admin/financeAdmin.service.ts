@@ -17,7 +17,11 @@ export async function listPayments(params: {
   if (params.q && params.q.length >= 2) {
     where.OR = [
       { providerTransactionId: { contains: params.q, mode: "insensitive" } },
+      { milestone: { title: { contains: params.q, mode: "insensitive" } } },
+      { milestone: { contract: { id: { contains: params.q, mode: "insensitive" } } } },
+      { milestone: { contract: { job: { title: { contains: params.q, mode: "insensitive" } } } } },
       { milestone: { contract: { client: { email: { contains: params.q, mode: "insensitive" } } } } },
+      { milestone: { contract: { client: { displayName: { contains: params.q, mode: "insensitive" } } } } },
     ];
   }
 
@@ -65,8 +69,12 @@ export async function listEscrows(params: {
   if (params.q && params.q.length >= 2) {
     where.OR = [
       { title: { contains: params.q, mode: "insensitive" } },
+      { contract: { id: { contains: params.q, mode: "insensitive" } } },
+      { contract: { job: { title: { contains: params.q, mode: "insensitive" } } } },
       { contract: { client: { email: { contains: params.q, mode: "insensitive" } } } },
+      { contract: { client: { displayName: { contains: params.q, mode: "insensitive" } } } },
       { contract: { freelancer: { email: { contains: params.q, mode: "insensitive" } } } },
+      { contract: { freelancer: { displayName: { contains: params.q, mode: "insensitive" } } } },
     ];
   }
 
@@ -82,7 +90,10 @@ export async function listEscrows(params: {
             freelancer: { select: { id: true, email: true, displayName: true } },
           },
         },
-        paymentTransactions: { select: { provider: true, providerTransactionId: true, status: true } },
+        paymentTransactions: {
+          orderBy: { createdAt: "desc" },
+          select: { provider: true, providerTransactionId: true, status: true },
+        },
         escrowHolds: { where: { active: true }, orderBy: { createdAt: "desc" }, take: 1, select: { id: true, reason: true, createdAt: true } },
       },
       orderBy: { createdAt: "desc" },

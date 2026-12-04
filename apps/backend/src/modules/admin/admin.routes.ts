@@ -261,19 +261,47 @@ adminRouter.get(
         req.query as Record<string, unknown>,
       );
       const where: Record<string, unknown> = {};
+      const andClauses: Record<string, unknown>[] = [];
 
       if (req.query.eventType) where.eventType = String(req.query.eventType);
       if (req.query.entityType) where.entityType = String(req.query.entityType);
       if (req.query.entityId) where.entityId = String(req.query.entityId);
       if (req.query.userId) {
         const targetUid = String(req.query.userId);
-        where.OR = [
-          { userId: targetUid },
-          { entityType: "User", entityId: targetUid },
-          { metadata: { path: ["targetUserId"], equals: targetUid } },
-          { metadata: { path: ["creditedTo"], equals: targetUid } },
-        ];
+        andClauses.push({
+          OR: [
+            { userId: targetUid },
+            { entityType: "User", entityId: targetUid },
+            { metadata: { path: ["targetUserId"], equals: targetUid } },
+            { metadata: { path: ["creditedTo"], equals: targetUid } },
+          ],
+        });
       }
+      const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+      if (q.length >= 2) {
+        andClauses.push({
+          OR: [
+            { eventType: { contains: q, mode: "insensitive" } },
+            { entityType: { contains: q, mode: "insensitive" } },
+            { entityId: { contains: q, mode: "insensitive" } },
+            { userId: { contains: q, mode: "insensitive" } },
+            { ipAddress: { contains: q, mode: "insensitive" } },
+          ],
+        });
+      }
+      if (req.query.from || req.query.to) {
+        const createdAt: Record<string, Date> = {};
+        if (req.query.from) {
+          const d = new Date(String(req.query.from));
+          if (!Number.isNaN(d.getTime())) createdAt.gte = d;
+        }
+        if (req.query.to) {
+          const d = new Date(String(req.query.to));
+          if (!Number.isNaN(d.getTime())) createdAt.lte = d;
+        }
+        if (Object.keys(createdAt).length > 0) where.createdAt = createdAt;
+      }
+      if (andClauses.length > 0) where.AND = andClauses;
 
       const [total, items] = await Promise.all([
         prisma.auditLog.count({ where }),
@@ -957,6 +985,7 @@ adminRouter.get(
           limit: Math.min(100, parseInt(String(req.query.limit)) || 20),
           recStatus: req.query.recStatus as string | undefined,
           provider: req.query.provider as string | undefined,
+          q: req.query.q as string | undefined,
         }),
       );
     } catch (err) {

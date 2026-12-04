@@ -37,12 +37,12 @@ import {
 import { useOpsUi } from "../opsUiContext";
 import { toCsv, downloadCsv } from "../opsExport";
 
-export default function Ledger() {
+export default function Ledger({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
 
   const summary = useApi<LedgerBundle>(opsApi.ledger);
   const [refType, setRefType] = useState("");
-  const [selId, setSelId] = useState<string | null>(null);
+  const [selId, setSelId] = useState<string | null>(focusId ?? null);
 
   const journals = useListPage<JournalEntry>(
     (p) => opsListApi.ledgerJournals({ ...p, referenceType: refType }),
@@ -52,12 +52,32 @@ export default function Ledger() {
   const { rows, total, page, pages, loading, error, search, setSearch, setPage, reload } = journals;
 
   useEffect(() => {
+    if (!focusId) return;
+    setSelId(focusId);
+    if (rows.length > 0 && !rows.some((r) => r.id === focusId) && refType !== "") {
+      setRefType("");
+    }
+  }, [focusId, rows, refType]);
+
+  useEffect(() => {
+    if (focusId && rows.some((r) => r.id === focusId)) return;
     if (rows.length > 0 && (!selId || !rows.some((r) => r.id === selId))) {
       setSelId(rows[0].id);
     } else if (rows.length === 0) {
       setSelId(null);
     }
-  }, [rows, selId]);
+  }, [rows, selId, focusId]);
+
+  const sortedAccounts = useMemo(() => {
+    if (!summary.data) return [];
+    // Show core GL control accounts (1000..5999) before dynamic 2100-USER-* wallets so GL 4000/4010/2050 stay visible first.
+    return [...summary.data.accounts].sort((a, b) => {
+      const aUser = a.code.startsWith("2100-USER-") ? 1 : 0;
+      const bUser = b.code.startsWith("2100-USER-") ? 1 : 0;
+      if (aUser !== bUser) return aUser - bUser;
+      return a.code.localeCompare(b.code);
+    });
+  }, [summary.data]);
 
   const sel = useMemo(() => rows.find((r) => r.id === selId) ?? null, [rows, selId]);
   const legs = sel?.entries ?? [];
@@ -113,7 +133,7 @@ export default function Ledger() {
       {bundle ? (
         <>
           <div className="grid g6" style={{ marginBottom: 16 }}>
-            {bundle.accounts.slice(0, 12).map((a) => (
+            {sortedAccounts.map((a) => (
               <Card className="acct-card" key={a.code}>
                 <div className="acct-type" style={{ color: a.c }}>
                   {a.type}
@@ -156,7 +176,8 @@ export default function Ledger() {
         <div className="f-search">
           <Search size={15} />
           <input
-            placeholder="Search description, reference ID or journal code…"
+            aria-label="Search ledger journals by description, reference ID, or idempotency key"
+            placeholder="Search description, reference ID or idempotency key…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -168,7 +189,14 @@ export default function Ledger() {
           allLabel="All journal types"
           label="Journal type"
         />
-        <button className="btn btn-ghost" onClick={reload}>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => {
+            summary.reload();
+            reload();
+          }}
+        >
           <RefreshCw size={14} /> Refresh
         </button>
       </div>
@@ -225,7 +253,7 @@ export default function Ledger() {
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <Pill s={sel.ref} />
-                    <Pill s="BALANCED" />
+                    <Pill s={discrepancyMinor === 0 ? "BALANCED" : "UNBALANCED"} />
                     <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
                       {sel.id}
                     </span>
@@ -247,15 +275,18 @@ export default function Ledger() {
                 </div>
 
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button className="btn btn-ghost btn-sm" onClick={openVoucher}>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={openVoucher}>
                     <Eye size={13} /> Inspect Voucher
                   </button>
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => ui.navigate("reconciliation")}
-                  >
-                    <ExternalLink size={13} /> Recon Queue
-                  </button>
+                  {ui.can("reconciliation") ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => ui.navigate("reconciliation")}
+                    >
+                      <ExternalLink size={13} /> Recon Queue
+                    </button>
+                  ) : null}
                 </div>
               </div>
 
@@ -332,6 +363,9 @@ export default function Ledger() {
                 ) : (
                   <div
                     className="tbl-wrap"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Double-entry journal legs"
                     style={{ border: "1px solid var(--ops-border-soft)", borderRadius: 10 }}
                   >
                     <table className="tbl">
@@ -369,7 +403,7 @@ export default function Ledger() {
                   Journal Voucher Document
                 </div>
                 <div className="doc-tiles">
-                  <div className="doc-tile" onClick={openVoucher}>
+                  <button type="button" className="doc-tile" onClick={openVoucher}>
                     <div className="dt-ico">
                       <FileText size={20} />
                     </div>
@@ -377,7 +411,7 @@ export default function Ledger() {
                     <div className="dt-tag">
                       <Eye size={10} /> Inspect
                     </div>
-                  </div>
+                  </button>
                 </div>
               </div>
 
@@ -401,6 +435,7 @@ export default function Ledger() {
                   </Button>
                   <Button
                     variant="outline"
+                    disabled={legs.length === 0}
                     onClick={() =>
                       downloadCsv(
                         `ledger-journal-${sel.id}`,
@@ -413,13 +448,15 @@ export default function Ledger() {
                   >
                     <Download size={14} /> Export Journal Legs CSV
                   </Button>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => ui.navigate("reconciliation")}
-                  >
-                    <ExternalLink size={14} /> Open Reconciliation Queue
-                  </button>
+                  {ui.can("reconciliation") ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => ui.navigate("reconciliation")}
+                    >
+                      <ExternalLink size={14} /> Open Reconciliation Queue
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </Card>

@@ -40,22 +40,63 @@ function isImageFileUrl(u: string | null | undefined): boolean {
   return /\.(png|jpe?g|webp|gif|svg|avif)$/.test(clean);
 }
 
-function renderDocumentSheet(d: ViewerDoc) {
+function renderDocumentSheet(d: ViewerDoc, directUrl?: string | null) {
   const titleUpper = (d.t || "").toUpperCase();
   const isDeliverable =
     d.k === "deliverable" ||
     titleUpper.includes("DELIVERABLE");
+  const isReceipt = d.k === "receipt";
   const isContractAgreement =
     !isDeliverable &&
+    !isReceipt &&
     (titleUpper.includes("ESCROW_AGREEMENT") ||
       titleUpper.includes("SERVICE_AGREEMENT") ||
       titleUpper.includes("CONTRACT"));
   const isTaxSchedule =
     !isDeliverable &&
+    !isReceipt &&
     (titleUpper.includes("WHT") ||
       titleUpper.includes("WITHHOLDING") ||
       titleUpper.includes("TAX_SCHEDULE") ||
       titleUpper.includes("ERCA"));
+
+  if (isReceipt) {
+    return (
+      <div className="fdoc" style={{ width: "min(560px, 88vw)" }}>
+        <div className="fdoc-band" />
+        <div className="fdoc-head">
+          <div>
+            <div className="fh-t">YEKIS WALLET CUSTODY · TOP-UP RECEIPT RECORD</div>
+            <div style={{ fontSize: 13.5, fontWeight: 800, color: "#0f172a", marginTop: 2 }}>
+              {d.t.replace(/_/g, " ")}
+            </div>
+          </div>
+          <div className="fh-b">RECEIPT</div>
+        </div>
+        <div className="fdoc-body">
+          <p style={{ fontSize: 12, color: "#475569", marginBottom: 12 }}>
+            {directUrl
+              ? "This receipt cannot be previewed inline as an image (e.g., PDF or unsupported format). Open the file directly in a new tab to inspect."
+              : "No downloadable receipt URL was attached for this record."}
+          </p>
+          {directUrl ? (
+            <a
+              href={directUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-primary btn-sm"
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none" }}
+            >
+              Open receipt file <ExternalLink size={14} />
+            </a>
+          ) : null}
+          <div className="fdoc-mrz" style={{ marginTop: 14 }}>
+            RECEIPT-REF: {d.id ?? "RECORD"} · {d.createdAt ?? "ON RECORD"}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (isDeliverable) {
     const artifactFiles = d.artifactFiles?.length
@@ -236,7 +277,18 @@ function renderDocumentSheet(d: ViewerDoc) {
                   artifactFiles.map((f, i) => (
                     <tr key={i} style={{ borderBottom: "1px solid #f1f5f9" }}>
                       <td className="mono" style={{ padding: "7px 10px", fontWeight: 700, color: "#0f172a" }}>
-                        {f.path}
+                        {/^https?:\/\/|^\//i.test(f.path) ? (
+                          <a
+                            href={f.path}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ color: "#0b7a4b", textDecoration: "underline", display: "inline-flex", alignItems: "center", gap: 4 }}
+                          >
+                            {f.path} <ExternalLink size={11} />
+                          </a>
+                        ) : (
+                          f.path
+                        )}
                       </td>
                       <td style={{ padding: "7px 10px", color: "#475569" }}>{f.size}</td>
                       <td
@@ -286,8 +338,7 @@ function renderDocumentSheet(d: ViewerDoc) {
         </div>
 
         <div className="fdoc-mrz">
-          DEL-SHA256: 4B227777D4DD1FC61C6F884F48641D02B4D121D3FD328CB08B5531FCACDABF8A ·{" "}
-          {d.contractId ?? d.id ?? "DEL-2026"}
+          DELIVERABLE-REF: {d.contractId ?? d.id ?? "RECORD"} · {d.createdAt ?? "ON RECORD"}
         </div>
       </div>
     );
@@ -433,7 +484,7 @@ function renderDocumentSheet(d: ViewerDoc) {
                       GROSS ETB
                     </th>
                     <th style={{ padding: "7px 10px", borderBottom: "1px solid #cbd5e1", fontSize: 10 }}>
-                      NET (92.5%)
+                      NET PAYOUT
                     </th>
                   </tr>
                 </thead>
@@ -513,8 +564,7 @@ function renderDocumentSheet(d: ViewerDoc) {
         </div>
 
         <div className="fdoc-mrz">
-          PDF-SHA256: 9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08 ·{" "}
-          {d.contractId ?? d.id ?? "CTR-301"}
+          AGREEMENT-REF: {d.contractId ?? d.id ?? "RECORD"} · ESCROW CUSTODY RECORD
         </div>
       </div>
     );
@@ -776,6 +826,15 @@ export default function EvidenceViewer({
     [docs.length],
   );
 
+  const needsStructuredOnlySheet = Boolean(
+    d &&
+      (d.k === "deliverable" ||
+        Boolean(d.milestones) ||
+        Boolean(d.extraRows) ||
+        d.id === "doc-1" ||
+        (d.t || "").toUpperCase().includes("JOURNAL_VOUCHER")),
+  );
+
   useEffect(() => {
     if (!d) return;
     setImgErr(false);
@@ -785,14 +844,7 @@ export default function EvidenceViewer({
       setLoading(false);
       return;
     }
-    // If structured document metadata is present, render the rich document sheet immediately
-    if (d.name || d.doc || d.tin || d.milestones || d.extraRows || d.k === "deliverable") {
-      setUrl(null);
-      setLoadErr(null);
-      setLoading(false);
-      return;
-    }
-    if (!d.id) {
+    if (needsStructuredOnlySheet || !d.id) {
       setUrl(null);
       setLoadErr(null);
       setLoading(false);
@@ -818,7 +870,7 @@ export default function EvidenceViewer({
     return () => {
       alive = false;
     };
-  }, [d]);
+  }, [d, needsStructuredOnlySheet]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -849,7 +901,10 @@ export default function EvidenceViewer({
 
   const showRealImage = Boolean(
     url &&
-      isImageFileUrl(url) &&
+      (isImageFileUrl(url) ||
+        (d.k === "receipt" &&
+          !isPlaceholderLogoUrl(url) &&
+          !url.split("?")[0].toLowerCase().endsWith(".pdf"))) &&
       !imgErr &&
       d.k !== "deliverable" &&
       !d.milestones &&
@@ -857,7 +912,12 @@ export default function EvidenceViewer({
   );
 
   return (
-    <div className="viewer-overlay">
+    <div
+      className="viewer-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label={d.t.replace(/_/g, " ")}
+    >
       <div className="viewer-header">
         <div>
           <h3>{d.t.replace(/_/g, " ")}</h3>
@@ -868,39 +928,46 @@ export default function EvidenceViewer({
         </div>
         <div className="viewer-controls">
           <button
+            type="button"
             title="Zoom out"
+            aria-label="Zoom out"
             onClick={() => setScale((s) => Math.max(0.5, s - 0.25))}
           >
             <ZoomOut size={18} />
           </button>
           <button
+            type="button"
             title="Zoom in"
+            aria-label="Zoom in"
             onClick={() => setScale((s) => Math.min(3, s + 0.25))}
           >
             <ZoomIn size={18} />
           </button>
-          <button title="Rotate" onClick={() => setRot((r) => (r + 90) % 360)}>
+          <button type="button" title="Rotate" aria-label="Rotate" onClick={() => setRot((r) => (r + 90) % 360)}>
             <RotateCw size={18} />
           </button>
           <button
+            type="button"
             title="Print / Save Document as PDF"
+            aria-label="Print document"
             onClick={() => window.print()}
           >
             <Printer size={17} />
           </button>
-          {showRealImage && url ? (
+          {url && !needsStructuredOnlySheet ? (
             <a
               className="v-link"
               href={url}
               target="_blank"
               rel="noreferrer"
               title="Open the underlying file in a new tab"
+              aria-label="Open file in new tab"
             >
               <ExternalLink size={16} />
             </a>
           ) : null}
           <span className="v-div" />
-          <button title="Close (Esc)" onClick={onClose}>
+          <button type="button" title="Close (Esc)" aria-label="Close document viewer" onClick={onClose}>
             <X size={18} />
           </button>
         </div>
@@ -914,10 +981,11 @@ export default function EvidenceViewer({
       >
         {docs.length > 1 ? (
           <>
-            <button className="nav-arrow prev" disabled={idx === 0} onClick={() => nav(-1)} aria-label="Previous document">
+            <button type="button" className="nav-arrow prev" disabled={idx === 0} onClick={() => nav(-1)} aria-label="Previous document">
               <ChevronLeft size={26} />
             </button>
             <button
+              type="button"
               className="nav-arrow next"
               disabled={idx === docs.length - 1}
               onClick={() => nav(1)}
@@ -935,6 +1003,7 @@ export default function EvidenceViewer({
             touchAction: "none",
           }}
           onPointerDown={(e) => {
+            if ((e.target as HTMLElement)?.closest("a,button")) return;
             e.preventDefault();
             setDrag({ sx: e.clientX - pos.x, sy: e.clientY - pos.y });
           }}
@@ -957,7 +1026,7 @@ export default function EvidenceViewer({
               onError={() => setImgErr(true)}
             />
           ) : (
-            renderDocumentSheet(d)
+            renderDocumentSheet(d, url)
           )}
         </div>
       </div>
@@ -965,6 +1034,7 @@ export default function EvidenceViewer({
         <div className="viewer-thumbs">
           {docs.map((dd, i) => (
             <button
+              type="button"
               key={`${dd.id ?? dd.k}-${i}`}
               className={`thumb-btn ${i === idx ? "active" : ""}`}
               onClick={() => setIdx(i)}

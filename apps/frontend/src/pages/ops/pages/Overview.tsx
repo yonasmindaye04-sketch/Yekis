@@ -130,7 +130,7 @@ export default function Overview() {
   } = useShadcnLayout();
 
   const { data, error, loading, reload } = useApi<OverviewBundle>(opsApi.overview);
-  const [done, setDone] = useState<Record<number, boolean>>({});
+  const [done, setDone] = useState<Record<string, boolean>>({});
   const [timeRange, setTimeRange] = useState<TimeRange>("30d");
   const [expandedKpi, setExpandedKpi] = useState<KpiId | null>(null);
   const [tableFilter, setTableFilter] = useState<"ALL" | "ESCROW" | "PAYOUT" | "DISPUTE" | "RISK">(
@@ -149,7 +149,11 @@ export default function Overview() {
       disputes: data.queues.disputes,
       riskFlags: data.riskFlags,
       health: data.health,
-      ledgerRestricted: data.ledgerRestricted,
+      ledgerRestricted: Boolean(
+        data.ledgerRestricted ||
+          data.restricted?.ledgerIntegrity ||
+          (!ui.can("monitoring") && !ui.can("ledger")),
+      ),
       canMonitor: ui.can("monitoring"),
       recon: data.recon,
       reconSummary: data.reconSummary,
@@ -349,11 +353,17 @@ export default function Overview() {
     });
 
     (data.queues.disputes as DisputeItem[]).forEach((d) => {
+      const slaText =
+        d.slaH < 0
+          ? `${Math.round(Math.abs(d.slaH))}h overdue`
+          : Number.isFinite(d.slaH)
+            ? `${Math.round(d.slaH)}h SLA`
+            : "No SLA";
       const card = {
         id: d.id,
         tag: "Dispute",
         title: d.job,
-        meta: `${fmt(d.amt)} · ${d.slaH < 0 ? `${Math.abs(d.slaH)}h overdue` : `${d.slaH}h SLA`}`,
+        meta: `${fmt(d.amt)} · ${slaText}`,
         status: d.stage,
         page: "dispute-queue" as const,
       };
@@ -400,11 +410,21 @@ export default function Overview() {
 
     (data.queues.disputes as DisputeItem[]).forEach((d) => {
       const dueIso = d.sla?.resolution.dueAt;
-      const ms = dueIso ? parseTs(dueIso) : referenceNowMs + d.slaH * 3_600_000;
+      const ms = dueIso
+        ? parseTs(dueIso)
+        : Number.isFinite(d.slaH)
+          ? referenceNowMs + d.slaH * 3_600_000
+          : Number.POSITIVE_INFINITY;
+      const fallbackWhen =
+        d.slaH < 0
+          ? `${Math.round(Math.abs(d.slaH))}h overdue`
+          : Number.isFinite(d.slaH)
+            ? `In ${Math.round(d.slaH)}h`
+            : "No SLA deadline";
       events.push({
         id: d.id,
-        when: dueIso ? dt(dueIso) : d.slaH < 0 ? `${Math.abs(d.slaH)}h overdue` : `In ${d.slaH}h`,
-        sortMs: Number.isFinite(ms) ? ms : 0,
+        when: dueIso ? dt(dueIso) : fallbackWhen,
+        sortMs: Number.isFinite(ms) ? ms : Number.MAX_SAFE_INTEGER,
         kind: "Dispute SLA",
         title: d.job,
         detail: `${d.ms} · ${fmt(d.amt)}`,
@@ -460,19 +480,6 @@ export default function Overview() {
   const adminHoldCount = data.escrows.filter((e) => e.held).length;
   const breachedDisputesCount = data.queues.disputes.filter((d) => d.slaH < 0).length;
   const failedPayoutsCount = data.queues.payouts.filter((p) => p.status === "FAILED").length;
-  const complianceTotal = m.pendingIdentity + m.openSupportTickets + openRiskCount + m.pendingTopUps;
-  const reconExceptions = data.reconSummary
-    ? data.reconSummary.exceptionCount
-    : (data.recon as ReconRow[]).filter(
-        (r) => r.isException ?? r.rec === "MISMATCH",
-      ).length;
-
-  const handleActionOpen = (item: ActionItem) => {
-    ui.navigate(item.page, item.refId);
-  };
-
-  const healthEntries = Object.entries(data.health.checks);
-
   const canEscrow = ui.can("escrow") && !data.restricted?.escrow;
   const canDisputes = ui.can("dispute-queue") && !data.restricted?.disputes;
   const canPayouts = ui.can("payouts") && !data.restricted?.payouts;
@@ -484,6 +491,23 @@ export default function Overview() {
     data.ledgerRestricted || data.restricted?.ledgerIntegrity || (!canMonitoring && !canLedger),
   );
   const canAudit = ui.can("audit") && !data.restricted?.audit;
+
+  const complianceTotal =
+    (ui.can("kyc") ? m.pendingIdentity : 0) +
+    (ui.can("support") ? m.openSupportTickets : 0) +
+    (ui.can("risk") ? openRiskCount : 0) +
+    (ui.can("receipts") ? m.pendingTopUps : 0);
+  const reconExceptions = data.reconSummary
+    ? data.reconSummary.exceptionCount
+    : (data.recon as ReconRow[]).filter(
+        (r) => r.isException ?? r.rec === "MISMATCH",
+      ).length;
+
+  const handleActionOpen = (item: ActionItem) => {
+    ui.navigate(item.page, item.refId);
+  };
+
+  const healthEntries = Object.entries(data.health.checks);
 
   const toggleKpi = (id: KpiId) => {
     setExpandedKpi((cur) => (cur === id ? null : id));
@@ -591,36 +615,31 @@ export default function Overview() {
         <>
           {/* Expandable KPI Trend Cards (flat hairline + bare Lucide icons + drill-down drawers) */}
           <div className="sh-kpi-grid" style={{ marginBottom: 16 }}>
-            <div
-              role="button"
-              tabIndex={0}
-              aria-expanded={expandedKpi === "escrow"}
-              className={`sh-kpi-card ${expandedKpi === "escrow" ? "expanded" : ""}`}
-              onClick={() => toggleKpi("escrow")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  toggleKpi("escrow");
-                }
-              }}
-            >
-              <div className="sh-kpi-top">
-                <span className="sh-kpi-label">Funds in Escrow</span>
-                <Shield size={15} />
-              </div>
-              <div className="sh-kpi-value mono">
-                {canEscrow ? fmt(m.fundsInEscrowMinor) : "Restricted"}
-              </div>
-              <div className="sh-kpi-foot">
-                <span className="sh-trend-delta neutral">
-                  {canEscrow
-                    ? `${heldEscrowsCount} active · ${adminHoldCount} admin hold`
-                    : "Requires escrow.view"}
-                </span>
-                <ChevronDown size={14} className="sh-kpi-chev" />
-              </div>
+            <div className={`sh-kpi-card ${expandedKpi === "escrow" ? "expanded" : ""}`}>
+              <button
+                type="button"
+                aria-expanded={expandedKpi === "escrow"}
+                style={{ all: "unset", display: "block", width: "100%", cursor: "pointer", textAlign: "inherit" }}
+                onClick={() => toggleKpi("escrow")}
+              >
+                <div className="sh-kpi-top">
+                  <span className="sh-kpi-label">Funds in Escrow</span>
+                  <Shield size={15} />
+                </div>
+                <div className="sh-kpi-value mono">
+                  {canEscrow ? fmt(m.fundsInEscrowMinor) : "Restricted"}
+                </div>
+                <div className="sh-kpi-foot">
+                  <span className="sh-trend-delta neutral">
+                    {canEscrow
+                      ? `${heldEscrowsCount} active · ${adminHoldCount} admin hold`
+                      : "Requires escrow.view"}
+                  </span>
+                  <ChevronDown size={14} className="sh-kpi-chev" />
+                </div>
+              </button>
               {expandedKpi === "escrow" && (
-                <div className="sh-kpi-drawer" onClick={(e) => e.stopPropagation()}>
+                <div className="sh-kpi-drawer">
                   {canEscrow ? (
                     <>
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
@@ -651,44 +670,39 @@ export default function Overview() {
               )}
             </div>
 
-            <div
-              role="button"
-              tabIndex={0}
-              aria-expanded={expandedKpi === "disputes"}
-              className={`sh-kpi-card ${expandedKpi === "disputes" ? "expanded" : ""}`}
-              onClick={() => toggleKpi("disputes")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  toggleKpi("disputes");
-                }
-              }}
-            >
-              <div className="sh-kpi-top">
-                <span className="sh-kpi-label">Open Disputes</span>
-                <Scale size={15} />
-              </div>
-              <div className="sh-kpi-value mono">
-                {canDisputes ? m.openDisputes : "Restricted"}
-              </div>
-              <div className="sh-kpi-foot">
-                <span
-                  className={`sh-trend-delta ${
-                    canDisputes && breachedDisputesCount > 0 ? "negative" : "neutral"
-                  }`}
-                >
-                  {!canDisputes
-                    ? "Requires disputes.view"
-                    : breachedDisputesCount > 0
-                      ? `${breachedDisputesCount} SLA breached`
-                      : m.openDisputes > 0
-                        ? "Within SLA window"
-                        : "Queue clear"}
-                </span>
-                <ChevronDown size={14} className="sh-kpi-chev" />
-              </div>
+            <div className={`sh-kpi-card ${expandedKpi === "disputes" ? "expanded" : ""}`}>
+              <button
+                type="button"
+                aria-expanded={expandedKpi === "disputes"}
+                style={{ all: "unset", display: "block", width: "100%", cursor: "pointer", textAlign: "inherit" }}
+                onClick={() => toggleKpi("disputes")}
+              >
+                <div className="sh-kpi-top">
+                  <span className="sh-kpi-label">Open Disputes</span>
+                  <Scale size={15} />
+                </div>
+                <div className="sh-kpi-value mono">
+                  {canDisputes ? m.openDisputes : "Restricted"}
+                </div>
+                <div className="sh-kpi-foot">
+                  <span
+                    className={`sh-trend-delta ${
+                      canDisputes && breachedDisputesCount > 0 ? "negative" : "neutral"
+                    }`}
+                  >
+                    {!canDisputes
+                      ? "Requires disputes.view"
+                      : breachedDisputesCount > 0
+                        ? `${breachedDisputesCount} SLA breached`
+                        : m.openDisputes > 0
+                          ? "Within SLA window"
+                          : "Queue clear"}
+                  </span>
+                  <ChevronDown size={14} className="sh-kpi-chev" />
+                </div>
+              </button>
               {expandedKpi === "disputes" && (
-                <div className="sh-kpi-drawer" onClick={(e) => e.stopPropagation()}>
+                <div className="sh-kpi-drawer">
                   {canDisputes ? (
                     <>
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
@@ -729,42 +743,37 @@ export default function Overview() {
               )}
             </div>
 
-            <div
-              role="button"
-              tabIndex={0}
-              aria-expanded={expandedKpi === "payouts"}
-              className={`sh-kpi-card ${expandedKpi === "payouts" ? "expanded" : ""}`}
-              onClick={() => toggleKpi("payouts")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  toggleKpi("payouts");
-                }
-              }}
-            >
-              <div className="sh-kpi-top">
-                <span className="sh-kpi-label">Pending Payouts</span>
-                <Wallet size={15} />
-              </div>
-              <div className="sh-kpi-value mono">
-                {canPayouts ? m.pendingPayouts : "Restricted"}
-              </div>
-              <div className="sh-kpi-foot">
-                <span
-                  className={`sh-trend-delta ${
-                    canPayouts && failedPayoutsCount > 0 ? "negative" : "neutral"
-                  }`}
-                >
-                  {!canPayouts
-                    ? "Requires payouts.view"
-                    : failedPayoutsCount > 0
-                      ? `${failedPayoutsCount} failed rail`
-                      : fmt(seriesData.payoutPendingMinor)}
-                </span>
-                <ChevronDown size={14} className="sh-kpi-chev" />
-              </div>
+            <div className={`sh-kpi-card ${expandedKpi === "payouts" ? "expanded" : ""}`}>
+              <button
+                type="button"
+                aria-expanded={expandedKpi === "payouts"}
+                style={{ all: "unset", display: "block", width: "100%", cursor: "pointer", textAlign: "inherit" }}
+                onClick={() => toggleKpi("payouts")}
+              >
+                <div className="sh-kpi-top">
+                  <span className="sh-kpi-label">Pending Payouts</span>
+                  <Wallet size={15} />
+                </div>
+                <div className="sh-kpi-value mono">
+                  {canPayouts ? m.pendingPayouts : "Restricted"}
+                </div>
+                <div className="sh-kpi-foot">
+                  <span
+                    className={`sh-trend-delta ${
+                      canPayouts && failedPayoutsCount > 0 ? "negative" : "neutral"
+                    }`}
+                  >
+                    {!canPayouts
+                      ? "Requires payouts.view"
+                      : failedPayoutsCount > 0
+                        ? `${failedPayoutsCount} failed rail`
+                        : fmt(seriesData.payoutPendingMinor)}
+                  </span>
+                  <ChevronDown size={14} className="sh-kpi-chev" />
+                </div>
+              </button>
               {expandedKpi === "payouts" && (
-                <div className="sh-kpi-drawer" onClick={(e) => e.stopPropagation()}>
+                <div className="sh-kpi-drawer">
                   {canPayouts ? (
                     <>
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
@@ -793,40 +802,35 @@ export default function Overview() {
               )}
             </div>
 
-            <div
-              role="button"
-              tabIndex={0}
-              aria-expanded={expandedKpi === "compliance"}
-              className={`sh-kpi-card ${expandedKpi === "compliance" ? "expanded" : ""}`}
-              onClick={() => toggleKpi("compliance")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  toggleKpi("compliance");
-                }
-              }}
-            >
-              <div className="sh-kpi-top">
-                <span className="sh-kpi-label">Compliance Queues</span>
-                <ShieldAlert size={15} />
-              </div>
-              <div className="sh-kpi-value mono">
-                {canCompliance ? complianceTotal : "Restricted"}
-              </div>
-              <div className="sh-kpi-foot">
-                <span
-                  className={`sh-trend-delta ${
-                    canCompliance && openRiskCount > 0 ? "negative" : "neutral"
-                  }`}
-                >
-                  {canCompliance
-                    ? `${ui.can("kyc") ? m.pendingIdentity : "—"} KYC · ${ui.can("risk") ? openRiskCount : "—"} AML · ${ui.can("support") ? m.openSupportTickets : "—"} Help`
-                    : "Restricted"}
-                </span>
-                <ChevronDown size={14} className="sh-kpi-chev" />
-              </div>
+            <div className={`sh-kpi-card ${expandedKpi === "compliance" ? "expanded" : ""}`}>
+              <button
+                type="button"
+                aria-expanded={expandedKpi === "compliance"}
+                style={{ all: "unset", display: "block", width: "100%", cursor: "pointer", textAlign: "inherit" }}
+                onClick={() => toggleKpi("compliance")}
+              >
+                <div className="sh-kpi-top">
+                  <span className="sh-kpi-label">Compliance Queues</span>
+                  <ShieldAlert size={15} />
+                </div>
+                <div className="sh-kpi-value mono">
+                  {canCompliance ? complianceTotal : "Restricted"}
+                </div>
+                <div className="sh-kpi-foot">
+                  <span
+                    className={`sh-trend-delta ${
+                      canCompliance && openRiskCount > 0 ? "negative" : "neutral"
+                    }`}
+                  >
+                    {canCompliance
+                      ? `${ui.can("kyc") ? m.pendingIdentity : "—"} KYC · ${ui.can("risk") ? openRiskCount : "—"} AML · ${ui.can("support") ? m.openSupportTickets : "—"} Help`
+                      : "Restricted"}
+                  </span>
+                  <ChevronDown size={14} className="sh-kpi-chev" />
+                </div>
+              </button>
               {expandedKpi === "compliance" && (
-                <div className="sh-kpi-drawer" onClick={(e) => e.stopPropagation()}>
+                <div className="sh-kpi-drawer">
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
                     <span style={{ color: "var(--ops-text-2)" }}>KYC review queue</span>
                     <span className="mono">{ui.can("kyc") ? m.pendingIdentity : "Restricted"}</span>
@@ -854,7 +858,7 @@ export default function Overview() {
           <ActionCenter
             items={actionItems}
             done={done}
-            onToggle={(idx) => setDone((d) => ({ ...d, [idx]: !d[idx] }))}
+            onToggle={(key) => setDone((d) => ({ ...d, [key]: !d[key] }))}
             onOpen={handleActionOpen}
           />
 
@@ -1192,7 +1196,7 @@ export default function Overview() {
             </div>
           </div>
 
-          <div className="tbl-wrap" tabIndex={0}>
+          <div className="tbl-wrap" tabIndex={0} role="region" aria-label="Cross-Queue Operations Ledger">
             <table className="tbl">
               <thead>
                 <tr>
@@ -1216,8 +1220,15 @@ export default function Overview() {
                   unifiedRows.slice(0, 40).map((r) => (
                     <tr
                       key={`${r.kind}-${r.id}`}
+                      tabIndex={0}
                       style={{ cursor: "pointer" }}
                       onClick={() => ui.navigate(r.page, r.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          ui.navigate(r.page, r.id);
+                        }
+                      }}
                     >
                       <td style={{ fontWeight: 700 }}>{r.kind}</td>
                       <td className="mono">{r.id}</td>

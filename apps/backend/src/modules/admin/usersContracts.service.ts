@@ -185,9 +185,11 @@ export async function listContracts(params: {
       { client: { displayName: { contains: q, mode: "insensitive" } } },
       { client: { firstName: { contains: q, mode: "insensitive" } } },
       { client: { lastName: { contains: q, mode: "insensitive" } } },
+      { client: { email: { contains: q, mode: "insensitive" } } },
       { freelancer: { displayName: { contains: q, mode: "insensitive" } } },
       { freelancer: { firstName: { contains: q, mode: "insensitive" } } },
       { freelancer: { lastName: { contains: q, mode: "insensitive" } } },
+      { freelancer: { email: { contains: q, mode: "insensitive" } } },
       { job: { title: { contains: q, mode: "insensitive" } } },
       { id: { contains: q, mode: "insensitive" } },
     ];

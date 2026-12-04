@@ -8,6 +8,24 @@ import { dts, fmt, opsApi, useApi } from "../opsApi";
 import type { HealthState } from "../opsTypes";
 import { Banner, Card, ErrorBox, LoadingBox, PageHead, Pill } from "../components/ui";
 
+const CHECK_LABELS: Record<string, string> = {
+  database: "Database (Postgres)",
+  redis: "Redis Cache & Queues",
+  objectStore: "Object Storage (S3/MinIO)",
+  paymentProviders: "Payment Providers",
+  telemetry: "Telemetry",
+  queueWorkers: "Queue Workers",
+};
+
+function formatCheckName(key: string): string {
+  return (
+    CHECK_LABELS[key] ??
+    key
+      .replace(/_/g, " ")
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+  );
+}
+
 export default function Monitoring() {
   const { data, error, loading, reload } = useApi<HealthState>(opsApi.health);
 
@@ -25,10 +43,10 @@ export default function Monitoring() {
           </button>
         }
       />
-      <div className="grid g5" style={{ marginBottom: 16 }}>
+      <div className="grid g6" style={{ marginBottom: 16 }}>
         {Object.entries(data.checks).map(([n, c]) => (
           <Card className={`health-card ${c.ok ? "h-ok" : "h-bad"}`} key={n}>
-            <div className="h-name">{n.replace(/_/g, " ")}</div>
+            <div className="h-name">{formatCheckName(n)}</div>
             <div className="h-state">
               {c.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
               <Pill s={c.ok ? "ACTIVE" : "FAILED"} dict={{ ACTIVE: "Healthy", FAILED: "Degraded" }} />
