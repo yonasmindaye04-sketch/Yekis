@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Yekis — Client Onboarding Storyboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Hanken+Grotesk:wght@600;700;800;900&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      background: #06090d;
+      color: #eaf2f4;
+      font-family: "DM Sans", system-ui, sans-serif;
+    }
+    .board {
+      width: 1920px;
+      padding: 44px 36px 52px;
+    }
+    .head {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 10px;
+    }
+    .badge {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      background: #fdfdfd;
+      overflow: hidden;
+      flex: 0 0 auto;
+    }
+    .badge img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    h1 {
+      margin: 0;
+      font-family: "Hanken Grotesk", system-ui, sans-serif;
+      font-size: 40px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+    h1 span {
+      color: #93a3ad;
+      font-weight: 500;
+    }
+    .sub {
+      font-size: 17px;
+      color: #93a3ad;
+      margin-bottom: 28px;
+      max-width: 1680px;
+      line-height: 1.5;
+    }
+    .sub strong { color: #eaf2f4; font-weight: 600; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 594px);
+      gap: 32px 32px;
+    }
+    .card {
+      background: #0b1116;
+      border: 1px solid #26343d;
+      border-radius: 16px;
+      padding: 18px;
+    }
+    .frame {
+      position: relative;
+      width: 558px;
+      height: 314px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #06090d;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    .frame img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .num {
+      position: absolute;
+      left: 12px;
+      top: 12px;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #22c55e;
+      color: #052e16;
+      font-family: "Hanken Grotesk", sans-serif;
+      font-weight: 800;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+    }
+    .meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 14px;
+    }
+    .t {
+      font-family: "DM Mono", monospace;
+      font-size: 13px;
+      color: #4ade80;
+    }
+    .b {
+      font-family: "Hanken Grotesk", sans-serif;
+      font-size: 21px;
+      font-weight: 700;
+      margin: 4px 0 6px;
+      color: #eaf2f4;
+    }
+    .vo {
+      margin-top: 6px;
+      font-size: 14.5px;
+      color: #a78bfa;
+      font-weight: 500;
+    }
+    .d {
+      margin-top: 6px;
+      font-size: 14px;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+    .mv {
+      margin-top: 8px;
+      font-size: 13.5px;
+      color: #5eead4;
+      line-height: 1.4;
+    }
+    .tr {
+      margin-top: 6px;
+      font-size: 13.5px;
+      color: #4ade80;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+<div class="board">
+  <div class="head">
+    <div class="badge"><img src="assets/yekis-logo.svg" alt="Yekis" /></div>
+    <h1>Yekis <span>· Client Story Mode · 14.5s Storyboard</span></h1>
+  </div>
+  <div class="sub">
+    <strong>One continuous 3D camera journey</strong> showing how a new client goes from sign-up to their first protected hire:
+    <span style="color:#a78bfa">Purple = on-screen story line</span> · <span style="color:#5eead4">Teal = camera &amp; UI motion</span> · <span style="color:#4ade80">Green = morph / transition into next shot</span>.
+  </div>
+  <div class="grid" id="g"></div>
+</div>
+<script>
+const S = [
+  [
+    '0.0–2.5s',
+    'out/stills/1.40.jpg',
+    'Hook · Getting Started Overview',
+    '“Start hiring safely.”',
+    'Camera pulls back from close-up into the Yekis 4-step checklist header (“0 of 4 completed”).',
+    'Fast-then-slow exponential camera pull-back (D: 320 → 1560), specular card sheen, word-by-word headline fade.',
+    'Overview panel glides back-left into 3D depth as Step 01 card enters center crosshair.'
+  ],
+  [
+    '2.15–5.1s',
+    'out/stills/3.70.jpg',
+    'Step 1 · Verify Identity (Fayda KYC)',
+    '“1. Verify your identity.”',
+    'Step 01 card arrives dead-center: Fayda KYC credential confirms and unlocks job posting.',
+    'Progress top rule fills, circular emerald verification ring sweeps 0°→360°, bold green check stamps on.',
+    '8% anticipation dip, then Step 01 slides back-left into trail slot 1 as Step 02 pivots center.'
+  ],
+  [
+    '4.75–7.7s',
+    'out/stills/6.30.jpg',
+    'Step 2 · Post a Job',
+    '“2. Post your scoped brief.”',
+    'Step 02 brief card types the job title, locks ETB 96,000 across 3 phases, and presses “Publish job”.',
+    'Live keystroke typing effect inside brief fields, tactile button press scale, continuous slow orbit toward flat.',
+    'Brief card settles into trail slot 2 beside Step 01 while Step 03 glides cleanly to front.'
+  ],
+  [
+    '7.35–10.3s',
+    'out/stills/9.00.jpg',
+    'Step 3 · Review Proposals',
+    '“3. Pick the right proposal.”',
+    'Step 03 compares Fayda-verified freelancer quotes (ETB 96,000 / 14 days) and stamps “CONTRACT CREATED”.',
+    'Winning proposal highlights with crisp green rim border while previous cards blur softly in trailing DoF.',
+    'Selected contract state hands directly off to Milestone Escrow funding as Step 03 recedes to slot 3.'
+  ],
+  [
+    '9.95–12.6s',
+    'out/stills/11.60.jpg',
+    'Step 4 · Fund Your First Milestone',
+    '“4. Lock escrow. Release on delivery.”',
+    'Step 04 locks ETB 96,000 inside protected escrow (ETB 0 client surcharge) — “4 OF 4 DONE”.',
+    'Rolling ETB counter animates 0 → 96,000 while escrow progress bar fills and all 4 cards stack in trail.',
+    'Completed 4-card rail recedes cleanly into depth blur as the camera arrives dead-flat (0°) on the end card.'
+  ],
+  [
+    '12.3–14.5s',
+    'out/stills/14.10.jpg',
+    'Payoff · Brand Lockup & CTA',
+    '“Pay for results, not promises.”',
+    'Dead-centered Yekis SVG mark + Space Grotesk wordmark, brand slogan, and “yekis.com” URL bar.',
+    '93% → 100% calm scale-in with typed “yekis.com” prompt; camera holds completely still on final frames.',
+    'Locked end frame ready for website hero, social feed, or onboarding modal.'
+  ]
+];
+document.getElementById('g').innerHTML = S.map(([t, img, b, vo, d, mv, tr], i) => `
+  <div class="card">
+    <div class="frame">
+      <div class="num">${i + 1}</div>
+      <img src="${img}" alt="${b}" />
+    </div>
+    <div class="meta"><span class="t">${t}</span></div>
+    <div class="b">${b}</div>
+    <div class="vo">${vo}</div>
+    <div class="d">${d}</div>
+    <div class="mv">Motion: ${mv}</div>
+    <div class="tr">→ ${tr}</div>
+  </div>
+`).join('');
+</script>
+</body>
+</html>

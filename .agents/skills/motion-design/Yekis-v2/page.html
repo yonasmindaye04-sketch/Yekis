@@ -1,0 +1,1026 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Yekis — Client Story Mode V2 (Ref 2 + Ref 3 Hybrid)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Hanken+Grotesk:wght@600;700;800;900&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      margin: 0;
+      background: #040608;
+      height: 100%;
+    }
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas {
+      width: min(100vw, calc(100vh * 16 / 9));
+      aspect-ratio: 16 / 9;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="gl3d.js"></script>
+<script>
+(() => {
+  // ── 1. Timing Constants & Events (Single Source of Truth) ──
+  const END = 18.0;
+  const B = {
+    hook: [0.0, 2.85],     // Radial petal aura -> Yekis mark
+    s1: [2.65, 6.0],       // Step 1: Verify Identity (Fayda KYC) + cursor click
+    s2: [5.8, 8.35],       // Step 2: Live Prompt Box + Publish click -> bursts into 3D UI collage (8.0..9.7)
+    s3: [9.45, 12.8],      // Step 3: Review Proposals + cursor select
+    s4: [12.55, 15.65],    // Step 4: Fund Milestone Escrow + rolling ETB lock
+    end: [15.45, 18.0],    // Final centered Yekis lockup & CTA
+  };
+
+  window.EVENTS = [
+    { name: 'hook.petal', t: 0.1 },
+    { name: 'hook.logo', t: 1.55 },
+    { name: 'step1.in', t: B.s1[0] + 0.1 },
+    { name: 'step1.click', t: 4.15 },
+    { name: 'step1.verified', t: 4.4 },
+    { name: 'step2.in', t: B.s2[0] + 0.1 },
+    { name: 'step2.click', t: 7.45 },
+    { name: 'step2.collage', t: 7.85 },
+    { name: 'step3.in', t: B.s3[0] + 0.1 },
+    { name: 'step3.click', t: 11.1 },
+    { name: 'step4.in', t: B.s4[0] + 0.1 },
+    { name: 'step4.click', t: 13.85 },
+    { name: 'step4.locked', t: 14.35 },
+    { name: 'end.rise', t: B.end[0] - 0.35 },
+    { name: 'end.logo', t: B.end[0] + 0.2 },
+    { name: 'end.url', t: B.end[0] + 1.0 },
+  ];
+
+  // ── 2. Yekis Brand Tokens & Canvas Setup ──
+  const C = {
+    outerBg: '#040608',
+    stageBg: '#06090d',
+    bg2: '#0b1116',
+    card: '#12181d',
+    border: '#26343d',
+    borderStrong: '#384b55',
+    text: '#eaf2f4',
+    muted: '#93a3ad',
+    green: '#22c55e',
+    greenSoft: '#4ade80',
+    teal: '#14b8a6',
+    tealSoft: '#5eead4',
+    violet: '#8b6cff',
+    violetSoft: '#a78bfa',
+  };
+
+  const F = {
+    head: '"Hanken Grotesk", system-ui, sans-serif',
+    wordmark: '"Space Grotesk", "Hanken Grotesk", system-ui, sans-serif',
+    body: '"DM Sans", system-ui, sans-serif',
+    mono: '"DM Mono", ui-monospace, monospace',
+  };
+
+  const W = 1920, H = 1080;
+  const VP = { x: 48, y: 34, w: 1824, h: 836, r: 28 }; // Ref 3 sleek viewport container
+  const q = new URLSearchParams(location.search);
+  const SCALE = parseFloat(q.get('scale') || '1');
+  const cv = document.getElementById('c');
+  cv.width = W * SCALE;
+  cv.height = H * SCALE;
+  const MAIN = cv.getContext('2d');
+  let ctx = MAIN;
+
+  const mk = () => {
+    const c = document.createElement('canvas');
+    c.width = cv.width;
+    c.height = cv.height;
+    return c;
+  };
+  const BG = mk(), TMP = mk(), ACC = mk(), FG = mk(), S3 = GL3D.create(W * SCALE, H * SCALE);
+
+  // ── 3. Math & Curves ──
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const prog = (t, a, b) => clamp01((t - a) / Math.max(0.0001, b - a));
+  const outExpo = k => (k = clamp01(k)) >= 1 ? 1 : 1 - Math.pow(2, -10 * k);
+  const outCubic = k => 1 - Math.pow(1 - clamp01(k), 3);
+  const inOutCubic = k => {
+    k = clamp01(k);
+    return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+  };
+  const sine = k => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(k));
+
+  // ── 4. Supersampled 3D Panel Helper ──
+  const TS = 2;
+  function panel(w, h, pad, draw) {
+    const c = document.createElement('canvas');
+    c.width = (w + pad * 2) * TS;
+    c.height = (h + pad * 2) * TS;
+    const p = { c, w: w + pad * 2, h: h + pad * 2, tex: null, key: null };
+    p.redraw = (...a) => {
+      const key = JSON.stringify(a);
+      if (key === p.key && p.tex) return p;
+      p.key = key;
+      const g = c.getContext('2d');
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, c.width, c.height);
+      g.setTransform(TS, 0, 0, TS, pad * TS, pad * TS);
+      const keep = ctx;
+      ctx = g;
+      draw(...a);
+      ctx = keep;
+      if (p.tex) p.tex.update();
+      else p.tex = S3.texture(c);
+      return p;
+    };
+    return p;
+  }
+
+  let logoImg = null;
+
+  function drawBrandMark(x, y, size) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, size, size, size * 0.24);
+    ctx.fillStyle = '#FDFDFD';
+    ctx.fill();
+    if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, y, size, size, size * 0.24);
+      ctx.clip();
+      ctx.drawImage(logoImg, x, y, size, size);
+      ctx.restore();
+    } else {
+      ctx.font = `800 ${Math.round(size * 0.54)}px ${F.wordmark}`;
+      ctx.fillStyle = '#14573A';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('YJ', x + size / 2, y + size / 2 + 2);
+    }
+    ctx.restore();
+  }
+
+  function drawCardShell(w, h, accent, activeRatio) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+    ctx.shadowBlur = 44 * TS;
+    ctx.shadowOffsetY = 18 * TS;
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#131c24');
+    g.addColorStop(1, '#090e13');
+    ctx.beginPath();
+    ctx.roundRect(0, 0, w, h, 24);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(0, 0, w, h, 24);
+    ctx.clip();
+
+    const orb = ctx.createRadialGradient(w * 0.85, h * 0.14, 8, w * 0.85, h * 0.14, w * 0.65);
+    orb.addColorStop(0, accent + '2b');
+    orb.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = orb;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(0, 0, w, 4);
+    if (activeRatio > 0) {
+      ctx.fillStyle = accent;
+      ctx.fillRect(0, 0, w * clamp01(activeRatio), 4);
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.roundRect(0.5, 0.5, w - 1, h - 1, 24);
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = activeRatio >= 0.99 ? accent : C.borderStrong;
+    ctx.stroke();
+  }
+
+  // Word-by-word blur-to-sharp rise inside top safe zone of viewport
+  function drawWordHeadline(words, t, tStart, tEnd, yBase, size = 46) {
+    const fadeOut = 1 - prog(t, tEnd - 0.35, tEnd);
+    if (t < tStart || fadeOut <= 0.01) return;
+
+    ctx.save();
+    ctx.font = `800 ${size}px ${F.head}`;
+    ctx.textBaseline = 'alphabetic';
+    const spaceW = ctx.measureText(' ').width * 0.92;
+    const widths = words.map(w => ctx.measureText(w).width);
+    const totalW = widths.reduce((a, b) => a + b, 0) + spaceW * Math.max(0, words.length - 1);
+    let x = (W - totalW) / 2;
+
+    words.forEach((word, i) => {
+      const ws = tStart + i * 0.07;
+      const k = outCubic(prog(t, ws, ws + 0.32));
+      const ek = prog(t, tEnd - 0.32 + i * 0.03, tEnd - 0.03);
+      const a = k * (1 - ek);
+      if (a <= 0.01) { x += widths[i] + spaceW; return; }
+      const dy = (1 - k) * 16 - ek * 10;
+      const blur = (1 - k) * 9 + ek * 8;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.filter = blur > 0.4 ? `blur(${blur.toFixed(1)}px)` : 'none';
+      const grad = ctx.createLinearGradient(0, yBase + dy - size * 0.85, 0, yBase + dy + 6);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.62, '#eaf2f4');
+      grad.addColorStop(1, '#98a9b4');
+      ctx.fillStyle = grad;
+      ctx.fillText(word, x, yBase + dy);
+      ctx.restore();
+      x += widths[i] + spaceW;
+    });
+    ctx.restore();
+  }
+
+  // ── 5. Build UI Panels for 3D Stage ──
+  const T = {};
+  function buildPanels() {
+    // Hook: Yekis Mark & Wordmark center reveal inside petal morph
+    T.hookLogo = panel(620, 220, 60, (revealP) => {
+      ctx.save();
+      ctx.globalAlpha = revealP;
+      ctx.font = `700 66px ${F.wordmark}`;
+      const wmW = ctx.measureText('YEKIS').width;
+      const total = 86 + 22 + wmW;
+      const sx = (620 - total) / 2;
+      drawBrandMark(sx, 66, 86);
+      ctx.fillStyle = '#f2f5f4';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('YEKIS', sx + 108, 110);
+      ctx.restore();
+    });
+
+    // Step 1: Verify Identity (Fayda KYC)
+    T.s1 = panel(780, 440, 80, (btnHover, verifiedP) => {
+      const done = verifiedP >= 0.99;
+      drawCardShell(780, 440, C.green, 0.25 + verifiedP * 0.75);
+      ctx.font = `700 15px ${F.mono}`;
+      ctx.fillStyle = C.greenSoft;
+      ctx.fillText('STEP 01  ·  FAYDA IDENTITY VERIFICATION', 46, 62);
+
+      ctx.font = `800 38px ${F.head}`;
+      ctx.fillStyle = C.text;
+      ctx.fillText('Verify identity', 46, 120);
+
+      ctx.font = `400 19px ${F.body}`;
+      ctx.fillStyle = C.muted;
+      ctx.fillText('Freelancers know jobs come from verified Ethiopian clients.', 46, 158);
+
+      // Credential Box
+      ctx.beginPath();
+      ctx.roundRect(46, 200, 688, 112, 12);
+      ctx.fillStyle = '#0d151c';
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = done ? C.green : C.border;
+      ctx.stroke();
+
+      ctx.font = `600 13px ${F.mono}`;
+      ctx.fillStyle = C.muted;
+      ctx.fillText('ETHIOPIAN NATIONAL ID (FAYDA KYC)', 70, 236);
+
+      ctx.font = `700 24px ${F.head}`;
+      ctx.fillStyle = done ? C.greenSoft : C.text;
+      ctx.fillText(done ? 'Verified — Job posting unlocked' : 'Fayda FIN ready to verify', 70, 278);
+
+      // Animated circular check indicator
+      const cx = 668, cy = 256, r = 28;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * outCubic(verifiedP));
+      ctx.strokeStyle = C.green;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      if (verifiedP > 0.5) {
+        ctx.save();
+        ctx.globalAlpha = prog(verifiedP, 0.5, 0.95);
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, cy + 1);
+        ctx.lineTo(cx - 2, cy + 9);
+        ctx.lineTo(cx + 12, cy - 7);
+        ctx.strokeStyle = C.greenSoft;
+        ctx.lineWidth = 3.8;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Bottom rounded-lg interactive button target
+      const press = Math.sin(Math.PI * prog(btnHover, 0.55, 1.0));
+      const sc = 1 - 0.05 * press;
+      ctx.save();
+      ctx.translate(46 + 120, 344 + 24);
+      ctx.scale(sc, sc);
+      ctx.translate(-(46 + 120), -(344 + 24));
+      const bg = ctx.createLinearGradient(46, 344, 286, 392);
+      bg.addColorStop(0, done ? '#16a34a' : C.green);
+      bg.addColorStop(1, done ? '#22c55e' : C.teal);
+      ctx.beginPath();
+      ctx.roundRect(46, 344, 240, 48, 8);
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.font = `700 17px ${F.body}`;
+      ctx.fillStyle = '#052e16';
+      ctx.textAlign = 'center';
+      ctx.fillText(done ? 'Identity Verified' : 'Verify with Fayda', 166, 374);
+      ctx.restore();
+      ctx.textAlign = 'left';
+    });
+
+    // Step 2: Ref 2-style Live Prompt / Job Brief Box + Publish button
+    T.s2 = panel(820, 400, 80, (typeP, clickP) => {
+      drawCardShell(820, 400, C.teal, 0.35 + typeP * 0.65);
+      ctx.font = `700 15px ${F.mono}`;
+      ctx.fillStyle = C.tealSoft;
+      ctx.fillText('STEP 02  ·  POST A SCOPED BRIEF', 46, 60);
+
+      ctx.font = `800 36px ${F.head}`;
+      ctx.fillStyle = C.text;
+      ctx.fillText('What do you need built?', 46, 114);
+
+      // Prompt box (Ref 2 signature input card with blinking caret + action row)
+      ctx.beginPath();
+      ctx.roundRect(46, 146, 728, 198, 16);
+      ctx.fillStyle = '#0b1218';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = clickP > 0.2 ? C.green : C.borderStrong;
+      ctx.stroke();
+
+      const prompt = 'Telebirr SuperApp Checkout & Brand UI — ETB 96,000';
+      const len = Math.floor(prompt.length * outCubic(prog(typeP, 0.04, 0.85)));
+      const line1 = prompt.slice(0, Math.min(len, 37));
+      const line2 = len > 37 ? prompt.slice(37, len) : '';
+      const caret = typeP > 0.05 && typeP < 0.94 ? '|' : '';
+
+      ctx.font = `500 24px ${F.body}`;
+      ctx.fillStyle = C.text;
+      ctx.fillText(line1 + (len <= 37 ? caret : ''), 74, 196);
+      if (line2 || len > 37) {
+        ctx.fillStyle = C.tealSoft;
+        ctx.fillText(line2 + (len > 37 ? caret : ''), 74, 232);
+      }
+
+      // Meta tags row inside prompt box (clean inline text, zero translucent pills)
+      ctx.font = `600 14px ${F.mono}`;
+      ctx.fillStyle = C.muted;
+      ctx.fillText('3 Milestones  ·  Fayda Verified Only  ·  Escrow Protected', 74, 306);
+
+      // Publish CTA inside prompt box (right bottom)
+      const press = Math.sin(Math.PI * prog(clickP, 0.1, 0.8));
+      const bs = 1 - 0.06 * press;
+      ctx.save();
+      ctx.translate(612 + 70, 280 + 23);
+      ctx.scale(bs, bs);
+      ctx.translate(-(612 + 70), -(280 + 23));
+      const ctaG = ctx.createLinearGradient(612, 280, 752, 326);
+      ctaG.addColorStop(0, C.green);
+      ctaG.addColorStop(1, C.teal);
+      ctx.beginPath();
+      ctx.roundRect(612, 280, 140, 46, 8);
+      ctx.fillStyle = ctaG;
+      ctx.fill();
+      ctx.font = `700 16px ${F.body}`;
+      ctx.fillStyle = '#052e16';
+      ctx.textAlign = 'center';
+      ctx.fillText(clickP > 0.65 ? 'Published' : 'Post a job', 682, 309);
+      ctx.restore();
+      ctx.textAlign = 'left';
+    });
+
+    // Multi-Window Floating 3D UI Cards (Ref 2 constellation burst)
+    const makeMiniCard = (title, tag, accent, stat) => panel(460, 290, 40, () => {
+      drawCardShell(460, 290, accent, 1);
+      ctx.font = `700 13px ${F.mono}`;
+      ctx.fillStyle = accent;
+      ctx.fillText(tag, 32, 52);
+      ctx.font = `800 28px ${F.head}`;
+      ctx.fillStyle = C.text;
+      ctx.fillText(title, 32, 102);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(32, 134, 396, 1.5);
+      ctx.font = `700 24px ${F.mono}`;
+      ctx.fillStyle = C.greenSoft;
+      ctx.fillText(stat, 32, 206);
+    }).redraw();
+
+    T.m1 = makeMiniCard('Telebirr & CBE Rails', 'PAYMENT RAILS', C.tealSoft, 'ETB 0 Client Fee');
+    T.m2 = makeMiniCard('Escrow Guard', 'MILESTONE 1 OF 3', C.greenSoft, 'Protected Delivery');
+    T.m3 = makeMiniCard('Fayda Tier-1 Talent', 'IDENTITY CHECK', C.violetSoft, 'Verified Match');
+    T.m4 = makeMiniCard('Audit Evidence Log', 'DISPUTE SHIELD', C.tealSoft, 'Time-stamped');
+
+    // Step 3: Review Proposals Matrix
+    T.s3 = panel(800, 440, 80, (selectP) => {
+      const locked = selectP >= 0.65;
+      drawCardShell(800, 440, C.violet, 0.4 + selectP * 0.6);
+      ctx.font = `700 15px ${F.mono}`;
+      ctx.fillStyle = C.violetSoft;
+      ctx.fillText('STEP 03  ·  COMPARE PROPOSALS & CREATE CONTRACT', 46, 62);
+
+      ctx.font = `800 38px ${F.head}`;
+      ctx.fillStyle = C.text;
+      ctx.fillText('Review proposals', 46, 120);
+
+      const quotes = [
+        { who: 'Dawit T.  ·  Full-Stack & UI', meta: 'Fayda Verified  ·  14 days  ·  3 Milestones', price: 'ETB 96,000', pick: true },
+        { who: 'Sara K.  ·  Product Designer', meta: 'Fayda Verified  ·  18 days  ·  2 Milestones', price: 'ETB 104,000', pick: false },
+      ];
+      quotes.forEach((qRow, i) => {
+        const y = 156 + i * 122;
+        const active = qRow.pick && locked;
+        ctx.beginPath();
+        ctx.roundRect(46, y, 708, 102, 12);
+        ctx.fillStyle = active ? '#13221d' : '#0d151c';
+        ctx.fill();
+        ctx.lineWidth = active ? 2 : 1.2;
+        ctx.strokeStyle = active ? C.green : C.border;
+        ctx.stroke();
+
+        ctx.font = `700 21px ${F.head}`;
+        ctx.fillStyle = C.text;
+        ctx.fillText(qRow.who, 70, y + 40);
+
+        ctx.font = `400 16px ${F.body}`;
+        ctx.fillStyle = C.muted;
+        ctx.fillText(qRow.meta, 70, y + 72);
+
+        ctx.font = `700 22px ${F.mono}`;
+        ctx.fillStyle = active ? C.greenSoft : C.text;
+        ctx.textAlign = 'right';
+        ctx.fillText(qRow.price, 728, y + 44);
+        ctx.font = `700 13px ${F.mono}`;
+        ctx.fillStyle = active ? C.greenSoft : C.muted;
+        ctx.fillText(active ? 'CONTRACT ACTIVE' : (qRow.pick ? 'ACCEPT PROPOSAL' : 'VIEW QUOTE'), 728, y + 74);
+        ctx.textAlign = 'left';
+      });
+    });
+
+    // Step 4: Fund Your First Milestone
+    T.s4 = panel(800, 440, 80, (lockP) => {
+      const done = lockP >= 0.96;
+      drawCardShell(800, 440, C.green, 0.35 + lockP * 0.65);
+      ctx.font = `700 15px ${F.mono}`;
+      ctx.fillStyle = C.greenSoft;
+      ctx.fillText('STEP 04  ·  FUND YOUR FIRST MILESTONE', 46, 62);
+
+      ctx.font = `800 38px ${F.head}`;
+      ctx.fillStyle = C.text;
+      ctx.fillText('Fund milestone in escrow', 46, 120);
+
+      ctx.font = `400 19px ${F.body}`;
+      ctx.fillStyle = C.muted;
+      ctx.fillText('Pay with Telebirr or CBE Birr. Releases only when you approve.', 46, 158);
+
+      ctx.beginPath();
+      ctx.roundRect(46, 200, 708, 176, 14);
+      ctx.fillStyle = '#0d151c';
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = done ? C.green : C.borderStrong;
+      ctx.stroke();
+
+      ctx.font = `600 14px ${F.mono}`;
+      ctx.fillStyle = C.muted;
+      ctx.fillText('MILESTONE ESCROW VAULT  ·  TELEBIRR / CBE BIRR', 72, 238);
+
+      const amtVal = Math.round((96000 * outCubic(lockP)) / 1000) * 1000;
+      const amt = (lockP >= 0.96 ? 96000 : amtVal).toLocaleString('en-US');
+      ctx.font = `800 40px ${F.head}`;
+      ctx.fillStyle = done ? C.greenSoft : C.text;
+      ctx.fillText(`ETB ${amt}`, 72, 294);
+
+      ctx.font = `700 15px ${F.mono}`;
+      ctx.fillStyle = done ? C.greenSoft : C.tealSoft;
+      ctx.textAlign = 'right';
+      ctx.fillText(done ? 'PROTECTED  ·  4 OF 4 DONE' : 'LOCKING ESCROW...', 726, 292);
+      ctx.textAlign = 'left';
+
+      ctx.beginPath();
+      ctx.roundRect(72, 326, 654, 10, 5);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fill();
+      if (lockP > 0) {
+        const barG = ctx.createLinearGradient(72, 326, 726, 336);
+        barG.addColorStop(0, C.green);
+        barG.addColorStop(1, C.teal);
+        ctx.beginPath();
+        ctx.roundRect(72, 326, Math.max(10, 654 * outCubic(lockP)), 10, 5);
+        ctx.fillStyle = barG;
+        ctx.fill();
+      }
+    });
+
+    // Final Brand Payoff & URL bar
+    T.end = panel(880, 440, 80, (typeP) => {
+      ctx.font = `700 66px ${F.wordmark}`;
+      const wmW = ctx.measureText('YEKIS').width;
+      const total = 88 + 22 + wmW;
+      const sx = (880 - total) / 2;
+      drawBrandMark(sx, 48, 88);
+      ctx.fillStyle = '#f2f5f4';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('YEKIS', sx + 110, 94);
+
+      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'center';
+      ctx.font = `800 50px ${F.head}`;
+      const g = ctx.createLinearGradient(0, 182, 0, 240);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.55, '#86efac');
+      g.addColorStop(1, '#22c55e');
+      ctx.fillStyle = g;
+      ctx.fillText('Pay for results, not promises.', 440, 224);
+
+      ctx.font = `400 21px ${F.body}`;
+      ctx.fillStyle = C.muted;
+      ctx.fillText('Verify once. Scope clearly. Pay when delivered.', 440, 268);
+
+      ctx.beginPath();
+      ctx.roundRect(225, 314, 430, 62, 12);
+      ctx.fillStyle = '#0d151c';
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = C.green;
+      ctx.stroke();
+
+      const url = 'yekis.com';
+      const typed = url.slice(0, Math.round(url.length * outCubic(typeP)));
+      ctx.font = `600 24px ${F.mono}`;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(typed + (typeP > 0.04 && typeP < 0.98 ? '|' : ''), 440, 353);
+      ctx.textAlign = 'left';
+    });
+  }
+
+  // ── 6. One Continuous Camera Path ──
+  function camera(t) {
+    // Smooth zoom out -> steady glide -> slow push during 3D constellation -> dead-flat steady landing
+    const D = 1520 - 210 * sine(prog(t, B.s2[1] - 0.6, B.s3[0] + 0.4)) + 210 * sine(prog(t, B.s3[0] + 0.5, B.s4[1]));
+    const settle = inOutCubic(prog(t, 0.0, B.end[0] + 0.25));
+    const th = lerp(-0.24, 0.0, settle);
+    const camY = lerp(80, 0, settle);
+    return {
+      eye: [D * Math.sin(th), camY, D * Math.cos(th)],
+      target: [0, 35, 0], // Shifts 3D subject cleanly inside upper viewport area (above bottom story bar)
+      fov: 35,
+      focus: D,
+      aperture: t > B.s2[1] - 0.7 && t < B.s3[0] + 0.8 ? 0.52 : 0.26,
+      fog: { near: 2200, far: 5800, color: [0.024, 0.035, 0.051] },
+    };
+  }
+
+  function stepCardPose(t, ws, we, slotIdx) {
+    const enter = outExpo(prog(t, ws, ws + 0.8));
+    const exit = inOutCubic(prog(t, we - 0.8, we));
+    const antic = Math.sin(Math.PI * prog(t, we - 0.96, we - 0.78));
+    const finalOut = inOutCubic(prog(t, B.end[0] - 0.4, B.end[0] + 0.6));
+
+    const rx = lerp(420, 0, enter);
+    const rz = lerp(-520, 0, enter);
+    const tx = -480 - (slotIdx - 1) * 145;
+    const tz = -380 - (slotIdx - 1) * 230;
+    const ty = 80 - (slotIdx - 1) * 30;
+
+    let px = lerp(rx, tx, exit);
+    let py = lerp(35, ty, exit) - finalOut * 140;
+    let pz = lerp(rz, tz, exit) - finalOut * 520;
+    const ry = lerp(lerp(0.4, 0, enter), 0.24, exit);
+    const sc = (1 - 0.06 * antic) * lerp(1, 0.68, exit);
+    const alpha = enter * lerp(1, 0.36, exit) * (1 - finalOut * 0.9);
+    return { pos: [px, py, pz], rot: [0, ry, 0], scale: sc, alpha, bias: (1 - exit) * 260 - slotIdx * 12 };
+  }
+
+  function scene(t) {
+    const panels = [];
+
+    // Beat 1: Hook logo emerging cleanly from radial petals
+    if (t >= 1.25 && t < B.s1[0] + 0.65) {
+      const lin = outExpo(prog(t, 1.35, 2.2));
+      const lout = inOutCubic(prog(t, B.s1[0] - 0.1, B.s1[0] + 0.55));
+      T.hookLogo.redraw(Number(lin.toFixed(2)));
+      panels.push({
+        tex: T.hookLogo.tex,
+        w: T.hookLogo.w,
+        h: T.hookLogo.h,
+        pos: [lerp(0, -420, lout), lerp(20, 120, lout), lerp(-180, -450, lout)],
+        rot: [0, lerp(0, 0.25, lout), 0],
+        scale: lerp(0.86, 1.05, lin) * lerp(1, 0.65, lout),
+        alpha: lin * (1 - lout),
+        bias: 200,
+      });
+    }
+
+    // Step 1 Card
+    if (t >= B.s1[0] && t < B.end[0] + 0.5) {
+      const clickK = prog(t, 3.85, 4.45);
+      const verK = prog(t, 4.15, 4.95);
+      T.s1.redraw(Number(clickK.toFixed(2)), Number(verK.toFixed(2)));
+      const p1 = stepCardPose(t, B.s1[0], B.s1[1], 1);
+      panels.push({ tex: T.s1.tex, w: T.s1.w, h: T.s1.h, ...p1, sheen: 0.14, sheenPos: verK });
+    }
+
+    // Step 2 Prompt Box (exits cleanly right after Publish click so the 3D UI constellation opens wide)
+    if (t >= B.s2[0] && t < B.end[0] + 0.5) {
+      const typeP = prog(t, B.s2[0] + 0.2, B.s2[0] + 1.35);
+      const clickP = prog(t, 7.15, 7.7);
+      T.s2.redraw(Number(typeP.toFixed(2)), Number(clickP.toFixed(2)));
+      const p2 = stepCardPose(t, B.s2[0], B.s2[1], 2);
+      panels.push({ tex: T.s2.tex, w: T.s2.w, h: T.s2.h, ...p2, sheen: 0.15, sheenPos: typeP });
+    }
+
+    // Multi-window 3D UI constellation spreading wide in Z-space (7.95..9.95, Ref 2 signature!)
+    if (t >= 7.85 && t <= 10.15) {
+      const burst = outExpo(prog(t, 7.85, 8.75));
+      const fade = 1 - inOutCubic(prog(t, 9.25, 10.05));
+      const items = [
+        { tex: T.m1, x: -330, y: 195, z: -40, ry: 0.2 },
+        { tex: T.m2, x: 340, y: 185, z: -120, ry: -0.2 },
+        { tex: T.m3, x: -300, y: -110, z: -200, ry: 0.24 },
+        { tex: T.m4, x: 310, y: -115, z: -260, ry: -0.24 },
+      ];
+      items.forEach((m, i) => {
+        const zPush = lerp(-540, 340, inOutCubic(prog(t, 7.85, 10.1)));
+        panels.push({
+          tex: m.tex.tex,
+          w: m.tex.w,
+          h: m.tex.h,
+          pos: [m.x * burst, m.y, m.z + zPush],
+          rot: [0, m.ry, 0],
+          scale: lerp(0.68, 0.94, burst),
+          alpha: burst * fade * 0.96,
+          sheen: 0.14,
+          sheenPos: (burst + i * 0.22) % 1,
+          bias: 120 - i * 10,
+        });
+      });
+    }
+
+    // Step 3 Proposal Matrix
+    if (t >= B.s3[0] && t < B.end[0] + 0.5) {
+      const selP = prog(t, 10.7, 11.75);
+      T.s3.redraw(Number(selP.toFixed(2)));
+      const p3 = stepCardPose(t, B.s3[0], B.s3[1], 3);
+      panels.push({ tex: T.s3.tex, w: T.s3.w, h: T.s3.h, ...p3, sheen: 0.15, sheenPos: selP });
+    }
+
+    // Step 4 Milestone Escrow Vault
+    if (t >= B.s4[0] && t < B.end[0] + 0.5) {
+      const lockP = prog(t, 13.5, 14.65);
+      T.s4.redraw(Number(lockP.toFixed(2)));
+      const p4 = stepCardPose(t, B.s4[0], B.s4[1], 4);
+      panels.push({ tex: T.s4.tex, w: T.s4.w, h: T.s4.h, ...p4, sheen: 0.16, sheenPos: lockP });
+    }
+
+    // Final End Card (steady & dead-centered inside viewport)
+    if (t >= B.end[0] - 0.15) {
+      const endIn = outExpo(prog(t, B.end[0] - 0.15, B.end[0] + 0.7));
+      const typeP = prog(t, B.end[0] + 0.7, B.end[0] + 1.55);
+      T.end.redraw(Number(typeP.toFixed(2)));
+      panels.push({
+        tex: T.end.tex,
+        w: T.end.w,
+        h: T.end.h,
+        pos: [0, lerp(50, 35, endIn), lerp(-140, 0, endIn)],
+        rot: [0, 0, 0],
+        scale: lerp(0.93, 1.0, endIn),
+        alpha: endIn,
+        reflect: false,
+        bias: 420,
+      });
+    }
+
+    return panels;
+  }
+
+  // ── 7. Ref 2 Glowing Radial Petals + Backdrop + Ref 3 Synchronized Story Bar ──
+  function drawBackdrop(t) {
+    ctx = BG.getContext('2d');
+    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    ctx.fillStyle = C.outerBg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Clip backdrop inside rounded Ref 3 Viewport
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(VP.x, VP.y, VP.w, VP.h, VP.r);
+    ctx.clip();
+
+    ctx.fillStyle = C.stageBg;
+    ctx.fillRect(VP.x, VP.y, VP.w, VP.h);
+
+    // Bottom aurora horizon glow inside viewport (Ref 2/3 signature color atmosphere)
+    const aura = ctx.createRadialGradient(W * 0.5, VP.y + VP.h * 0.96, 20, W * 0.5, VP.y + VP.h * 0.96, 860);
+    aura.addColorStop(0, 'rgba(34, 197, 94, 0.24)');
+    aura.addColorStop(0.45, 'rgba(139, 108, 255, 0.14)');
+    aura.addColorStop(1, 'rgba(6, 9, 13, 0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(VP.x, VP.y, VP.w, VP.h);
+
+    // 3.5px grid lines (no aliasing)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+    ctx.lineWidth = 3.5;
+    const step = 120;
+    const shift = Math.round((t * 14) % step);
+    ctx.beginPath();
+    for (let x = VP.x + shift; x < VP.x + VP.w; x += step) {
+      ctx.moveTo(x, VP.y);
+      ctx.lineTo(x, VP.y + VP.h);
+    }
+    for (let y = VP.y; y < VP.y + VP.h; y += step) {
+      ctx.moveTo(VP.x, y);
+      ctx.lineTo(VP.x + VP.w, y);
+    }
+    ctx.stroke();
+
+    // Ref 2 signature blooming radial petal rosette during Hook (0..2.6s)
+    if (t < B.s1[0] + 0.4) {
+      const open = outExpo(prog(t, 0.0, 1.2));
+      const close = inOutCubic(prog(t, 1.4, 2.45));
+      const rScale = lerp(0.5, 1.15, open) * lerp(1, 0.18, close);
+      const pAlpha = (1 - close) * 0.85;
+      if (pAlpha > 0.01) {
+        ctx.save();
+        ctx.translate(W / 2, VP.y + VP.h * 0.48);
+        ctx.rotate(t * 0.35);
+        for (let k = 0; k < 6; k++) {
+          const ang = (k * Math.PI * 2) / 6;
+          const dist = 115 * rScale;
+          const px = Math.cos(ang) * dist;
+          const py = Math.sin(ang) * dist;
+          const pg = ctx.createRadialGradient(px, py, 10, px, py, 240 * rScale);
+          const col = k % 3 === 0 ? 'rgba(34,197,94,' : k % 3 === 1 ? 'rgba(20,184,166,' : 'rgba(139,108,255,';
+          pg.addColorStop(0, col + (0.34 * pAlpha) + ')');
+          pg.addColorStop(1, col + '0)');
+          ctx.fillStyle = pg;
+          ctx.beginPath();
+          ctx.arc(px, py, 240 * rScale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      drawWordHeadline(['Need', 'verified', 'talent', 'without', 'risk?'], t, 0.18, 1.55, VP.y + VP.h * 0.5, 52);
+    }
+
+    // Top step story headlines inside viewport
+    drawWordHeadline(['1.', 'Verify', 'with', 'Fayda', 'KYC.'], t, B.s1[0] + 0.15, B.s1[1] - 0.15, 128, 44);
+    drawWordHeadline(['2.', 'Post', 'your', 'scoped', 'brief.'], t, B.s2[0] + 0.15, 9.4, 128, 44);
+    drawWordHeadline(['3.', 'Choose', 'the', 'right', 'proposal.'], t, B.s3[0] + 0.15, B.s3[1] - 0.15, 128, 44);
+    drawWordHeadline(['4.', 'Fund', 'milestone', 'escrow.'], t, B.s4[0] + 0.15, B.s4[1] - 0.15, 128, 44);
+
+    ctx.restore();
+  }
+
+  // Screen-space Foreground HUD: Viewport Rim, Animated Cursor Clicks (Ref 2), & 4-Step Progress Bar (Ref 3)
+  function drawCursorPointer(x, y, clickP, alpha) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    // Click ripple
+    if (clickP > 0 && clickP < 1) {
+      const rr = lerp(8, 48, outCubic(clickP));
+      ctx.beginPath();
+      ctx.arc(x, y, rr, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(34, 197, 94, ${(1 - clickP) * 0.9})`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    const sc = 1 - 0.16 * Math.sin(Math.PI * clamp01(clickP * 1.4));
+    ctx.translate(x, y);
+    ctx.scale(sc, sc);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 28);
+    ctx.lineTo(7, 22);
+    ctx.lineTo(13, 33);
+    ctx.lineTo(18, 30);
+    ctx.lineTo(12, 19);
+    ctx.lineTo(21, 19);
+    ctx.closePath();
+    ctx.fillStyle = '#0f172a';
+    ctx.fill();
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawForegroundHUD(t) {
+    ctx = FG.getContext('2d');
+    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    // 1) Animated Cursors hovering & clicking buttons inside viewport (clipped to viewport)
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(VP.x, VP.y, VP.w, VP.h, VP.r);
+    ctx.clip();
+
+    const camNow = camera(t);
+    const proj = (wx, wy, wz) => {
+      const pt = S3.project([wx, wy, wz], camNow);
+      return [pt[0] / SCALE, pt[1] / SCALE];
+    };
+
+    // Cursor 1 -> Step 1 "Verify with Fayda" button (exact 3D projected coordinates)
+    if (t >= 3.3 && t <= 4.75) {
+      const m = outCubic(prog(t, 3.3, 4.05));
+      const cp = prog(t, 4.1, 4.55);
+      const fade = prog(t, 3.3, 3.55) * (1 - prog(t, 4.45, 4.75));
+      const [tx, ty] = proj(-224, -113, 0);
+      drawCursorPointer(lerp(tx + 320, tx, m), lerp(ty + 90, ty, m), cp, fade);
+    }
+    // Cursor 2 -> Step 2 "Post a job" button (exact 3D projected coordinates)
+    if (t >= 6.65 && t <= 7.85) {
+      const m = outCubic(prog(t, 6.65, 7.22));
+      const cp = prog(t, 7.25, 7.72);
+      const fade = prog(t, 6.65, 6.85) * (1 - prog(t, 7.62, 7.85));
+      const [tx, ty] = proj(272, -68, 0);
+      drawCursorPointer(lerp(tx + 120, tx, m), lerp(ty + 150, ty, m), cp, fade);
+    }
+    // Cursor 3 -> Step 3 Proposal Card "ACCEPT PROPOSAL" (exact 3D projected coordinates)
+    if (t >= 10.35 && t <= 11.7) {
+      const m = outCubic(prog(t, 10.35, 11.02));
+      const cp = prog(t, 11.05, 11.48);
+      const fade = prog(t, 10.35, 10.55) * (1 - prog(t, 11.45, 11.7));
+      const [tx, ty] = proj(240, 46, 0);
+      drawCursorPointer(lerp(tx + 150, tx, m), lerp(ty + 150, ty, m), cp, fade);
+    }
+    // Cursor 4 -> Step 4 Fund Escrow Vault lock target
+    if (t >= 13.35 && t <= 14.75) {
+      const m = outCubic(prog(t, 13.35, 13.95));
+      const cp = prog(t, 13.98, 14.42);
+      const fade = prog(t, 13.35, 13.55) * (1 - prog(t, 14.45, 14.75));
+      const [tx, ty] = proj(200, -48, 0);
+      drawCursorPointer(lerp(tx + 180, tx, m), lerp(ty + 140, ty, m), cp, fade);
+    }
+    ctx.restore();
+
+    // 2) Sleek Viewport Rim Border (Ref 3)
+    ctx.beginPath();
+    ctx.roundRect(VP.x, VP.y, VP.w, VP.h, VP.r);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.stroke();
+
+    // 3) Synchronized 4-Step Client Story Bar + Tick Scrubber (Ref 3 signature footer!)
+    const barY = 892, barW = VP.w, gap = 18;
+    const tabW = (barW - gap * 3) / 4;
+    const steps = [
+      { n: '01', label: 'Verify Identity', start: B.s1[0], end: B.s1[1] - 0.15 },
+      { n: '02', label: 'Post a Job', start: B.s2[0], end: 9.35 },
+      { n: '03', label: 'Review Proposals', start: B.s3[0], end: B.s3[1] - 0.15 },
+      { n: '04', label: 'Fund Milestone', start: B.s4[0], end: B.s4[1] - 0.1 },
+    ];
+
+    steps.forEach((st, i) => {
+      const tx = VP.x + i * (tabW + gap);
+      const isDone = t >= st.end;
+      const isActive = t >= st.start && t < st.end;
+
+      ctx.beginPath();
+      ctx.roundRect(tx, barY, tabW, 68, 12);
+      ctx.fillStyle = isActive ? '#122026' : '#0b1015';
+      ctx.fill();
+      ctx.lineWidth = isActive ? 1.8 : 1.2;
+      ctx.strokeStyle = isActive ? C.green : (isDone ? 'rgba(34,197,94,0.45)' : 'rgba(255,255,255,0.1)');
+      ctx.stroke();
+
+      // Index / checkmark circle
+      const cx = tx + 28, cy = barY + 34;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+      ctx.fillStyle = isDone || isActive ? C.green : 'rgba(255,255,255,0.08)';
+      ctx.fill();
+
+      if (isDone) {
+        ctx.beginPath();
+        ctx.moveTo(cx - 5, cy);
+        ctx.lineTo(cx - 1, cy + 4);
+        ctx.lineTo(cx + 6, cy - 4);
+        ctx.strokeStyle = '#052e16';
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      } else {
+        ctx.font = `700 12px ${F.mono}`;
+        ctx.fillStyle = isActive ? '#052e16' : C.muted;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(st.n, cx, cy + 1);
+      }
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 19px ${F.head}`;
+      ctx.fillStyle = isActive ? '#ffffff' : (isDone ? C.greenSoft : C.muted);
+      ctx.fillText(st.label, tx + 54, cy + 1);
+    });
+
+    // Fine timeline tick ruler directly below the 4 chapter tabs
+    const tickY = 986, ticks = 76;
+    const playK = prog(t, 0, END);
+    for (let k = 0; k <= ticks; k++) {
+      const f = k / ticks;
+      const kx = VP.x + f * barW;
+      const lit = f <= playK;
+      const major = k % 19 === 0;
+      ctx.fillStyle = lit ? (major ? C.greenSoft : C.green) : 'rgba(255,255,255,0.16)';
+      ctx.fillRect(Math.round(kx), tickY + (major ? 0 : 4), major ? 2.5 : 1.5, major ? 20 : 12);
+    }
+
+    // Glowing playhead marker
+    const px = VP.x + playK * barW;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(px - 1.5, tickY - 4, 3, 28);
+  }
+
+  // ── 8. Composite Loop (12 Subframes Motion Blur on 3D World, Sharp Foreground HUD) ──
+  const SUB = 12, SHUTTER = 0.5 / 24;
+  let built = false;
+
+  function render(t) {
+    if (!built) {
+      buildPanels();
+      built = true;
+    }
+    drawBackdrop(t);
+
+    const A = ACC.getContext('2d');
+    A.setTransform(1, 0, 0, 1, 0, 0);
+    A.globalAlpha = 1;
+    A.clearRect(0, 0, ACC.width, ACC.height);
+
+    // Subframe accumulate BG + 3D Stage clipped cleanly inside VP
+    for (let i = 0; i < SUB; i++) {
+      const ts = Math.max(0, Math.min(END, t + (i / (SUB - 1) - 0.5) * SHUTTER));
+      const cam = camera(ts);
+      ctx = TMP.getContext('2d');
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(BG, 0, 0);
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(VP.x * SCALE, VP.y * SCALE, VP.w * SCALE, VP.h * SCALE, VP.r * SCALE);
+      ctx.clip();
+      ctx.drawImage(S3.render(scene(ts), cam), 0, 0);
+      ctx.restore();
+      A.globalAlpha = 1 / (i + 1);
+      A.drawImage(TMP, 0, 0);
+    }
+
+    drawForegroundHUD(t);
+
+    ctx = MAIN;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(ACC, 0, 0);
+    ctx.drawImage(FG, 0, 0);
+  }
+
+  window.TOTAL = END;
+  window.renderAt = t => render(t);
+
+  const loadImage = src => new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+
+  const timeout = ms => new Promise(r => setTimeout(r, ms));
+  window.ready = Promise.all([
+    loadImage('assets/yekis-logo.svg').then(img => { logoImg = img; }),
+    Promise.race([document.fonts.ready, timeout(2500)]),
+  ]).then(() => {
+    if (q.has('t')) {
+      render(parseFloat(q.get('t')));
+    } else {
+      (function tick(n) {
+        render((n / 1000) % END);
+        requestAnimationFrame(tick);
+      })(0);
+    }
+    return true;
+  });
+})();
+</script>
+</body>
+</html>

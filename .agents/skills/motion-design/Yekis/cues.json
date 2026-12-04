@@ -1,0 +1,16 @@
+[
+  { "file": "Synth Air Bed.wav", "type": "bed", "at": 0.0, "dur": 14.5, "db": -22, "fade_in": 0.6, "fade_out": 0.8 },
+  { "event": "hook.logo", "file": "Synth Soft Hit.wav", "align": "peak", "db": -16 },
+  { "event": "hook.headline", "file": "Synth Whoosh 1.wav", "align": "start", "db": -25, "pitch": 1.0 },
+  { "event": "step1.in", "file": "Synth Whoosh 2.wav", "align": "peak", "db": -23, "pitch": 0.96 },
+  { "event": "step1.verified", "file": "Synth Pop.wav", "align": "peak", "db": -14, "pitch": 1.0 },
+  { "event": "step2.in", "file": "Synth Whoosh 2.wav", "align": "peak", "db": -23, "pitch": 1.04 },
+  { "event": "step2.click", "file": "Synth Tick.wav", "align": "peak", "db": -13, "pitch": 1.05 },
+  { "event": "step3.in", "file": "Synth Whoosh 3.wav", "align": "peak", "db": -23, "pitch": 1.08 },
+  { "event": "step3.select", "file": "Synth Pop.wav", "align": "peak", "db": -14, "pitch": 1.14 },
+  { "event": "step4.in", "file": "Synth Whoosh 1.wav", "align": "peak", "db": -22, "pitch": 1.12 },
+  { "event": "step4.locked", "file": "Synth Pop.wav", "align": "peak", "db": -12, "pitch": 1.25 },
+  { "event": "end.rise", "file": "Synth Riser.wav", "align": "end", "db": -18 },
+  { "event": "end.logo", "file": "Synth Soft Hit.wav", "align": "peak", "db": -12, "pitch": 1.05 },
+  { "event": "end.url", "file": "Synth Tick.wav", "align": "peak", "db": -16, "pitch": 1.18 }
+]
