@@ -1054,20 +1054,29 @@ function AboutSection({ onNavigate }: { onNavigate: (p: string) => void }) {
               className="v2-about-visual"
               aria-label={extra.aboutVideoAria}
             >
+              {/* No `poster` here on purpose. The only poster the build had
+                  was a 2 MB animated GIF of the same clip the WebM already
+                  plays in 37 KB. A `poster` is fetched eagerly, so every
+                  visitor paid 2 MB on the landing page for a frame they never
+                  saw once the video started. The GIF stays as the fallback
+                  child below, which browsers that can play WebM never load,
+                  and the visual box has a fixed min-height, so dropping the
+                  poster moves no pixels. */}
               <video
                 className="v2-about-lottie-video"
                 autoPlay
                 loop
                 muted
                 playsInline
-                poster="/lottie/escrow-deal.gif"
+                preload="metadata"
                 aria-label={extra.aboutVideoAria}
               >
                 <source src="/lottie/escrow-deal.webm" type="video/webm" />
                 <img
                   src="/lottie/escrow-deal.gif"
                   alt={extra.aboutVideoAria}
-                  loading="eager"
+                  loading="lazy"
+                  decoding="async"
                   className="v2-about-lottie-fallback"
                 />
               </video>

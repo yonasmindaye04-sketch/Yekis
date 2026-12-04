@@ -2288,7 +2288,7 @@
   grid-template-columns: repeat(3, minmax(80px, 1fr));
   gap: clamp(38px, 5vw, 64px);
 }
-.yk-v2 .v2-footer-nav h4 {
+.yk-v2 .v2-footer-nav h3 {
   margin: 6px 0 26px;
   color: var(--v2-out-text);
   font-size: 14px;

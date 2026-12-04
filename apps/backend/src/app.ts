@@ -8,6 +8,7 @@ import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import pinoHttp from "pino-http";
+import compression from "compression";
 import { logger } from "./lib/logger.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { kycRouter } from "./modules/kyc/kyc.routes.js";
@@ -50,6 +51,25 @@ export function buildApp() {
   if (env.TRUST_PROXY_HOPS !== undefined) {
     app.set("trust proxy", env.TRUST_PROXY_HOPS);
   }
+
+  // Compress every response that is worth compressing.
+  //
+  // This process serves the built SPA as well as the JSON API, and the SPA is
+  // one 2.8 MB JavaScript file plus a 810 KB stylesheet. Without this
+  // middleware both went over the wire verbatim: a Lighthouse mobile run of
+  // the deployed site measured "Enable text compression — potential savings of
+  // 2,667 KiB", which is most of what a slow phone spends its time waiting
+  // for. Compression is negotiated per request (Brotli first, gzip as the
+  // fallback), so a client that does not advertise an encoding still gets the
+  // plain bytes it asked for.
+  //
+  // The threshold keeps tiny JSON payloads — a health probe, a boolean flag —
+  // out of the compressor, where the framing overhead would make them bigger
+  // rather than smaller.
+  //
+  // Mounted before the routers and before the static site: anything registered
+  // earlier would answer without ever reaching this layer.
+  app.use(compression({ threshold: 1024 }));
 
   // Security headers.
   //

@@ -177,7 +177,7 @@ export function FooterV2({ onNavigate }: MarketingFooterProps) {
           <div className="v2-footer-nav">
             {NAV_COLS.map((col) => (
               <nav key={col.heading} aria-label={col.heading}>
-                <h4>{col.heading}</h4>
+                <h3>{col.heading}</h3>
                 <div className="v2-footer-nav-links">
                   {col.links.map((lk) =>
                     "href" in lk ? (

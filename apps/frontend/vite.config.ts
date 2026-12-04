@@ -202,6 +202,22 @@ const PRODUCTION_CSP = [
 ].join("; ");
 
 /**
+ * The policy that travels as a `<meta http-equiv>` tag.
+ *
+ * `frame-ancestors` is REMOVED here on purpose. Browsers ignore that directive
+ * in a meta-delivered policy and log a console error for it ("The Content
+ * Security Policy directive 'frame-ancestors' is ignored when delivered via a
+ * <meta> element"), which is exactly the kind of console noise that fails the
+ * Lighthouse best-practices audit. The directive still reaches the browser as
+ * a response header from the host — see this file's list above and
+ * `apps/backend/src/lib/staticSite.ts` — so framing stays locked down while
+ * the meta tag carries no directive it cannot honour.
+ */
+const META_CSP = PRODUCTION_CSP.split("; ")
+  .filter((directive) => !directive.startsWith("frame-ancestors "))
+  .join("; ");
+
+/**
  * Adds the production CSP to the built HTML.
  *
  * Build-only: the dev server must not receive it (HMR needs inline script and
@@ -215,7 +231,7 @@ function productionCspPlugin(): Plugin {
       return [
         {
           tag: "meta",
-          attrs: { "http-equiv": "Content-Security-Policy", content: PRODUCTION_CSP },
+          attrs: { "http-equiv": "Content-Security-Policy", content: META_CSP },
           injectTo: "head-prepend",
         },
       ];
