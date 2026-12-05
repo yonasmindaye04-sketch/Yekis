@@ -777,10 +777,18 @@ and radius per breakpoint, with 44px touch targets.
 **Gates before the push** (on `23530cd`): doc-parity, lockfile parity and
 secret scan clean (1,197 tracked files); backend `tsc --noEmit`; unit suite
 **224/224** across 36 files; `pnpm --filter frontend build`. The DB-backed
-integration suite was **not** run locally (no Postgres or Redis in the
-development environment), so the new shell-release cases in
-`apps/backend/tests/account-linking-and-role.test.ts` still need a run against
-a database.
+integration suite was **not** run at the time of the push (no Postgres or
+Redis in the development environment).
+
+**Gate run afterwards, with the stack up** (`docker compose up -d`, the same
+scratch services the suite uses — Postgres on :5433, Redis on :6379):
+`pnpm --filter backend test` is **909/909** across 99 files, including the new
+shell-release cases in `apps/backend/tests/account-linking-and-role.test.ts`
+and the repaired `tests/proposals-review.test.ts`; `pnpm --filter backend
+db:check-fresh` reports **"Schema matches: no difference"** for a database
+built from the 49 migration files alone; `pnpm --filter backend
+route-audit:check` passes; and `docker build -t yekis:check .` builds the
+deployment image.
 
 **Verified against the live host** on `2026-12-05T11:22:16Z`:
 
