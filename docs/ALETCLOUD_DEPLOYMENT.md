@@ -643,7 +643,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `23530cd`, aligned 2026-12-05) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `d954584`, aligned 2026-12-05) |
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -749,6 +749,54 @@ What was verified against the live instance:
 - A termination signal stops the API gracefully
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
+
+### Proposal attachments, gig moderation and the post-acceptance next step went live (2026-12-05, evening)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `23530cd`
+to `d954584` (three commits, no force-push). This push did **not** start a
+build — `lastDeployedAt` stayed at the morning value — so `redeployApp` was
+called explicitly. The app went `LIVE` with `lastDeployedAt`
+`2026-12-05T18:00:43Z`.
+
+**What changed:** proposal attachments are real private-object uploads with
+signed reads and sanitised file names, and opening one no longer leaks a blob
+URL when the browser blocks the pop-up; staff gig moderation records a decision
+note and timestamp on the gig that the seller sees when a listing is refused
+(the note is cleared when the seller edits and resubmits); and accepting a
+proposal now creates the contract and gives both sides the next step — sign the
+Service Agreement, then fund the first milestone — with notifications pointing
+at it.
+
+**Database work:** one additive migration,
+`20261205162000_add_gig_moderation_decision` (two nullable columns on `Gig`).
+The container found **50** migrations and applied them all.
+
+**Gates before the push** (on `d954584`): doc-parity, lockfile parity and
+secret scan clean (1,203 tracked files); backend `tsc --noEmit`; route audit
+(the baseline was updated for the new routes); unit suite **224/224**;
+`pnpm --filter frontend build`; and `db:check-fresh` reports
+**"Schema matches: no difference"**.
+
+`pnpm --filter backend test` is **921/921** across 100 files when run with
+`--no-file-parallelism`. The default parallel run fails one assertion in
+`tests/ops-cross-page-reconciliation.test.ts` because another file mutates
+reconciliation data between that test's two calls; the file passes alone, it
+passes together with the new attachment/moderation suite, and the whole suite
+passes sequentially — a test-infrastructure race, not a code regression.
+
+**Verified against the live host** on `2026-12-05T18:00:43Z`:
+
+- `scripts/check-deployment.mjs` passes **11/11**.
+- The served CSS is `/assets/index-VOqN_HJs.css`, **byte-identical** to the
+  local build (matching SHA-256). The JavaScript is `/assets/index-jeA8y8wO.js`
+  (the host's build environment changes that hash) and it carries the new copy
+  — "Why it was not approved:", "You got the job", "That attachment could not
+  be opened." and "Open contract".
+- The runtime log shows the bundled Redis, **50** migrations found and
+  `All migrations have been successfully applied.`,
+  `🚀 API listening on port 8080 (staging)`, the database connected, the
+  object-store bucket ready and `🤖 Telegram bot started`, with **no** `level`
+  50 or 60 entries.
 
 ### Telegram account linking, button ergonomics and broadcast email went live (2026-12-05)
 
