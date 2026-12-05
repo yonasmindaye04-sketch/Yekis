@@ -2608,9 +2608,12 @@ export class ApiClient {
     const url = URL.createObjectURL(blob);
     const opened = window.open(url, "_blank", "noopener,noreferrer");
     if (!opened) {
-      // Pop-up blocked: keep the object URL alive for the manual link the
-      // caller renders, otherwise the file is unrecoverable.
-      throw new Error("Your browser blocked the new tab. Allow pop-ups to open attachments.");
+      // Pop-up blocked: the object URL would leak, so it is revoked and the
+      // caller is told why nothing happened.
+      URL.revokeObjectURL(url);
+      throw new Error(
+        "Your browser blocked the new tab. Allow pop-ups for this site to open attachments.",
+      );
     }
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
