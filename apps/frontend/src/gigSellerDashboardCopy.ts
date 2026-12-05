@@ -16,6 +16,8 @@ export type GigSellerDashboardCopy = {
     pricePositive: string;
   };
   statusHints: Record<string, string>;
+  /** Label for the staff moderation note shown on a rejected gig. */
+  moderationReasonLabel: string;
   loadErrorFallback: string;
   gigUpdated: string;
   gigSubmittedReview: string;
@@ -87,13 +89,14 @@ export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy>
     },
     statusHints: {
       DRAFT:
-        "Published? Our team reviews every gig before it goes live. You'll be notified once a decision is made.",
+        "In the review queue. Our team checks every gig before it goes live — you get a notification as soon as a decision is made.",
       ACTIVE: "Visible in the marketplace and can be ordered.",
       PAUSED: "Hidden from buyers. Archive it if you don't plan to relist.",
       REJECTED:
-        "Our team declined this gig. Edit the details and publish a new version.",
+        "Our team did not approve this gig. Edit the details and publish it again.",
       ARCHIVED: "No longer listed.",
     },
+    moderationReasonLabel: "Why it was not approved:",
     loadErrorFallback: "Could not load your gigs.",
     gigUpdated: "Gig updated.",
     gigSubmittedReview:
@@ -166,12 +169,14 @@ export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy>
     },
     statusHints: {
       DRAFT:
-        "ታትሟል? ቡድናችን እያንዳንዱን ጊግ ከመታተሙ በፊት ይገመግማል። ውሳኔ ሲሰጥ ማሳወቂያ ይደርስዎታል።",
+        "በግምገማ ወረፋ ውስጥ ነው። ቡድናችን እያንዳንዱን ጊግ ከመታተሙ በፊት ይገመግማል — ውሳኔ ሲሰጥ ማሳወቂያ ይደርስዎታል።",
       ACTIVE: "በገበያው ላይ ይታያል እና ሊታዘዝ ይችላል።",
       PAUSED: "ከገዢዎች ተደብቋል። እንደገና ለማውጣት ካላሰቡ በማህደር ያስቀምጡት።",
-      REJECTED: "ቡድናችን ይህንን ጊግ ውድቅ አድርጓል። ዝርዝሮቹን ያስተካክሉ እና አዲስ ስሪት ያትሙ።",
+      REJECTED:
+        "ቡድናችን ይህንን ጊግ አልጸደቀም። ዝርዝሮቹን ያስተካክሉ እና እንደገና ያትሙ።",
       ARCHIVED: "ከእንግዲህ አይዘረዘርም።",
     },
+    moderationReasonLabel: "ለምን አልጸደቀም፦",
     loadErrorFallback: "ጊጎችዎን መጫን አልተቻለም።",
     gigUpdated: "ጊጉ ተዘምኗል።",
     gigSubmittedReview:
@@ -243,7 +248,7 @@ export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy>
     },
     statusHints: {
       DRAFT:
-        "Maxxanfameeraa? Gareen keenya giigii hunda osoo hin mul'atin dura ni gamaaggama. Murtoon yoo kenname ni beeksifamtu.",
+        "Tarreeffama gammaaggamaa keessatti jira. Gareen keenya giigii hunda osoo hin mul'atin dura ni gamaaggama. Murtoon yoo kenname ni beeksifamtu.",
       ACTIVE: "Gabaa keessatti mul'ata, ajajamuus ni danda'a.",
       PAUSED:
         "Bittoota irraa dhokfameera. Deebistanii baasuu yoo hin karoorfine kuusaa keessa kaa'aa.",
@@ -251,6 +256,7 @@ export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy>
         "Gareen keenya giigii kana hin fudhanne. Bal'ina isaa sirreessaa gosa haaraa maxxansaa.",
       ARCHIVED: "Si'achi hin tarreeffamu.",
     },
+    moderationReasonLabel: "Hin fudhanneef sababa:",
     loadErrorFallback: "Giigota keessan fe'uun hin danda'amne.",
     gigUpdated: "Giigiin haaromfameera.",
     gigSubmittedReview:
@@ -325,12 +331,13 @@ export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy>
     },
     statusHints: {
       DRAFT:
-        "ተዘርጊሑ? ጉጅለና ነፍሲ ወከፍ ጊግ ቅድሚ ምዝርግሑ ይግምግሞ። ውሳነ ምስ ተዋህበ ክንሕብረኩም ኢና።",
+        "በንግምገማ ወረፋ ውስጥ ነው። ጉጅለና ነፍሲ ወከፍ ጊግ ቅድሚ ምዝርግሑ ይግምግሞ። ውሳነ ምስ ተዋህበ ክንሕብረኩም ኢና።",
       ACTIVE: "ኣብ ዕዳጋ ይርአን ክእዘዝ ይኽእልን።",
       PAUSED: "ካብ ዓደግቲ ተሓቢኡ ኣሎ። እንደገና ክተውጽእዎ እንተዘይሓሲብኩም ኣብ ማህደር ኣቐምጥዎ።",
-      REJECTED: "ጉጅለና ነዚ ጊግ ነጺግዎ። ዝርዝራት ኣመሓይሹ እሞ ሓድሽ ሕታም ዘርግሑ።",
+      REJECTED: "ጉጅለና ነዚ ጊግ አልጸደቀም። ዝርዝራት ኣመሓይሹ እሞ ሓድሽ ሕታም ዘርግሑ።",
       ARCHIVED: "ደጊሙ ኣይዝርዘርን።",
     },
+    moderationReasonLabel: "ለምን አልጸደቀም፦",
     loadErrorFallback: "ጊጋትኩም ምጽዓን ኣይተኻእለን።",
     gigUpdated: "ጊግ ተሓዲሱ።",
     gigSubmittedReview:

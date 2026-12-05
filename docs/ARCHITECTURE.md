@@ -124,7 +124,15 @@ Proposal: SUBMITTED | SHORTLISTED -> WITHDRAWN
 Proposal: SUBMITTED | SHORTLISTED -> COUNTER_OFFERED
 ```
 
-Accepting a proposal runs in a serializable transaction. It confirms the job is still open, accepts one proposal, rejects competitors, moves the job to `IN_PROGRESS`, and creates one contract.
+Accepting a proposal runs in a serializable transaction. It confirms the job is still open, accepts one proposal, rejects competitors, moves the job to `IN_PROGRESS`, and creates one contract. Accepting is **idempotent**: a retry returns the contract that exists (or creates it if the first attempt failed before the contract existed) rather than a conflict, so a client that lost the response to a timeout is never stranded without a contract.
+
+Proposal attachments are stored in private object storage under
+`proposal-attachments/<jobId>/<userId>/<uuid>/<fileName>` — the original name is the
+last segment of the key, and `GET /api/v1/jobs/proposals/:proposalId/attachments/:index`
+streams the file to the proposal's freelancer and the job's client only. A gig is
+published by staff: the moderation decision (`Gig.moderationNote`, `Gig.moderatedAt`)
+is recorded on the gig, the seller is notified (`gig-approved` / `gig-rejected`), and
+editing a rejected gig puts it back into the review queue.
 
 ### Contract
 

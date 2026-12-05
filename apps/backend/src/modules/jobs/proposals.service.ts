@@ -9,11 +9,53 @@ import {
 } from "./jobs.service.js";
 import { createContractFromProposal } from "../contracts/contracts.service.js";
 import { notificationQueue } from "../../queue/queues.js";
+import {
+  attachmentContentTypeFromKey,
+  attachmentNameFromKey,
+} from "../../lib/attachmentFileNames.js";
+import { getProposalAttachmentStream } from "../../lib/objectStore.js";
+import { logger } from "../../lib/logger.js";
 
 // === MAIN FUNCTIONS ===
 export class ProposalNotFoundError extends Error {}
 export class DuplicateProposalError extends Error {}
 export class SelfBidError extends Error {}
+export class InvalidProposalAttachmentError extends Error {}
+export class ProposalAttachmentNotFoundError extends Error {}
+
+/**
+ * A proposal attachment as the API exposes it: the storage key plus the
+ * display name and content type recovered from that key.
+ */
+export interface ProposalAttachmentMeta {
+  path: string;
+  fileName: string;
+  contentType: string;
+}
+
+/**
+ * Builds the attachment metadata for a stored proposal.
+ *
+ * The original file name is the last segment of the storage key (see
+ * lib/attachmentFileNames.ts), so no extra table is needed to show the
+ * seller what they attached.
+ */
+export function proposalAttachmentMeta(path: string): ProposalAttachmentMeta {
+  const fileName = attachmentNameFromKey(path);
+  return {
+    path,
+    fileName,
+    contentType: attachmentContentTypeFromKey(fileName),
+  };
+}
+
+/** The attachments of a proposal row, ready to be returned by the API. */
+function withAttachments<T extends { attachmentPaths: string[] }>(proposal: T) {
+  return {
+    ...proposal,
+    attachments: (proposal.attachmentPaths ?? []).map(proposalAttachmentMeta),
+  };
+}
 
 /** Freelancers (FREELANCER or BOTH) bid. Cannot bid on your own job posting. */
 export async function submitProposal(params: {
@@ -39,6 +81,19 @@ export async function submitProposal(params: {
   if (job.clientId === params.freelancerId)
     throw new SelfBidError("Cannot bid on your own job posting.");
 
+  // Every attachment must have been uploaded by THIS freelancer for THIS
+  // job. Without the check a client could hand the API any storage key it
+  // had seen and attach somebody else's CV to its own proposal.
+  const attachmentPaths = params.input.attachmentPaths ?? [];
+  const expectedPrefix = `proposal-attachments/${job.id}/${params.freelancerId}/`;
+  for (const path of attachmentPaths) {
+    if (!path.startsWith(expectedPrefix)) {
+      throw new InvalidProposalAttachmentError(
+        "Attachment does not belong to this proposal.",
+      );
+    }
+  }
+
   try {
     const proposal = await prisma.proposal.create({
       data: {
@@ -48,7 +103,7 @@ export async function submitProposal(params: {
         quotedAmountMinor: params.input.quotedAmount.amountMinor,
         estimatedDays: params.input.estimatedDays,
         milestoneBreakdown: params.input.milestoneBreakdown,
-        attachmentPaths: params.input.attachmentPaths || [],
+        attachmentPaths,
       },
     });
 
@@ -64,10 +119,14 @@ export async function submitProposal(params: {
       userId: job.clientId,
       type: "proposal-received",
       message: `You received a new proposal for your job "${job.title}".`,
-      metadata: { jobId: job.id, proposalId: proposal.id },
+      metadata: {
+        jobId: job.id,
+        proposalId: proposal.id,
+        attachmentCount: attachmentPaths.length,
+      },
     });
 
-    return proposal;
+    return withAttachments(proposal);
   } catch (err: unknown) {
     // Prisma unique constraint violation on [jobId, freelancerId]
     if (
@@ -127,7 +186,7 @@ export async function listProposalsForJob(params: {
   // Higher profile completeness is shown first; ties keep submission order.
   return proposals
     .map((p) => ({
-      ...p,
+      ...withAttachments(p),
       freelancer: {
         ...p.freelancer,
         ratingAverage:
@@ -142,11 +201,135 @@ export async function listProposalsForJob(params: {
 }
 
 /**
+ * The freelancer's own proposals, newest first.
+ *
+ * The job relation carries the contract id, which is what lets the UI turn
+ * an accepted proposal into a "sign the contract" next step.
+ */
+export async function listMyProposals(freelancerId: string) {
+  const proposals = await prisma.proposal.findMany({
+    where: { freelancerId },
+    include: {
+      job: {
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          clientId: true,
+          contract: { select: { id: true } },
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return proposals.map(withAttachments);
+}
+
+/**
+ * Opens a proposal attachment for one of its two parties: the freelancer
+ * who attached it, and the client who posted the job.
+ *
+ * The bucket is private, so the bytes are streamed through the API after
+ * this authorisation check — the storage key is never handed out raw.
+ */
+export async function getProposalAttachment(params: {
+  proposalId: string;
+  index: number;
+  requestingUserId: string;
+}) {
+  const proposal = await prisma.proposal.findUnique({
+    where: { id: params.proposalId },
+    include: { job: { select: { clientId: true, title: true } } },
+  });
+  if (!proposal) throw new ProposalNotFoundError();
+
+  const isParty =
+    proposal.freelancerId === params.requestingUserId ||
+    proposal.job.clientId === params.requestingUserId;
+  if (!isParty) {
+    throw new ForbiddenRoleError(
+      "Only the freelancer who sent this proposal and the client who posted the job can open its attachments.",
+    );
+  }
+
+  const path = proposal.attachmentPaths[params.index];
+  if (!path) throw new ProposalAttachmentNotFoundError();
+
+  const file = await getProposalAttachmentStream(path);
+  return {
+    ...file,
+    fileName: attachmentNameFromKey(path),
+  };
+}
+
+/**
+ * Makes sure an accepted proposal has its Service Agreement, and tells the
+ * freelancer what happened.
+ *
+ * The contract is created outside the proposal transaction (PDF generation
+ * and object storage upload must not hold a DB transaction open), so a
+ * failure there can leave an accepted proposal without a contract. This
+ * helper is the retry path: it creates the contract if it is missing and
+ * returns the existing one otherwise, so accepting twice is safe.
+ */
+async function ensureContractForAcceptedProposal(params: {
+  proposal: {
+    id: string;
+    jobId: string;
+    freelancerId: string;
+  };
+  jobTitle: string;
+}): Promise<{ contractId: string | null; error: string | null }> {
+  let contract: Awaited<ReturnType<typeof createContractFromProposal>> | null =
+    null;
+  let created = false;
+  try {
+    const existing = await prisma.contract.findUnique({
+      where: { jobId: params.proposal.jobId },
+      include: { milestones: true },
+    });
+    if (existing) {
+      contract = existing;
+    } else {
+      contract = await createContractFromProposal(params.proposal.id);
+      created = true;
+    }
+  } catch (err) {
+    logger.error(
+      { err, proposalId: params.proposal.id },
+      "Contract generation failed after the proposal was accepted",
+    );
+  }
+
+  // Only the attempt that actually produced the contract tells the
+  // freelancer — a retry must not send a second "you were hired" message.
+  if (created || !contract) {
+    await notificationQueue.add("proposal-accepted", {
+      userId: params.proposal.freelancerId,
+      type: "proposal-accepted",
+      message: contract
+        ? `Congratulations! Your proposal for "${params.jobTitle}" was accepted. Sign the contract to get started.`
+        : `Congratulations! Your proposal for "${params.jobTitle}" was accepted. The contract is being prepared.`,
+      metadata: {
+        jobId: params.proposal.jobId,
+        proposalId: params.proposal.id,
+        ...(contract ? { contractId: contract.id } : {}),
+      },
+    });
+  }
+
+  return {
+    contractId: contract?.id ?? null,
+    error: contract
+      ? null
+      : "The proposal was accepted but the contract could not be generated yet. Try accepting again.",
+  };
+}
+
+/**
  * The client's decision on a proposal. ACCEPTED is the significant branch:
  * it closes out every other proposal on the job and flips the job to
- * IN_PROGRESS. This function deliberately stops short of creating the
- * Contract itself â€” that's the Contract module's job (not yet built).
- * The TODO below is the explicit handoff point.
+ * IN_PROGRESS, then creates the bilateral contract that both sides sign.
  */
 export async function decideProposal(params: {
   proposalId: string;
@@ -163,6 +346,25 @@ export async function decideProposal(params: {
       "Only the posting client can decide on this proposal.",
     );
   }
+
+  // Accepting twice is not an error. The first attempt may have flipped the
+  // proposal and the job before the contract upload failed; retrying then
+  // produced "Proposal is already ACCEPTED" and left the client with no
+  // contract and no way forward. The retry now returns the contract that
+  // exists (creating it if the first attempt never got that far).
+  if (proposal.status === "ACCEPTED" && params.decision === "ACCEPTED") {
+    const ensured = await ensureContractForAcceptedProposal({
+      proposal,
+      jobTitle: proposal.job.title,
+    });
+    if (!ensured.contractId) throw new InvalidJobStateError(ensured.error!);
+    const contract = await prisma.contract.findUniqueOrThrow({
+      where: { id: ensured.contractId },
+      include: { milestones: true },
+    });
+    return { proposal: withAttachments(proposal), contract };
+  }
+
   if (proposal.status === "ACCEPTED" || proposal.status === "REJECTED") {
     throw new InvalidJobStateError(`Proposal is already ${proposal.status}.`);
   }
@@ -238,24 +440,23 @@ export async function decideProposal(params: {
     metadata: { jobId: proposal.jobId, freelancerId: proposal.freelancerId },
   });
 
-  await notificationQueue.add("proposal-accepted", {
-    userId: proposal.freelancerId,
-    type: "proposal-accepted",
-    message: `Congratulations! Your proposal for "${proposal.job.title}" was accepted.`,
-    metadata: { jobId: proposal.jobId, proposalId: proposal.id },
-  });
-
   // Contract generation is synchronous and part of the same logical
   // operation as accepting the proposal â€” the client should see the
   // generated Service Agreement immediately, not poll for it. If this
-  // throws, the accepted proposal still stands (contract creation is
-  // idempotent-retryable via a future "regenerate contract" admin action;
-  // it is not rolled back into the proposal transaction above because PDF
-  // generation and object storage upload shouldn't hold that DB transaction
-  // open).
-  const contract = await createContractFromProposal(acceptedProposal.id);
+  // throws, the accepted proposal still stands and the accept can be
+  // retried safely (see ensureContractForAcceptedProposal).
+  const ensured = await ensureContractForAcceptedProposal({
+    proposal: acceptedProposal,
+    jobTitle: proposal.job.title,
+  });
+  if (!ensured.contractId) throw new InvalidJobStateError(ensured.error!);
 
-  return { proposal: acceptedProposal, contract };
+  const contract = await prisma.contract.findUniqueOrThrow({
+    where: { id: ensured.contractId },
+    include: { milestones: true },
+  });
+
+  return { proposal: withAttachments(acceptedProposal), contract };
 }
 
 export async function withdrawProposal(params: {

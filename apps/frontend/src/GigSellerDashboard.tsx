@@ -674,6 +674,19 @@ export function GigSellerDashboard() {
                     </p>
                   ) : null}
 
+                  {/* The staff decision, with the reason they gave. The
+                      seller was told they would be told why — this is
+                      that promise, on the gig itself. */}
+                  {g.status === "REJECTED" && g.moderationNote ? (
+                    <p
+                      className="sh-gig-moderation-note"
+                      style={{ marginTop: 8 }}
+                    >
+                      <strong>{copy.moderationReasonLabel}</strong>{" "}
+                      {g.moderationNote}
+                    </p>
+                  ) : null}
+
                   <div
                     style={{
                       display: "flex",

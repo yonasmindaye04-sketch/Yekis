@@ -208,13 +208,10 @@ gigsRouter.post(
 gigsRouter.post(
   "/:gigId/moderation",
   requireAuth,
-  // This is the only route to ACTIVE, and the role list granted it to
-  // COMPLIANCE_OFFICER, COMPLIANCE_ADMIN and OPERATIONS_ADMIN â€” none of which
-  // hold gigs.moderate in the matrix. A canonical copy exists at
-  // POST /api/v1/admin/gigs/:gigId/moderation, guarded by
-  // requireFreshAuth(300) + requirePermission("gigs.moderate"), which REFUSES
-  // exactly those roles. So the weaker guard was the one that worked, and this
-  // duplicate also had no step-up at all.
+  // The only route to ACTIVE. The permission matrix grants "gigs.moderate" to
+  // SUPER_ADMIN and ADMIN (the legacy super-equivalent), so the guard here
+  // and the canonical POST /api/v1/admin/gigs/:gigId/moderation route accept
+  // the same roles — and both carry the fresh-auth step-up.
   requireFreshAuth(300),
   requirePermission("gigs.moderate"),
   async (req: AuthedRequest, res) => {

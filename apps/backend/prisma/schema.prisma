@@ -1331,6 +1331,12 @@ model Gig {
   status           GigStatus @default(DRAFT)
   // Moderation checkpoint (MVP: DRAFT -> ACTIVE via explicit submit) — see
   // GIG_MODEL_PLAN.md open decision #3.
+  // The staff decision is recorded here so the seller can see WHY a gig was
+  // not approved on their own gig card, instead of having to chase staff for
+  // the reason. `moderationNote` is cleared when the seller edits the gig
+  // and sends it back for review.
+  moderationNote String?
+  moderatedAt    DateTime?
   autoAcceptOrders Boolean   @default(true)
   maxRevisions     Int       @default(2)
 

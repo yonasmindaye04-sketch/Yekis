@@ -36,6 +36,7 @@ type AppView =
   | "jobs"
   | "proposals"
   | "gigs"
+  | "my-gigs"
   | "contracts"
   | "escrow"
   | "wallet"
@@ -97,6 +98,10 @@ const APP_TARGETS: Record<string, AppView> = {
   "gig-delivery-submitted": "gigs",
   "gig-revision-requested": "gigs",
   "gig-order-completed": "gigs",
+  // The moderation decision on a seller's own gig lands in their seller
+  // dashboard, where the listing and its status live.
+  "gig-approved": "my-gigs",
+  "gig-rejected": "my-gigs",
   "new-message": "chat",
   "kyc-periodic-review-due": "verification",
 };
@@ -166,9 +171,11 @@ export function appTargetFor(n: NotificationItem): NotificationTarget | null {
             ? ["jobId", "proposalId"]
             : page === "chat"
               ? ["conversationId"]
-              : page === "gigs"
-                ? ["gigOrderId"]
-                : undefined;
+              : page === "my-gigs"
+                ? ["gigId"]
+                : page === "gigs"
+                  ? ["gigOrderId"]
+                  : undefined;
   return target(page, keys, n.metadata);
 }
 

@@ -63,6 +63,12 @@ export type WorkflowWorkspaceCopy = {
     uploadDropSubtitle: string;
     briefSummaryLabel: string;
     proposalWithdrawn: string;
+    attachmentOpenFailed: string;
+    clientAcceptedNextStepTitle: string;
+    clientAcceptedNextStepDesc: string;
+    freelancerAcceptedNextStepTitle: string;
+    freelancerAcceptedNextStepDesc: string;
+    openContractBtn: string;
   };
   contracts: {
     directChatSubject: (title: string) => string;
@@ -229,6 +235,14 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
         "Attach supporting portfolios, technical specs, or images",
       briefSummaryLabel: "Brief",
       proposalWithdrawn: "Proposal withdrawn.",
+      attachmentOpenFailed: "That attachment could not be opened.",
+      clientAcceptedNextStepTitle: "Contract created — next step",
+      clientAcceptedNextStepDesc:
+        "Sign the Service Agreement, then fund the first milestone into escrow so the work can start.",
+      freelancerAcceptedNextStepTitle: "You got the job — next step",
+      freelancerAcceptedNextStepDesc:
+        "The client hired you. Sign the Service Agreement to start — they fund the first milestone once you sign.",
+      openContractBtn: "Open contract",
     },
     contracts: {
       directChatSubject: (title) => `Contract: ${title}`,
@@ -406,6 +420,14 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
       uploadDropSubtitle: "ደጋፊ ፖርትፎሊዮዎችን፣ ቴክኒካዊ መግለጫዎችን ወይም ምስሎችን ያያይዙ",
       briefSummaryLabel: "ሥራ",
       proposalWithdrawn: "ፕሮፖዛል ተሰርዟል።",
+      attachmentOpenFailed: "ተያያዙን መክፈት አልተቻለም።",
+      clientAcceptedNextStepTitle: "ውል ተፈጥሯል — ቀጣዩ እርምጃ",
+      clientAcceptedNextStepDesc:
+        "የአገልግሎት ስምምነት ይፈልጉ፤ ከዚያ መጀመሪያውን ምርምር በእስክሮ ውስጥ በግብዓ በማስገባት ስራው እንዲጀምር።",
+      freelancerAcceptedNextStepTitle: "ሥራውን አግንተዋል — ቀጣዩ እርምጃ",
+      freelancerAcceptedNextStepDesc:
+        "ደንበኛው እርምጥትዎን ተቀብሏል። የአገልግሎት ስምምነት ለመፈረስ ይፈልጉ — ከዚያ ከፍተኛው የዋጋ ምርምር ይገናኛል።",
+      openContractBtn: "ውል ክፈት",
     },
     contracts: {
       directChatSubject: (title) => `ውል፡ ${title}`,
@@ -583,6 +605,14 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
         "Poortifooliyoo, ibsa teeknikaa ykn suuraa deeggarsaa qabsiisaa",
       briefSummaryLabel: "Ibsa Hojii",
       proposalWithdrawn: "Yaadni dorgommii deebifameera.",
+      attachmentOpenFailed: "Galmee kana hiikuu hin danda'u.",
+      clientAcceptedNextStepTitle: "Waliigaltee argame — ajaja itti aanu",
+      clientAcceptedNextStepDesc:
+        "Waliigaltee mallattoo sanaa, booda milkaayyina dhugaa dhugaa kana escrow keessatti socho'aa dhaabsi.",
+      freelancerAcceptedNextStepTitle: "Hojii argame — ajaja itti aanu",
+      freelancerAcceptedNextStepDesc:
+        "Maashaaqaan hundaa dhaabbate. Waliigaltee mallattoo sanaa hojii eegaluuf socho'aa.",
+      openContractBtn: "Waliigaltee bani",
     },
     contracts: {
       directChatSubject: (title) => `Waliigaltee: ${title}`,
@@ -771,6 +801,14 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
       uploadDropSubtitle: "ደጋፊ ፖርትፎሊዮታት፣ ቴክኒካዊ መግለጺታት ወይ ስእልታት ኣተሓሕዙ",
       briefSummaryLabel: "ስራሕ",
       proposalWithdrawn: "ፕሮፖዛል ተመሊሱ።",
+      attachmentOpenFailed: "እተሣጣጥ መክፈት አልተቻለም።",
+      clientAcceptedNextStepTitle: "ሕልመት ተፈጥሯል — ቀጣዩ እርምጃ",
+      clientAcceptedNextStepDesc:
+        "የአገልግሎት ስምምነት ይፈልጉ፤ ከዚያ የመጀመሪያውን ምርምር በእስክሮ ውስጥ በግብዓ በማስገባት ስራው ይጀምራል።",
+      freelancerAcceptedNextStepTitle: "ሥራውን አግንተዋል — ቀጣዩ እርምጃ",
+      freelancerAcceptedNextStepDesc:
+        "ደንበኛው ዕቅፉዎን አመነበበዋል። የአገልግሎት ስምምነት ለመፈረስ ይፈልጉ — ከዚያ ከፍተኛውን የክፍያ ምርምር ያስገባሉ።",
+      openContractBtn: "ሕልመት ክፈት",
     },
     contracts: {
       directChatSubject: (title) => `ውዕል፡ ${title}`,

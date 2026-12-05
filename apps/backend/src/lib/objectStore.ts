@@ -10,6 +10,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomUUID } from "node:crypto";
 import { env } from "../config/env.js";
 import { logger } from "./logger.js";
+import { sanitiseAttachmentFileName } from "./attachmentFileNames.js";
 
 export const objectStoreClient = new S3Client({
   endpoint: env.OBJECT_STORE_ENDPOINT,
@@ -106,30 +107,61 @@ export async function uploadTopUpReceipt(params: {
   return key;
 }
 
+/**
+ * Uploads a proposal attachment (a CV or a portfolio excerpt).
+ *
+ * The key keeps the original file name as its LAST segment so the proposal
+ * UI can show "cv.pdf" instead of an opaque uuid — the name is sanitised to a
+ * single path segment first (see lib/attachmentFileNames.ts) and is never
+ * used for authorisation: access is decided from the proposal row that
+ * points at this key.
+ *
+ * The uploader id stays in the key so the submit endpoint can verify that
+ * every attachment it is handed was uploaded by this freelancer for this
+ * job. That check is the only thing standing between a valid key and
+ * somebody else's CV.
+ */
 export async function uploadProposalAttachment(params: {
   jobId: string;
   userId: string;
+  fileName: string;
   fileBuffer: Buffer;
   contentType: string;
 }): Promise<string> {
-  const key = `proposal-attachments/${params.jobId}/${params.userId}/${randomUUID()}`;
+  const safeName = sanitiseAttachmentFileName(params.fileName);
+  const key = `proposal-attachments/${params.jobId}/${params.userId}/${randomUUID()}/${safeName}`;
   await objectStoreClient.send(
     new PutObjectCommand({
       Bucket: env.OBJECT_STORE_BUCKET,
       Key: key,
       Body: params.fileBuffer,
       ContentType: params.contentType,
+      // The name travels with the object as well, so a direct store read
+      // still produces the right download name.
+      ContentDisposition: `inline; filename="${safeName}"`,
     }),
   );
   return key;
 }
 
-export async function getProposalAttachmentUrl(key: string): Promise<string> {
+/**
+ * Streams a proposal attachment through the API for the two people allowed
+ * to see it: the freelancer who attached it and the client who hired.
+ *
+ * The bucket is private, so this is the only way to read the file back —
+ * there is no public URL and no unsigned object path.
+ */
+export async function getProposalAttachmentStream(storageKey: string) {
   const command = new GetObjectCommand({
     Bucket: env.OBJECT_STORE_BUCKET,
-    Key: key,
+    Key: storageKey,
   });
-  return getSignedUrl(objectStoreClient, command, { expiresIn: 3600 });
+  const response = await objectStoreClient.send(command);
+  return {
+    stream: response.Body as import("node:stream").Readable,
+    contentType: response.ContentType || "application/octet-stream",
+    contentLength: response.ContentLength,
+  };
 }
 
 

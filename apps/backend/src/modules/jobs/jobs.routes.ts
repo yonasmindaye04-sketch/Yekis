@@ -25,12 +25,20 @@ import {
 import {
   submitProposal,
   listProposalsForJob,
+  listMyProposals,
+  getProposalAttachment,
   decideProposal,
   withdrawProposal,
   ProposalNotFoundError,
   DuplicateProposalError,
   SelfBidError,
+  InvalidProposalAttachmentError,
+  ProposalAttachmentNotFoundError,
 } from "./proposals.service.js";
+import {
+  allowedAttachmentContentType,
+  sanitiseAttachmentFileName,
+} from "../../lib/attachmentFileNames.js";
 
 export const jobsRouter = Router();
 
@@ -65,6 +73,14 @@ function handleKnownErrors(
     err instanceof DuplicateProposalError
   ) {
     res.status(409).json({ error: "CONFLICT", message: err.message });
+    return true;
+  }
+  if (err instanceof InvalidProposalAttachmentError) {
+    res.status(400).json({ error: "VALIDATION_ERROR", message: err.message });
+    return true;
+  }
+  if (err instanceof ProposalAttachmentNotFoundError) {
+    res.status(404).json({ error: "NOT_FOUND", message: err.message });
     return true;
   }
   return false;
@@ -171,22 +187,7 @@ jobsRouter.get(
   "/proposals/mine",
   requireAuth,
   async (req: AuthedRequest, res) => {
-    const proposals = await prisma.proposal.findMany({
-      where: { freelancerId: req.user!.id },
-      include: {
-        job: {
-          select: {
-            id: true,
-            title: true,
-            status: true,
-            clientId: true,
-            contract: { select: { id: true } },
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    });
-    return res.json(proposals);
+    return res.json(await listMyProposals(req.user!.id));
   },
 );
 
@@ -214,16 +215,82 @@ jobsRouter.post(
         return res.status(404).json({ error: "JOB_NOT_FOUND" });
       }
 
+      // Only the file types the proposal form offers are accepted, and the
+      // stored content type is derived from the name rather than trusted
+      // from the request — an executable or an HTML file must never end up
+      // in the bucket and be served back as itself.
+      const fileName = sanitiseAttachmentFileName(req.file.originalname);
+      const allowed = allowedAttachmentContentType(fileName);
+      if (!allowed) {
+        return res.status(400).json({
+          error: "VALIDATION_ERROR",
+          message:
+            "Attach a PDF, Word document or image (PDF, DOC, DOCX, JPG, PNG, WEBP).",
+        });
+      }
+
       const path = await uploadProposalAttachment({
         jobId,
         userId: req.user!.id,
+        fileName,
         fileBuffer: req.file.buffer,
-        contentType: req.file.mimetype,
+        contentType: allowed.contentType,
       });
 
-      return res.json({ path });
+      return res.json({
+        path,
+        fileName,
+        contentType: allowed.contentType,
+        sizeBytes: req.file.size,
+      });
     } catch (err) {
       logger.error({ err }, "Failed to upload proposal attachment");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
+// Opens one attachment of a proposal. The bucket is private, so the file is
+// streamed through the API once the service has confirmed that the caller
+// is one of the two parties (the freelancer who sent it, or the client who
+// posted the job).
+jobsRouter.get(
+  "/proposals/:proposalId/attachments/:attachmentIndex",
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    const index = Number(req.params.attachmentIndex);
+    if (!Number.isInteger(index) || index < 0) {
+      return res.status(400).json({ error: "VALIDATION_ERROR" });
+    }
+    try {
+      const file = await getProposalAttachment({
+        proposalId: req.params.proposalId as string,
+        index,
+        requestingUserId: req.user!.id,
+      });
+      res.setHeader("Content-Type", file.contentType);
+      res.setHeader(
+        "Content-Disposition",
+        `inline; filename="${file.fileName.replace(/"/g, "")}"`,
+      );
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "private, no-store");
+      if (typeof file.contentLength === "number") {
+        res.setHeader("Content-Length", String(file.contentLength));
+      }
+      file.stream.on("error", (streamErr) => {
+        logger.error({ err: streamErr }, "Proposal attachment stream failed");
+        if (!res.headersSent) {
+          res.status(502).json({ error: "ATTACHMENT_STREAM_FAILED" });
+        } else {
+          res.destroy();
+        }
+      });
+      file.stream.pipe(res);
+      return;
+    } catch (err) {
+      if (handleKnownErrors(err, res)) return;
+      logger.error({ err }, "Proposal attachment read failed");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
     }
   },

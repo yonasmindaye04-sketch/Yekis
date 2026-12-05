@@ -214,7 +214,14 @@ export async function moderateGigStatus(params: {
 
   const updated = await prisma.gig.update({
     where: { id: params.gigId },
-    data: { status: params.status },
+    data: {
+      status: params.status,
+      // The seller sees the decision on their own gig card: the reason when
+      // a gig was not approved, and the moment the decision was made.
+      moderationNote:
+        params.status === "REJECTED" ? (params.reason ?? null) : null,
+      moderatedAt: new Date(),
+    },
   });
 
   await recordAuditEvent({
@@ -229,6 +236,26 @@ export async function moderateGigStatus(params: {
       reason: params.reason,
     },
   });
+
+  // The seller was told, when they published, that they would be notified
+  // once a decision was made. Without this notification the promise was
+  // never kept: a gig could be approved days later and the seller had no
+  // way of knowing why their listing had not appeared in the marketplace.
+  if (params.status === "ACTIVE") {
+    await notificationQueue.add("gig-approved", {
+      userId: gig.freelancerId,
+      type: "gig-approved",
+      message: `Your gig "${gig.title}" is live in the marketplace.`,
+      metadata: { gigId: gig.id },
+    });
+  } else if (params.status === "REJECTED") {
+    await notificationQueue.add("gig-rejected", {
+      userId: gig.freelancerId,
+      type: "gig-rejected",
+      message: `Your gig "${gig.title}" was not approved: ${params.reason ?? "please review the listing details."} You can edit it and publish it again.`,
+      metadata: { gigId: gig.id, reason: params.reason ?? null },
+    });
+  }
 
   // Keep the search index aligned with the visibility state, so an approved gig
   // is discoverable immediately (indexGig is also called on create).
@@ -290,6 +317,11 @@ export async function updateGig(params: {
   if (gig.freelancerId !== params.ownerId)
     throw new GigForbiddenError("Not your gig.");
 
+  // A gig that was not approved goes back into the review queue when the
+  // seller edits it. Without this the seller could fix the reason for the
+  // rejection and still be unable to publish the listing again.
+  const isResubmission = gig.status === "REJECTED";
+
   const updated = await prisma.gig.update({
     where: { id: params.gigId },
     data: {
@@ -303,6 +335,9 @@ export async function updateGig(params: {
       mediaUrls: params.input.mediaUrls,
       autoAcceptOrders: params.input.autoAcceptOrders,
       maxRevisions: params.input.maxRevisions,
+      ...(isResubmission
+        ? { status: "DRAFT" as const, moderationNote: null, moderatedAt: null }
+        : {}),
     },
   });
 
@@ -311,7 +346,11 @@ export async function updateGig(params: {
     eventType: "GIG_UPDATED",
     entityType: "Gig",
     entityId: params.gigId,
+    metadata: isResubmission ? { resubmitted: true } : undefined,
   });
+
+  // Keep the search index aligned with the visibility state.
+  await indexGig(updated);
   return updated;
 }
 

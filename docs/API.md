@@ -121,11 +121,12 @@ Staff means `COMPLIANCE_OFFICER` or `ADMIN`.
 | `GET` | `/api/v1/jobs/:jobId` | Authenticated | Get job details |
 | `POST` | `/api/v1/jobs` | Client/Both, Tier 1 verified | Create a job |
 | `POST` | `/api/v1/jobs/:jobId/cancel` | Posting client | Cancel an open job |
-| `GET` | `/api/v1/jobs/proposals/mine` | Authenticated | List current freelancer's proposals |
+| `GET` | `/api/v1/jobs/proposals/mine` | Authenticated | List current freelancer's proposals (each carries its `attachments` metadata) |
 | `POST` | `/api/v1/jobs/:jobId/proposals` | Freelancer/Both, Tier 1 verified | Submit one proposal for a job |
-| `GET` | `/api/v1/jobs/:jobId/proposals` | Posting client | List proposals for that job |
+| `GET` | `/api/v1/jobs/:jobId/proposals` | Posting client | List proposals for that job (each carries its `attachments` metadata) |
 | `POST` | `/api/v1/jobs/proposals/:proposalId/decision` | Posting client | `SHORTLISTED`, `ACCEPTED`, or `REJECTED` |
 | `POST` | `/api/v1/jobs/proposals/:proposalId/withdraw` | Proposal owner | Withdraw submitted/shortlisted proposal |
+| `GET` | `/api/v1/jobs/proposals/:proposalId/attachments/:attachmentIndex` | Proposal owner or the job's client | Stream one attachment of a proposal (private object storage, streamed through the API) |
 
 ### `GET /api/v1/jobs/feed` response
 
@@ -194,11 +195,21 @@ Submit proposal body:
       "amount": { "amountMinor": 850000, "currency": "ETB" },
       "dueDate": "2026-09-20"
     }
-  ]
+  ],
+  "attachmentPaths": ["proposal-attachments/<jobId>/<freelancerId>/<uuid>/cv.pdf"]
 }
 ```
 
-Accepting a proposal rejects competing proposals, moves the job to `IN_PROGRESS`, generates the contract/PDF, and is protected against concurrent winners.
+`attachmentPaths` are the `path` values returned by the upload endpoint. Every path must
+have been uploaded **by this freelancer for this job** — a path that belongs to anybody
+else is refused with `400 VALIDATION_ERROR`, so a client cannot attach another person's
+CV to its own proposal.
+
+Accepting a proposal rejects competing proposals, moves the job to `IN_PROGRESS`, generates the contract/PDF, and is protected against concurrent winners. Accepting the
+same proposal twice is **not** an error: the second call returns the contract that
+exists (and creates it if the first attempt failed before the contract was generated),
+so a client that lost the response to a timeout can retry instead of being stuck behind
+"Proposal is already ACCEPTED". The response carries `{ proposal, contract }`.
 
 ## Contracts
 
@@ -489,7 +500,7 @@ See `GIG_MODEL_PLAN.md` for the full design. Amounts are integer minor units (ET
 | `GET` | `/api/v1/gigs/search` | Public | Faceted gig search (`category`, `q`, `page`, `pageSize`) |
 | `GET` | `/api/v1/gigs/:gigId` | Public | Gig detail incl. packages and freelancer |
 | `POST` | `/api/v1/gigs` | Freelancer/Both, Tier 1 verified | Create a gig with packages |
-| `GET` | `/api/v1/gigs/mine` | Authenticated Freelancer | List own gigs |
+| `GET` | `/api/v1/gigs/mine` | Authenticated Freelancer | List own gigs (each carries `moderationNote` / `moderatedAt`) |
 | `PATCH` | `/api/v1/gigs/:gigId` | Owner, Tier 1 verified | Update a gig |
 | `POST` | `/api/v1/gigs/:gigId/status` | Owner | Set `ACTIVE` / `PAUSED` / `ARCHIVED` / `REJECTED` |
 | `POST` | `/api/v1/gigs/orders` | Client, Tier 1 verified | Order a package |
@@ -667,8 +678,22 @@ Validation responses use `{ "error": "VALIDATION_ERROR", "details": ... }`. Doma
 ### POST /api/v1/jobs/:jobId/proposals/upload
 - **Auth:** Freelancer (Tier 1 KYC required)
 - **Description:** Uploads a document attachment (PDF, image, doc) for a proposal.
-- **Body:** `multipart/form-data` with a `file` field.
-- **Returns:** `{ "path": string }`
+- **Body:** `multipart/form-data` with a `file` field. The file name is sanitised and kept
+  as the last segment of the storage key, so the listing can show "cv.pdf" instead of a
+  uuid. Only PDF, DOC, DOCX, JPG, PNG and WEBP are accepted — the stored content type is
+  derived from the extension, never from the request header.
+- **Returns:** `{ "path": string, "fileName": string, "contentType": string, "sizeBytes": number }`
+- **Errors:** `400 VALIDATION_ERROR` for a missing file or a file type that is not
+  allowed; `404 JOB_NOT_FOUND` when the brief is not open.
+
+### GET /api/v1/jobs/proposals/:proposalId/attachments/:attachmentIndex
+- **Auth:** The freelancer who sent the proposal, or the client who posted the job.
+  Anybody else gets `403 FORBIDDEN`; an anonymous request gets `401`.
+- **Description:** Streams one attachment of a proposal. The bucket is private, so the
+  bytes are streamed through the API with the real content type and the original file
+  name in `Content-Disposition` — the storage key is never handed out raw.
+- **Returns:** the file bytes (`200`). `404 NOT_FOUND` when the proposal or the
+  attachment index does not exist.
 
 ## Chat & Messaging
 
@@ -864,6 +889,12 @@ All finance routes require `requireAuth` + granular `requirePermission(...)` (`r
 |---|---|---|---|
 | `POST` | `/api/v1/gigs/:gigId/status` | Owner | Owner-driven status change — allowed values: `PAUSED`, `ARCHIVED` only |
 | `POST` | `/api/v1/gigs/:gigId/moderation` | Staff (`gigs.moderate` permission) | Staff-only publish (`ACTIVE`) or reject (`REJECTED`) — the only path to `ACTIVE` status |
+
+A gig is created as `DRAFT` and enters the staff review queue; only staff can publish it.
+The decision is recorded on the gig (`moderationNote` carries the reason a listing was not
+approved, `moderatedAt` the moment the decision was made) and the seller is notified
+(`gig-approved` / `gig-rejected`) — the seller dashboard shows the reason on the gig card.
+Editing a rejected gig puts it back into the review queue (`DRAFT`) and clears the note.
 
 ## Bot Management
 

@@ -990,11 +990,43 @@ sequenceDiagram
 
     Freelancer->>API: POST /api/v1/jobs/:id/proposals (CreateProposalInput)
     API->>Service: submitProposal(jobId, freelancerId, payload)
-    Note over Service: Verifies Freelancer is Tier 1 Verified<br/>Ensures Freelancer is NOT the Job Client<br/>Checks unique constraint [jobId, freelancerId]
+    Note over Service: Verifies Freelancer is Tier 1 Verified<br/>Ensures Freelancer is NOT the Job Client<br/>Checks unique constraint [jobId, freelancerId]<br/>Checks every attachmentPath belongs to this freelancer for this job
     Service->>DB: Proposal.create()
     DB-->>Service: Proposal Record
-    API-->>Freelancer: HTTP 201 Created
+    API-->>Freelancer: HTTP 201 Created (with attachment metadata)
 ```
+
+##### Flow 1b: Proposal Attachments — stored, listed, and streamed
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Freelancer
+    participant API as Jobs Router (jobs.routes.ts)
+    participant Store as Object Store (lib/objectStore.ts)
+    actor Client
+    participant DB as PostgreSQL (Prisma)
+
+    Freelancer->>API: POST /api/v1/jobs/:id/proposals/upload (multipart)
+    API->>API: Sanitises the file name, derives the content type from the extension
+    API->>Store: PutObject(proposal-attachments/{jobId}/{userId}/{uuid}/{fileName})
+    API-->>Freelancer: { path, fileName, contentType, sizeBytes }
+    Freelancer->>API: POST /api/v1/jobs/:id/proposals (attachmentPaths: [path])
+    API->>DB: Proposal.create(attachmentPaths)
+    Client->>API: GET /api/v1/jobs/:id/proposals
+    API-->>Client: proposals, each with attachments[{ path, fileName, contentType }]
+    Client->>API: GET /api/v1/jobs/proposals/:id/attachments/0
+    API->>API: Authorises: the proposal's freelancer or the job's client
+    API->>Store: GetObject(path)
+    Store-->>API: bytes
+    API-->>Client: 200 with the real content type and the original file name
+```
+
+The file name is the **last segment of the storage key** (sanitised to a single path
+segment by `lib/attachmentFileNames.ts`), so the listing can show "cv.pdf" without a
+second metadata table. The name is never used for authorisation: access is decided from
+the proposal row that points at the key. The submit endpoint additionally refuses any
+path that was not uploaded by this freelancer for this job, so a client cannot attach
+another person's CV to its own proposal.
 
 ##### Flow 2: Atomic Proposal Acceptance & Contract Creation
 ```mermaid
@@ -1006,6 +1038,7 @@ sequenceDiagram
     participant ContractService as Contracts Service (contracts.service.ts)
     participant DB as PostgreSQL (Prisma)
     participant Audit as Audit Logger (lib/audit.ts)
+    participant Queue as Notification Queue (queue/queues.ts)
 
     Client->>API: POST /api/v1/jobs/proposals/:id/decision { decision: "ACCEPTED" }
     API->>PropService: acceptProposal(proposalId, clientId)
@@ -1016,9 +1049,18 @@ sequenceDiagram
     PropService->>ContractService: generateContractFromProposal(proposal)
     ContractService->>DB: Contract.create() + Milestone.createMany()
     ContractService->>Audit: recordAuditEvent("CONTRACT_CREATED")
+    PropService->>Queue: "proposal-accepted" { jobId, proposalId, contractId }
     PropService-->>API: Contract & Updated Job
     API-->>Client: HTTP 200 OK
 ```
+
+Accepting is **idempotent**. The first attempt flips the proposal and the job inside the
+transaction and generates the contract outside it (PDF generation and object storage
+upload must not hold a DB transaction open). If the contract generation fails, the
+proposal stays accepted, the freelancer is still told they were hired, and the client
+gets an error it can act on. Retrying the accept returns the contract that exists — or
+creates it — instead of the "Proposal is already ACCEPTED" conflict that used to leave
+the client with no contract and no way forward.
 
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
@@ -1028,8 +1070,10 @@ sequenceDiagram
 | `POST` | `/api/v1/jobs` | Authenticated (`CLIENT` / `BOTH`, Tier 1) | Create and publish a new job brief with proposed milestones |
 | `GET` | `/api/v1/jobs/:id` | Authenticated | Retrieve full job details, screening questions, and proposal counts |
 | `POST` | `/api/v1/jobs/:id/proposals` | Authenticated (`FREELANCER`, Tier 1) | Submit a bid proposal with quoted price and milestone breakdown |
-| `GET` | `/api/v1/jobs/:id/proposals` | Authenticated (Job Client Only) | List all proposals submitted to a specific job |
-| `GET` | `/api/v1/jobs/proposals/my` | Authenticated (Freelancer) | List all proposals submitted by the current freelancer |
+| `GET` | `/api/v1/jobs/:id/proposals` | Authenticated (Job Client Only) | List all proposals submitted to a specific job (with attachment metadata) |
+| `GET` | `/api/v1/jobs/proposals/my` | Authenticated (Freelancer) | List all proposals submitted by the current freelancer (with attachment metadata) |
+| `POST` | `/api/v1/jobs/:id/proposals/upload` | Authenticated (`FREELANCER`) | Upload a proposal attachment; returns the storage path and the file metadata |
+| `GET` | `/api/v1/jobs/proposals/:id/attachments/:index` | Authenticated (the proposal's freelancer or the job's client) | Stream one proposal attachment through the API |
 | `POST` | `/api/v1/jobs/proposals/:id/decision` | Authenticated (Job Client Only) | Shortlist, reject, or atomically accept a proposal |
 | `POST` | `/api/v1/jobs/proposals/:id/counter` | Authenticated (Job Client Only) | Propose modified milestone amounts or timelines to freelancer |
 | `GET` | `/api/v1/jobs/:id/threads` | Authenticated (Party to Job) | List or retrieve direct messaging thread for a specific job |
@@ -1540,6 +1584,15 @@ The in-bot `/broadcast` command and the `staff:broadcast` callback no longer ope
 There is **no transition graph** — these are *permission* rules, not state-machine rules. `setGigStatus()` re-checks the owner allow-list (`OWNER_SETTABLE_STATUS = ["PAUSED", "ARCHIVED"]`, `gig.service.ts:242`) in the service as well as the route, so the route's 400 cannot be bypassed by calling the service directly.
 
 **Publication is a staff decision.** A gig is created `DRAFT` and only a staff member with `gigs.moderate` can make it `ACTIVE`. Search hard-codes `status: "ACTIVE"` on both the OpenSearch and the Postgres branch (`gig.service.ts:137-139`, `:158-160`), and `GigSearchQuery` has no `status` field — a draft gig is not reachable by id either: `getGigById()` returns 404 (not 403) for a non-ACTIVE gig to anyone who is not the owner or staff, because "confirming that a draft id exists is itself a disclosure" (`gig.service.ts:244-249`).
+
+**The seller is told what was decided.** The moderation decision is recorded on the gig
+row — `Gig.moderationNote` (why a listing was not approved) and `Gig.moderatedAt` (when
+the decision was made), both nullable — and the seller is notified through the
+notification queue (`gig-approved` / `gig-rejected`, with the reason in the message and
+the `gigId` in the metadata, so the notification opens the seller's own gig). The seller
+dashboard shows the reason on the gig card. Editing a rejected gig puts it back into the
+review queue (`DRAFT`) and clears the note, so a seller can fix the listing and publish
+it again instead of being stuck at `REJECTED` forever.
 
 #### Packages
 
@@ -3242,8 +3295,13 @@ This section provides a plain-English description of every user-facing section o
 *Browse & Bid (Freelancer):*
 1. `api.getJobs({ status: "OPEN" })` → `GET /api/v1/jobs` with optional category/budget filters.
 2. Freelancer writes `coverLetter`, sets `quotedAmountMinor`, `estimatedDays`, `milestoneBreakdown`.
-3. `api.submitProposal(payload)` → `POST /api/v1/jobs/:id/proposals`.
-4. Backend enforces: Freelancer ≠ Job Client (anti-self-bidding), Tier 1 KYC required, one proposal per job per freelancer.
+3. Optional attachments: each file is uploaded first (`api.uploadProposalAttachment` → `POST /api/v1/jobs/:id/proposals/upload`), which returns the storage path and the file's name, type and size. A failed upload fails the submission — the form never claims a file was attached when the store did not take it.
+4. `api.submitProposal(payload)` → `POST /api/v1/jobs/:id/proposals`.
+5. Backend enforces: Freelancer ≠ Job Client (anti-self-bidding), Tier 1 KYC required, one proposal per job per freelancer, and every attachment path must have been uploaded by this freelancer for this job.
+
+*Seeing the attachments:*
+- Both sides of a proposal see the attached files as named chips (`dawit-cv.pdf`), on the client's proposal pipeline and on the freelancer's "My Submitted Proposals" list.
+- Opening a chip fetches the file through `GET /api/v1/jobs/proposals/:id/attachments/:index` with the session token and opens it as a blob — the bucket is private, so there is no public file URL. Only the proposal's freelancer and the job's client may open it.
 
 *Counter-Offer (Client):*
 1. Client can propose modified amounts/timelines → `POST /api/v1/jobs/proposals/:id/counter`.
@@ -3256,6 +3314,12 @@ This section provides a plain-English description of every user-facing section o
    - All other proposals → `REJECTED`
    - Job → `IN_PROGRESS`
    - `contracts.service.ts:generateContractFromProposal()` is called → creates `Contract` + `Milestone` records + generates Service Agreement PDF.
+3. Accepting is idempotent: a client that retries gets the same contract back instead of a conflict.
+
+*The next step after acceptance (both sides):*
+- Accepting creates the contract — it does not start the work. Both parties still have to sign it, and the client still has to fund the first milestone into escrow.
+- The accepted proposal therefore says so: the client's pipeline row shows "Contract created — next step" with an **Open contract** button; the freelancer's proposal row shows "You got the job — next step" with the same button. The button opens the Contracts workspace focused on that contract.
+- The freelancer is also told out of band: the `proposal-accepted` notification carries the `contractId`, so clicking it lands on the same record.
 
 **Anti-Circumvention (Direct Messages):**  
 All in-thread messages pass through `circumvention.middleware.ts` which strips or blocks content matching phone numbers (Ethiopian/international formats), Telegram handles (`@username`), and external payment keywords (M-Pesa, bank account patterns).
@@ -3558,8 +3622,8 @@ All asynchronous processing runs via **BullMQ** queues backed by **Redis**. Work
 
 **The flow, end to end:**
 
-1. **Publish** — the freelancer creates a gig (`DRAFT`) with 1–3 packages. Only `FREELANCER` and `BOTH` roles may. The gig is indexed into OpenSearch.
-2. **Moderate** — a staff member with `gigs.moderate` publishes or rejects it. **Publication is a staff decision**: search hard-codes `status: "ACTIVE"`, and a non-`ACTIVE` gig is a 404 for anyone but its owner and staff.
+1. **Publish** — the freelancer creates a gig (`DRAFT`) with 1–3 packages. Only `FREELANCER` and `BOTH` roles may. The gig is indexed into OpenSearch. It sits in the review queue — it is not in the marketplace yet.
+2. **Moderate** — a staff member with `gigs.moderate` publishes or rejects it. **Publication is a staff decision**: search hard-codes `status: "ACTIVE"`, and a non-`ACTIVE` gig is a 404 for anyone but its owner and staff. The decision is recorded on the gig (`moderationNote`, `moderatedAt`) and the seller is notified (`gig-approved` / `gig-rejected`) — so "we will notify you once a decision is made" is a promise the platform keeps. A rejected gig shows the staff reason on the seller's own gig card, and editing it puts it back into the review queue.
 3. **Order** — a client picks a package. The gig must be `ACTIVE`, and the client cannot order their own gig.
 4. **Fund** — the client's wallet is debited into escrow. The debit uses a conditional update with a `gte` guard, so the database arbitrates a concurrent double-funding.
 5. **Deliver** — the freelancer submits; a 7-day auto-release timer starts.

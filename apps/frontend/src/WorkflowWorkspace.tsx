@@ -9,6 +9,7 @@ import {
   FileText,
   Gavel,
   MessageSquare,
+  Paperclip,
   Search,
   Send,
   Star,
@@ -97,6 +98,77 @@ function getDaysUntilDeadline(deadlineStr: string): number | null {
   return Math.round((targetStartOfDay - startOfToday) / 86_400_000);
 }
 
+/**
+ * The files a freelancer attached to a proposal.
+ *
+ * The attachment itself is private object storage, so the chip opens it
+ * through the API (which checks that the reader is one of the two parties)
+ * rather than linking to a path.
+ */
+function ProposalAttachments({
+  proposal,
+  onOpen,
+}: {
+  proposal: Proposal;
+  onOpen: (proposalId: string, index: number) => void;
+}) {
+  const files = proposal.attachments ?? [];
+  if (files.length === 0) return null;
+  return (
+    <div className="proposal-attachments-list">
+      {files.map((file, index) => (
+        <button
+          key={`${file.path}-${index}`}
+          type="button"
+          className="attachment-chip attachment-chip--open"
+          onClick={() => onOpen(proposal.id, index)}
+        >
+          <Paperclip size={12} aria-hidden="true" />
+          <span>{file.fileName}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The next step after a proposal is accepted.
+ *
+ * Accepting creates the contract — it does not start the work. Both sides
+ * still have to sign it and the client still has to fund the first
+ * milestone, so the accepted proposal says so and offers the one action
+ * that moves things forward.
+ */
+function ProposalNextStep({
+  title,
+  description,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  description: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="proposal-next-step">
+      <div className="proposal-next-step-copy">
+        <strong>{title}</strong>
+        <span>{description}</span>
+      </div>
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          className="sh-btn sh-btn-primary proposal-next-step-action"
+          onClick={onAction}
+        >
+          {actionLabel} <ArrowRight size={14} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function JobsWorkspace({
   role,
   openJobs,
@@ -107,6 +179,7 @@ export function JobsWorkspace({
   onBrowseJobs,
   onOpenChat,
   onSelectProfile,
+  onOpenContract,
 }: {
   role: MarketplaceRole;
   openJobs: Job[];
@@ -129,6 +202,13 @@ export function JobsWorkspace({
   onOpenChat?: (recipientId: string, recipientName?: string) => void;
   /** Opens the public profile of a user. */
   onSelectProfile?: (userId: string) => void;
+  /**
+   * Opens a contract in the Contracts workspace.
+   *
+   * This is the "next step" after a proposal is accepted: the contract
+   * exists, and both sides have to sign it before any money moves.
+   */
+  onOpenContract?: (contractId: string) => void;
 }) {
   const { language, t } = useI18n();
   const copy = WORKFLOW_WORKSPACE_COPY[language] ?? WORKFLOW_WORKSPACE_COPY.en;
@@ -198,9 +278,16 @@ export function JobsWorkspace({
     void refresh();
   }, [refresh]);
 
+  /**
+   * Runs a workspace action and reports what actually happened.
+   *
+   * A failure is reported as a failure. The previous version applied an
+   * optimistic local update and showed the SUCCESS message even when the
+   * request had been rejected by the server — which is how "Proposal
+   * accepted" could appear on screen while nothing had been accepted.
+   */
   const act = async (
     operation: () => Promise<unknown>,
-    fallbackUpdate: () => void,
     success: string,
   ) => {
     setBusy(true);
@@ -212,14 +299,28 @@ export function JobsWorkspace({
       await Promise.all([refresh(), onChanged().catch(() => {})]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : copy.common.actionFailed;
-      try {
-        fallbackUpdate();
-        setMessage(success);
-      } catch {
-        setErrorMessage(msg);
-      }
+      setErrorMessage(msg);
     } finally {
       setBusy(false);
+    }
+  };
+
+  /**
+   * Opens an attachment of a proposal.
+   *
+   * The file lives in private object storage, so it is fetched with the
+   * session token and handed to the browser as a blob. A failure is
+   * reported rather than swallowed — a chip that silently does nothing is
+   * indistinguishable from a broken feature.
+   */
+  const openAttachment = async (proposalId: string, index: number) => {
+    setErrorMessage("");
+    try {
+      await api.openProposalAttachment(proposalId, index);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : copy.jobs.attachmentOpenFailed,
+      );
     }
   };
 
@@ -478,7 +579,31 @@ export function JobsWorkspace({
                         <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--color-text-secondary)", lineHeight: 1.45 }}>
                           {proposal.coverLetter}
                         </p>
+                        <ProposalAttachments
+                          proposal={proposal}
+                          onOpen={(proposalId, index) =>
+                            void openAttachment(proposalId, index)
+                          }
+                        />
                       </div>
+                      {proposal.status === "ACCEPTED" && (
+                        <div className="proposal-row-next-step">
+                          <ProposalNextStep
+                            title={copy.jobs.clientAcceptedNextStepTitle}
+                            description={copy.jobs.clientAcceptedNextStepDesc}
+                            actionLabel={
+                              job.contract?.id && onOpenContract
+                                ? copy.jobs.openContractBtn
+                                : undefined
+                            }
+                            onAction={
+                              job.contract?.id && onOpenContract
+                                ? () => onOpenContract(job.contract!.id!)
+                                : undefined
+                            }
+                          />
+                        </div>
+                      )}
                       {["SUBMITTED", "SHORTLISTED"].includes(proposal.status) && (
                         <div className="workflow-actions" style={{ flexShrink: 0, marginTop: 4 }}>
                           {onOpenChat && proposal.freelancerId && (
@@ -502,15 +627,6 @@ export function JobsWorkspace({
                               onClick={() =>
                                 void act(
                                   () => api.decideProposal(proposal.id, "SHORTLISTED"),
-                                  () =>
-                                    setProposalsByJob((prev) => ({
-                                      ...prev,
-                                      [job.id]: (prev[job.id] ?? []).map((p) =>
-                                        p.id === proposal.id
-                                          ? { ...p, status: "SHORTLISTED" }
-                                          : p,
-                                      ),
-                                    })),
                                   copy.jobs.proposalShortlisted,
                                 )
                               }
@@ -537,15 +653,6 @@ export function JobsWorkspace({
                             onClick={() =>
                               void act(
                                 () => api.decideProposal(proposal.id, "REJECTED"),
-                                () =>
-                                  setProposalsByJob((prev) => ({
-                                    ...prev,
-                                    [job.id]: (prev[job.id] ?? []).map((p) =>
-                                      p.id === proposal.id
-                                        ? { ...p, status: "REJECTED" }
-                                        : p,
-                                    ),
-                                  })),
                                 copy.jobs.proposalRejected,
                               )
                             }
@@ -714,7 +821,8 @@ export function JobsWorkspace({
           ) : (
             <div className="sh-compact-list">
               {myProposals.map((proposal) => (
-                <div className="sh-compact-row" key={proposal.id}>
+                <div className="sh-compact-row-wrap" key={proposal.id}>
+                <div className="sh-compact-row">
                   <div className="sh-compact-row-main">
                     <div className="sh-cell-primary">
                       {proposal.job?.title ?? copy.common.jobBriefFallback}
@@ -726,6 +834,12 @@ export function JobsWorkspace({
                         {copy.common.daysDelivery(proposal.estimatedDays)}
                       </span>
                     </div>
+                    <ProposalAttachments
+                      proposal={proposal}
+                      onOpen={(proposalId, index) =>
+                        void openAttachment(proposalId, index)
+                      }
+                    />
                   </div>
                   <div className="sh-compact-row-right">
                     <span
@@ -750,6 +864,23 @@ export function JobsWorkspace({
                       </button>
                     )}
                   </div>
+                </div>
+                {proposal.status === "ACCEPTED" && (
+                  <ProposalNextStep
+                    title={copy.jobs.freelancerAcceptedNextStepTitle}
+                    description={copy.jobs.freelancerAcceptedNextStepDesc}
+                    actionLabel={
+                      proposal.job?.contract?.id && onOpenContract
+                        ? copy.jobs.openContractBtn
+                        : undefined
+                    }
+                    onAction={
+                      proposal.job?.contract?.id && onOpenContract
+                        ? () => onOpenContract(proposal.job!.contract!.id)
+                        : undefined
+                    }
+                  />
+                )}
                 </div>
               ))}
             </div>
@@ -1197,8 +1328,6 @@ export function JobsWorkspace({
           setWithdrawTarget(null);
           void act(
             () => api.withdrawProposal(target.id),
-            () =>
-              setMyProposals((prev) => prev.filter((p) => p.id !== target.id)),
             copy.jobs.proposalWithdrawn,
           );
         }}
@@ -1224,15 +1353,6 @@ export function JobsWorkspace({
           setPendingAccept(null);
           void act(
             () => api.decideProposal(target.proposalId, "ACCEPTED"),
-            () =>
-              setProposalsByJob((prev) => ({
-                ...prev,
-                [target.jobId]: (prev[target.jobId] ?? []).map((p) =>
-                  p.id === target.proposalId
-                    ? { ...p, status: "ACCEPTED" }
-                    : p,
-                ),
-              })),
             copy.jobs.proposalAccepted,
           );
         }}

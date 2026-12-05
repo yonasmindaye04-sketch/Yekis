@@ -2721,6 +2721,31 @@
   flex: 1;
 }
 
+/* A proposal in the freelancer list can carry a next-step callout under it,
+   so each proposal is wrapped in its own block. The rules below come after
+   .sh-compact-row:last-child on purpose: that rule now matches every row
+   (each row is the last child of its own wrapper), and the separator
+   between two proposals has to survive that. */
+.sh-compact-row-wrap {
+  display: block;
+  /* The container the next-step callout measures itself against. */
+  container-type: inline-size;
+}
+
+.sh-compact-row-wrap .sh-compact-row {
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 10px;
+}
+
+.sh-compact-row-wrap:last-child .sh-compact-row {
+  border-bottom: none;
+  padding-bottom: 6px;
+}
+
+.sh-compact-row-wrap .proposal-next-step {
+  margin: 0 0 12px;
+}
+
 .sh-compact-row-right {
   display: flex;
   align-items: center;

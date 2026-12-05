@@ -15,15 +15,32 @@ import { sendToUser } from "../lib/socket.js";
  *   auto-release.worker.ts   -> "auto-release-warning", "escrow-released"
  *   escrow.service.ts        -> "escrow-funded", "milestone-submitted"
  *   dispute.service.ts       -> "dispute-raised", "dispute-resolved"
+ *   gig.service.ts           -> "gig-approved", "gig-rejected", gig order events
+ *   proposals.service.ts     -> "proposal-received", "proposal-accepted"
  */
 export const notificationWorker = new Worker(
   "notifications",
   async (job) => {
-    const { userId, message, ...metadata } = job.data as {
-      userId: string;
-      message: string;
-      [k: string]: unknown;
-    };
+    const { userId, message, type: _eventType, metadata: nested, ...rest } =
+      job.data as {
+        userId: string;
+        message: string;
+        type?: string;
+        metadata?: Record<string, unknown>;
+        [k: string]: unknown;
+      };
+
+    const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+      typeof value === "object" && value !== null && !Array.isArray(value);
+
+    // Call sites attach the ids the client navigates with inside a nested
+    // `metadata` object, while the client's notification targets look for
+    // those ids (proposalId, contractId, gigId, ...) at the TOP level of
+    // the stored record. Flattening here is what makes a notification open
+    // the record it is about, not just the page it belongs to.
+    const metadata: Record<string, unknown> = isPlainObject(nested)
+      ? { ...rest, ...nested }
+      : { ...rest };
 
     // Persist first so a client that immediately refreshes after the socket
     // event can always find the notification in GET /notifications.

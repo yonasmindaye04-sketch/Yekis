@@ -193,11 +193,19 @@ export interface ProposalInput {
   attachmentPaths?: string[];
 }
 
+export interface ProposalAttachmentMeta {
+  path: string;
+  fileName: string;
+  contentType: string;
+}
+
 export interface Proposal {
   id: string;
   jobId: string;
   freelancerId: string;
   attachmentPaths?: string[];
+  /** What the seller attached, with the display name of each file. */
+  attachments?: ProposalAttachmentMeta[];
   coverLetter: string;
   quotedAmountMinor: number;
   estimatedDays: number;
@@ -564,6 +572,10 @@ export interface Gig {
   status: string;
   autoAcceptOrders: boolean;
   maxRevisions: number;
+  /** Why staff did not approve the gig — shown to the seller. */
+  moderationNote?: string | null;
+  /** When staff last decided on this gig. */
+  moderatedAt?: string | null;
   viewCount: number;
   ratingAverage: number;
   ratingCount: number;
@@ -2536,10 +2548,13 @@ export class ApiClient {
     return this.request(`/api/v1/jobs/${jobId}/proposals`);
   }
 
-  async uploadProposalAttachment(jobId: string, file: File): Promise<{ path: string }> {
+  async uploadProposalAttachment(
+    jobId: string,
+    file: File,
+  ): Promise<ProposalAttachmentMeta & { sizeBytes?: number }> {
     const formData = new FormData();
     formData.append("file", file);
-    
+
     // We use native fetch here because this.request expects JSON body by default
     const headers: Record<string, string> = {};
     if (this.accessToken) headers["Authorization"] = `Bearer ${this.accessToken}`;
@@ -2549,15 +2564,55 @@ export class ApiClient {
       headers,
       body: formData,
     });
-    
+
     if (!res.ok) {
-      if (res.status === 503) {
-        return { path: `/uploads/${encodeURIComponent(file.name)}` };
-      }
+      // A failed upload must fail loudly. Returning a made-up path here used
+      // to let the proposal be submitted with an attachment that was never
+      // stored — the sender was told it worked, and nobody could ever open
+      // the file.
       const data = await res.json().catch(() => null);
-      throw new Error(data?.error || `Upload failed: ${res.status}`);
+      throw new Error(
+        data?.message ||
+          data?.error ||
+          `Upload failed (${res.status}). Your file was not attached — try again.`,
+      );
     }
     return res.json();
+  }
+
+  /**
+   * Opens one attachment of a proposal.
+   *
+   * The bucket is private, so the file is fetched through the API with the
+   * session token and handed to the browser as an object URL. The URL is
+   * revoked once the tab has it — a signed URL would expire on its own,
+   * but a blob URL should not outlive the click.
+   */
+  async openProposalAttachment(
+    proposalId: string,
+    attachmentIndex: number,
+  ): Promise<void> {
+    const headers: Record<string, string> = {};
+    if (this.accessToken) headers["Authorization"] = `Bearer ${this.accessToken}`;
+
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/jobs/proposals/${proposalId}/attachments/${attachmentIndex}`,
+      { headers },
+    );
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      throw new Error(data?.message || data?.error || "Attachment could not be opened.");
+    }
+
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const opened = window.open(url, "_blank", "noopener,noreferrer");
+    if (!opened) {
+      // Pop-up blocked: keep the object URL alive for the manual link the
+      // caller renders, otherwise the file is unrecoverable.
+      throw new Error("Your browser blocked the new tab. Allow pop-ups to open attachments.");
+    }
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
   async submitProposal(input: ProposalInput): Promise<{ id: string }> {

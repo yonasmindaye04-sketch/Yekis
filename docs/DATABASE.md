@@ -87,7 +87,7 @@ erDiagram
 | `ProfileReport` | Moderation flags against inappropriate profile content |
 | `ProfileView` | Analytical tracking of profile views |
 | `CounterOffer` | Counter-offer record from proposal negotiation |
-| `Gig` | Freelancer service package (Fiverr-style); owns `GigPackage` tiers, `GigOrder`s, and `GigReview`s; must pass staff moderation before status can reach `ACTIVE` |
+| `Gig` | Freelancer service package (Fiverr-style); owns `GigPackage` tiers, `GigOrder`s, and `GigReview`s; must pass staff moderation before status can reach `ACTIVE`. The staff decision is kept on the row: `moderationNote` (why a listing was not approved) and `moderatedAt` (when the decision was made), both nullable, so the seller can see the reason on their own gig card instead of having to chase staff for it |
 | `GigPackage` | Pricing tier under a gig (BASIC/STANDARD/PREMIUM); unique `(gigId, tier)` |
 | `GigOrder` | Client purchase of a package; reuses `EscrowState` + `totalChargeMinor`; revision loop counters; supports `DISPUTED` status |
 | `GigReview` | Client review of a completed order, with `categoryRatings` JSON (communication/quality/deadline/value) |
@@ -204,6 +204,7 @@ All monetary values are integers in minor units. For ETB, `100` represents ETB 1
 | `20261202140000_broadcast_channel_delivery` | Adds broadcast destinations: `sendToUsers` (default true), `channelTarget` (≤100), and the separate channel outcome (`channelStatus`, `channelMessageId`, `channelError`, `channelSentAt`) |
 | `20261202141000_broadcast_channel_message_id_text` | Stores `channelMessageId` as `VARCHAR(32)` rather than `BIGINT`; Telegram ids need no arithmetic and JSON serialisation must not meet a `BigInt` |
 | `20261202180000_broadcast_email_delivery` | Adds email as a broadcast destination: `sendToEmail`, `emailSubject`, the email counters/error/timestamp on `TelegramBroadcast`, `User.emailBroadcastOptOutAt`, and `BroadcastEmailDelivery` with its unique and status indexes |
+| `20261205162000_add_gig_moderation_decision` | Adds `Gig.moderationNote` (TEXT, nullable) and `Gig.moderatedAt` (TIMESTAMP(3), nullable) — the staff moderation decision, so the seller is told what was decided and why. Both columns are nullable: a gig that has not been moderated yet has no decision to show |
 | `20261202162000_add_conversation_type` | Adds `ConversationType` (`SUPPORT` \| `DIRECT`), `Conversation.type` (default `SUPPORT`), composite `(type, status)` / `(type, assignedStaffId)` indexes, and backfills existing 1-on-1 member chats (`assignedStaffId IS NULL`, `contactEmail IS NULL`, non-guest creator, `DIRECT_CONVERSATION_CREATED` audit or 2+ non-staff participants) to `'DIRECT'` |
 | `20261202170000_backfill_user_display_names` | Idempotently backfills `User."displayName"` from filled `firstName` / `lastName` on existing accounts where `displayName` is `NULL`, whitespace-only, or still holds `"Telegram Member"` |
 
