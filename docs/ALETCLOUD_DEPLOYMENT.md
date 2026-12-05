@@ -1,6 +1,6 @@
 # Deploying Yekis to AletCloud
 
-Last updated: 2026-11-12
+Last updated: 2026-12-05
 
 A runbook for hosting the platform on **AletCloud** — Ethiopia's first
 self-service sovereign cloud — for **testing purposes**. It describes what
@@ -643,7 +643,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `f5ba4f1`, aligned 2026-12-03) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `23530cd`, aligned 2026-12-05) |
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -749,6 +749,62 @@ What was verified against the live instance:
 - A termination signal stops the API gracefully
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
+
+### Telegram account linking, button ergonomics and broadcast email went live (2026-12-05)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `f5ba4f1`
+to `23530cd` (ten commits, no force-push) and the host rebuilt from it. The
+push to the connected branch started the build itself; no `redeployApp` was
+needed. `lastDeployedAt` moved from `2026-12-03T19:05:22Z` to
+`2026-12-05T11:22:16Z`.
+
+**What changed:** the broadcast module gained email delivery, reusable presets
+and a one-click unsubscribe (a new migration,
+`20261202180000_broadcast_email_delivery`); Telegram account linking now
+reaches the account the member is signed in to — the command argument is read
+as the **string** grammY stores, `/start lk_…` no longer provisions a bot
+shell, an unused shell is released while an account with activity is refused,
+and the dashboard reports `conflict` instead of timing out; the KYC admin
+console streams the real uploaded images and checks the card against the
+filled details; the product tour is a chat-bubble callout, the support chat,
+notification feed and filter tabs fit a phone, responses are compressed and
+the 2 MB poster is gone; and every workspace button shares one height, shape
+and radius per breakpoint, with 44px touch targets.
+
+**No database work beyond the broadcast migration:** the container found
+**49** migrations and applied them all.
+
+**Gates before the push** (on `23530cd`): doc-parity, lockfile parity and
+secret scan clean (1,197 tracked files); backend `tsc --noEmit`; unit suite
+**224/224** across 36 files; `pnpm --filter frontend build`. The DB-backed
+integration suite was **not** run locally (no Postgres or Redis in the
+development environment), so the new shell-release cases in
+`apps/backend/tests/account-linking-and-role.test.ts` still need a run against
+a database.
+
+**Verified against the live host** on `2026-12-05T11:22:16Z`:
+
+- `scripts/check-deployment.mjs` passes **11/11**.
+- The served CSS is `/assets/index-BRTy5sIk.css`, **byte-identical** to the
+  local build (matching SHA-256), so the stylesheet carries
+  `.linked-provider-row`, `.linked-accounts-card` and `.tx-amount-actions`.
+  The JavaScript is `/assets/index-o6UunYrn.js` (the host's build environment
+  changes that hash) and it carries the new conflict copy — "This Telegram
+  account is already linked to another Yekis account that has activity on it."
+- The runtime log shows the bundled Redis, **49** migrations found and
+  `All migrations have been successfully applied.`,
+  `🚀 API listening on port 8080 (staging)`, the database connected, the
+  object-store bucket ready and `🤖 Telegram bot started`.
+- `GET /api/v1/auth/verification/channels` answers `email.available: true`
+  (the Brevo transport is configured) and `phone.available: true`; and
+  `/api/v1/skills` returns rows from the managed PostgreSQL.
+- The daily audit purge still logs the documented
+  `purge_expired_audit_logs(bigint) does not exist` error (§7). It predates
+  this deploy, deletes no rows and remains the known issue recorded below.
+
+This runbook commit is documentation only. It stays on `main` and will ride
+the next deliberate deployment rather than being pushed to the connected
+branch, because any push there spends build minutes and rebuilds production.
 
 ### KYC queue routing and the landing overhaul went live (2026-12-03)
 
