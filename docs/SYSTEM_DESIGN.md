@@ -809,9 +809,10 @@ sequenceDiagram
     API->>Redis: SET tg_link:{sid} = { userId } EX 300
     API-->>UI: { sid, botUrl: https://t.me/<bot>?start=lk_{sid} }
     UI->>Bot: open the deep link (the member presses Start)
+    Note over Bot: The auth middleware does NOT provision an account<br/>for a /start lk_… command — the link names the account.
     Bot->>Redis: GET tg_link:{sid}
     Bot->>Bot: completeTelegramLink(sid, telegramUserId)
-    Note over Bot: Refuses when the Telegram id already belongs<br/>to ANOTHER account — two accounts are never merged.
+    Note over Bot: An UNUSED bot shell holding that Telegram id is<br/>released; an account with activity is refused —<br/>two accounts are never merged.
     Bot->>Redis: SET tg_link:{sid} = linked EX 120
     UI->>API: GET /api/v1/auth/telegram/link/{sid}/status (every 2s)
     API-->>UI: { status: "linked" }
@@ -820,6 +821,12 @@ sequenceDiagram
 ```
 
 Linking adds a **way in**; it never merges two accounts into one. The session id lives in Redis rather than in Prisma because it exists for minutes, is consumed once and is disposable — TTL is native to Redis and the row is worthless the moment the member either completes or walks away. The status endpoint answers `expired` to anybody but the member who started the link, so it cannot be used to fish for another member's session id.
+
+Three rules make the handshake reach the account the member actually wants:
+
+1. **The payload is a string.** grammY stores a command's argument in `ctx.match` as plain text (`ctx.match = txt.substring(cmd.length + 1).trimStart()`). Reading it as an array (`ctx.match[0]`) yields only the first character, so `/start lk_<sid>` looked like `"l"`, the link branch never ran, and the member got the generic welcome while the dashboard waited for a link that could never arrive. `readCommandPayload()` (`bot/utils/commandPayload.ts`) normalises both shapes.
+2. **No shell is provisioned for a link command.** The bot provisions an account the first time somebody opens it, and that shell owns the Telegram id — which would collide with the unique index on `User.telegramUserId` and fail the link. A `/start lk_…` command skips provisioning entirely, because the account is named by the Redis session.
+3. **An unused shell is released; a used account is not.** If the Telegram id belongs to another account, the link succeeds only when that account is provably an empty shell the bot auto-provisioned (no password, the synthetic `telegram+<id>@yekis.local` address, no KYC tier, and no jobs, proposals, contracts, messages, gigs or wallet balance). The shell's Telegram identity is released and its synthetic address is renamed so it cannot claim the identity again. Any account with activity is refused with `TELEGRAM_ALREADY_LINKED`, and the session row is marked `conflict` so the dashboard stops polling and says why.
 
 The provider list on the screen is a **registry**, not four hand-written rows: each provider declares the flow it uses to connect (`email_code`, `google_oauth`, `telegram_link`, or none). Adding a provider is one entry plus, at most, one new flow renderer — the row, the status pill, the busy state, the error copy and the accessibility wiring are shared.
 
@@ -864,7 +871,7 @@ Two things it deliberately does not do. It does not **move** anything: contracts
 | `POST` | `/api/v1/auth/email/verification/start` | Authenticated | Send a 6-digit code to the address already on the account, so the member can prove it from Settings |
 | `POST` | `/api/v1/auth/email/verification/check` | Authenticated | Redeem that code and stamp `emailVerified` / `emailVerifiedAt` |
 | `POST` | `/api/v1/auth/telegram/link/start` | Authenticated | Mint the one-time bot handshake and return the deep link that connects the Telegram chat |
-| `GET` | `/api/v1/auth/telegram/link/:sid/status` | Authenticated | Poll the handshake: `pending` → `linked` → `expired` |
+| `GET` | `/api/v1/auth/telegram/link/:sid/status` | Authenticated | Poll the handshake: `pending` → `linked` → `expired` \| `conflict` |
 
 * **Depends on:** `apps/backend/src/lib/prisma.ts`, `apps/backend/src/lib/audit.ts`, `apps/backend/src/config/env.ts`.
 * **Depended on by:** `apps/backend/src/middleware/auth.ts`, `apps/backend/src/modules/bot/bot.service.ts`.
@@ -2647,6 +2654,58 @@ moves forward to the newest brief. The dot therefore always means "not looked
 at yet" and never "something happened at some point" — which is the only way a
 signal survives. The count itself lives in the tab's accessible label
 (`aria-label` and `title`); the dot is only a dot.
+
+#### Button Ergonomics: One Shape per Row, a Fingertip Target on Touch
+
+Every row of controls in the browser platform is read as **one group**, so the
+controls in a row share a height, a type size and a shape. The sub-header
+action row (Quick Jump, Refresh, Browse services, Post a job) is the worked
+example: the text action used to keep the generic 36–44px height while the
+buttons beside it were 29–31px, and on a phone it was the only rectangular
+control between three 30px pills. The row now wears one metric per breakpoint
+(31px on a desktop, 30px on a phone) and one radius.
+
+A compact control is still a real target. Where the row is deliberately small,
+the **visual** stays small and the **hit area** grows: on a coarse pointer a
+transparent `::after` overlay extends the control to 44px without touching
+the controls 6px away beside it.
+
+```css
+@media (pointer: coarse) {
+  .sh-subnav-right .sh-btn,
+  .sh-subnav-right .sh-icon-only-btn,
+  .sh-subnav-right .sh-text-action {
+    position: relative;
+  }
+
+  .sh-subnav-right .sh-btn::after {
+    content: "";
+    position: absolute;
+    inset: -7px 0;   /* vertical only: the neighbours keep their own target */
+  }
+}
+```
+
+Anything that is **not** deliberately compact carries its own 44px minimum
+(`min-height: 44px`) on a touch screen — the wallet tabs, the conversation
+filters, the new-thread button, the contracts status tabs, the service card
+call-to-action, the account menu items and the side-drawer account chip.
+
+Two rules make that guarantee hold, and both were learned from defects:
+
+1. **The touch-target rule must come after the base rule.** A `min-height:
+   44px` block written *above* the `.tx-tab-btn` / `.sh-avatar-menu-item`
+   base rules was silently overwritten by them, so those controls were 40px
+   and 36px on a phone. The touch rule now sits after the rule it protects.
+2. **A more specific rule wins even when it is older.** `.sh-filter-card
+   .sh-seg-btn` (0,2,0) beat the generic `.sh-seg-btn` (0,1,0) touch rule,
+   which left the contracts status tabs at 38px. The specific rule now states
+   the 44px minimum itself.
+
+An icon-only control is never left unstyled: the wallet's top-up toggle
+(`.btn-icon`) had no rule at all and rendered as a bare 18px glyph with an
+18x18 hit area. It is a 44px square icon button that uses the same surface,
+radius and colour tokens as every other icon control in the app.
 
 #### Staff Dashboard (`StaffDashboard.tsx`)
 

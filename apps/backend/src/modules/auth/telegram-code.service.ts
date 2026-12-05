@@ -4,6 +4,7 @@ import { recordAuditEvent } from "../../lib/audit.js";
 import { createAuthTokens } from "./auth.service.js";
 import { prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
+import { isUniqueConstraintViolation } from "./identity.js";
 
 export class AuthError extends Error {
   constructor(message: string) {
@@ -288,12 +289,12 @@ export async function redeemWebLogin(sid: string, verifier: string) {
 
 const TG_LINK_TTL_SEC = 300; // 5 minutes from start to bot confirmation
 
-export type TgLinkStatus = "pending" | "linked" | "expired";
+export type TgLinkStatus = "pending" | "linked" | "expired" | "conflict";
 
 export class TelegramLinkError extends Error {}
 
 interface TgLinkRow {
-  status: "pending" | "linked";
+  status: "pending" | "linked" | "conflict";
   userId: string;
   /** Set the moment the bot confirms the linking. */
   telegramUserId?: string;
@@ -356,7 +357,118 @@ export async function getTelegramLinkStatus(
   if (parsed.status === "linked") {
     return { status: "linked", telegramUserId: parsed.telegramUserId };
   }
+  // The bot refused the link because the Telegram identity already belongs to
+  // an account with real activity. The dashboard must stop waiting and say
+  // so instead of timing out with a generic "not linked" message.
+  if (parsed.status === "conflict") return { status: "conflict" };
   return { status: "pending" };
+}
+
+/**
+ * A Telegram-federated account the bot auto-provisioned and that has never
+ * been used for anything.
+ *
+ * WHY THE TRANSFER EXISTS
+ * The bot provisions a Yekis account the first time somebody opens it, and
+ * that shell owns the Telegram id. A member who signed up on the web and then
+ * pressed “Connect Telegram” would therefore collide with their own shell:
+ * the link could never attach the Telegram identity to the account they are
+ * signed in to. The shell is released only when it is provably empty, so a
+ * real account is never merged away.
+ */
+type TelegramShell = {
+  id: string;
+  email: string;
+  passwordSetAt: Date | null;
+  isGuestContact: boolean;
+  cachedKycTier: string | null;
+};
+
+/**
+ * True when the account that currently owns the Telegram id is an unused
+ * shell: it was created by the Telegram federation flow (no platform password,
+ * the synthetic Telegram address, no KYC tier) and it has no marketplace
+ * activity of any kind.
+ *
+ * Anything else — a password account, an account with money, contracts,
+ * proposals, messages or KYC documents — is refused, because moving its
+ * Telegram identity to another account would be a silent merge.
+ */
+async function isReleasableTelegramShell(
+  account: TelegramShell,
+  telegramUserId: bigint,
+): Promise<boolean> {
+  if (account.isGuestContact) return false;
+  if (account.passwordSetAt !== null) return false;
+  if (account.cachedKycTier !== null) return false;
+  if (account.email !== `telegram+${telegramUserId}@yekis.local`) return false;
+
+  const [
+    jobs,
+    proposals,
+    contracts,
+    topUps,
+    payouts,
+    wallet,
+    kycDocuments,
+    gigs,
+    gigOrders,
+    chatMessages,
+    directMessages,
+  ] = await Promise.all([
+    prisma.job.count({ where: { clientId: account.id } }),
+    prisma.proposal.count({ where: { freelancerId: account.id } }),
+    prisma.contract.count({
+      where: { OR: [{ clientId: account.id }, { freelancerId: account.id }] },
+    }),
+    prisma.walletTopUp.count({ where: { userId: account.id } }),
+    prisma.payoutTransaction.count({ where: { userId: account.id } }),
+    prisma.wallet.findUnique({
+      where: { userId: account.id },
+      select: { balanceMinor: true },
+    }),
+    prisma.kycDocument.count({ where: { kycRecord: { userId: account.id } } }),
+    prisma.gig.count({ where: { freelancerId: account.id } }),
+    prisma.gigOrder.count({ where: { clientId: account.id } }),
+    prisma.chatMessage.count({ where: { senderId: account.id } }),
+    prisma.directMessage.count({ where: { senderId: account.id } }),
+  ]);
+
+  return (
+    jobs === 0 &&
+    proposals === 0 &&
+    contracts === 0 &&
+    topUps === 0 &&
+    payouts === 0 &&
+    (wallet?.balanceMinor ?? 0) === 0 &&
+    kycDocuments === 0 &&
+    gigs === 0 &&
+    gigOrders === 0 &&
+    chatMessages === 0 &&
+    directMessages === 0
+  );
+}
+
+/**
+ * Releases the Telegram identity from an unused shell.
+ *
+ * The synthetic address is renamed as well: it is the fallback key for
+ * accounts provisioned before `telegramUserId` was persisted, so leaving it in
+ * place would let the released shell claim the same Telegram identity again
+ * on the next `/start`.
+ */
+async function releaseTelegramShell(
+  accountId: string,
+  telegramUserId: bigint,
+): Promise<void> {
+  await prisma.user.update({
+    where: { id: accountId },
+    data: {
+      telegramUserId: null,
+      telegramChatId: null,
+      email: `telegram-released+${telegramUserId}@yekis.local`,
+    },
+  });
 }
 
 /**
@@ -379,17 +491,31 @@ export async function completeTelegramLink(params: {
     throw new TelegramLinkError("LINK_ALREADY_PROCESSED");
   }
 
-  // Reject if the Telegram id is already claimed by a DIFFERENT account — the
-  // linking must never silently merge two Yekis accounts together (the same
-  // constraint the existing /telegram/link POST enforces). Re-link on the same
-  // account is allowed and is explicitly part of how a member moves their
-  // chat to a new Telegram account.
+  // The Telegram id may already be claimed by a DIFFERENT account. The linking
+  // must never silently merge two Yekis accounts together (the same
+  // constraint the existing /telegram/link POST enforces) — unless the
+  // account holding it is an unused shell the bot auto-provisioned, which is
+  // released so the member can link the account they are signed in to.
   const existing = await prisma.user.findUnique({
     where: { telegramUserId: params.telegramUserId },
-    select: { id: true },
+    select: {
+      id: true,
+      email: true,
+      passwordSetAt: true,
+      isGuestContact: true,
+      cachedKycTier: true,
+    },
   });
   if (existing && existing.id !== parsed.userId) {
-    throw new TelegramLinkError("TELEGRAM_ALREADY_LINKED");
+    const releasable = await isReleasableTelegramShell(existing, params.telegramUserId);
+    if (!releasable) {
+      // Record the refusal so the dashboard stops polling and can explain
+      // what happened instead of timing out with a generic message.
+      parsed.status = "conflict";
+      await redis.set(key, JSON.stringify(parsed), "EX", 120);
+      throw new TelegramLinkError("TELEGRAM_ALREADY_LINKED");
+    }
+    await releaseTelegramShell(existing.id, params.telegramUserId);
   }
 
   // The Telegram id formats `tg_link:{sid}` against another holder of it: a
@@ -402,13 +528,24 @@ export async function completeTelegramLink(params: {
   // to read `linked` once, then self-evict.
   await redis.set(key, JSON.stringify(parsed), "EX", 120);
 
-  await prisma.user.update({
-    where: { id: parsed.userId },
-    data: {
-      telegramUserId: params.telegramUserId,
-      telegramChatId: params.telegramUserId.toString(),
-    },
-  });
+  try {
+    await prisma.user.update({
+      where: { id: parsed.userId },
+      data: {
+        telegramUserId: params.telegramUserId,
+        telegramChatId: params.telegramUserId.toString(),
+      },
+    });
+  } catch (err) {
+    if (isUniqueConstraintViolation(err)) {
+      // Another account claimed the id between the check above and this
+      // write. Report the conflict rather than a generic failure.
+      parsed.status = "conflict";
+      await redis.set(key, JSON.stringify(parsed), "EX", 120);
+      throw new TelegramLinkError("TELEGRAM_ALREADY_LINKED");
+    }
+    throw err;
+  }
 
   await recordAuditEvent({
     userId: parsed.userId,

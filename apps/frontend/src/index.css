@@ -1261,6 +1261,43 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
 .panel-heading h2, .content-toolbar h2 { font-size: 1.05rem; color: var(--color-text); }
 .panel-heading button { border: 0; background: transparent; color: var(--color-primary); font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: opacity .18s; }
 .panel-heading button:hover { opacity: .8; }
+
+/* The wallet's top-up toggle is an icon-only button, but `.btn-icon` had no
+   rule at all: it rendered as a bare 18px glyph with an 18x18 hit area beside
+   the panel heading. It is a square icon button now — the same surface, radius
+   and colour the rest of the app uses for an icon control — and its target
+   grows to 44px on a touch screen. */
+.panel-heading .btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--sh-radius-control, 8px);
+  background: var(--color-bg-elevated);
+  color: var(--color-primary);
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.panel-heading .btn-icon:hover {
+  background: var(--color-bg-subtle);
+  border-color: var(--color-primary);
+  opacity: 1;
+}
+
+@media (max-width: 1024px), (pointer: coarse) {
+  .panel-heading .btn-icon {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 .activity-row { display: flex; align-items: center; gap: 11px; padding: 14px 0; border-bottom: 1px solid var(--color-border); transition: background .15s; }
 .activity-row:hover { background: var(--color-bg-subtle); }
 .activity-row:last-child { border-bottom: 0; }
@@ -5301,6 +5338,15 @@ dialog.yk-confirm-native-dialog::backdrop {
   transform: scaleX(1);
 }
 
+/* The wallet tabs are a fingertip-sized target on a phone. The touch-target
+   block higher up in this file is written before the `.tx-tab-btn` base rule
+   and was therefore losing the cascade, which left the tabs 40px tall. */
+@media (max-width: 1024px), (pointer: coarse) {
+  .tx-tab-btn {
+    min-height: 44px;
+  }
+}
+
 .tx-table {
   display: grid;
   gap: 8px;
@@ -5411,6 +5457,16 @@ dialog.yk-confirm-native-dialog::backdrop {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+/* The amount and the row's actions travel together. On a phone the pair
+   becomes a full-width row of its own — the grid rule below can only reach a
+   DIRECT child of `.tx-row`, and this wrapper is that child. */
+.tx-amount-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
 }
 
 /* Detail Modal */
@@ -5865,6 +5921,13 @@ dialog.bw-checkout-dialog::backdrop {
     grid-template-columns: auto minmax(0, 1fr);
     gap: 10px 12px;
     padding: 12px;
+  }
+  .tx-amount-actions {
+    grid-column: 1 / -1;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
   }
   .tx-amount-col {
     grid-column: 1 / -1;

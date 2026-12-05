@@ -6,6 +6,7 @@ import { toTelegramBigInt } from "../../../lib/json.js";
 import { getBotTranslation } from "./i18n.middleware.js";
 import { resolveOrProvisionTelegramUser } from "../../auth/telegram.service.js";
 import { AccountLinkRequiredError } from "../../auth/identity.js";
+import { isTelegramLinkCommandText } from "../utils/commandPayload.js";
 
 function normalizeSupportedLanguage(code?: string | null): "en" | "am" | "om" | "ti" {
   const normalized = (code ?? "").trim().toLowerCase();
@@ -93,6 +94,19 @@ export async function authMiddleware(
   }
 
   if (!user) {
+    // A `/start lk_…` deep link names the account that is already signed in on
+    // the web, and the link handler binds the Telegram identity to THAT
+    // account. Provisioning a shell here would create a second account for the
+    // same Telegram identity and collide with the unique index on
+    // `User.telegramUserId` — the link would then fail with a constraint
+    // violation instead of linking anything.
+    if (isTelegramLinkCommandText(ctx.message?.text)) {
+      ctx.session.language = normalizeSupportedLanguage(from.language_code);
+      ctx.session.telegramUserId = telegramId;
+      ctx.session.telegramChatId = chatId;
+      return next();
+    }
+
     try {
       const provisioned = await resolveOrProvisionTelegramUser(
         {

@@ -22,6 +22,7 @@ import {
   safeWebUrl,
   safeUrlKeyboard,
 } from "../utils/deepLink.js";
+import { readCommandPayload } from "../utils/commandPayload.js";
 import {
   approveWebLogin,
   denyWebLogin,
@@ -43,7 +44,10 @@ export function registerCommands(bot: Bot<BotContext>) {
   // .userId is authoritative. We also mint a one-time code the member can use
   // to sign in on the web, because the browser cannot present this proof.
   bot.command("start", async (ctx) => {
-    const payload = ctx.match?.[0]?.trim();
+    // grammY exposes a command argument as a STRING on ctx.match. Reading it
+    // as an array took only the first character, so `/start lk_<sid>` never
+    // matched the link branch below and every member got the generic welcome.
+    const payload = readCommandPayload(ctx.match);
     const name = ctx.from?.first_name || ctx.t("start_greeting_fallback");
 
     // ── Settings → "Connect Telegram" deep-link ──────────────────────────
@@ -59,10 +63,25 @@ export function registerCommands(bot: Bot<BotContext>) {
         return;
       }
       try {
-        await completeTelegramLink({
+        const linked = await completeTelegramLink({
           sid,
           telegramUserId: BigInt(ctx.from.id),
         });
+        // The session was resolved BEFORE the link completed, so it may still
+        // point at the (now released) Telegram shell. Point it at the account
+        // the member actually linked, so the rest of this conversation runs
+        // against the right member and the right role.
+        ctx.session.userId = linked.userId;
+        const linkedUser = await prisma.user.findUnique({
+          where: { id: linked.userId },
+          select: { role: true, staffRole: true },
+        });
+        if (linkedUser) {
+          ctx.session.role = linkedUser.staffRole
+            ? "STAFF"
+            : (linkedUser.role as BotContext["session"]["role"]);
+          ctx.session.staffRole = linkedUser.staffRole ?? undefined;
+        }
         const kb = new InlineKeyboard();
         if (canLinkToWeb()) {
           kb.url(ctx.t("start_link_open_btn"), env.FRONTEND_URL ?? "").row();

@@ -159,6 +159,25 @@
   color: #ffffff;
 }
 
+/* The conversation column is operated with a thumb: the new-thread button was
+   31px tall, the filter tabs 28px, and the search-clear button was a bare
+   icon. Every one of them is a tap target now, and the filter strip keeps
+   its own segmented shape. */
+@media (max-width: 1024px), (pointer: coarse) {
+  .chat-btn-new,
+  .filter-tab {
+    min-height: 44px;
+  }
+
+  .chat-search-clear {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
 .chat-conversations-list {
   flex: 1;
   overflow-y: auto;

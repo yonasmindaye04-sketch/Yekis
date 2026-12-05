@@ -67,11 +67,15 @@ export function ContextualHelpTrigger({
     const next = computeOverlayPosition({
       anchorRect,
       overlaySize: {
-        width: popRect?.width && popRect.width > 0 ? popRect.width : 310,
+        // The popover's CSS width is `min(320px, 100vw - 24px)`; estimating
+        // anything narrower made the clamp land short of the real width.
+        width: popRect?.width && popRect.width > 0 ? popRect.width : 320,
         height: popRect?.height && popRect.height > 0 ? popRect.height : 210,
       },
       viewport: {
-        width: window.innerWidth,
+        // The client width is the area the member can actually see;
+        // `window.innerWidth` also counts the scrollbar gutter.
+        width: document.documentElement.clientWidth || window.innerWidth,
         height: window.innerHeight,
       },
       preferredPlacement: "bottom",

@@ -1567,7 +1567,7 @@ export class ApiClient {
   /** Polls the handshake started by `startTelegramLink`. */
   async getTelegramLinkStatus(
     sid: string,
-  ): Promise<{ status: "pending" | "linked" | "expired" }> {
+  ): Promise<{ status: "pending" | "linked" | "expired" | "conflict" }> {
     return this.request(
       `/api/v1/auth/telegram/link/${encodeURIComponent(sid)}/status`,
       { method: "GET" },

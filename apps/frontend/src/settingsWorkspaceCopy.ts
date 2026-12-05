@@ -95,6 +95,7 @@ export type SettingsWorkspaceCopy = {
     telegramConnectedSuccess: string;
     telegramDisconnectedSuccess: string;
     telegramNotConfigured: string;
+    telegramConflictDesc: string;
     sessionsTitle: string;
     sessionsDesc: string;
     revokeSessionsBtn: string;
@@ -333,6 +334,8 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
         "Telegram is disconnected. Your password still signs you in.",
       telegramNotConfigured:
         "Telegram sign-in is not configured on this deployment.",
+      telegramConflictDesc:
+        "This Telegram account is already linked to another Yekis account that has activity on it. Disconnect it there first, then connect it here.",
       sessionsTitle: "Active Sessions & Devices",
       sessionsDesc:
         "Sign out all other browser and Mini App sessions if you suspect unauthorized access.",
@@ -595,6 +598,8 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
         "Telegram ተቋርጧል። የይለፍ ቃልዎ አሁገው ይግባል።",
       telegramNotConfigured:
         "በዚህ አገልግሎት ላይ የTelegram መግቢያ አልተዋቀረም።",
+      telegramConflictDesc:
+        "ይህ የTelegram መለያ ከሌላ የYekis መለያ ጋር ተገናኝቷል። እዚያውን ከዚህ በዚህ ወዲያውኑ ያገናኝ።",
       sessionsTitle: "ንቁ ክፍለ ጊዜዎች እና መሣሪያዎች",
       sessionsDesc:
         "ያልተፈቀደ መዳረሻ ከጠረጠሩ ሁሉንም ሌሎች የአሳሽ እና የMini App ክፍለ ጊዜዎች ያስወጡ።",
@@ -859,6 +864,8 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
       telegramDisconnectedSuccess:
         "Telegram citeera. Jecha darbiin keessatti darbee.",
       telegramNotConfigured: "Seensi Telegram naannoo kanaatti hin qindaa'ine.",
+      telegramConflictDesc:
+        "Kani Telegram herrega biraa Yekis herrega biraa waliin qofa ta'e. Kana dursee funqifadhu, booda kanaatti fudhaadhu.",
       sessionsTitle: "Yeroowwan Seensaa Banaafi Meeshaalee",
       sessionsDesc:
         "Seensa hayyama hin qabne yoo shakkitan seensota browser fi Mini App biroo hunda cufaa.",
@@ -1124,6 +1131,8 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
         "Telegram ተቋርጧል። የይለፍ ቃልዎ አሁገው ይግባል።",
       telegramNotConfigured:
         "በዚህ አገልግሎት ላይ የTelegram መግቢያ አልተዋቀረም።",
+      telegramConflictDesc:
+        "ይህ የTelegram መለያ ከሌላ የYekis መለያ ጋር ተገናኝቷል። እዚያውን ከዚህ በዚህ ወዲያውኑ ያገናኝ።",
       sessionsTitle: "ንጡፋት ክፍለ ግዜታትን መሳርሒታትን",
       sessionsDesc:
         "ዘይተፈቕደ መእተዊ እንተጠርጢርኩም ኩሎም ካልኦት ክፍለ ግዜታት መርበብን Mini Appን ኣውጽኡ።",

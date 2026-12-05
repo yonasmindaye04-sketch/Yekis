@@ -1,13 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
-import { createApp } from "../src/app.js";
+import { buildApp } from "../src/app.js";
 import { prisma } from "../src/lib/prisma.js";
-import { hashPassword, signAccessToken } from "../src/modules/auth/auth.service.js";
+import { hashPassword } from "../src/lib/password.js";
+import { createAuthTokens } from "../src/modules/auth/auth.service.js";
 
-const app = createApp();
+// The app factory is `buildApp()` — this file still imported the old
+// `createApp` name, so the whole suite failed to load with
+// "createApp is not a function".
+const app = buildApp();
 
 describe("GET /api/v1/jobs/:jobId/proposals — freelancer review fields", () => {
   const stamp = Date.now();
+  const VERIFIED_AT = new Date();
   let clientId = "";
   let verifiedFreelancerId = "";
   let newFreelancerId = "";
@@ -20,17 +25,18 @@ describe("GET /api/v1/jobs/:jobId/proposals — freelancer review fields", () =>
       prisma.user.create({
         data: {
           email: `prop-review-client-${stamp}@test.et`,
+          phone: `+251911${String(100000 + (stamp % 1000))}`,
           passwordHash: pwHash,
           role: "CLIENT",
           displayName: "Client Reviewer",
-          emailVerified: true,
-          phoneVerified: true,
-          kyc: { create: { status: "VERIFIED", tier: "TIER_1" } },
+          emailVerifiedAt: VERIFIED_AT,
+          phoneVerifiedAt: VERIFIED_AT,
         },
       }),
       prisma.user.create({
         data: {
           email: `prop-review-fl1-${stamp}@test.et`,
+          phone: `+251912${String(100000 + (stamp % 1000))}`,
           passwordHash: pwHash,
           role: "FREELANCER",
           displayName: "Selam Tesfaye",
@@ -41,14 +47,14 @@ describe("GET /api/v1/jobs/:jobId/proposals — freelancer review fields", () =>
           ratingAverage: 4.8,
           ratingCount: 5,
           totalJobsCompleted: 7,
-          emailVerified: true,
-          phoneVerified: true,
-          kyc: { create: { status: "VERIFIED", tier: "TIER_2" } },
+          emailVerifiedAt: VERIFIED_AT,
+          phoneVerifiedAt: VERIFIED_AT,
         },
       }),
       prisma.user.create({
         data: {
           email: `prop-review-fl2-${stamp}@test.et`,
+          phone: `+251913${String(100000 + (stamp % 1000))}`,
           passwordHash: pwHash,
           role: "FREELANCER",
           firstName: "Dawit",
@@ -57,8 +63,8 @@ describe("GET /api/v1/jobs/:jobId/proposals — freelancer review fields", () =>
           ratingAverage: 0,
           ratingCount: 0,
           totalJobsCompleted: 0,
-          emailVerified: true,
-          phoneVerified: true,
+          emailVerifiedAt: VERIFIED_AT,
+          phoneVerifiedAt: VERIFIED_AT,
         },
       }),
     ]);
@@ -66,7 +72,25 @@ describe("GET /api/v1/jobs/:jobId/proposals — freelancer review fields", () =>
     clientId = client.id;
     verifiedFreelancerId = verifiedFl.id;
     newFreelancerId = newFl.id;
-    clientToken = signAccessToken(client.id, client.role, client.sessionVersion);
+
+    // The KYC record owns the foreign key, so it is created on its own
+    // rather than nested under the user.
+    await prisma.kycRecord.createMany({
+      data: [
+        { userId: client.id, status: "VERIFIED", tier: "TIER_1" },
+        { userId: verifiedFl.id, status: "VERIFIED", tier: "TIER_2" },
+      ],
+    });
+    const session = await createAuthTokens(
+      {
+        id: client.id,
+        role: client.role,
+        ucid: client.ucid,
+        sessionVersion: client.sessionVersion,
+      },
+      ["pwd"],
+    );
+    clientToken = session.accessToken;
 
     const job = await prisma.job.create({
       data: {
@@ -77,6 +101,7 @@ describe("GET /api/v1/jobs/:jobId/proposals — freelancer review fields", () =>
         category: "WEB_APP_DEVELOPMENT",
         budgetMinMinor: 500000,
         budgetMaxMinor: 900000,
+        proposedMilestones: [],
         deadline: new Date(Date.now() + 14 * 86400 * 1000),
         status: "OPEN",
       },

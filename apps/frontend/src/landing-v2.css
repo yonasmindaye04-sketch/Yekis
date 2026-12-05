@@ -4480,6 +4480,12 @@
   position: relative;
   aspect-ratio: 16 / 10.2;
   min-height: 290px;
+  /* `aspect-ratio` + `min-height` gives the frame a min-content WIDTH of
+     455px (290 x 16 / 10.2). As a grid item its automatic minimum size is
+     that width, so the track grew past the viewport and the card was cut off
+     on a phone. `min-width: 0` lets the frame shrink to the track it is
+     given; the art SVG is absolutely positioned and scales with the frame. */
+  min-width: 0;
   border-radius: 6px;
   overflow: hidden;
   background: #0a110b;
@@ -4937,6 +4943,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .yk-cs-studio .cs-service-item {
@@ -4974,6 +4981,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .yk-cs-studio .cs-fluted-card {
@@ -5459,6 +5467,14 @@
   .cs-findings-kpi-grid,
   .cs-toc-grid {
     grid-template-columns: 1fr;
+  }
+  /* The 16/10.2 ratio plus the 290px minimum height gave the art frame a
+     width of 455px, so on a phone it was cut off by the viewport. The frame
+     now fills the column it is given and keeps a fixed height; the artwork
+     inside is absolutely positioned and scales with the frame. */
+  .yk-cs-studio .cs-hero-art-frame {
+    aspect-ratio: auto;
+    min-height: 260px;
   }
   .yk-cs-studio .cs-work-item:nth-child(even) {
     margin-top: 0;
@@ -6244,6 +6260,7 @@
   gap: 28px;
   align-self: stretch;
   padding: 12px 0;
+  min-width: 0;
 }
 
 .yk-cs-studio .cs-scroll-step-indicator {
@@ -6303,6 +6320,9 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  /* The badge is a long one-liner; on a phone the row wraps instead of
+     pushing the badge past the right edge of the card. */
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -6401,7 +6421,10 @@
     padding: 64px 0;
   }
   .yk-cs-studio .cs-services-grid {
-    grid-template-columns: 1fr;
+    /* `1fr` floors the track at the items' min-content width, which is wider
+       than the column on a phone; `minmax(0, 1fr)` lets it shrink to the
+       column it is given. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
   .yk-cs-studio .cs-scroll-step-rail {

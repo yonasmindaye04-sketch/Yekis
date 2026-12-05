@@ -81,6 +81,25 @@ const messageUpdate = (text: string, id: number) =>
     },
   }) as any;
 
+/**
+ * A `/start <payload>` update.
+ *
+ * Telegram marks ONLY the command itself as the bot_command entity, so the
+ * entity length is 6 ("/start") and not the length of the whole text. An
+ * entity that covered the payload too would stop grammY from matching the
+ * command at all.
+ */
+const commandWithPayloadUpdate = (text: string, id: number, commandLength = 6) =>
+  ({
+    update_id: id,
+    message: {
+      ...base,
+      message_id: id,
+      text,
+      entities: [{ type: "bot_command", offset: 0, length: commandLength }],
+    },
+  }) as any;
+
 const callbackUpdate = (data: string, id: number, withChat = true) =>
   ({
     update_id: id,
@@ -237,6 +256,45 @@ describe("Telegram bot update handling", () => {
       await run(bot, messageUpdate(cmd, nextId()));
       expect(cap.errors.slice(before), `${cmd} threw`).toEqual([]);
     }
+  });
+
+  /**
+   * The settings → "Connect Telegram" deep link.
+   *
+   * The handler used to read the command argument as an array, so `/start
+   * lk_<sid>` was seen as the single character "l", the link branch never
+   * ran, and the member got the generic welcome while the dashboard waited
+   * for a link that could never arrive.
+   */
+  it("answers a settings link deep link with the link handler, not the welcome", async () => {
+    const bot = buildBot();
+    const cap = instrument(bot);
+
+    // A too-short session id: the handler must reject it as an invalid link
+    // request instead of falling through to the generic welcome.
+    await run(bot, commandWithPayloadUpdate("/start lk_short", nextId()));
+
+    expect(cap.errors).toEqual([]);
+    const replies = cap.replies.join(" ");
+    expect(replies).not.toContain("Welcome to Yekis Jobs");
+    expect(replies).toContain("This Telegram linking request is not valid");
+  });
+
+  it("carries the link payload through to the session lookup", async () => {
+    const bot = buildBot();
+    const cap = instrument(bot);
+
+    // A well-formed session id that was never minted: the payload reached
+    // the link handler, which looked it up and found nothing.
+    await run(
+      bot,
+      commandWithPayloadUpdate("/start lk_abcdefghijklmnopqrst", nextId()),
+    );
+
+    expect(cap.errors).toEqual([]);
+    const replies = cap.replies.join(" ");
+    expect(replies).not.toContain("Welcome to Yekis Jobs");
+    expect(replies).toContain("This Telegram linking request has expired");
   });
 
   it("sends the localized help text instead of the raw translation key", async () => {

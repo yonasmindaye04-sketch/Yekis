@@ -78,7 +78,10 @@ export function ProductTourOverlay() {
         height: overlayH,
       },
       viewport: {
-        width: window.innerWidth,
+        // The client width is the area the member can actually see;
+        // `window.innerWidth` also counts the scrollbar gutter, which let the
+        // tooltip hang past the right edge of a phone screen.
+        width: document.documentElement.clientWidth || window.innerWidth,
         height: window.innerHeight,
       },
       preferredPlacement: currentStep.placement ?? "auto",

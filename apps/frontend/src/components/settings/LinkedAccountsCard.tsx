@@ -16,6 +16,7 @@ import {
   renderGoogleIdentityButton,
   googleClientId,
 } from "../../lib/googleIdentity";
+import "./LinkedAccountsCard.css";
 
 /**
  * The Linked Accounts card.
@@ -322,6 +323,14 @@ export function LinkedAccountsCard({
           onError(s.telegramNotLinkedDesc);
           return;
         }
+        if (result.status === "conflict") {
+          // The bot refused because that Telegram identity already belongs to
+          // another Yekis account. Say so now instead of waiting for the
+          // poll to time out with a generic message.
+          setTelegramPending(false);
+          onError(s.telegramConflictDesc);
+          return;
+        }
       } catch {
         // A transient failure is not a verdict: keep polling until the
         // attempt budget runs out.
@@ -349,23 +358,7 @@ export function LinkedAccountsCard({
   }
 
   const renderStatusPill = (text: string, tone: "ok" | "warn" | "muted") => (
-    <span
-      style={{
-        fontSize: "0.72rem",
-        fontWeight: 700,
-        padding: "3px 9px",
-        borderRadius: 999,
-        border: "1px solid var(--color-border)",
-        color:
-          tone === "ok"
-            ? "var(--color-success-text, #15803d)"
-            : tone === "warn"
-              ? "var(--color-warning-text, #b45309)"
-              : "var(--color-text-secondary)",
-      }}
-    >
-      {text}
-    </span>
+    <span className={`linked-provider-status is-${tone}`}>{text}</span>
   );
 
   const providerRows: {
@@ -451,8 +444,11 @@ export function LinkedAccountsCard({
             title={s.linkGoogleBtn}
             style={{
               position: "relative",
-              width: 40,
-              height: 40,
+              /* 44px is the size Google's own "large circle" button uses, so
+                 the fallback and the real button are the same size, and it is
+                 a fingertip-sized target on a phone. */
+              width: 44,
+              height: 44,
               borderRadius: "50%",
               border: "1px solid var(--color-border)",
               background: "#ffffff",
@@ -528,65 +524,40 @@ export function LinkedAccountsCard({
   }
 
   return (
-    <div style={{ display: "grid", gap: 2 }}>
+    <div className="linked-accounts-card">
       {providerRows.map((row, index) => (
         <React.Fragment key={row.def.id}>
           <div
+            className="linked-provider-row"
             style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              padding: "12px 0",
               borderBottom:
                 index === providerRows.length - 1
                   ? "none"
                   : "1px solid var(--color-border)",
             }}
           >
-            <div
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 9,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                background: "var(--color-bg)",
-                color: "var(--color-text-secondary)",
-                flexShrink: 0,
-              }}
-            >
+            <div className="linked-provider-icon">
               {row.def.id === "google" ? <GoogleMark /> : <row.def.Icon size={16} />}
             </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: "0.9rem", fontWeight: 700 }}>{row.def.label}</div>
-              <div
-                style={{
-                  fontSize: "0.78rem",
-                  color: "var(--color-text-secondary)",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                }}
-              >
+            <div className="linked-provider-text">
+              <div className="linked-provider-label">{row.def.label}</div>
+              <div className="linked-provider-desc">
                 {row.def.id === "email" && identities.email
                   ? `${identities.email} — ${row.description}`
                   : row.description}
               </div>
             </div>
-            {renderStatusPill(row.status.text, row.status.tone)}
-            {row.action}
+            <div className="linked-provider-actions">
+              {renderStatusPill(row.status.text, row.status.tone)}
+              {row.action}
+            </div>
           </div>
 
           {row.def.id === "email" && emailPanelOpen && (
             <form
               onSubmit={handleVerifyEmail}
-              style={{
-                display: "grid",
-                gap: 8,
-                padding: "12px 0 16px",
-                borderBottom: "1px solid var(--color-border)",
-                maxWidth: 460,
-              }}
+              className="linked-accounts-panel"
+              style={{ maxWidth: 460 }}
             >
               <div style={{ fontSize: "0.85rem", fontWeight: 700 }}>{s.emailCodeTitle}</div>
               {/* The hint sits ABOVE the input so the mobile keyboard and the
@@ -620,20 +591,7 @@ export function LinkedAccountsCard({
                 aria-describedby={
                   emailCodeError ? "linked-email-code-error" : "linked-email-code-hint"
                 }
-                style={{
-                  width: 190,
-                  minHeight: 40,
-                  padding: "8px 12px",
-                  fontSize: "1rem",
-                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                  letterSpacing: "0.3em",
-                  borderRadius: 8,
-                  border: `1px solid ${
-                    emailCodeError ? "var(--color-error-border, #dc2626)" : "var(--color-border)"
-                  }`,
-                  background: "var(--color-bg)",
-                  color: "var(--color-text)",
-                }}
+                className="linked-accounts-code-input"
               />
               {emailCodeError && (
                 <p
@@ -649,7 +607,7 @@ export function LinkedAccountsCard({
                   {emailCodeError}
                 </p>
               )}
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <div className="linked-accounts-button-row">
                 <button
                   type="submit"
                   className="sh-btn sh-btn-primary"
@@ -686,26 +644,14 @@ export function LinkedAccountsCard({
           )}
 
           {row.def.id === "telegram" && telegramPending && (
-            <div
-              role="status"
-              aria-live="polite"
-              style={{
-                display: "grid",
-                gap: 8,
-                padding: "12px 0 16px",
-                borderBottom: "1px solid var(--color-border)",
-                fontSize: "0.8rem",
-                color: "var(--color-text-secondary)",
-              }}
-            >
+            <div role="status" aria-live="polite" className="linked-accounts-status">
               <span>{s.telegramWaitingDesc}</span>
               {telegramBotUrl && (
                 <a
                   href={telegramBotUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="sh-btn sh-btn-secondary"
-                  style={{ justifySelf: "start" }}
+                  className="sh-btn sh-btn-secondary linked-accounts-status-link"
                 >
                   {s.connectTelegramBtn}
                 </a>

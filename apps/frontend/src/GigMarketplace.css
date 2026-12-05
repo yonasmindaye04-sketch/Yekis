@@ -1560,6 +1560,13 @@
   .afro-breadcrumb-dropdown-trigger {
     min-height: 44px;
   }
+
+  /* "View Packages" is the way into a gig from its card, and it was a 19px
+     line of text with no padding. It is a button on a phone, so it carries a
+     fingertip-sized target. */
+  .afro-card-cta-link {
+    min-height: 44px;
+  }
 }
 
 

@@ -122,15 +122,23 @@ export function GlobalHelpMenu() {
     if (!triggerRef.current || typeof window === "undefined") return;
     const anchorRect = triggerRef.current.getBoundingClientRect();
     const menuRect = menuRef.current?.getBoundingClientRect();
+    // `window.innerWidth` includes the scrollbar gutter, so on a page that
+    // scrolls it is wider than the area the member can actually see. The
+    // panel was clamped against that wider box and hung a few pixels past
+    // the right edge of the screen. The client width is the real viewport.
+    const clientWidth = document.documentElement.clientWidth || window.innerWidth;
     setPos(
       computeOverlayPosition({
         anchorRect,
         overlaySize: {
-          width: menuRect?.width && menuRect.width > 0 ? menuRect.width : 310,
+          // The panel's CSS width is `min(320px, 100vw - 24px)`. Estimating
+          // anything narrower made the clamp land short of the panel's real
+          // width and let it hang over the edge.
+          width: menuRect?.width && menuRect.width > 0 ? menuRect.width : 320,
           height: menuRect?.height && menuRect.height > 0 ? menuRect.height : 290,
         },
         viewport: {
-          width: window.innerWidth,
+          width: clientWidth,
           height: window.innerHeight,
         },
         preferredPlacement: "bottom",

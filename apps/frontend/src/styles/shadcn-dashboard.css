@@ -4287,7 +4287,10 @@ dialog.sh-kanban-dialog::backdrop {
 
   .sh-filter-card .sh-seg-btn {
     scroll-snap-align: start;
-    min-height: 38px;
+    /* These tabs sit in a card that is often the only way to reach a status
+       on a phone, so they carry a fingertip-sized target. The generic
+       44px rule for `.sh-seg-btn` was losing to this more specific rule. */
+    min-height: 44px;
     padding: 6px 12px 10px;
     font-size: 0.8rem;
   }
@@ -4404,6 +4407,13 @@ dialog.sh-kanban-dialog::backdrop {
 
   .platform-shell.sh-shell .workspace-sidebar-foot .icon-btn {
     min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* The account chip and the sign-out button share one row. The chip was
+     34px (its avatar's height) while the button beside it was 44px, so the
+     two sat on different baselines. */
+  .platform-shell.sh-shell .workspace-sidebar-foot .user-chip-main {
     min-height: 44px;
   }
 
@@ -4549,6 +4559,15 @@ dialog.sh-kanban-dialog::backdrop {
     min-height: 36px;
     height: 36px;
     padding: 0 11px;
+    font-size: 0.78rem;
+  }
+
+  /* The text action sat in the same row but kept its own 44px touch height,
+     so it stood out of the row as a tall rectangle. It now matches the row,
+     and the coarse-pointer overlay gives it back its 44px target. */
+  .sh-subnav-right .sh-text-action {
+    min-height: 36px;
+    padding: 0 10px;
     font-size: 0.78rem;
   }
 
@@ -5043,6 +5062,22 @@ dialog.sh-kanban-dialog::backdrop {
     height: 24px;
   }
 
+  /* The sub-header action row carried three different heights: the icon-only
+     control was 29px, the buttons beside it were 31px, and the text action
+     kept the generic 36px height. Every control in the row now shares the
+     row's height, type size and radius, so the toolbar reads as one group
+     instead of three differently sized shapes. */
+  .sh-subnav-right .sh-icon-only-btn {
+    width: 31px;
+    height: 31px;
+  }
+
+  .sh-subnav-right .sh-text-action {
+    min-height: 31px;
+    padding: 0 10px;
+    font-size: 0.8rem;
+  }
+
   .sh-select {
     min-width: 104px;
     height: 31px;
@@ -5391,6 +5426,18 @@ dialog.sh-kanban-dialog::backdrop {
     border-radius: 999px;
   }
 
+  /* The row is a row of 30px pills on a phone. The text action kept the
+     generic 44px touch height and a rectangular radius, so it broke the row
+     in half: one tall rectangle between three compact pills. It now wears the
+     row's metrics, and the coarse-pointer overlay below keeps its hit area at
+     44px. */
+  .sh-subnav-right .sh-text-action {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 0.75rem;
+    border-radius: 999px;
+  }
+
   .sh-subnav-right .sh-btn > svg,
   .sh-subnav-right .sh-icon-only-btn > svg {
     width: 13px;
@@ -5400,19 +5447,6 @@ dialog.sh-kanban-dialog::backdrop {
   /* The visual shrinks but the touch target does not: on a coarse pointer a
      transparent overlay grows each pill back to 44px without overlapping the
      neighbours, which sit 6px apart on the row. */
-  @media (pointer: coarse) {
-    .sh-subnav-right .sh-btn,
-    .sh-subnav-right .sh-icon-only-btn {
-      position: relative;
-    }
-
-    .sh-subnav-right .sh-btn::after,
-    .sh-subnav-right .sh-icon-only-btn::after {
-      content: "";
-      position: absolute;
-      inset: -7px 0;
-    }
-  }
 
   /* Workspace-mode dropdown in the sub-header: 30px pill, label dropped so
   the row still fits beside Quick Jump, and a coarse-pointer overlay that
@@ -5516,6 +5550,27 @@ dialog.sh-kanban-dialog::backdrop {
   dialog.sh-confirm-dialog {
     margin: auto;
     max-height: 90dvh;
+  }
+}
+
+/* The sub-header row is compact by design: a 30px pill on a phone, a 31px
+   control on a desktop. A fingertip still needs 44px, so on a coarse pointer
+   a transparent overlay grows each control back to 44px. The overlay only
+   extends the control upwards and downwards, so the controls that sit 6px
+   apart in the row keep their own target. */
+@media (pointer: coarse) {
+  .sh-subnav-right .sh-btn,
+  .sh-subnav-right .sh-icon-only-btn,
+  .sh-subnav-right .sh-text-action {
+    position: relative;
+  }
+
+  .sh-subnav-right .sh-btn::after,
+  .sh-subnav-right .sh-icon-only-btn::after,
+  .sh-subnav-right .sh-text-action::after {
+    content: "";
+    position: absolute;
+    inset: -7px 0;
   }
 }
 
@@ -6554,6 +6609,16 @@ dialog.sh-confirm-dialog::backdrop {
 .sh-avatar-menu-item:hover,
 .sh-avatar-menu-item.active {
   background: var(--sh-surface-hover);
+}
+
+/* The account menu (My Profile, Identity verification, Settings, Sign out)
+   is opened from the top bar on a phone, so every item is a tap target. The
+   44px rule that sits higher in this file was overwritten by the base rule
+   above it, which is why the items were 36px tall. */
+@media (max-width: 768px), (pointer: coarse) {
+  .sh-avatar-menu-item {
+    min-height: 44px;
+  }
 }
 
 .sh-avatar-menu-divider {

@@ -191,7 +191,14 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  flex-shrink: 0;
+  /* The action group must be allowed to shrink. With `flex-shrink: 0` the two
+     buttons and the dismiss control kept their max-content width and pushed
+     past the right edge of the card on a phone — the dismiss button hung
+     outside the border. `min-width: 0` lets the group wrap its own children
+     onto a second line instead of overflowing the bar. */
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* ── Contextual Help (?) Trigger & Popover ────────────────────────────────── */

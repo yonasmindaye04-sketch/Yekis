@@ -1,0 +1,181 @@
+/* ==========================================================================
+   LinkedAccountsCard.css — the provider rows of the Linked Accounts card.
+
+   WHY THIS IS A CONTAINER QUERY AND NOT A MEDIA QUERY
+   The card is rendered in the settings workspace (one column on a phone, two
+   columns beside the account-type card on a desktop). A viewport media query
+   cannot know how wide the card actually is, so a card that happens to sit in
+   a narrow column on a wide screen was laid out as if it had the whole page.
+   The card therefore declares its own inline-size container and the rows
+   adapt to the space they really have.
+
+   THE BUG THIS FIXES
+   Each provider row used to be a single non-wrapping flex line: icon,
+   description, status pill and the action button. On a phone the action
+   button ("Waiting for Telegram…", "Unlink Google") pushed the row past the
+   viewport, the description was squeezed into a one-word column, and the whole
+   settings card scrolled sideways. The row is a grid now, and on a narrow
+   card the status and the action drop to their own line under the
+   description, so nothing is clipped and nothing overflows.
+   ========================================================================== */
+
+.linked-accounts-card {
+  container: linked-accounts / inline-size;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.linked-provider-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  /* `min-width: 0` lets the text column shrink instead of pushing the row
+     wider than the card. */
+  min-width: 0;
+  padding: 12px 0;
+}
+
+.linked-provider-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 9px;
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+.linked-provider-text {
+  min-inline-size: 0;
+}
+
+.linked-provider-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+.linked-provider-desc {
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  /* The description used to be clipped to one line with an ellipsis, which on
+     a phone read as "Not conn… — your Telegra…". It wraps instead. */
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.linked-provider-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.linked-provider-actions > * {
+  max-inline-size: 100%;
+}
+
+/* The status is bold text with a coloured border, never a low-opacity
+   background pill. */
+.linked-provider-status {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.linked-provider-status.is-ok {
+  color: var(--color-success-text, #15803d);
+}
+
+.linked-provider-status.is-warn {
+  color: var(--color-warning-text, #b45309);
+}
+
+/* The action buttons carry text next to an icon; they must never be the
+   element that widens the row. */
+.linked-provider-actions button,
+.linked-provider-actions a {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: normal;
+}
+
+/* Touch devices: the primary actions of a row are one tap target each. */
+@media (pointer: coarse) {
+  .linked-provider-actions button,
+  .linked-provider-actions a {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}
+
+/* A narrow card (a phone, or the card squeezed into a narrow column) puts the
+   status and the action under the description. */
+@container linked-accounts (max-width: 520px) {
+  .linked-provider-row {
+    grid-template-columns: 34px minmax(0, 1fr);
+    row-gap: 8px;
+  }
+
+  .linked-provider-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+
+.linked-accounts-panel {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0 16px;
+  border-bottom: 1px solid var(--color-border);
+  min-width: 0;
+}
+
+.linked-accounts-code-input {
+  inline-size: min(190px, 100%);
+  min-block-size: 40px;
+  padding: 8px 12px;
+  font-size: 1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.3em;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.linked-accounts-code-input[aria-invalid="true"] {
+  border-color: var(--color-error-border, #dc2626);
+}
+
+.linked-accounts-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.linked-accounts-status {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0 16px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  min-width: 0;
+}
+
+.linked-accounts-status-link {
+  justify-self: start;
+  max-inline-size: 100%;
+}

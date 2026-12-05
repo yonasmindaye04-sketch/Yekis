@@ -365,6 +365,29 @@ export async function authMiddleware(ctx: BotContext, next: () => Promise<void>)
 }
 ```
 
+#### 4.4.1 Two rules the account-linking handshake depends on
+
+The block above is the shape of the middleware; the implementation in
+`apps/backend/src/modules/bot/middleware/auth.middleware.ts` resolves the member
+by `telegramUserId` (with the synthetic `telegram+<id>@yekis.local` address as
+the legacy fallback) and **provisions an account on first contact**. Two rules
+keep the settings → "Connect Telegram" handshake working against that:
+
+1. **A `/start lk_…` command never provisions.** The deep link names the
+   account that is already signed in on the web (through the Redis session
+   `tg_link:{sid}`). A shell provisioned here would own the Telegram id and
+   collide with the unique index on `User.telegramUserId`, so the link would
+   fail for exactly the members who need it. The middleware recognises the
+   link command from the raw message text — grammY only sets `ctx.match` when
+   the command handler is reached — and passes it through unresolved.
+2. **The command argument is a string.** grammY assigns
+   `ctx.match = txt.substring(cmd.length + 1).trimStart()`, so `/start lk_<sid>`
+   arrives as the string `"lk_<sid>"`. Indexing it as an array
+   (`ctx.match[0]`) yields only the first character, and every deep-link branch
+   is skipped. `readCommandPayload()` in `bot/utils/commandPayload.ts`
+   normalises the string and regex-match shapes; the link handler and the
+   `web_auth` branch both use it.
+
 ### 4.5 Scene-Based Conversations (Grammy Conversations Plugin)
 
 ```typescript

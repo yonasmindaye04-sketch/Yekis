@@ -73,6 +73,7 @@ afterAll(async () => {
   await prisma.emailVerificationCode.deleteMany({
     where: { email: { in: emails.length ? emails : ["__none__"] } },
   });
+  await prisma.kycRecord.deleteMany({ where: { userId: { in: ids } } });
   await prisma.wallet.deleteMany({ where: { userId: { in: ids } } });
   await prisma.user.deleteMany({ where: { id: { in: ids } } });
 });
@@ -317,6 +318,104 @@ describe("Telegram account linking", () => {
     // "expired" rather than a 403: the endpoint must not confirm that
     // somebody else's session id exists.
     expect(peek.body.status).toBe("expired");
+  });
+
+  /**
+   * The bot provisions an account the first time somebody opens it, and that
+   * shell owns the Telegram id. A member who signed up on the web and then
+   * pressed "Connect Telegram" has to be able to attach their Telegram to the
+   * account they are signed in to — otherwise the link can never succeed for
+   * the people who need it most.
+   *
+   * The shell is released ONLY when it is provably empty. An account with
+   * activity is never taken over, because that would be a silent merge.
+   */
+  it("links the signed-in account to a Telegram identity held by an unused bot shell", async () => {
+    const owner = await makeUser("tg-shell-owner");
+    const ownerToken = await tokenFor(owner.id, "CLIENT");
+    const telegramId = BigInt(7200000000000000000 + (STAMP % 1000));
+
+    const shell = await prisma.user.create({
+      data: {
+        email: `telegram+${telegramId}@yekis.local`,
+        phone: uniquePhone(),
+        passwordHash: "not-a-real-hash",
+        role: "CLIENT",
+        telegramUserId: telegramId,
+        telegramChatId: telegramId.toString(),
+        kyc: { create: { tier: "TIER_1", status: "PENDING" } },
+        wallet: { create: { balanceMinor: 0 } },
+      } as never,
+    });
+    userIds.push(shell.id);
+
+    const start = await request(app)
+      .post("/api/v1/auth/telegram/link/start")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({});
+
+    const bound = await completeTelegramLink({
+      sid: start.body.sid,
+      telegramUserId: telegramId,
+    });
+    expect(bound.userId).toBe(owner.id);
+
+    const linked = await prisma.user.findUnique({
+      where: { id: owner.id },
+      select: { telegramUserId: true },
+    });
+    expect(linked?.telegramUserId?.toString()).toBe(telegramId.toString());
+
+    // The shell no longer owns the Telegram identity, and its synthetic
+    // address was renamed so it cannot claim the identity again on the next
+    // /start.
+    const released = await prisma.user.findUnique({
+      where: { id: shell.id },
+      select: { telegramUserId: true, email: true },
+    });
+    expect(released?.telegramUserId).toBeNull();
+    expect(released?.email).not.toBe(`telegram+${telegramId}@yekis.local`);
+  });
+
+  it("refuses to take a Telegram identity from an account that has activity on it", async () => {
+    const owner = await makeUser("tg-shell-busy-owner");
+    const ownerToken = await tokenFor(owner.id, "CLIENT");
+    const telegramId = BigInt(7300000000000000000 + (STAMP % 1000));
+
+    const shell = await prisma.user.create({
+      data: {
+        email: `telegram+${telegramId}@yekis.local`,
+        phone: uniquePhone(),
+        passwordHash: "not-a-real-hash",
+        role: "CLIENT",
+        telegramUserId: telegramId,
+        telegramChatId: telegramId.toString(),
+        kyc: { create: { tier: "TIER_1", status: "PENDING" } },
+        wallet: { create: { balanceMinor: 500 } },
+      } as never,
+    });
+    userIds.push(shell.id);
+
+    const start = await request(app)
+      .post("/api/v1/auth/telegram/link/start")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({});
+
+    await expect(
+      completeTelegramLink({ sid: start.body.sid, telegramUserId: telegramId }),
+    ).rejects.toThrow(/TELEGRAM_ALREADY_LINKED/);
+
+    // The dashboard is told why, so it stops waiting instead of timing out.
+    const status = await request(app)
+      .get(`/api/v1/auth/telegram/link/${start.body.sid}/status`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+    expect(status.body.status).toBe("conflict");
+
+    const untouched = await prisma.user.findUnique({
+      where: { id: shell.id },
+      select: { telegramUserId: true },
+    });
+    expect(untouched?.telegramUserId?.toString()).toBe(telegramId.toString());
   });
 
   it("refuses to bind a Telegram id that already belongs to another account", async () => {

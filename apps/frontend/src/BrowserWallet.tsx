@@ -2036,7 +2036,7 @@ export function BrowserWallet({
                     </div>
 
                     {/* Amount & Actions Column */}
-                    <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+                    <div className="tx-amount-actions">
                       <div className="tx-amount-col">
                         <strong className={`tx-amount ${isInflow ? "inflow" : "outflow"}`}>
                           {isInflow ? "+" : "-"} ETB {(item.netAmountMinor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
