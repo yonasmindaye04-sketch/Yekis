@@ -1,6 +1,6 @@
 # Deploying Yekis to AletCloud
 
-Last updated: 2026-12-05
+Last updated: 2026-12-07
 
 A runbook for hosting the platform on **AletCloud** — Ethiopia's first
 self-service sovereign cloud — for **testing purposes**. It describes what
@@ -643,7 +643,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `d954584`, aligned 2026-12-05) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `9558284`, aligned 2026-12-07) |
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -749,6 +749,80 @@ What was verified against the live instance:
 - A termination signal stops the API gracefully
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
+
+### The grounded assistant, web push and the pgvector index went live (2026-12-07)
+
+`main` was pushed from `771cb9e` to `9558284` (one release commit, 72 files)
+and the connected branch was fast-forwarded from `d954584` to the same commit,
+with no force-push. This push **did** start the build on its own;
+`lastDeployedAt` moved from `2026-12-05T18:00:43Z` to
+`2026-12-07T13:27:31Z`, so no `redeployApp` call was needed.
+
+**What changed:** Mini-Me's three endpoints now run on a real model when a
+provider is configured (Gemini, OpenAI-compatible gateways and NVIDIA NIM)
+over a checked-in knowledge base with citation checks and a deterministic
+fallback; browser Web Push with a VAPID-gated service worker, per-device
+subscriptions, an immediate push from the notification worker and a bounded
+unread digest; live profile/brief/message updates and one shared capsule
+control geometry. `docs/AI_AGENTS_PLAN.md`, `docs/AI_RETRIEVAL_PLAN.md` and the
+`Unreleased` changelog entries describe the details.
+
+**Database work:** two additive migrations,
+`20261206120000_add_web_push_notifications` (two `Notification` columns, the
+`PushSubscription` table and one index) and
+`20261206140000_pgvector_knowledge_index` (`KnowledgeDocument` and
+`KnowledgeChunk`). The container found **52** migrations and applied both. The
+vector column is **not** created by a migration: `ai:index` provisions
+`halfvec(2048)`, so the managed instance never needs the `vector` extension to
+boot, and no index has been built there yet.
+
+**Gates before the push** (on `9558284`): doc-parity, lockfile parity and
+secret scan clean (1,203 tracked files); backend `tsc --noEmit`; route audit
+(239 routes); unit suite **294/294** across 39 files; the DB-backed suite
+**998/998** across 103 files with `--no-file-parallelism`; `db:check-fresh`
+reports **"Schema matches: no difference"**; `pnpm --filter frontend build`;
+and `docker build -t yekis:check .` succeeds.
+
+**Environment added after the app was healthy** (`setAppEnv` merged into the
+existing 55 variables; all 55 survived, 62 now — see §4.4 for why the ordering
+matters):
+
+- `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` — a key pair
+  generated for this deployment with `web-push generate-vapid-keys`, so push
+  is no longer reported as unavailable.
+- `AI_PROVIDER=nvidia`, `AI_API_KEY`, `AI_MODEL=nvidia/nemotron-3.5-bolt-e4b`
+  and `AI_BASE_URL=https://integrate.api.nvidia.com/v1` — the same NIM model
+  the local evals used.
+- `AI_RETRIEVAL_MODE` was deliberately **not** set: it stays at the `lexical`
+  default, because no embedding index exists on the managed database. Turning
+  on `hybrid` without building one would only fall back to lexical per request.
+
+`restartApp` (no rebuild) applied the set; `lastDeployedAt`
+`2026-12-07T13:31:20Z`.
+
+**Verified against the live host** on `2026-12-07`:
+
+- `scripts/check-deployment.mjs` passes **11/11**.
+- The served CSS is `/assets/index-CHuxnglP.css`, **byte-identical** to the
+  local build; the JavaScript is `/assets/index-DCUUw3MZ.js` and contains
+  `PUSH_NOT_CONFIGURED`, `serviceWorker.register` and `sw.js`. `GET /sw.js`
+  answers **200** `application/javascript`, so the worker is served from the
+  root scope the registration expects.
+- `GET /api/v1/notifications/push/config` answers **401** unauthenticated
+  rather than **404**, so the four push routes are deployed and guarded.
+- The runtime log shows the bundled Redis, **52** migrations found with both
+  new ones applied, `All migrations have been successfully applied.`,
+  `🚀 API listening on port 8080 (staging)`, the database, the object-store
+  bucket and `🤖 Telegram bot started`, with no `level` 50 or 60 entries.
+- `/health` answers `200 {"status":"ok"}` after the restart.
+
+**Not verified here:** a signed-in browser registration and a live assistant
+answer. Both need an authenticated session and this workspace holds no
+account for the deployed database; the code paths are covered by the unit
+suite and the local NIM evals recorded in the changelog, but the deployment
+itself has not walked them. Someone with a test account should open Settings →
+notifications, enable push, and send one assistant message before this is
+called exercised end to end.
 
 ### Proposal attachments, gig moderation and the post-acceptance next step went live (2026-12-05, evening)
 
