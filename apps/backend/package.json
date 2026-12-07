@@ -23,6 +23,7 @@
     "ledger:repair-dev": "tsx scripts/repair-dev-ledger.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "db:prepare": "prisma migrate deploy && prisma generate",
     "db:check-fresh": "node ../../scripts/check-fresh-database.js",
     "prisma:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",

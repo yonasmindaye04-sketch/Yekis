@@ -1227,6 +1227,38 @@
 }
 
 .ops-root .card-pad { padding: 18px 20px; }
+
+/*
+   Skeleton shown while a console page fetches. Colors only change between
+   themes; the geometry is declared once here.
+*/
+.ops-root .ops-skeleton { display: grid; gap: 14px; }
+.ops-root .ops-skeleton-bar {
+  display: block;
+  border-radius: 6px;
+  background: var(--ops-border);
+  animation: ops-skeleton-pulse 1.4s ease-in-out infinite;
+}
+.ops-root .ops-skeleton-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.ops-root .ops-skeleton-tile {
+  min-height: 72px;
+  border-radius: var(--ops-radius);
+  background: var(--ops-border);
+  animation: ops-skeleton-pulse 1.4s ease-in-out infinite;
+}
+@keyframes ops-skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ops-root .ops-skeleton-bar,
+  .ops-root .ops-skeleton-tile { animation: none; }
+}
 .ops-root .empty { padding: 40px 20px; text-align: center; color: var(--ops-text-3); font-size: 13px; font-weight: 600; }
 .ops-root .empty p { margin-top: 10px; }
 .ops-root .eyebrow { display: block; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ops-text-3); margin-bottom: 4px; }
@@ -3160,7 +3192,18 @@
     font-weight: 700;
     cursor: pointer;
   }
-  .ops-root .ops-bottom-nav-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  /* The label under a 18px icon was 11px with default line-height (~13px),
+     so the whole tab stood only ~24px tall and the text was clipped on the
+     row below. Pin the label to a readable size and let it wrap once. */
+  .ops-root .ops-bottom-nav-item span {
+    font-size: 12px;
+    line-height: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+    display: block;
+  }
   .ops-root .ops-bottom-nav-item.active { background: var(--ops-primary-soft); color: var(--ops-primary); }
   .ops-root .toast { bottom: calc(76px + env(safe-area-inset-bottom)); right: 16px; left: 16px; max-width: none; }
 }

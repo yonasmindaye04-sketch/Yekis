@@ -2945,11 +2945,18 @@ export function DisputesWorkspace() {
                     {dispute.contract?.job.title ?? "Contract dispute"}
                   </h3>
                   <p className="sh-card-desc">{dispute.description}</p>
+                  {/* Joined parts: a missing milestone used to leave a bare
+                      "Category · " with the separator dangling at the end. */}
                   <small className="sh-cell-meta" style={{ marginTop: 4 }}>
-                    {label(dispute.category)} · {dispute.milestone?.title}
-                    {dispute.milestone?.amountMinor
-                      ? ` · ${money(dispute.milestone.amountMinor)}`
-                      : ""}
+                    {[
+                      label(dispute.category),
+                      dispute.milestone?.title,
+                      dispute.milestone?.amountMinor
+                        ? money(dispute.milestone.amountMinor)
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </small>
                 </div>
                 <Gavel size={20} className="sh-text-muted" />

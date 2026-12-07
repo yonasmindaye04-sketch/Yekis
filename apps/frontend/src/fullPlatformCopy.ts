@@ -102,6 +102,7 @@ export type FullPlatformCopy = {
   hidePassword: string;
   showPassword: string;
   agreePrefix: string;
+  termsRequiredHint: string;
   termsLink: string;
   andSeparator: string;
   privacyLink: string;
@@ -253,6 +254,8 @@ export const FULL_PLATFORM_COPY: Record<Language, FullPlatformCopy> = {
     hidePassword: "Hide password",
     showPassword: "Show password",
     agreePrefix: "I agree to the ",
+    termsRequiredHint:
+      "Tick the box to accept the Terms and Privacy Policy before creating an account.",
     termsLink: "Terms",
     andSeparator: " & ",
     privacyLink: "Privacy Policy",
@@ -438,6 +441,7 @@ export const FULL_PLATFORM_COPY: Record<Language, FullPlatformCopy> = {
     hidePassword: "የይለፍ ቃል ደብቅ",
     showPassword: "የይለፍ ቃል አሳይ",
     agreePrefix: "በ",
+    termsRequiredHint: "መዝገብ ከመፍጠሩ በፊት ውሉንና የግላዊነት መመሪያውን ለመቀበል ሳጥኑን ያመልክቱ።",
     termsLink: "ውሎች",
     andSeparator: " እና ",
     privacyLink: "የግላዊነት ፖሊሲ",
@@ -619,6 +623,8 @@ export const FULL_PLATFORM_COPY: Record<Language, FullPlatformCopy> = {
     hidePassword: "Jecha icciitii dhoksi",
     showPassword: "Jecha icciitii mul'isi",
     agreePrefix: "Ani ",
+    termsRequiredHint:
+      "Herrega uumuu keessatti waliigaltee fi immaammata dhuunfaa fudhachuuf saanduqa mallattoo godhi.",
     termsLink: "Waliigaltee",
     andSeparator: " fi ",
     privacyLink: "Imaammata Icciitii",
@@ -799,6 +805,8 @@ export const FULL_PLATFORM_COPY: Record<Language, FullPlatformCopy> = {
     hidePassword: "መሕለፊ ቃል ሕባእ",
     showPassword: "መሕለፊ ቃል ኣርኢ",
     agreePrefix: "ኣብ ",
+    termsRequiredHint:
+      "ሒሳብ ከምትኸፍት ብድሕሪኡ ውዕልን ፖሊሲ ብሕትውናን ንምቕባል ሳጹን ምልክት ግበር።",
     termsLink: "ውዕላት",
     andSeparator: " ከምኡ'ውን ",
     privacyLink: "ፖሊሲ ብሕትውና",

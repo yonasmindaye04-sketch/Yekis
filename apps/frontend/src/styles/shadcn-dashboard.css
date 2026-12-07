@@ -562,17 +562,38 @@
 }
 
 /* ── Profile completion dialog ──────────────────────────────────────────── */
-.sh-modal-backdrop {
+/*
+  A native modal `<dialog>`: the browser paints it in the top layer and
+  returns focus to the invoker on close. `margin: 0` and `inset: 0` put it
+  where the old hand-built overlay was; the default UA `max-width/max-height`
+  and centring are overridden so the panel keeps its own sizing below.
+*/
+.sh-modal-backdrop[open] {
   position: fixed;
   inset: 0;
   z-index: 160;
-  background: rgba(9, 13, 18, 0.58);
-  backdrop-filter: blur(3px);
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  width: auto;
+  height: auto;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px 16px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  background: transparent;
+}
+
+/* The dimmed layer behind the panel now comes from the platform backdrop. */
+.sh-modal-backdrop::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(9, 13, 18, 0.58);
+  backdrop-filter: blur(3px);
 }
 
 .sh-profile-completion-dialog {
@@ -1231,7 +1252,7 @@
 }
 
 @media (max-width: 860px) {
-  .sh-modal-backdrop {
+  .sh-modal-backdrop[open] {
     padding: 0;
     align-items: flex-end;
   }

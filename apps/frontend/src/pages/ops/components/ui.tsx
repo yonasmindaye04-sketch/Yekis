@@ -654,12 +654,37 @@ export function ErrorBox({ error, reload }: { error: string; reload: () => void 
   );
 }
 
-export function LoadingBox() {
+/**
+ * Placeholder while a console page fetches.
+ *
+ * It used to be a single "loading…" pill in a 48px card, so a slow database
+ * showed a nearly empty page that looked broken. The skeleton keeps the same
+ * card padding and paints the shape the page is about to fill, and
+ * `aria-busy`/`role="status"` plus a real sentence tell assistive tech and
+ * slow-connection readers what is happening.
+ */
+export function LoadingBox({ label = "Loading…" }: { label?: string }) {
   return (
-    <Card className="card" style={{ padding: 48, textAlign: "center" }}>
-      <span className="pill p-sky">
-        <span className="pdot" />
-        <Clock size={13} /> loading…
+    <Card
+      className="card"
+      style={{ padding: 24 }}
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <div className="ops-skeleton" aria-hidden="true">
+        <div className="ops-skeleton-bar" style={{ width: "38%", height: 14 }} />
+        <div className="ops-skeleton-grid">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="ops-skeleton-tile" />
+          ))}
+        </div>
+        <div className="ops-skeleton-bar" style={{ width: "72%", height: 10 }} />
+        <div className="ops-skeleton-bar" style={{ width: "54%", height: 10 }} />
+      </div>
+      <span className="flex items-center gap-2 mt-3 text-xs text-muted-foreground">
+        <Clock size={13} className="mr-2" aria-hidden="true" />
+        {label}
       </span>
     </Card>
   );

@@ -1067,12 +1067,12 @@ the client with no contract and no way forward.
 | Method | Path | Auth / Permission | Purpose |
 |---|---|---|---|
 | `GET` | `/api/v1/jobs` | Public / Authed | Search and list open jobs with category, budget, and pagination filters |
-| `GET` | `/api/v1/jobs/my` | Authenticated (Client) | List all jobs posted by the authenticated client |
+| `GET` | `/api/v1/jobs/mine` | Authenticated (Client) | List all jobs posted by the authenticated client |
 | `POST` | `/api/v1/jobs` | Authenticated (`CLIENT` / `BOTH`, Tier 1) | Create and publish a new job brief with proposed milestones |
 | `GET` | `/api/v1/jobs/:id` | Authenticated | Retrieve full job details, screening questions, and proposal counts |
 | `POST` | `/api/v1/jobs/:id/proposals` | Authenticated (`FREELANCER`, Tier 1) | Submit a bid proposal with quoted price and milestone breakdown |
 | `GET` | `/api/v1/jobs/:id/proposals` | Authenticated (Job Client Only) | List all proposals submitted to a specific job (with attachment metadata) |
-| `GET` | `/api/v1/jobs/proposals/my` | Authenticated (Freelancer) | List all proposals submitted by the current freelancer (with attachment metadata) |
+| `GET` | `/api/v1/jobs/proposals/mine` | Authenticated (Freelancer) | List all proposals submitted by the current freelancer (with attachment metadata) |
 | `POST` | `/api/v1/jobs/:id/proposals/upload` | Authenticated (`FREELANCER`) | Upload a proposal attachment; returns the storage path and the file metadata |
 | `GET` | `/api/v1/jobs/proposals/:id/attachments/:index` | Authenticated (the proposal's freelancer or the job's client) | Stream one proposal attachment through the API |
 | `POST` | `/api/v1/jobs/proposals/:id/decision` | Authenticated (Job Client Only) | Shortlist, reject, or atomically accept a proposal |

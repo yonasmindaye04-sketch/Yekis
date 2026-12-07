@@ -31,6 +31,13 @@ import {
   type ContractsTabKey,
   type JobsTabKey,
 } from "./navigation/workspaceNavigation";
+import {
+  currentHashPathname,
+  isPasswordResetLocation,
+  readPasswordResetToken,
+  resolveWorkspaceRoute,
+  workspacePathForRoute,
+} from "./navigation/workspaceRoutes";
 import { LandingPageV2 as LandingPage } from "./LandingPageV2";
 import { ChatWorkspace } from "./ChatWorkspace";
 import { OpsConsole } from "./pages/ops/OpsConsole";
@@ -630,8 +637,21 @@ function FullPlatformAppInner() {
   } = useShadcnLayout();
   const hashLocation = useLocation();
   const hashNavigate = useNavigate();
-  const [authMode, setAuthMode] = useState<AuthMode>("login");
-  const [showLanding, setShowLanding] = useState(true);
+  const [authMode, setAuthMode] = useState<AuthMode>(() =>
+    isPasswordResetLocation() ? "reset-password" : "login",
+  );
+  const [showLanding, setShowLanding] = useState<boolean>(() => {
+    if (isPasswordResetLocation()) return false;
+    // A workspace URL is a signed-in destination, not the marketing site: show
+    // the auth panel while the restored session is checked instead of
+    // flashing the landing page first.
+    return !resolveWorkspaceRoute(currentHashPathname());
+  });
+  /** False while a stored session is being restored; gates the first paint. */
+  const [authReady, setAuthReady] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    return !window.localStorage.getItem("yekis-api-token");
+  });
   const [user, setUser] = useState<MeResponse | null>(null);
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("+251");
@@ -641,8 +661,19 @@ function FullPlatformAppInner() {
    RegisterInput and treats it as a client and a freelancer. */
   const [role, setRole] = useState<"CLIENT" | "FREELANCER" | "BOTH">("CLIENT");
   const [dateOfBirth, setDateOfBirth] = useState("2000-01-01");
-  const [resetToken, setResetToken] = useState("");
+  const [resetToken, setResetToken] = useState(() => readPasswordResetToken() ?? "");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  /**
+   * The reset form's own state machine, kept apart from the generic `error`
+   * banner: a dead link is not a validation failure, and a mismatch must be
+   * announced while it is typed, not after a round trip.
+   */
+  const [resetView, setResetView] = useState<
+    "form" | "missing-token" | "invalid-token" | "success"
+  >(() => (readPasswordResetToken() ? "form" : "missing-token"));
   const [termsAccepted, setTermsAccepted] = useState(false);
+  /** Set once submit is pressed without the terms tick, so the reason shows. */
+  const [termsHintVisible, setTermsHintVisible] = useState(false);
   /**
    * The onboarding OTP step. `null` means the details form is showing; a
    * channel means the code-entry step has taken over the panel.
@@ -710,9 +741,22 @@ function FullPlatformAppInner() {
   // and actionable, instead of vanishing.
   const [jobError, setJobError] = useState("");
   const [jobErrorNextAction, setJobErrorNextAction] = useState<string | null>(null);
-  const [view, setView] = useState<View>("overview");
-  const [jobsTab, setJobsTab] = useState<JobsTabKey>("jobs");
-  const [contractsTab, setContractsTab] = useState<ContractsTabKey>("overview");
+  /**
+   * The URL is the source of truth for the workspace shell.
+   *
+   * `navigateToView` writes the hash and sets this together, so the view is
+   * never derived from a second, shadow history entry: two writers racing on
+   * replaceState is what made reloads lose the view and the address bar
+   * disagree with the screen.
+   */
+  const initialWorkspaceRoute = resolveWorkspaceRoute(currentHashPathname());
+  const [view, setView] = useState<View>(initialWorkspaceRoute?.view ?? "overview");
+  const [jobsTab, setJobsTab] = useState<JobsTabKey>(
+    initialWorkspaceRoute?.jobsTab ?? "jobs",
+  );
+  const [contractsTab, setContractsTab] = useState<ContractsTabKey>(
+    initialWorkspaceRoute?.contractsTab ?? "overview",
+  );
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const avatarMenuRef = useRef<HTMLDivElement | null>(null);
   /**
@@ -737,92 +781,58 @@ function FullPlatformAppInner() {
     null,
   );
 
-  // Navigation history tracking for the universal back button
-  interface ViewHistoryEntry {
-    view: View;
-    viewUserId: string | null;
-  }
-  const [viewHistory, setViewHistory] = useState<ViewHistoryEntry[]>([]);
-  const isBackNavRef = useRef(false);
-  const prevViewRef = useRef<ViewHistoryEntry>({ view: "overview", viewUserId: null });
+  /**
+   * Navigation is URL-first.
+   *
+   * The hash route is the single source of truth: whatever sets the view also
+   * writes the canonical /app/... URL, and browser Back/Forward (or a pasted,
+   * refreshed link) flows back through HashRouter into the view state. The
+   * previous parallel { yekisView } history entries fought the hash router —
+   * two writers racing on replaceState — which is why a reload always lost
+   * the view and the address bar never matched the screen.
+   */
+  const workspacePath = user
+    ? workspacePathForRoute(view, jobsTab, contractsTab)
+    : "/";
 
+  // view -> URL
   useEffect(() => {
-    if (isBackNavRef.current) {
-      isBackNavRef.current = false;
-      prevViewRef.current = { view, viewUserId };
-      return;
-    }
-    const prev = prevViewRef.current;
-    if (prev.view !== view || prev.viewUserId !== viewUserId) {
-      setViewHistory((h) => [...h, prev]);
-      prevViewRef.current = { view, viewUserId };
-      if (typeof window !== "undefined") {
-        try {
-          window.history.pushState(
-            { yekisView: view, viewUserId },
-            "",
-            window.location.pathname,
-          );
-        } catch {
-          // ignore history push errors
-        }
-      }
-    }
-  }, [view, viewUserId]);
+    if (!user) return;
+    const target = workspacePathForRoute(view, jobsTab, contractsTab);
+    if (hashLocation.pathname === target) return;
+    // The URL the person arrived on is the one they should be able to go back
+    // to, so the first alignment replaces instead of stacking an entry.
+    const arrivedOnWorkspaceRoute = Boolean(
+      typeof window !== "undefined" &&
+        resolveWorkspaceRoute(currentHashPathname()),
+    );
+    hashNavigate(target, { replace: arrivedOnWorkspaceRoute, state: hashLocation.state });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, view, jobsTab, contractsTab, hashLocation.pathname, hashNavigate]);
 
+  // URL -> view (Back/Forward, pasted or refreshed links)
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const handlePopState = (e: PopStateEvent) => {
-      if (e.state && e.state.yekisView) {
-        isBackNavRef.current = true;
-        setView(e.state.yekisView as View);
-        setViewUserId(e.state.viewUserId ?? null);
-        setViewHistory((h) => (h.length > 0 ? h.slice(0, -1) : []));
-      }
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
+    if (!user) return;
+    const route = resolveWorkspaceRoute(hashLocation.pathname);
+    if (!route) return;
+    if (route.view !== view) setView(route.view);
+    if (route.jobsTab && route.jobsTab !== jobsTab) setJobsTab(route.jobsTab);
+    if (route.contractsTab && route.contractsTab !== contractsTab) {
+      setContractsTab(route.contractsTab);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hashLocation.pathname, hashLocation.key, user?.id]);
 
   const handleUniversalBack = useCallback(() => {
-    if (viewHistory.length > 0) {
-      const previous = viewHistory[viewHistory.length - 1];
-      setViewHistory((h) => h.slice(0, -1));
-      isBackNavRef.current = true;
-      prevViewRef.current = previous;
-      setViewUserId(previous.viewUserId);
-      setView(previous.view);
-      if (typeof window !== "undefined") {
-        try {
-          window.history.replaceState(
-            { yekisView: previous.view, viewUserId: previous.viewUserId },
-            "",
-            window.location.pathname,
-          );
-        } catch {
-          // ignore
-        }
-      }
-    } else if (view !== "overview") {
-      isBackNavRef.current = true;
-      prevViewRef.current = { view: "overview", viewUserId: null };
+    if (workspacePath !== "/app/overview") {
+      navigateToViewRef.current("overview");
       setViewUserId(null);
-      setView("overview");
-      if (typeof window !== "undefined") {
-        try {
-          window.history.replaceState(
-            { yekisView: "overview", viewUserId: null },
-            "",
-            window.location.pathname,
-          );
-        } catch {
-          // ignore
-        }
-      }
-    } else {
-      window.history.back();
+      return;
     }
-  }, [viewHistory, view]);
+    // Already home: hand Back to the browser, which leaves the workspace for
+    // whatever page came before it.
+    hashNavigate(-1);
+  }, [hashNavigate, workspacePath]);
   const [focusContractId, setFocusContractId] = useState<string | null>(null);
   const [focusChatConversationId, setFocusChatConversationId] = useState<string | null>(null);
   const [marketingPage, setMarketingPage] = useState<MarketingPage>(
@@ -976,6 +986,13 @@ function FullPlatformAppInner() {
     setView(resolved.view);
   };
 
+  // The back handler is declared before `navigateToView`; this ref keeps the
+  // two from depending on declaration order.
+  const navigateToViewRef = useRef(navigateToView);
+  useEffect(() => {
+    navigateToViewRef.current = navigateToView;
+  });
+
   /**
    * True when the profile on screen is the signed-in person's own.
    *
@@ -1026,24 +1043,33 @@ function FullPlatformAppInner() {
         })
         .catch(() => {
           api.clearToken();
-        });
+          setShowLanding(true);
+        })
+        .finally(() => setAuthReady(true));
+    } else {
+      setAuthReady(true);
     }
 
-    // Deep link from the password-reset email: /reset-password?token=...
-    // Land the user directly on the reset form with the token prefilled.
+    // Password-reset links arrive in two shapes: the email template uses
+    // /reset-password?token=..., while earlier emails and Telegram messages
+    // used #/reset-password?token=... . Both have to open the reset form.
     //
     // The token is scrubbed out of the address bar immediately afterwards. A
     // reset token sitting in the URL leaks through the history entry, through
     // the Referer header of any third-party request the page makes (the page
     // loads telegram.org/js/telegram-web-app.js), and through any screenshot
     // or support ticket that includes the URL.
-    if (window.location.pathname === "/reset-password") {
-      const urlToken = new URLSearchParams(window.location.search).get("token");
+    if (isPasswordResetLocation()) {
+      const urlToken = readPasswordResetToken();
+      setShowLanding(false);
+      setAuthMode("reset-password");
       if (urlToken) {
         setResetToken(urlToken);
-        setAuthMode("reset-password");
-        setShowLanding(false);
-        window.history.replaceState(null, "", "/reset-password");
+        if (window.location.pathname === "/reset-password") {
+          window.history.replaceState(null, "", "/reset-password");
+        } else {
+          hashNavigate("/reset-password", { replace: true });
+        }
       }
     }
 
@@ -1095,6 +1121,15 @@ function FullPlatformAppInner() {
       setMarketingPage(resolved);
     }
   }, [user, showLanding, hashLocation.pathname, hashLocation.key, marketingPage]);
+
+  // A workspace URL always means "sign in to continue", never the marketing
+  // home, including when it is reached with Back/Forward or a pasted link.
+  useEffect(() => {
+    if (user) return;
+    if (isPasswordResetLocation() || resolveWorkspaceRoute(hashLocation.pathname)) {
+      setShowLanding(false);
+    }
+  }, [user, hashLocation.pathname, hashLocation.key]);
 
   // === Analytics: boot + SPA page-view tracking ===
   // initAnalytics() is gated internally: production build only, a configured
@@ -1414,7 +1449,7 @@ const loadWorkspace = async () => {
     // waits until they have started moving around; this does not, because
     // this is the moment it is relevant.
     openMyProfile();
-    hashNavigate("/profile", {
+    hashNavigate("/app/profile", {
       replace: true,
       state: { ...hashLocation.state, showProfileCompletion: true },
     });
@@ -1434,17 +1469,49 @@ const loadWorkspace = async () => {
       if (authMode === "forgot-password") {
         await api.requestPasswordReset(email);
         setSuccessMessage(copy.passwordResetSent);
+        // The email carries the token; there is nothing to type here. Sending
+        // the user to the reset form would show a dead "reset token" field and
+        // a password form they cannot submit.
+        setResetView("missing-token");
         setAuthMode("reset-password");
         return;
       }
       if (authMode === "reset-password") {
-        await api.resetPassword(resetToken, password);
-        setSuccessMessage(copy.passwordResetSuccess);
-        setAuthMode("login");
+        if (password.length < 10) {
+          setResetView("form");
+          setError(t.workspace.auth.resetPasswordTooShort);
+          return;
+        }
+        if (password !== confirmPassword) {
+          setResetView("form");
+          setError(t.workspace.auth.resetPasswordMismatch);
+          return;
+        }
+        try {
+          await api.resetPassword(resetToken, password);
+        } catch (err) {
+          // A token that the server refuses is dead, not mistyped. Say so
+          // plainly and offer the one action that helps.
+          const message = err instanceof Error ? err.message : "";
+          if (/token/i.test(message) && !/network|fetch|offline/i.test(message)) {
+            setResetView("invalid-token");
+            return;
+          }
+          throw err;
+        }
+        setResetView("success");
         setPassword("");
+        setConfirmPassword("");
+        setResetToken("");
         return;
       }
       if (authMode === "register") {
+        if (!termsAccepted) {
+          setTermsHintVisible(true);
+          setError("");
+          document.getElementById("termsCheck")?.focus();
+          return;
+        }
         // The onboarding step. The code is proven BEFORE the account exists,
         // which is why the backend endpoints are unauthenticated, and the
         // proof is attached to the new row at registration.
@@ -1488,6 +1555,7 @@ const loadWorkspace = async () => {
     realtimeSocket.disconnect();
     setUser(null);
     setPassword("");
+    setConfirmPassword("");
     setResetToken("");
     setDualRoleMode("CLIENT");
     setView("overview");
@@ -1496,6 +1564,10 @@ const loadWorkspace = async () => {
     setViewUserId(null);
     setViewedProfileName(null);
     setShowLanding(true);
+    setAuthReady(true);
+    // Leave the workspace namespace so the next visitor sees the marketing
+    // site, not a signed-out app URL that immediately reopens the auth panel.
+    hashNavigate("/", { replace: true });
   };
 
   const submitJob = async (event: FormEvent) => {
@@ -1767,6 +1839,36 @@ const loadWorkspace = async () => {
       .map((v) => navItems.find((item) => item.view === v))
       .filter((item): item is SidebarNavItem => Boolean(item));
   }, [navItems]);
+
+  if (!authReady) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          background: "var(--background)",
+          color: "var(--foreground)",
+        }}
+      >
+        <div style={{ display: "grid", gap: 12, justifyItems: "center" }}>
+          <img
+            src="/svgviewer-output.svg"
+            alt=""
+            width={48}
+            height={48}
+            style={{ borderRadius: 12 }}
+          />
+          <span style={{ fontSize: 14, color: "var(--muted-foreground)" }}>
+            Restoring your session…
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   if (user?.staffRole) {
     return (
@@ -2072,7 +2174,10 @@ const loadWorkspace = async () => {
           {(authMode === "login" ||
             authMode === "register" ||
             authMode === "forgot-password") && (
-            <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>
+            <label
+              htmlFor="authIdentifier"
+              style={{ fontSize: "0.8rem", fontWeight: 600 }}
+            >
               {authMode === "login"
                 ? `${t.workspace.auth.emailLabel} / ${t.workspace.auth.phoneLabel}`
                 : t.workspace.auth.emailLabel}
@@ -2083,7 +2188,9 @@ const loadWorkspace = async () => {
                 // up. `type="email"` refused a number in the browser's own
                 // validation, so the request never left the page.
                 type={authMode === "login" ? "text" : "email"}
+                id="authIdentifier"
                 autoComplete={authMode === "login" ? "username" : "email"}
+                inputMode={authMode === "login" ? "text" : "email"}
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder={
@@ -2098,9 +2205,15 @@ const loadWorkspace = async () => {
           )}
           {authMode === "register" && (
             <div className="auth-row-split">
-              <label style={{ margin: 0, fontSize: "0.8rem", fontWeight: 600 }}>
+              <label
+                htmlFor="authPhone"
+                style={{ margin: 0, fontSize: "0.8rem", fontWeight: 600 }}
+              >
                 {t.workspace.auth.phoneLabel}
                 <input
+                  id="authPhone"
+                  type="tel"
+                  autoComplete="tel"
                   value={phone}
                   onChange={(event) => setPhone(event.target.value)}
                   placeholder="+251911223344"
@@ -2108,10 +2221,15 @@ const loadWorkspace = async () => {
                   style={{ padding: "8px 12px", marginTop: "3px", borderRadius: "8px" }}
                 />
               </label>
-              <label style={{ margin: 0, fontSize: "0.8rem", fontWeight: 600 }}>
+              <label
+                htmlFor="authDob"
+                style={{ margin: 0, fontSize: "0.8rem", fontWeight: 600 }}
+              >
                 {t.workspace.auth.dobLabel}
                 <input
+                  id="authDob"
                   type="date"
+                  autoComplete="bday"
                   value={dateOfBirth}
                   onChange={(event) => setDateOfBirth(event.target.value)}
                   required
@@ -2120,18 +2238,35 @@ const loadWorkspace = async () => {
               </label>
             </div>
           )}
-          {authMode === "reset-password" && (
-            <label style={{ fontSize: "0.8rem", fontWeight: 600 }}>
-              {t.workspace.auth.resetTokenLabel}
-              <input
-                type="text"
-                value={resetToken}
-                onChange={(event) => setResetToken(event.target.value)}
-                placeholder={copy.resetTokenPlaceholder}
-                required
-                style={{ padding: "8px 12px", marginTop: "3px", borderRadius: "8px" }}
-              />
-            </label>
+          {/*
+            The reset link is the credential. Asking the person to paste a
+            token out of an email is a dead end — the address bar field was
+            empty for everybody who clicked the link, so the form could never
+            be submitted. The link's state is shown instead, and a dead link
+            gets the one action that helps: send another one.
+          */}
+          {authMode === "reset-password" && resetView !== "form" && (
+            <div
+              className={resetView === "success" ? "form-success" : "form-error"}
+              role={resetView === "success" ? "status" : "alert"}
+              aria-live="polite"
+              style={{ borderRadius: 8, padding: "12px 14px" }}
+            >
+              <strong style={{ display: "block", marginBottom: 4 }}>
+                {resetView === "success"
+                  ? t.workspace.auth.resetSuccessTitle
+                  : resetView === "missing-token"
+                    ? t.workspace.auth.resetMissingTokenTitle
+                    : t.workspace.auth.resetInvalidTokenTitle}
+              </strong>
+              <span>
+                {resetView === "success"
+                  ? t.workspace.auth.resetSuccessBody
+                  : resetView === "missing-token"
+                    ? t.workspace.auth.resetMissingTokenBody
+                    : t.workspace.auth.resetInvalidTokenBody}
+              </span>
+            </div>
           )}
           {(authMode === "login" ||
             authMode === "register" ||
@@ -2146,6 +2281,7 @@ const loadWorkspace = async () => {
                 }}
               >
                 <label
+                  htmlFor="authPassword"
                   style={{
                     margin: 0,
                     fontSize: "0.82rem",
@@ -2183,10 +2319,26 @@ const loadWorkspace = async () => {
               </div>
               <div style={{ position: "relative" }}>
                 <input
+                  id="authPassword"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder={copy.passwordPlaceholder}
+                  autoComplete={
+                    authMode === "login" ? "current-password" : "new-password"
+                  }
+                  aria-describedby={
+                    authMode === "reset-password" && password.length > 0 &&
+                    password.length < 10
+                      ? "authPasswordHint"
+                      : undefined
+                  }
+                  aria-invalid={
+                    authMode === "reset-password" && password.length > 0 &&
+                    password.length < 10
+                      ? true
+                      : undefined
+                  }
                   minLength={
                     authMode === "register" || authMode === "reset-password"
                       ? 10
@@ -2227,6 +2379,67 @@ const loadWorkspace = async () => {
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
+              {authMode === "reset-password" && password.length > 0 && password.length < 10 && (
+                <p
+                  id="authPasswordHint"
+                  className="auth-field-hint"
+                  style={{ margin: "4px 0 0", fontSize: "0.78rem", color: "var(--color-danger, #b42318)" }}
+                >
+                  {t.workspace.auth.resetPasswordTooShort}
+                </p>
+              )}
+              {authMode === "reset-password" && (
+                <div style={{ position: "relative", marginTop: 8 }}>
+                  <label
+                    htmlFor="authPasswordConfirm"
+                    style={{
+                      display: "block",
+                      marginBottom: 4,
+                      fontSize: "0.82rem",
+                      fontWeight: 600,
+                      color: "var(--color-text-secondary)",
+                    }}
+                  >
+                    {t.workspace.auth.confirmPasswordLabel}
+                  </label>
+                  <input
+                    id="authPasswordConfirm"
+                    type={showPassword ? "text" : "password"}
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    placeholder={copy.passwordPlaceholder}
+                    autoComplete="new-password"
+                    required
+                    aria-invalid={
+                      confirmPassword.length > 0 && confirmPassword !== password
+                        ? true
+                        : undefined
+                    }
+                    aria-describedby={
+                      confirmPassword.length > 0 && confirmPassword !== password
+                        ? "authPasswordConfirmHint"
+                        : undefined
+                    }
+                    style={{
+                      width: "100%",
+                      boxSizing: "border-box",
+                      padding: "9px 12px",
+                      margin: 0,
+                      borderRadius: "8px",
+                    }}
+                  />
+                  {confirmPassword.length > 0 && confirmPassword !== password && (
+                    <p
+                      id="authPasswordConfirmHint"
+                      className="auth-field-hint"
+                      style={{ margin: "4px 0 0", fontSize: "0.78rem", color: "var(--color-danger, #b42318)" }}
+                      role="alert"
+                    >
+                      {t.workspace.auth.resetPasswordMismatch}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           )}
           {authMode === "register" && (
@@ -2266,8 +2479,20 @@ const loadWorkspace = async () => {
                     id="termsCheck"
                     type="checkbox"
                     checked={termsAccepted}
-                    onChange={(event) => setTermsAccepted(event.target.checked)}
-                    required
+                    onChange={(event) => {
+                      setTermsAccepted(event.target.checked);
+                      setTermsHintVisible(false);
+                    }}
+                    aria-describedby={
+                      !termsAccepted && termsHintVisible ? "termsHint" : undefined
+                    }
+                    /* No `required`: a constraint-invalid control makes the
+                       browser block the `submit` event, so the React guard
+                       below never ran and the only feedback was a native
+                       bubble that cannot be styled or announced toasts.
+                       Receiving `submit` is the documented "final
+                       gatekeeper": the handler shows the hint and routes
+                       focus, like every other field on this form. */
                     style={{
                       accentColor: "var(--color-primary)",
                       flexShrink: 0,
@@ -2449,6 +2674,16 @@ const loadWorkspace = async () => {
               {successMessage}
             </div>
           )}
+          {authMode === "register" && !termsAccepted && termsHintVisible && (
+            <p
+              id="termsHint"
+              className="auth-field-hint"
+              role="alert"
+              style={{ margin: "4px 0 0", fontSize: "0.78rem", color: "var(--color-danger, #b42318)" }}
+            >
+              {copy.termsRequiredHint}
+            </p>
+          )}
           {authMode === "register" && (
             <p className="auth-verify-hint">
               {t.workspace.onboarding.verifyHint}
@@ -2456,7 +2691,10 @@ const loadWorkspace = async () => {
           )}
           <button
             className="btn-primary wide"
-            disabled={isLoading || (authMode === "register" && !termsAccepted)}
+            // Only a request in flight may block submit. Disabling on "terms
+            // not ticked" left a dead button with no explanation; the form
+            // now validates on submit and says what is missing.
+            disabled={isLoading}
             style={{ marginTop: "14px", padding: "11px", fontSize: "0.92rem" }}
           >
             {isLoading
@@ -3084,13 +3322,16 @@ const loadWorkspace = async () => {
                   type="button"
                   className="sh-btn sh-btn-secondary"
                   onClick={() =>
-                    hashNavigate(`/${view}`, {
-                      replace: true,
-                      state: {
-                        ...hashLocation.state,
-                        showProfileCompletion: true,
+                    hashNavigate(
+                      workspacePathForRoute(view, jobsTab, contractsTab),
+                      {
+                        replace: true,
+                        state: {
+                          ...hashLocation.state,
+                          showProfileCompletion: true,
+                        },
                       },
-                    })
+                    )
                   }
                 >
                   {copy.viewChecklistBtn}
@@ -3752,10 +3993,21 @@ const loadWorkspace = async () => {
                   {t.workspace.kycFlow.progressionTitle}
                 </p>
               </div>
+              {/*
+                No tier/status is not the same as a verified one. These used to
+                fall back to "TIER_2 · VERIFIED", so an account with no KYC
+                record at all was shown a green verified badge and then asked
+                to start verification on the same screen. Say "not started"
+                instead.
+              */}
               <span className="sh-kbd">
-                {(t.workspace.statuses as Record<string, string>)[user.kyc?.tier ?? "TIER_2"] ?? user.kyc?.tier ?? "TIER_2"}{" "}
-                ·{" "}
-                {(t.workspace.statuses as Record<string, string>)[user.kyc?.status ?? "VERIFIED"] ?? user.kyc?.status ?? "VERIFIED"}
+                {user.kyc?.tier
+                  ? (t.workspace.statuses as Record<string, string>)[user.kyc.tier] ?? user.kyc.tier
+                  : t.workspace.kycFlow.notStartedTier}
+                {" · "}
+                {user.kyc?.status
+                  ? (t.workspace.statuses as Record<string, string>)[user.kyc.status] ?? user.kyc.status
+                  : t.workspace.kycFlow.notStartedStatus}
               </span>
             </div>
             <BrowserVerification onStatusUpdated={() => void loadWorkspace()} />

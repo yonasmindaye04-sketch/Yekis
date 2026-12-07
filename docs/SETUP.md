@@ -340,11 +340,24 @@ Expected response:
 
 ## 9. Migrations and Schema Changes
 
-Create a new Prisma migration and regenerate the client:
+**Apply the migrations that already exist** — this is what a fresh clone or a
+CI runner needs, and it is safe to repeat because `migrate deploy` only runs
+migrations the database has not recorded yet:
+
+```powershell
+pnpm --filter backend db:prepare
+```
+
+`db:prepare` runs `prisma migrate deploy` and then `prisma generate`, so the
+typed client always matches the schema you just applied. It never drops data
+and never prompts.
+
+**Create a new migration** while you are developing (this one *is* interactive
+and can reset a scratch database):
 
 ```powershell
 pnpm --filter backend prisma:migrate -- --name describe_change
-pnpm --filter backend prisma:generate
+pnpm --filter backend db:prepare
 ```
 
 Do not manually edit applied SQL.

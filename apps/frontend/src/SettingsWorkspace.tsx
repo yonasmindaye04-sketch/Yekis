@@ -763,11 +763,14 @@ export function SettingsWorkspace({
                 </span>
               </div>
 
-              <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: "0.85rem", fontWeight: 600 }}>
+              {/* A bare 13px checkbox was the whole hit area; the label row is
+                  the target and the box itself gets a thumb-sized box. */}
+              <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontSize: "0.85rem", fontWeight: 600, minHeight: 44, padding: "4px 0" }}>
                 <input
                   type="checkbox"
                   checked={revokeOtherSessions}
                   onChange={(e) => setRevokeOtherSessions(e.target.checked)}
+                  style={{ width: 24, height: 24, flexShrink: 0 }}
                 />
                 Sign out of all other devices and active browser sessions
               </label>

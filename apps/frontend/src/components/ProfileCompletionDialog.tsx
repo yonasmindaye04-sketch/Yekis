@@ -336,7 +336,7 @@ export interface ProfileCompletionSummary {
   isComplete: boolean;
 }
 
-export function evaluateProfileCompletion(params: {
+export interface ProfileCompletionInput {
   role: string;
   avatarUrl?: string | null;
   firstName?: string | null;
@@ -344,40 +344,71 @@ export function evaluateProfileCompletion(params: {
   bio?: string | null;
   primarySkillId?: string | null;
   skillIds?: string[];
-}): ProfileCompletionSummary {
-  const requiresSkills =
-    params.role === "FREELANCER" || params.role === "BOTH";
+  /** The API's stored `profileCompleteness` for this account, 0–100. */
+  profileCompleteness?: number | null;
+  /** `KycRecord.status`; only `VERIFIED` counts toward the score. */
+  kycStatus?: string | null;
+  /** Whether the freelancer has at least one active portfolio item. */
+  hasPortfolioItem?: boolean;
+}
+
+/**
+ * The profile score, computed the same way the API does.
+ *
+ * `computeProfileCompleteness` (apps/backend/src/modules/profiles/
+ * profile.service.ts) is the single source of truth: it weighs a photo (15),
+ * a first + last name (10), a bio of 50+ characters (20), a primary skill
+ * (10), three or more skills (15), a portfolio item (15) and verified KYC
+ * (15) — 100 points over seven checks, for every role alike. The checklist
+ * used to score a different three-item list of its own, so the reminder
+ * banner (25%) and the checklist (0%) contradicted each other on the same
+ * screen. Both now show this number.
+ */
+const COMPLETENESS_WEIGHTS = {
+  photo: 15,
+  name: 10,
+  bio: 20,
+  primarySkill: 10,
+  skills: 15,
+  portfolio: 15,
+  kyc: 15,
+} as const;
+
+export function evaluateProfileCompletion(params: ProfileCompletionInput): ProfileCompletionSummary {
+  const skillCount = params.skillIds?.length ?? 0;
   const hasCustomPhoto = Boolean(params.avatarUrl && params.avatarUrl.trim().length > 0);
-  const hasBioAndName = Boolean(
-    params.firstName?.trim() &&
-      params.lastName?.trim() &&
-      (params.bio?.trim().length ?? 0) >= 20,
-  );
-  const hasRequiredSkills = requiresSkills
-    ? Boolean(params.primarySkillId && (params.skillIds?.length ?? 0) >= 2)
-    : true;
+  const hasName = Boolean(params.firstName?.trim() && params.lastName?.trim());
+  const hasBio = (params.bio?.trim().length ?? 0) >= 50;
+  const hasPrimarySkill = Boolean(params.primarySkillId);
+  const hasSkills = skillCount >= 3;
+  const hasPortfolio = Boolean(params.hasPortfolioItem);
+  const hasVerifiedKyc = params.kycStatus === "VERIFIED";
 
-  const missingItems: Array<"photo" | "bio" | "skills"> = [];
-  if (!hasCustomPhoto) missingItems.push("photo");
-  if (!hasBioAndName) missingItems.push("bio");
-  if (requiresSkills && !hasRequiredSkills) missingItems.push("skills");
-
-  const totalCount = requiresSkills ? 3 : 2;
-  const completedCount = totalCount - missingItems.length;
-  const percentage = Math.round((completedCount / totalCount) * 100);
+  const percentage =
+    (hasCustomPhoto ? COMPLETENESS_WEIGHTS.photo : 0) +
+    (hasName ? COMPLETENESS_WEIGHTS.name : 0) +
+    (hasBio ? COMPLETENESS_WEIGHTS.bio : 0) +
+    (hasPrimarySkill ? COMPLETENESS_WEIGHTS.primarySkill : 0) +
+    (hasSkills ? COMPLETENESS_WEIGHTS.skills : 0) +
+    (hasPortfolio ? COMPLETENESS_WEIGHTS.portfolio : 0) +
+    (hasVerifiedKyc ? COMPLETENESS_WEIGHTS.kyc : 0);
 
   return {
     hasCustomPhoto,
-    hasBioAndName,
-    hasRequiredSkills,
-    requiresSkills,
-    missingItems,
-    completedCount,
-    totalCount,
+    hasBioAndName: hasName && hasBio,
+    hasRequiredSkills: hasSkills,
+    requiresSkills: skillCount > 0 || Boolean(params.primarySkillId),
+    missingItems: [
+      ...(hasCustomPhoto ? [] : (["photo"] as const)),
+      ...(hasName && hasBio ? [] : (["bio"] as const)),
+      ...(hasSkills ? [] : (["skills"] as const)),
+    ],
+    completedCount: Math.round(percentage / 100 * 7),
+    totalCount: 7,
     percentage,
-    isComplete: missingItems.length === 0,
+    isComplete: percentage >= 100,
   };
-}
+};
 
 export interface ProfileCompletionDialogProps {
   user: MeResponse;
@@ -414,6 +445,11 @@ export function ProfileCompletionDialog({
   const [primarySkillId, setPrimarySkillId] = useState<string>("");
   const [skillIds, setSkillIds] = useState<string[]>([]);
   const [skillsCatalog, setSkillsCatalog] = useState<SkillTaxonomyItem[]>([]);
+  /** Score inputs that this form cannot edit, read alongside the profile. */
+  const [profileItems, setProfileItems] = useState<{
+    portfolioItemCount: number;
+    kycStatus: string | null;
+  }>({ portfolioItemCount: 0, kycStatus: user.kyc?.status ?? null });
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -455,7 +491,15 @@ export function ProfileCompletionDialog({
           avatarUrl?: string | null;
           primarySkillId?: string | null;
           skills?: Array<{ id: string }>;
+          portfolioItems?: Array<unknown>;
+          kyc?: { status?: string | null } | null;
+          kycStatus?: string | null;
         };
+
+        setProfileItems({
+          portfolioItemCount: p.portfolioItems?.length ?? 0,
+          kycStatus: p.kyc?.status ?? p.kycStatus ?? user.kyc?.status ?? null,
+        });
 
         const resolvedAvatar =
           storedOverride && "avatarUrl" in storedOverride
@@ -494,21 +538,65 @@ export function ProfileCompletionDialog({
     });
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (mobileSheetOpen) {
-          setMobileSheetOpen(false);
-        } else {
-          closeDialog();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  });
+  /**
+   * Modal behaviour, delegated to the platform.
+   *
+   * This used to be a hand-built overlay with `role="dialog"` and a manual
+   * Tab/Shift+Tab trap. Two things were wrong with it: the trap only engaged
+   * when focus was already inside (so a screen-reader or keyboard user could
+   * walk straight out into the page behind the overlay), and Escape was read
+   * from a window listener, so any second overlay on top had to share it.
+   * A native `<dialog>` opened with `showModal()` gives inert page content,
+   * focus containment, top-layer painting, `::backdrop` and the platform
+   * close request (Escape / back gesture) instead — the browser returns focus
+   * to the invoker on close, so no restore bookkeeping is needed either.
+   */
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
 
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (isOpen) {
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    // The mobile bottom-sheet collapses on Escape before the dialog closes,
+    // so the key does one thing at a time instead of dismissing everything.
+    const onCancel = (event: Event) => {
+      if (!mobileSheetOpen) return;
+      event.preventDefault();
+      setMobileSheetOpen(false);
+    };
+    // Clicks and Escape both end in `close`; route that back into the URL
+    // state so the dialog is not merely hidden while `?showProfileCompletion`
+    // still says it is open.
+    const onClose = () => {
+      if (isOpen) closeDialog();
+    };
+    dialog.addEventListener("cancel", onCancel);
+    dialog.addEventListener("close", onClose);
+    return () => {
+      dialog.removeEventListener("cancel", onCancel);
+      dialog.removeEventListener("close", onClose);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, mobileSheetOpen]);
+
+  /**
+   * The same score the reminder banner shows.
+   *
+   * The banner reads `profileCompleteness`, which the API computes from the
+   * stored profile; this dialog used to compute a second, differently-shaped
+   * score from fields that are EMPTY until the profile finishes loading — so
+   * the banner said 25% and the checklist opened at 0%. While the fetch is in
+   * flight the dialog now reports the server figure instead of a wrong one.
+   */
   const summary = useMemo(
     () =>
       evaluateProfileCompletion({
@@ -519,9 +607,26 @@ export function ProfileCompletionDialog({
         bio,
         primarySkillId,
         skillIds,
+        // Two weights cannot be derived from this form: portfolio items and KYC
+        // are set elsewhere. They ride along on the fetched profile so editing
+        // a bio here does not silently drop 15–30 points.
+        hasPortfolioItem: Boolean(profileItems.portfolioItemCount),
+        kycStatus: profileItems.kycStatus,
       }),
-    [role, avatarUrl, firstName, lastName, bio, primarySkillId, skillIds],
+    [
+      role,
+      avatarUrl,
+      firstName,
+      lastName,
+      bio,
+      primarySkillId,
+      skillIds,
+      profileItems,
+    ],
   );
+  const displayedPercentage = loadingProfile
+    ? Math.min(user.profileCompleteness ?? 0, 100)
+    : summary.percentage;
 
   if (!isOpen) return null;
 
@@ -609,7 +714,9 @@ export function ProfileCompletionDialog({
       setSaveSuccess(true);
       onSaved?.();
       setTimeout(() => {
-        closeDialog();
+        // Closing the element (not the state) lets the `close` listener write
+        // the URL, and the browser hand focus back to whatever opened it.
+        dialogRef.current?.close();
       }, 450);
     } catch (err) {
       setSaveError(
@@ -634,17 +741,12 @@ export function ProfileCompletionDialog({
   );
 
   return (
-    <div
-      className="sh-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
+      className="sh-modal-backdrop sh-pcd-dialog"
       aria-labelledby="profile-completion-dialog-title"
-      onClick={closeDialog}
     >
-      <div
-        className="sh-profile-completion-dialog sh-pcd-wide"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="sh-profile-completion-dialog sh-pcd-wide">
         <div className="sh-pcd-header">
           <div className="sh-pcd-header-left">
             <span className="sh-pcd-eyebrow">{copy.eyebrow}</span>
@@ -658,7 +760,9 @@ export function ProfileCompletionDialog({
           <button
             type="button"
             className="sh-icon-only-btn"
-            onClick={closeDialog}
+            // `close()` fires the `close` event, which is what writes the URL
+            // state back; calling the state setter directly would skip it.
+            onClick={() => dialogRef.current?.close()}
             aria-label={copy.closeAria}
             title={copy.closeTitle}
           >
@@ -672,13 +776,13 @@ export function ProfileCompletionDialog({
               {copy.progressComplete(summary.completedCount, summary.totalCount)}
             </span>
             <span className="sh-pcd-progress-pct sh-mono">
-              {summary.percentage}%
+              {displayedPercentage}%
             </span>
           </div>
           <div className="sh-pcd-meter-track">
             <div
               className="sh-pcd-meter-fill"
-              style={{ width: `${summary.percentage}%` }}
+              style={{ width: `${displayedPercentage}%` }}
             />
           </div>
 
@@ -1151,6 +1255,6 @@ export function ProfileCompletionDialog({
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }

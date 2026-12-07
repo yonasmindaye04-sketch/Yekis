@@ -981,19 +981,22 @@ export function FeesPage({ onNavigate, onStart }: FeesPageProps) {
                   gap: 12,
                 }}
               >
-                <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}>
+                <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer", minHeight: 44, gap: 12 }}>
                   <span style={{ fontWeight: 600, fontSize: 14 }}>
                     {copy.vatToggle}
                   </span>
+                  {/* 18px was under the 24px minimum and only the square itself
+                      was clickable; the 44px label row grows the hit area
+                      without making the checkbox look heavier. */}
                   <input
                     type="checkbox"
                     checked={includeVat}
                     onChange={(e) => setIncludeVat(e.target.checked)}
-                    style={{ width: 18, height: 18, accentColor: "#78c841" }}
+                    style={{ width: 24, height: 24, accentColor: "#78c841" }}
                   />
                 </label>
 
-                <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}>
+                <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer", minHeight: 44, gap: 12 }}>
                   <span style={{ fontWeight: 600, fontSize: 14 }}>
                     {copy.whtToggle}
                   </span>
@@ -1001,7 +1004,7 @@ export function FeesPage({ onNavigate, onStart }: FeesPageProps) {
                     type="checkbox"
                     checked={includeWithholding}
                     onChange={(e) => setIncludeWithholding(e.target.checked)}
-                    style={{ width: 18, height: 18, accentColor: "#78c841" }}
+                    style={{ width: 24, height: 24, accentColor: "#78c841" }}
                   />
                 </label>
               </div>

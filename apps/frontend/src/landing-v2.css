@@ -4896,6 +4896,24 @@
   color: #3f7720;
 }
 
+/*
+  The company filter chips are underlined text with `padding: 0`, a 19px tap
+  target inside a wrap row. Pad them and pull the row back by the same amount
+  so the layout does not shift.
+*/
+.yk-cs-studio .cs-work-company-btn {
+  min-height: 32px;
+  padding: 6px 6px;
+  margin: -6px -6px;
+}
+@media (pointer: coarse) {
+  .yk-cs-studio .cs-work-company-btn {
+    min-height: 44px;
+    padding: 12px 10px;
+    margin: -12px -10px;
+  }
+}
+
 .yk-cs-studio .cs-works-footer-row {
   display: flex;
   justify-content: flex-end;
@@ -5105,6 +5123,25 @@
 
 .yk-cs-studio .cs-testi-link:hover {
   opacity: 0.75;
+}
+
+/*
+  The testimonial link was a 23px line of underlined text with no padding, so
+  it was the smallest tap target on the public pages. Grow the hit area with
+  padding and pull it back with a negative margin, so the underline stays
+  where it was drawn.
+*/
+.yk-cs-studio .cs-testi-link {
+  min-height: 32px;
+  padding: 6px 4px;
+  margin: -6px -4px;
+}
+@media (pointer: coarse) {
+  .yk-cs-studio .cs-testi-link {
+    min-height: 44px;
+    padding: 10px 8px;
+    margin: -10px -8px;
+  }
 }
 
 /* ── Section 6: Dark Obsidian Studio CTA Band (#070a08) ── */
