@@ -135,6 +135,85 @@ describe("T0.2 fail-closed production configuration", () => {
     expect(v.join(" ")).toMatch(/must differ from JWT_ACCESS_SECRET/);
   });
 
+  it("refuses an AI provider with no key in production", () => {
+    // Otherwise the operator believes the assistant is on while every request
+    // silently takes the deterministic path.
+    const v = assertProductionSafety(validProd({ AI_PROVIDER: "gemini" }));
+    expect(v.join(" ")).toMatch(/AI_API_KEY is not set/);
+  });
+
+  it("requires an explicit AI model in production", () => {
+    // Provider model ids are not stable enough to default in production: a
+    // retired id fails every request while the process looks healthy.
+    const v = assertProductionSafety(
+      validProd({ AI_PROVIDER: "gemini", AI_API_KEY: "test-key" }),
+    );
+    expect(v.join(" ")).toMatch(/AI_MODEL must be set explicitly/);
+  });
+
+  it("accepts a fully specified AI provider in production", () => {
+    expect(
+      assertProductionSafety(
+        validProd({
+          AI_PROVIDER: "openai",
+          AI_API_KEY: "test-key",
+          AI_MODEL: "a-specific-model-id",
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("refuses hybrid retrieval without an embedding model", () => {
+    // The process would claim hybrid retrieval while every query fell back to
+    // lexical; the width cannot be guessed, so this is a boot-time error.
+    const v = assertProductionSafety(
+      validProd({
+        AI_PROVIDER: "nvidia",
+        AI_API_KEY: "test-key",
+        AI_MODEL: "a-specific-model-id",
+        AI_RETRIEVAL_MODE: "hybrid",
+      }),
+    );
+    expect(v.join(" ")).toMatch(/AI_EMBEDDING_MODEL is required/);
+  });
+
+  it("refuses hybrid retrieval with no embedding key", () => {
+    const v = assertProductionSafety(
+      validProd({
+        AI_EMBEDDING_PROVIDER: "nvidia",
+        AI_EMBEDDING_MODEL: "nvidia/nemotron-3.5-embed-1b",
+        AI_RETRIEVAL_MODE: "hybrid",
+      }),
+    );
+    expect(v.join(" ")).toMatch(/no embedding API key is set/);
+  });
+
+  it("refuses an embedding width that does not match the vector column", () => {
+    const v = assertProductionSafety(
+      validProd({
+        AI_EMBEDDING_PROVIDER: "nvidia",
+        AI_EMBEDDING_MODEL: "nvidia/nemotron-3.5-embed-1b",
+        AI_EMBEDDING_DIM: 1024,
+        AI_API_KEY: "test-key",
+        AI_RETRIEVAL_MODE: "hybrid",
+      }),
+    );
+    expect(v.join(" ")).toMatch(/AI_EMBEDDING_DIM must be 2048/);
+  });
+
+  it("accepts a fully specified hybrid retrieval setup", () => {
+    expect(
+      assertProductionSafety(
+        validProd({
+          AI_EMBEDDING_PROVIDER: "nvidia",
+          AI_EMBEDDING_MODEL: "nvidia/nemotron-3.5-embed-1b",
+          AI_API_KEY: "test-key",
+          AI_RETRIEVAL_MODE: "hybrid",
+        }),
+      ),
+    ).toEqual([]);
+  });
+
   it("reports every violation at once rather than only the first", () => {
     const v = assertProductionSafety({
       NODE_ENV: "production",

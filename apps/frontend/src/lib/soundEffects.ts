@@ -415,6 +415,10 @@ export function playSound(
 /** Maps backend `notify:*` event names or notification `type` strings to a sound. */
 export function playSoundForNotificationEvent(eventOrType: string): void {
   const normalized = eventOrType.toLowerCase();
+  if (normalized.includes("new-message") || normalized.includes("message")) {
+    playSound("messageReceived");
+    return;
+  }
   if (
     normalized.includes("escrow-funded") ||
     normalized.includes("escrow-released") ||

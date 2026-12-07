@@ -6,11 +6,36 @@ import { randomBytes, randomInt } from "node:crypto";
 import { broadcastToConversation, broadcastToStaff, sendToUser } from "../../lib/socket.js";
 import { notificationQueue } from "../../queue/queues.js";
 import { supportSla } from "../sla/sla.service.js";
+import { logger } from "../../lib/logger.js";
+import {
+  generateDealTerms,
+  generateSuggestedReplies,
+  generateThreadDigest,
+} from "../ai/service.js";
 
 // === MAIN FUNCTIONS ===
 export class ConversationNotFoundError extends Error {}
 export class ConversationAccessError extends Error {}
 export class InvalidMessageError extends Error {}
+
+/**
+ * Runs an optional AI step without ever letting it break the chat.
+ *
+ * The AI service already returns `null` for "not configured / timed out /
+ * invalid reply"; this is the second layer, for a bug in that module. Chat is
+ * a money-adjacent flow and must keep working when the model does not.
+ */
+async function tryAssistant<T>(
+  label: string,
+  operation: () => Promise<T | null>,
+): Promise<T | null> {
+  try {
+    return await operation();
+  } catch (err) {
+    logger.warn({ err, label }, "ai.assistant.failed");
+    return null;
+  }
+}
 
 const STAFF_SELECT = { id: true, email: true, staffRole: true, role: true };
 const USER_CARD_SELECT = {
@@ -714,6 +739,49 @@ export async function generateSmartReplies(params: {
     ? `${(Number(activeMilestone.amountMinor) / 100).toLocaleString()} ETB`
     : null;
 
+  // The configured assistant, when there is one. It receives only rows the
+  // access check above already authorised, and returns `null` on any failure so
+  // the deterministic implementation below still answers.
+  const aiReplies = await tryAssistant("suggest-replies", () =>
+    generateSuggestedReplies({
+      conversationId: conversation.id,
+      subject: conversation.subject,
+      role: userRole,
+      isStaff,
+      isSupport,
+      tone,
+      customPrompt,
+      currentDraft,
+      messages: [...messages].reverse().map((message) => ({
+        senderRole: message.sender.role,
+        senderName: message.sender.displayName ?? "",
+        body: message.body,
+        createdAt: message.createdAt.toISOString(),
+      })),
+      contracts: relatedContracts.map((contract) => ({
+        id: contract.id,
+        title: contract.job?.title ?? "Contract",
+        status: contract.status,
+        milestones: contract.milestones.map((milestone) => ({
+          id: milestone.id,
+          title: milestone.title,
+          amountMinor: String(milestone.amountMinor),
+          escrowState: milestone.escrowState,
+          dueDate: milestone.dueDate.toISOString(),
+        })),
+      })),
+      gigs: relatedGigs.map((gig) => ({
+        id: gig.id,
+        title: gig.title,
+        category: gig.category,
+        status: gig.status,
+      })),
+      messageCount: messages.length,
+      lastActivity: conversation.updatedAt.toISOString(),
+    }),
+  );
+  if (aiReplies) return aiReplies;
+
   const styleTransform = (baseText: string): string => {
     if (tone === "CONCISE") {
       return (baseText.split(".")[0] ?? "").trim() + ".";
@@ -977,7 +1045,10 @@ export async function summarizeConversation(params: {
   conversationId: string;
   userId: string;
 }) {
-  await getConversationAccess(params.conversationId, params.userId);
+  const { isStaff } = await getConversationAccess(
+    params.conversationId,
+    params.userId,
+  );
 
   const conversation = await prisma.conversation.findUniqueOrThrow({
     where: { id: params.conversationId },
@@ -1001,6 +1072,30 @@ export async function summarizeConversation(params: {
       lastActivity: conversation.updatedAt,
     };
   }
+
+  const aiDigest = await tryAssistant("summarize", () =>
+    generateThreadDigest({
+      conversationId: conversation.id,
+      subject: conversation.subject,
+      role: isStaff ? "STAFF" : "MEMBER",
+      isStaff,
+      isSupport: conversation.type === "SUPPORT",
+      tone: "PROFESSIONAL",
+      customPrompt: "",
+      currentDraft: "",
+      messages: conversation.messages.map((message) => ({
+        senderRole: message.sender.role,
+        senderName: "",
+        body: message.body,
+        createdAt: message.createdAt.toISOString(),
+      })),
+      contracts: [],
+      gigs: [],
+      messageCount: conversation.messages.length,
+      lastActivity: conversation.updatedAt.toISOString(),
+    }),
+  );
+  if (aiDigest) return aiDigest;
 
   const allText = conversation.messages.map((m) => m.body).join(" ");
 
@@ -1041,7 +1136,10 @@ export async function extractDealTerms(params: {
   conversationId: string;
   userId: string;
 }) {
-  await getConversationAccess(params.conversationId, params.userId);
+  const { isStaff } = await getConversationAccess(
+    params.conversationId,
+    params.userId,
+  );
 
   const conversation = await prisma.conversation.findUniqueOrThrow({
     where: { id: params.conversationId },
@@ -1049,9 +1147,34 @@ export async function extractDealTerms(params: {
       messages: {
         orderBy: { createdAt: "asc" },
         take: 30,
+        include: { sender: { select: { role: true } } },
       },
     },
   });
+
+  const aiDeal = await tryAssistant("extract-deal", () =>
+    generateDealTerms({
+      conversationId: conversation.id,
+      subject: conversation.subject,
+      role: isStaff ? "STAFF" : "MEMBER",
+      isStaff,
+      isSupport: conversation.type === "SUPPORT",
+      tone: "PROFESSIONAL",
+      customPrompt: "",
+      currentDraft: "",
+      messages: conversation.messages.map((message) => ({
+        senderRole: message.sender.role,
+        senderName: "",
+        body: message.body,
+        createdAt: message.createdAt.toISOString(),
+      })),
+      contracts: [],
+      gigs: [],
+      messageCount: conversation.messages.length,
+      lastActivity: conversation.updatedAt.toISOString(),
+    }),
+  );
+  if (aiDeal) return aiDeal;
 
   const fullText = conversation.messages.map((m) => m.body).join("\n");
 

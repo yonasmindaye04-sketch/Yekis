@@ -542,6 +542,12 @@ The API records a filing performed by a human; it does not submit to the FIC. A 
 | `GET` | `/api/v1/notifications?unreadOnly=true` | Authenticated | List notifications |
 | `POST` | `/api/v1/notifications/:notificationId/read` | Owner | Mark one read |
 | `POST` | `/api/v1/notifications/read-all` | Authenticated | Mark all own notifications read |
+| `GET` | `/api/v1/notifications/push/config` | Authenticated | `{ enabled, publicKey, deviceCount }`; `enabled` is false when VAPID is unconfigured, in which case clients must not ask for OS permission |
+| `POST` | `/api/v1/notifications/push/subscribe` | Authenticated | Upsert one browser subscription (`endpoint` + `keys.p256dh` / `keys.auth`), keyed by endpoint |
+| `DELETE` | `/api/v1/notifications/push/subscribe` | Authenticated | Remove the caller's subscription for an `endpoint` |
+| `POST` | `/api/v1/notifications/push/test` | Authenticated | Send a test push to every registered device; returns the delivery counts |
+
+**Push is a delivery channel, not a second inbox.** Every event still writes the `Notification` row first, then `notify:*` reaches an open socket, then `web-push` attempts the OS notification. A row pushed once is retried as a single unread digest after `PUSH_REMINDER_COOLDOWN_MINUTES` and at most `PUSH_REMINDER_MAX_COUNT` times; both defaults (60 minutes, 2) are operator-configurable and `0` disables reminders without disabling the immediate push. Stale endpoints are deleted on a `404`/`410` response. Push requires HTTPS (or `localhost`), a configured VAPID key pair and a root-scoped `/sw.js`.
 
 ## Support Chat
 
@@ -554,9 +560,9 @@ The API records a filing performed by a human; it does not submit to the FIC. A 
 | `GET` | `/api/v1/chat/conversations/:conversationId/messages` | Participant | List messages in thread |
 | `POST` | `/api/v1/chat/conversations/:conversationId/messages` | Participant | Send message (broadcasts real-time to channel & recipient) |
 | `POST` | `/api/v1/chat/conversations/:conversationId/read` | Participant | Update read marker |
-| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/suggest-replies` | Participant | Mini-Me AI suggested smart replies |
-| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/summarize` | Participant | Mini-Me AI thread digest (deliverables, budget, timeline) |
-| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/extract-deal` | Participant | Mini-Me AI deal terms extractor into escrow milestone |
+| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/suggest-replies` | Participant / Staff | Mini-Me reply suggestions. Grounded in the knowledge base when `AI_PROVIDER` is configured; deterministic otherwise. Responses may carry `sources` |
+| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/summarize` | Participant / Staff | Mini-Me thread digest (topic, key points, budget, timeline, next step). Same fallback rule |
+| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/extract-deal` | Participant / Staff | Mini-Me draft milestone terms (title, budget ETB, days, confidence). Same fallback rule |
 | `GET` | `/api/v1/chat/admin/conversations` | Staff | List `type: "SUPPORT"` queue (excludes private `DIRECT` member chats; scoped by `assignedStaffId` for non-admins). Each row carries a server-computed `sla` object |
 | `POST` | `/api/v1/chat/admin/conversations/:id/claim` | Staff | Claim an unassigned `SUPPORT` conversation (`403 FORBIDDEN` on `DIRECT` chats) |
 | `POST` | `/api/v1/chat/support` | Authenticated | Open a support ticket and notify the support desk immediately |
@@ -577,6 +583,22 @@ and `POST /api/v1/chat/conversations/:conversationId/read` via
 for any other `conversationId` returns `403 TOKEN_SCOPE_MISMATCH` rather than
 falling through to a weaker check. The WebSocket handshake accepts it too (forced
 to non-staff), so replies arrive live.
+
+### Mini-Me assistant behaviour
+
+The three `assistant/*` routes are participant-scoped (staff may use them on a
+`SUPPORT` thread they are allowed to see). With `AI_PROVIDER=none` — the default —
+they return the deterministic implementations that predate the AI module: no
+outbound call is made and no key is needed. With a provider configured they build
+a bounded context from rows the caller is already authorised to read, retrieve
+knowledge-base articles, and validate the model reply against a Zod schema.
+On timeout, HTTP error, malformed JSON, schema failure or a fabricated citation,
+the route falls back to the deterministic answer rather than returning an error.
+
+Responses may include `sources: string[]` — the knowledge-base article ids the
+answer was grounded in. The assistant performs **no writes**: it cannot move
+escrow, approve KYC or resolve a dispute. See `docs/AI_AGENTS_PLAN.md` and
+`docs/SYSTEM_DESIGN.md` §3.22.
 
 |---|---|
 | `200` | Successful read or transition |
@@ -746,9 +768,11 @@ Connect to: `ws://127.0.0.1:4000/api/v1/ws?token=<access-token>`
 ```
 
 **Channel authorization.** Every client-supplied channel is authorized against
-the database before it takes effect. `subscribe` accepts only the
+the database before it takes effect. `subscribe` accepts the
 `conversation:<id>` family, and only when the socket's user participates in that
-conversation (staff may watch any conversation with an assigned agent).
+conversation (staff may watch any conversation with an assigned agent). The
+public `jobs` channel is the one deliberate exception: it carries only a job that
+was just published, which is public data, and never a participant's message.
 `typing` and `read` are re-checked the same way, so an arbitrary conversation id
 cannot be used to observe another user's messages or typing activity. Successful
 checks are memoized per socket for its lifetime. Private channels
@@ -762,6 +786,8 @@ database error during the check fails closed.
 - `chat:typing`: Broadcasts counterpart typing state `{ userId, conversationId, isTyping }`.
 - `chat:read`: Broadcasts read receipt `{ userId, conversationId, readAt }`.
 - `chat:new_message`: Pushed to recipient's private user channel `user:<userId>` for live unread counter badges.
+- `profile:updated`: `{ userId, displayName, fullName, avatarUrl, role }` fanned out to members who share a conversation with the editor, so an avatar or name change appears in an open chat without a reload.
+- `jobs:new`: `{ job }` on the public `jobs` channel when a brief is published. The payload includes `clientId` so a worker can suppress their own-brief chime.
 
 ## Administration & Support Routing (`/api/v1/admin` & `/api/v1/chat/admin`)
 

@@ -19,11 +19,14 @@
 :root {
   /* Shape */
   --sh-radius-xs: 6px;
-  --sh-radius-control: 8px;
+  /* One capsule silhouette for every control (buttons, inputs, segmented
+     switches). Individual screens must not re-introduce a rounded rectangle:
+     mixed radii were the inconsistency this token removes. */
+  --sh-radius-control: 999px;
   --sh-radius-card: 14px;
   --sh-radius-panel: 18px;
   --sh-radius: 0.5rem; /* Legacy default; the overview opts into the card radius. */
-  --sh-radius-pill: 8px;
+  --sh-radius-pill: 999px;
 
   /* Spacing */
   --sh-card-pad-x: 20px;

@@ -8,6 +8,7 @@ import {
   useNotifications,
 } from "./api/notificationFeed";
 import { useI18n } from "./i18n";
+import { PushNotificationToggle } from "./components/PushNotificationToggle";
 
 /** Views this component may navigate to; kept in step with FullPlatformApp's View. */
 const ROUTABLE = new Set([
@@ -68,6 +69,9 @@ export function NotificationCenter({ onNavigate }: { onNavigate?: (view: string)
                 {t.workspace.notifications.unreadCount.replace("{count}", String(unread))}
               </span>
             )}
+          </div>
+          <div className="notification-push">
+            <PushNotificationToggle compact />
           </div>
           {items.length === 0 ? (
             <p className="empty-state">{t.workspace.notifications.empty}</p>

@@ -245,7 +245,7 @@
   background-color: var(--color-primary);
   color: var(--color-primary-text);
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 999px;
   padding: 12px 24px;
   font-weight: 700;
   font-size: 0.95rem;
@@ -268,7 +268,7 @@
   background-color: var(--color-bg-elevated);
   color: var(--color-text);
   border: 1px solid var(--color-border);
-  border-radius: 9px;
+  border-radius: 999px;
   padding: 12px 24px;
   font-weight: 600;
   font-size: 0.95rem;

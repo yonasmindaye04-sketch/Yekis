@@ -37,6 +37,12 @@ export const gigAutoReleaseQueue = new Queue("gig-auto-release", {
 // The DELETE itself runs through a SECURITY DEFINER database function, because
 // the application role deliberately has no DELETE privilege on "AuditLog".
 export const auditPurgeQueue = new Queue("audit-purge", { connection: redis });
+// Unread-digest push reminders: a periodic scan of notifications that were
+// already pushed once and are still unread. Kept off the notification queue
+// so a reminder can never create another Notification row.
+export const pushRemindersQueue = new Queue("push-reminders", {
+  connection: redis,
+});
 // Admin Telegram broadcasts. Deliberately a separate queue from notifications:
 // a broadcast is a long, rate-limited fan-out that must not sit in front of a
 // payment receipt or a verification code.

@@ -1,7 +1,7 @@
 services:
   postgres:
     build:
-      context: ./infra/postgres # custom image installs the pgaudit extension — see infra/postgres/Dockerfile
+      context: ./infra/postgres # custom image installs the pgaudit and pgvector extensions — see infra/postgres/Dockerfile
     restart: unless-stopped
     command: ["postgres", "-c", "shared_preload_libraries=pgaudit"]
     environment:

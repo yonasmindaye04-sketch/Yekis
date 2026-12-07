@@ -9,6 +9,7 @@ import { LanguageProvider, useI18n, type Language } from "./i18n";
 import { HashRouter } from "./router/HashRouter";
 import App from "./App.tsx";
 import { UnsubscribePage } from "./UnsubscribePage";
+import { registerServiceWorker } from "./lib/pushNotifications";
 
 const CRASH_COPY: Record<
   Language,
@@ -106,6 +107,11 @@ createRoot(document.getElementById("root")!).render(
     </HashRouter>
   </StrictMode>,
 );
+
+// Register the push worker early but never block first paint on it. A browser
+// that does not support service workers (or a non-secure origin) simply has
+// no device alerts; the in-app bell is unaffected.
+registerServiceWorker().catch(() => undefined);
 
 // Telegram Mini App bootstrap.
 //

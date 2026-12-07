@@ -1,0 +1,308 @@
+// === IMPORTS ===
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  DEFAULT_MAX_TOKENS,
+  chunkDocument,
+  estimateTokens,
+  sha256,
+} from "../src/modules/ai/chunking.js";
+import {
+  EMBEDDING_DIMENSIONS,
+  embedTexts,
+  resolveEmbeddingConfigFrom,
+} from "../src/modules/ai/embeddings.js";
+import {
+  reciprocalRankFusion,
+  retrievalMode,
+} from "../src/modules/ai/retrieval.js";
+import { searchKnowledgeForAssistant } from "../src/modules/ai/retrieval.js";
+import { env } from "../src/config/env.js";
+import { searchKnowledge } from "../src/modules/ai/knowledge.js";
+import type { KnowledgeHit } from "../src/modules/ai/knowledge.js";
+import { RETRIEVAL_CASES } from "../src/modules/ai/evals/golden.js";
+import {
+  evaluateRetrieval,
+  retrievalMetrics,
+} from "../src/modules/ai/evals/harness.js";
+
+function hit(id: string): KnowledgeHit {
+  return {
+    article: { id, title: id, tags: [], body: id },
+    score: 1,
+  };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("chunking", () => {
+  it("prefixes every chunk with the article title", () => {
+    const chunks = chunkDocument({
+      title: "Automatic release",
+      body: "First paragraph.\n\nSecond paragraph.",
+    });
+    expect(chunks.length).toBeGreaterThan(0);
+    for (const chunk of chunks) {
+      expect(chunk.content.startsWith("Automatic release\n\n")).toBe(true);
+    }
+  });
+
+  it("is deterministic: the same input produces the same hashes", () => {
+    const input = { title: "Fees", body: "The platform charges 7%." };
+    expect(chunkDocument(input)).toEqual(chunkDocument(input));
+  });
+
+  it("changes the hash when the content changes", () => {
+    const first = chunkDocument({ title: "Fees", body: "7% commission." });
+    const second = chunkDocument({ title: "Fees", body: "8% commission." });
+    expect(first[0]?.contentHash).not.toBe(second[0]?.contentHash);
+    expect(first[0]?.contentHash).toBe(sha256(String(first[0]?.content)));
+  });
+
+  it("splits a body larger than the chunk budget", () => {
+    const sentence = "This sentence exists only to occupy tokens. ";
+    const body = sentence.repeat(400);
+    const chunks = chunkDocument({ title: "Long", body });
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const chunk of chunks) {
+      // The overlap can push a chunk slightly over; the hard ceiling is the
+      // budget plus the carried tail, never an unbounded chunk.
+      expect(estimateTokens(chunk.content)).toBeLessThanOrEqual(
+        DEFAULT_MAX_TOKENS * 2,
+      );
+    }
+  });
+
+  it("keeps Ethiopic text rather than dropping it as whitespace", () => {
+    const body = "ክፍያው በሰባት ቀናት ውስጥ ይለቀቃል።";
+    const chunks = chunkDocument({ title: "ክፍያ", body });
+    expect(chunks[0]?.content).toContain("ክፍያው");
+  });
+});
+
+describe("embedding configuration", () => {
+  it("is off when no provider is selected", () => {
+    expect(resolveEmbeddingConfigFrom({})).toBeNull();
+    expect(resolveEmbeddingConfigFrom({ AI_PROVIDER: "none" })).toBeNull();
+  });
+
+  it("follows AI_PROVIDER when AI_EMBEDDING_PROVIDER is unset", () => {
+    const config = resolveEmbeddingConfigFrom({
+      AI_PROVIDER: "nvidia",
+      AI_API_KEY: "nvapi-test",
+      AI_EMBEDDING_MODEL: "nvidia/nemotron-3.5-embed-1b",
+    });
+    expect(config?.provider).toBe("nvidia");
+    expect(config?.dimensions).toBe(EMBEDDING_DIMENSIONS);
+  });
+
+  it("accepts NVIDIA's own variable names for an existing NIM setup", () => {
+    const config = resolveEmbeddingConfigFrom({
+      AI_EMBEDDING_PROVIDER: "nvidia",
+      AI_EMBEDDING_MODEL: "nvidia/nemotron-3.5-embed-1b",
+      NVIDIA_API_KEY: "nvapi-alias",
+      NVIDIA_BASE_URL: "https://integrate.api.nvidia.com/v1",
+    });
+    expect(config?.apiKey).toBe("nvapi-alias");
+    expect(config?.baseUrl).toBe("https://integrate.api.nvidia.com/v1");
+  });
+
+  it("requires an explicit model: there is no safe default width", () => {
+    expect(
+      resolveEmbeddingConfigFrom({
+        AI_PROVIDER: "openai",
+        AI_API_KEY: "sk-test",
+      }),
+    ).toBeNull();
+  });
+
+  it("requires a key", () => {
+    expect(
+      resolveEmbeddingConfigFrom({
+        AI_EMBEDDING_PROVIDER: "openai",
+        AI_EMBEDDING_MODEL: "text-embedding-3-small",
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("embedding transport", () => {
+  function captureFetch(vectorLength = EMBEDDING_DIMENSIONS) {
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const mock = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({
+        url: String(url),
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      });
+      const input = (JSON.parse(String(init?.body)) as { input: string[] })
+        .input;
+      return new Response(
+        JSON.stringify({
+          data: input.map(() => ({
+            embedding: Array.from({ length: vectorLength }, () => 0.01),
+          })),
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+    vi.stubGlobal("fetch", mock);
+    return calls;
+  }
+
+  const base = {
+    AI_EMBEDDING_PROVIDER: "nvidia" as const,
+    AI_EMBEDDING_MODEL: "nvidia/nemotron-3.5-embed-1b",
+    AI_API_KEY: "nvapi-test",
+  };
+
+  it("uses NVIDIA's /embeddings path with input_type and no dimensions field", async () => {
+    const calls = captureFetch();
+    const config = resolveEmbeddingConfigFrom(base);
+    expect(config).not.toBeNull();
+
+    const vectors = await embedTexts(["one", "two"], config, {
+      inputType: "query",
+    });
+
+    expect(vectors).toHaveLength(2);
+    expect(calls[0]?.url).toBe(
+      "https://integrate.api.nvidia.com/v1/embeddings",
+    );
+    expect(calls[0]?.body.input_type).toBe("query");
+    // NVIDIA rejects unknown fields, so the OpenAI v3 `dimensions` must not be
+    // sent even though the resolver knows the width.
+    expect(calls[0]?.body).not.toHaveProperty("dimensions");
+  });
+
+  it("sends dimensions to OpenAI, which accepts it", async () => {
+    const calls = captureFetch();
+    const config = resolveEmbeddingConfigFrom({
+      AI_EMBEDDING_PROVIDER: "openai",
+      AI_EMBEDDING_MODEL: "text-embedding-3-small",
+      AI_API_KEY: "sk-test",
+      AI_EMBEDDING_DIM: 1024,
+    });
+    expect(config).not.toBeNull();
+    // The stub returns 2048-wide vectors; ask for 2048 to keep the width check
+    // out of this assertion.
+    const wide = { ...config!, dimensions: EMBEDDING_DIMENSIONS };
+    await embedTexts(["one"], wide);
+    expect(calls[0]?.body.dimensions).toBe(EMBEDDING_DIMENSIONS);
+  });
+
+  it("refuses a vector whose width does not match the column", async () => {
+    captureFetch(3);
+    const config = resolveEmbeddingConfigFrom(base);
+    await expect(embedTexts(["one"], config)).rejects.toThrow(
+      /dimension mismatch/i,
+    );
+  });
+
+  it("batches inputs instead of sending one unbounded request", async () => {
+    const calls = captureFetch();
+    const config = resolveEmbeddingConfigFrom(base);
+    expect(config).not.toBeNull();
+    const bounded = { ...config!, batchSize: 2 };
+    const vectors = await embedTexts(["a", "b", "c", "d", "e"], bounded);
+    expect(vectors).toHaveLength(5);
+    expect(calls).toHaveLength(3);
+    expect((calls[0]?.body.input as string[]).length).toBe(2);
+  });
+});
+
+describe("retrieval mode", () => {
+  it("resolves only the three known modes and treats anything else as lexical", () => {
+    const original = env.AI_RETRIEVAL_MODE;
+    try {
+      env.AI_RETRIEVAL_MODE = "hybrid";
+      expect(retrievalMode()).toBe("hybrid");
+      env.AI_RETRIEVAL_MODE = "vector";
+      expect(retrievalMode()).toBe("vector");
+      env.AI_RETRIEVAL_MODE = "lexical";
+      expect(retrievalMode()).toBe("lexical");
+      // The schema rejects unknown values at boot; the resolver stays defensive.
+      (env as { AI_RETRIEVAL_MODE: string }).AI_RETRIEVAL_MODE = "bogus";
+      expect(retrievalMode()).toBe("lexical");
+    } finally {
+      env.AI_RETRIEVAL_MODE = original;
+    }
+  });
+
+  it("lexical mode matches the keyword scorer exactly", async () => {
+    const outcome = await searchKnowledgeForAssistant(
+      "when does escrow release automatically",
+      4,
+      "lexical",
+    );
+    expect(outcome.mode).toBe("lexical");
+    expect(outcome.used).toBe("lexical");
+    expect(outcome.hits.map((entry) => entry.article.id)).toEqual(
+      searchKnowledge("when does escrow release automatically", 4).map(
+        (entry) => entry.article.id,
+      ),
+    );
+  });
+});
+
+describe("reciprocal rank fusion", () => {
+  it("ranks an article found by both signals above one found by either", () => {
+    const fused = reciprocalRankFusion(
+      [[hit("lexical-only"), hit("both")], [hit("vector-only"), hit("both")]],
+      4,
+    );
+    expect(fused[0]?.article.id).toBe("both");
+  });
+
+  it("dedupes an article that appears in both lists", () => {
+    const fused = reciprocalRankFusion([[hit("a"), hit("b")], [hit("a")]], 10);
+    expect(fused.map((entry) => entry.article.id).sort()).toEqual(["a", "b"]);
+  });
+
+  it("breaks ties deterministically by id", () => {
+    const first = reciprocalRankFusion([[hit("b")], [hit("a")]], 10);
+    expect(first.map((entry) => entry.article.id)).toEqual(["a", "b"]);
+  });
+
+  it("never returns more than the requested limit", () => {
+    const fused = reciprocalRankFusion(
+      [[hit("a"), hit("b"), hit("c")], [hit("d"), hit("e")]],
+      2,
+    );
+    expect(fused).toHaveLength(2);
+  });
+});
+
+describe("retrieval metrics", () => {
+  it("reports recall@k and MRR from the golden set", () => {
+    const results = RETRIEVAL_CASES.map((testCase) =>
+      evaluateRetrieval(testCase),
+    );
+    const metrics = retrievalMetrics(results, 4);
+    expect(metrics.cases).toBe(RETRIEVAL_CASES.length);
+    expect(metrics.recallAtK).toBeGreaterThanOrEqual(0.9);
+    expect(metrics.mrr).toBeGreaterThan(0);
+  });
+
+  it("counts a miss and a lower rank against the metrics", () => {
+    const metrics = retrievalMetrics(
+      [
+        {
+          id: "one",
+          passed: true,
+          expected: ["a"],
+          got: ["b", "a"],
+        },
+        {
+          id: "two",
+          passed: false,
+          expected: ["z"],
+          got: ["y"],
+        },
+      ],
+      4,
+    );
+    expect(metrics.recallAtK).toBe(0.5);
+    expect(metrics.mrr).toBeCloseTo(0.25, 5);
+  });
+});

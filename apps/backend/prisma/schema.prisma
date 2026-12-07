@@ -298,6 +298,7 @@ circumventionAlertCount Int        @default(0)
   consents                 ConsentRecord[]
   auditLogs                AuditLog[]
   notifications            Notification[]
+  pushSubscriptions        PushSubscription[]
   transactionFlags         TransactionFlag[]
   walletTopUps             WalletTopUp[]
   payouts                  PayoutTransaction[]
@@ -732,7 +733,32 @@ model Notification {
   smsSentAt DateTime? // null if this type isn't SMS-critical, or SMS send failed/is stubbed
   createdAt DateTime  @default(now())
 
+  // Push delivery bookkeeping. `pushSentAt` records the first OS-level push
+  // for this row; reminder workers only revisit rows that stayed unread.
+  pushSentAt        DateTime?
+  pushReminderCount Int       @default(0)
+
   @@index([userId, isRead])
+  @@index([userId, isRead, createdAt])
+}
+
+/// One browser/device Web Push endpoint. A user can have several (phone,
+/// laptop, installed PWA), so delivery fans out to every row. The endpoint is
+/// unique because re-subscribing the same browser must update, not duplicate.
+model PushSubscription {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint      String    @unique @db.VarChar(1024)
+  p256dh        String    @db.VarChar(255)
+  auth          String    @db.VarChar(255)
+  userAgent     String?   @db.VarChar(300)
+  failureCount  Int       @default(0)
+  lastSuccessAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([userId])
 }
 
 model AuditLog {
@@ -1684,3 +1710,47 @@ model SavedTalent {
 }
 
 
+
+// === AI retrieval index =====================================================
+// The reviewed corpus behind the assistant's grounded answers. The chunk text
+// is read through Prisma; the vector itself lives in a companion table created
+// by raw SQL because Prisma cannot model pgvector's `vector` type (see the
+// migration `*_pgvector_knowledge_index` and docs/AI_RETRIEVAL_PLAN.md).
+
+model KnowledgeDocument {
+  id               String   @id @default(cuid())
+  /// Stable citation id, e.g. "auto-release" or "faq.escrow.release".
+  articleId        String
+  /// "kb" | "faq" | "policy" | "ticket" | "dispute".
+  sourceType       String
+  /// Provenance for review: a file path or a record id.
+  sourceRef        String
+  title            String
+  locale           String   @default("en")
+  /// sha256 of the normalised text; re-embed only when this changes.
+  contentHash      String
+  embeddingModel   String?
+  embeddingVersion String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  chunks KnowledgeChunk[]
+
+  @@unique([articleId, sourceRef, locale])
+  @@index([sourceType])
+}
+
+model KnowledgeChunk {
+  id          String   @id @default(cuid())
+  documentId  String
+  document    KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunkIndex  Int
+  content     String
+  tokenCount  Int
+  /// sha256(content) — lets a re-index skip unchanged chunks.
+  contentHash String
+  createdAt   DateTime @default(now())
+
+  @@unique([documentId, chunkIndex])
+  @@index([documentId])
+}

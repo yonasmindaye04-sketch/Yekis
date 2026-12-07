@@ -100,6 +100,10 @@ profileRouter.post(
         fileBuffer: req.file.buffer,
       });
 
+      // Same real-time fan-out as PATCH /me/profile: a new photo is most
+      // visible in a chat row that is already on screen.
+      await profileService.notifyProfileUpdated(req.user!.id);
+
       return res.json(saved);
     } catch (error: any) {
       if (handleKnownErrors(error, res)) return;

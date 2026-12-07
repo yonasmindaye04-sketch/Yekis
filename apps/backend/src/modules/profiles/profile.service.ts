@@ -8,6 +8,7 @@ import {
   resolveUserDisplayName,
 } from "../../lib/userDisplayName.js";
 import * as avatarService from "./avatar.service.js";
+import { sendToUser } from "../../lib/socket.js";
 
 // === MAIN FUNCTIONS ===
 
@@ -270,7 +271,65 @@ export async function updateProfile(userId: string, data: UpdateProfileInput) {
     await avatarService.deleteAvatarForUrl(userId, previousAvatarUrl);
   }
 
-  return getPublicProfile(userId, userId);
+  const profile = await getPublicProfile(userId, userId);
+  await notifyProfileUpdated(userId);
+  return profile;
+}
+
+/**
+ * Tells everyone who already has a conversation with this member that their
+ * name or photo changed. The chat UI caches the peer's display fields in each
+ * conversation row, so without this event an avatar upload only appeared after
+ * a full reload — and the avatar was the thing being updated.
+ *
+ * Delivery is per user, not per conversation channel: the conversation list
+ * shows rows for threads that are not currently open, and those clients are
+ * not subscribed to that conversation's channel.
+ */
+export async function notifyProfileUpdated(userId: string): Promise<void> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      displayName: true,
+      avatarUrl: true,
+      role: true,
+    },
+  });
+  if (!user) return;
+
+  const memberships = await prisma.conversationParticipant.findMany({
+    where: { userId },
+    select: { conversationId: true },
+  });
+  if (memberships.length === 0) return;
+
+  const peers = await prisma.conversationParticipant.findMany({
+    where: {
+      conversationId: { in: memberships.map((m) => m.conversationId) },
+      userId: { not: userId },
+    },
+    select: { userId: true },
+    distinct: ["userId"],
+  });
+
+  const payload = {
+    userId: user.id,
+    displayName: resolveUserDisplayName(user),
+    fullName: buildFullName(user.firstName, user.lastName),
+    avatarUrl: user.avatarUrl,
+    role: user.role,
+  };
+
+  for (const peer of peers) {
+    try {
+      sendToUser(peer.userId, "profile:updated", payload);
+    } catch (err) {
+      logger.warn({ err, userId, peerId: peer.userId }, "Profile update socket fan-out failed");
+    }
+  }
 }
 
 export async function computeProfileCompleteness(

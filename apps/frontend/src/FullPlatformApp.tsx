@@ -13,6 +13,8 @@ import {
   type WalletResponse,
 } from "./api/client";
 import { realtimeSocket } from "./api/socket";
+import { playSound } from "./lib/soundEffects";
+import { syncPushSubscription } from "./lib/pushNotifications";
 import {
   markViewNotificationsRead,
   useNotifications,
@@ -1051,6 +1053,39 @@ function FullPlatformAppInner() {
     }
   }, []);
 
+  // A web-push click lands on `/#/chat?conversationId=…` (or another
+  // workspace view). The signed-in shell historically ignored the hash, so the
+  // notification opened the app on Overview. Resolve the path once the session
+  // exists and hand the conversation id to ChatWorkspace.
+  useEffect(() => {
+    if (!user) return;
+    const workspaceViews: Record<string, View> = {
+      overview: "overview",
+      jobs: "jobs",
+      proposals: "proposals",
+      gigs: "gigs",
+      "my-gigs": "my-gigs",
+      contracts: "contracts",
+      escrow: "escrow",
+      wallet: "wallet",
+      chat: "chat",
+      verification: "verification",
+      cases: "cases",
+      settings: "settings",
+      profile: "profile",
+      "profile-edit": "profile-edit",
+    };
+    const path = hashLocation.pathname.replace(/^\/+|\/+$/g, "");
+    const nextView = workspaceViews[path];
+    if (!nextView) return;
+    setView(nextView);
+    setShowLanding(false);
+    const conversationId = new URLSearchParams(hashLocation.search).get(
+      "conversationId",
+    );
+    if (conversationId) setFocusChatConversationId(conversationId);
+  }, [hashLocation.key, hashLocation.pathname, hashLocation.search, user]);
+
   // Keep public marketing subpage in sync with hash routes (#/faq, #/fees, etc.)
   // so direct links, reloads, and browser Back/Forward work seamlessly.
   useEffect(() => {
@@ -1635,6 +1670,31 @@ const loadWorkspace = async () => {
     }
     return count;
   }, [canWork, jobs, jobsSeenAt, user?.id, view]);
+
+  // New briefs arrive on their own public socket channel. Prepending the job
+  // here makes the sidebar dot and the count move on the same frame as the
+  // post, instead of waiting for the 60s workspace poll. The chime is for
+  // people who can actually propose; a client does not get notified about
+  // their own brief.
+  useEffect(() => {
+    if (!user) return;
+    realtimeSocket.subscribe("jobs");
+    const off = realtimeSocket.on<{ job?: Job }>("jobs:new", (payload) => {
+      const job = payload?.job;
+      if (!job?.id) return;
+      setJobs((prev) =>
+        prev.some((existing) => existing.id === job.id) ? prev : [job, ...prev],
+      );
+      if (canWork && job.clientId !== user.id) {
+        playSound("notification");
+      }
+    });
+    void syncPushSubscription();
+    return () => {
+      off();
+      realtimeSocket.unsubscribe("jobs");
+    };
+  }, [canWork, user]);
 
   /** How much unlooked-at activity a sidebar tab is holding. */
   const navActivityCount = (tabView: string): number =>

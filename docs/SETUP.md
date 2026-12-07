@@ -1,4 +1,4 @@
-﻿# Local Setup
+# Local Setup
 
 Last updated: 2026-11-10
 
@@ -113,6 +113,34 @@ Configurable groups in `apps/frontend/.env`:
 - Google OAuth: `VITE_GOOGLE_CLIENT_ID` (must match the backend `GOOGLE_CLIENT_ID`)
 - Analytics: `VITE_GA_MEASUREMENT_ID` (GA4 `G-…` ID; leave empty to disable — analytics only loads in production builds and only after cookie consent, so keeping it empty locally is the norm). See the "Analytics (GA4)" section of the frontend README.
 - Object store: `VITE_OBJECT_STORE_ORIGIN` (the store's origin, added to the production Content-Security-Policy's `img-src` so the staff console can render a KYC document from its presigned URL; unset locally, because the local MinIO is same-origin)
+
+### Browser push (optional)
+
+Device notifications use the standards-based Web Push stack: a VAPID key pair,
+a root-scoped `/sw.js`, and a `PushSubscription` row per browser. Without keys
+the settings card says alerts are unavailable and the in-app bell still works.
+
+Generate one pair for the deployment and keep the **private** key server-side:
+
+```powershell
+npx web-push generate-vapid-keys
+```
+
+Set them in `apps/backend/.env`:
+
+```powershell
+VAPID_PUBLIC_KEY=<public key>
+VAPID_PRIVATE_KEY=<private key>
+VAPID_SUBJECT=mailto:support@yekis.com
+PUSH_REMINDER_COOLDOWN_MINUTES=60
+PUSH_REMINDER_MAX_COUNT=2
+```
+
+Browsers only allow service workers and push on **HTTPS** (or `localhost`
+while developing); `http://` LAN addresses cannot subscribe. `VAPID_SUBJECT`
+must be a `mailto:` or `https:` URL. Reminder scans run every ten minutes and
+send at most one digest per user per cooldown, up to `PUSH_REMINDER_MAX_COUNT`
+(`0` disables reminders without disabling immediate push).
 
 ### Demo accounts (`SEED_DEMO_PASSWORD`)
 
@@ -274,6 +302,29 @@ pnpm --filter backend ledger:check
 On a local `marketplace` / `marketplace_test` database, `pnpm --filter backend
 ledger:repair-dev` reports the drift and repairs it in one transaction when
 `--confirm` is passed.
+
+### AI assistant and the retrieval index
+
+The assistant is off by default (`AI_PROVIDER=none`) and the deterministic
+implementation answers. To use a provider, set the AI variables in
+`apps/backend/.env` (`AI_PROVIDER`, `AI_API_KEY`, and `AI_MODEL` in production);
+see `docs/AI_AGENTS_PLAN.md` §8.
+
+The pgvector index that backs hybrid retrieval is optional and is built by hand:
+
+```powershell
+pnpm --filter backend ai:index -- --dry-run   # plan only: no DB, no key
+pnpm --filter backend ai:index                # embed the 13 KB articles
+pnpm --filter backend ai:index -- --force     # re-embed everything
+```
+
+It needs `AI_EMBEDDING_PROVIDER`, `AI_EMBEDDING_MODEL` and a key, plus a Postgres
+with the `pgvector` extension (the compose image installs it). The index uses a
+`halfvec(2048)` column and an HNSW cosine index, which needs pgvector ≥ 0.7. After
+indexing, set `AI_RETRIEVAL_MODE=hybrid` to use it; `lexical` (the default) ignores
+the index entirely and needs none of this. `pnpm --filter backend eval:assistant --
+--retrieval-only` reports recall@4 and MRR for whichever mode is active. See
+`docs/AI_RETRIEVAL_PLAN.md`.
 
 Check health:
 

@@ -283,14 +283,15 @@ async function isConversationParticipant(
  * `conversation:<any-id>` and receive another user's chat messages in real time
  * — the WebSocket equivalent of an IDOR.
  *
- * Only the `conversation:*` family is client-subscribable. Private channels
- * (`user:*`, `staff:*`) are attached server-side at authentication time and
- * must never be granted on request.
+ * Only the `conversation:*` family and the public `jobs` feed are client-
+ * subscribable. Private channels (`user:*`, `staff:*`) are attached server-side
+ * at authentication time and must never be granted on request.
  */
 async function isChannelSubscribable(
   ws: AuthenticatedSocket,
   channel: string,
 ): Promise<boolean> {
+  if (channel === "jobs") return true;
   if (!channel.startsWith("conversation:")) return false;
   const conversationId = channel.slice("conversation:".length);
   if (!conversationId) return false;

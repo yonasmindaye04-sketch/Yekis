@@ -165,9 +165,19 @@ export function mountStaticSite(app: Express): boolean {
         for (const [name, value] of Object.entries(SITE_SECURITY_HEADERS)) {
           res.setHeader(name, value);
         }
+        const base = path.basename(filePath);
+        if (base === "sw.js") {
+          // A service worker update is discovered by re-fetching this file.
+          // Caching it immutably would strand installed clients on an old
+          // worker for a year. The root scope header lets `/sw.js` control
+          // the whole SPA even though the file is served from the root.
+          res.setHeader("Cache-Control", "no-cache");
+          res.setHeader("Service-Worker-Allowed", "/");
+          return;
+        }
         res.setHeader(
           "Cache-Control",
-          filePath.endsWith("index.html")
+          base === "index.html" || base === "site.webmanifest"
             ? "no-cache"
             : "public, max-age=31536000, immutable",
         );

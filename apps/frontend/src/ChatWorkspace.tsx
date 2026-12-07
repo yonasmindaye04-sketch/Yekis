@@ -38,6 +38,7 @@ import {
 } from "./api/client";
 import { realtimeSocket } from "./api/socket";
 import { playSound } from "./lib/soundEffects";
+import { claimNotificationSound } from "./lib/notificationSoundLedger";
 import { useI18n } from "./i18n";
 import { CHAT_WORKSPACE_COPY } from "./chatWorkspaceCopy";
 import "./ChatWorkspace.css";
@@ -229,10 +230,65 @@ export function ChatWorkspace({
           return c;
         })
       );
+      // The active-thread listener plays the chime when that conversation is
+      // open. Everywhere else (another thread, or the chat tab hidden behind
+      // the workspace) this global event is the only one that arrives, so it
+      // owns the sound instead of staying silent until the next poll.
+      if (
+        data.senderId !== currentUserId &&
+        data.conversationId !== activeConversationId
+      ) {
+        if (claimNotificationSound(`msg:${data.id}`)) {
+          playSound("messageReceived");
+        }
+      }
     });
 
     return () => unsubGlobal();
-  }, [activeConversationId]);
+  }, [activeConversationId, currentUserId]);
+
+  // Profile edits and avatar uploads arrive as a server-side fan-out to every
+  // member who shares a conversation with the editor. Patch the cached peer
+  // row in place so a new photo appears in the thread list and header without
+  // a reload (the old behaviour was the complaint that started this fix).
+  useEffect(() => {
+    const off = realtimeSocket.on<{
+      userId: string;
+      displayName?: string | null;
+      fullName?: string | null;
+      avatarUrl?: string | null;
+    }>("profile:updated", (data) => {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.otherParticipant?.id === data.userId
+            ? {
+                ...c,
+                otherParticipant: {
+                  ...c.otherParticipant,
+                  displayName: data.displayName ?? c.otherParticipant.displayName,
+                  avatarUrl: data.avatarUrl ?? null,
+                },
+              }
+            : c,
+        ),
+      );
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.senderId === data.userId
+            ? {
+                ...m,
+                sender: {
+                  ...m.sender,
+                  displayName: data.displayName ?? m.sender.displayName,
+                  avatarUrl: data.avatarUrl ?? null,
+                },
+              }
+            : m,
+        ),
+      );
+    });
+    return off;
+  }, []);
 
   // --- Active conversation handling & socket subscription ---
   useEffect(() => {
@@ -266,7 +322,10 @@ export function ChatWorkspace({
       if (msg.conversationId === activeConversationId) {
         setMessages((prev) => {
           if (prev.some((m) => m.id === msg.id)) return prev;
-          if (msg.senderId !== currentUserId) {
+          if (
+            msg.senderId !== currentUserId &&
+            claimNotificationSound(`msg:${msg.id}`)
+          ) {
             playSound("messageReceived");
           }
           return [...prev, msg];
@@ -752,6 +811,7 @@ export function ChatWorkspace({
                     <YekisAvatar
                       userId={c.otherParticipant?.id || c.id}
                       displayName={title}
+                      avatarUrl={c.otherParticipant?.avatarUrl}
                       size={40}
                       animate="hover"
                       className="thread-avatar"
@@ -813,6 +873,7 @@ export function ChatWorkspace({
                   userId={activeConversation.otherParticipant?.id}
                   displayName={activeConversation.otherParticipant?.displayName}
                   email={activeConversation.otherParticipant?.email}
+                  avatarUrl={activeConversation.otherParticipant?.avatarUrl}
                   size={40}
                   animate="hover"
                   className="chat-header-avatar"

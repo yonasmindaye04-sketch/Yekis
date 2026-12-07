@@ -4,6 +4,8 @@ import { redis } from "../lib/redis.js";
 import { logger } from "../lib/logger.js";
 import { processNotification } from "../modules/notifications/notification.service.js";
 import { sendToUser } from "../lib/socket.js";
+import { prisma } from "../lib/prisma.js";
+import { sendPushForNotification } from "../modules/notifications/push.service.js";
 
 /**
  * Every notificationQueue.add(type, { userId, message, ...metadata }) call
@@ -60,8 +62,31 @@ export const notificationWorker = new Worker(
     } catch (err) {
       logger.warn({ err, jobName: job.name }, "Real-time socket push failed");
     }
+
+    // Web Push is the channel that reaches a closed tab. It is best-effort by
+    // design: if VAPID is unconfigured or the device is gone, the in-app bell
+    // above is already written and the job must not fail.
+    if (notification) {
+      try {
+        const result = await sendPushForNotification(userId, notification);
+        if (result.sent > 0) {
+          await prisma.notification.update({
+            where: { id: notification.id },
+            data: { pushSentAt: new Date() },
+          });
+        }
+      } catch (err) {
+        logger.warn(
+          { err, jobName: job.name, notificationId: notification.id },
+          "Web push delivery failed",
+        );
+      }
+    }
   },
-  { connection: redis },
+  // Socket delivery is emitted before the network push, but one slow or
+  // unreachable endpoint must not serialise every later notification behind
+  // it. Five concurrent jobs keep the bell prompt while push stays off-path.
+  { connection: redis, concurrency: 5 },
 );
 
 notificationWorker.on("failed", (job, err) => {

@@ -2,6 +2,7 @@
 import type { CreateJobInput, JobSearchQuery } from "../../schemas";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import { broadcastToChannel } from "../../lib/socket.js";
 import {
   isSearchConfigured,
   indexJob,
@@ -46,6 +47,25 @@ export async function createJob(params: {
 
   // Search index upsert â€” no-op unless OPENSEARCH_URL is configured.
   await indexJob(job);
+
+  // The job board is a public feed: every signed-in user may subscribe to the
+  // `jobs` channel, so one broadcast reaches every open tab immediately. The
+  // sidebar dot and the notification chime both key off this event, which is
+  // why a new job no longer waits for the next poll.
+  broadcastToChannel("jobs", "jobs:new", {
+    job: {
+      id: job.id,
+      clientId: job.clientId,
+      title: job.title,
+      category: job.category,
+      description: job.description,
+      budgetMinMinor: job.budgetMinMinor,
+      budgetMaxMinor: job.budgetMaxMinor,
+      deadline: job.deadline,
+      status: job.status,
+      createdAt: job.createdAt,
+    },
+  });
 
   return job;
 }

@@ -28,18 +28,32 @@ import { api, type NotificationItem } from "./client";
 import { appTargetFor } from "./notificationTargets";
 import { realtimeSocket } from "./socket";
 import { playSoundForNotificationEvent } from "../lib/soundEffects";
+import { claimNotificationSound } from "../lib/notificationSoundLedger";
 
-/** How often the feed refreshes. Matches the bell's previous interval. */
-const POLL_MS = 15_000;
+// Polling is the fallback, not the primary path. With a live socket a visible
+// tab still reconciles every 15s (cheap, and catches a missed frame); without
+// one it drops to 3s so a dropped WebSocket does not turn the bell stale. A
+// hidden tab is deliberately slow: the browser push notification is the
+// channel that matters there, and burning battery on polls does not help.
+const POLL_VISIBLE_LIVE_MS = 15_000;
+const POLL_VISIBLE_FALLBACK_MS = 3_000;
+const POLL_HIDDEN_MS = 60_000;
 
 type Listener = () => void;
 
 let records: NotificationItem[] = [];
 const listeners = new Set<Listener>();
-let timer: ReturnType<typeof setInterval> | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
 let detachSocket: (() => void) | null = null;
+let detachStatus: (() => void) | null = null;
+let detachVisibility: (() => void) | null = null;
+let started = false;
 let inFlight = false;
 let hasInitialLoad = false;
+let lastConnected = false;
+
+/** Record ids already considered for a chime, so a later poll cannot replay. */
+const alertedIds = new Set<string>();
 
 /**
  * Whether two fetched lists describe the same set of records.
@@ -60,6 +74,55 @@ export function getNotificationSnapshot(): NotificationItem[] {
   return records;
 }
 
+function rememberAlerted(id: string): void {
+  alertedIds.add(id);
+  if (alertedIds.size > 500) {
+    const oldest = alertedIds.values().next().value;
+    if (oldest) alertedIds.delete(oldest);
+  }
+}
+
+/**
+ * Plays at most one chime for a new record. A message notification and the
+ * `chat:new_message` socket frame carry the same message id, so the shared
+ * ledger lets whichever listener arrives first own the sound.
+ */
+function alertFor(item: NotificationItem): void {
+  if (alertedIds.has(item.id)) return;
+  rememberAlerted(item.id);
+  const messageId =
+    item.metadata && typeof item.metadata.messageId === "string"
+      ? item.metadata.messageId
+      : null;
+  if (!claimNotificationSound(messageId ? `msg:${messageId}` : `notif:${item.id}`)) {
+    return;
+  }
+  playSoundForNotificationEvent(item.type);
+}
+
+function pollDelay(): number {
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    return POLL_HIDDEN_MS;
+  }
+  return realtimeSocket.isConnected
+    ? POLL_VISIBLE_LIVE_MS
+    : POLL_VISIBLE_FALLBACK_MS;
+}
+
+function schedule(): void {
+  if (!started) return;
+  if (timer !== null) clearTimeout(timer);
+  timer = setTimeout(() => {
+    timer = null;
+    void tick();
+  }, pollDelay());
+}
+
+async function tick(): Promise<void> {
+  await refresh();
+  schedule();
+}
+
 async function refresh(): Promise<void> {
   // One request at a time. A slow response followed by a fast one would
   // otherwise let the older response land last and overwrite the newer
@@ -71,10 +134,10 @@ async function refresh(): Promise<void> {
     if (!sameRecords(next, records)) {
       if (hasInitialLoad) {
         const prevIds = new Set(records.map((item) => item.id));
-        const newestUnread = next.find((item) => !item.isRead && !prevIds.has(item.id));
-        if (newestUnread) {
-          playSoundForNotificationEvent(newestUnread.type);
-        }
+        const fresh = next.filter(
+          (item) => !item.isRead && !prevIds.has(item.id) && !alertedIds.has(item.id),
+        );
+        if (fresh.length > 0) alertFor(fresh[0]);
       }
       records = next;
       hasInitialLoad = true;
@@ -91,30 +154,63 @@ async function refresh(): Promise<void> {
 }
 
 function start(): void {
-  if (timer !== null) return;
-  void refresh();
-  timer = setInterval(() => void refresh(), POLL_MS);
+  if (started) return;
+  started = true;
+  lastConnected = realtimeSocket.isConnected;
+  void tick();
+
   // Real-time: refresh instantly when the server pushes a notify:* event
-  // instead of waiting for the next poll tick.
+  // instead of waiting for the next poll tick. The notification id is marked
+  // before the refresh so the poll that follows cannot chime a second time.
   realtimeSocket.connect();
-  detachSocket = realtimeSocket.onAny(({ event }) => {
-    if (event.startsWith("notify:")) {
-      playSoundForNotificationEvent(event);
-      void refresh();
+  detachSocket = realtimeSocket.onAny(({ event, data }) => {
+    if (!event.startsWith("notify:")) return;
+    const payload = (data ?? {}) as {
+      notificationId?: string;
+      messageId?: string;
+    };
+    if (payload.notificationId) rememberAlerted(payload.notificationId);
+    const key = payload.messageId
+      ? `msg:${payload.messageId}`
+      : payload.notificationId
+        ? `notif:${payload.notificationId}`
+        : `event:${event}:${Date.now()}`;
+    if (claimNotificationSound(key)) {
+      playSoundForNotificationEvent(event.slice("notify:".length));
     }
+    void refresh();
   });
+
+  // Reconnecting is exactly when a poll can have been missed. Refresh at once
+  // and re-arm the timer for the now-connected cadence.
+  detachStatus = realtimeSocket.onStatusChange((connected) => {
+    if (connected && !lastConnected) void refresh();
+    lastConnected = connected;
+    schedule();
+  });
+
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") void refresh();
+    schedule();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  detachVisibility = () => document.removeEventListener("visibilitychange", onVisibility);
 }
 
 function stop(): void {
+  started = false;
   if (timer !== null) {
-    clearInterval(timer);
+    clearTimeout(timer);
     timer = null;
   }
-  if (detachSocket) {
-    detachSocket();
-    detachSocket = null;
-  }
+  detachSocket?.();
+  detachSocket = null;
+  detachStatus?.();
+  detachStatus = null;
+  detachVisibility?.();
+  detachVisibility = null;
   hasInitialLoad = false;
+  alertedIds.clear();
   // Nobody is listening, which normally means the person signed out. Drop the
   // records with the subscription: the next account must never see the
   // previous one's notifications while its first poll is still in flight.

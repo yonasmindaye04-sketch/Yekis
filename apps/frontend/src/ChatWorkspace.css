@@ -1653,4 +1653,16 @@
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
+/* Capsule controls, matching the shared --sh-radius-control token. These four
+   surfaces predate it and were the rounded rectangles visible next to the
+   already-pill Mini-Me actions. Shape is theme-invariant. */
+.chat-search-box,
+.chat-filter-tabs,
+.filter-tab,
+.chat-empty-cta,
+.type-btn,
+.chat-new input {
+  border-radius: 999px;
+}
+
 

@@ -507,6 +507,8 @@ export interface SmartRepliesResponse {
   actionChips?: MiniMeActionChip[];
   agentNote?: string;
   toneUsed?: MiniMeTone;
+  /** Knowledge-base article ids the answer was grounded in. */
+  sources?: string[];
 }
 
 export interface ConversationSummaryResponse {
@@ -517,6 +519,7 @@ export interface ConversationSummaryResponse {
   nextStep: string;
   messageCount: number;
   lastActivity?: string;
+  sources?: string[];
 }
 
 export interface DealTermsResponse {
@@ -525,6 +528,7 @@ export interface DealTermsResponse {
   estimatedDays: number;
   confidence: "HIGH" | "MEDIUM" | "LOW";
   readyForEscrow: boolean;
+  sources?: string[];
 }
 
 export interface StaffConversation {
@@ -2450,6 +2454,43 @@ export class ApiClient {
 
   async getNotifications(): Promise<NotificationItem[]> { return this.request("/api/v1/notifications"); }
   async markNotificationRead(id: string): Promise<void> { await this.request(`/api/v1/notifications/${id}/read`, { method: "POST" }); }
+
+  // Web Push. The browser creates the subscription and hands us an endpoint +
+  // encryption keys; the server never sees the VAPID private key. `enabled`
+  // is false on a host with no VAPID pair, which is a supported deployment.
+  async getPushConfig(): Promise<{
+    enabled: boolean;
+    publicKey: string | null;
+    deviceCount: number;
+  }> {
+    return this.request("/api/v1/notifications/push/config");
+  }
+
+  async subscribePush(subscription: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+  }): Promise<{ subscribed: boolean; deviceCount: number }> {
+    return this.request("/api/v1/notifications/push/subscribe", {
+      method: "POST",
+      body: JSON.stringify(subscription),
+    });
+  }
+
+  async unsubscribePush(endpoint: string): Promise<{
+    subscribed: boolean;
+    deviceCount: number;
+  }> {
+    return this.request("/api/v1/notifications/push/subscribe", {
+      method: "DELETE",
+      body: JSON.stringify({ endpoint }),
+    });
+  }
+
+  async sendTestPush(): Promise<{ sent: number; failed: number }> {
+    return this.request("/api/v1/notifications/push/test", {
+      method: "POST",
+    });
+  }
 
   async submitFreelancerFaydaSelfie(data: FormData): Promise<{ tier: string; status: string; faydaIdNumber: string }> {
     const faydaIdNumber = String(

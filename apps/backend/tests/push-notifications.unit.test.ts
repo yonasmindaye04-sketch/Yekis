@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import {
+  pushAllowed,
+  pushUrlFor,
+} from "../src/modules/notifications/push.service.js";
+
+describe("pushUrlFor", () => {
+  it("deep-links a message to its conversation", () => {
+    const [path, query] = pushUrlFor("new-message", {
+      conversationId: "conv 1",
+    }).split("?");
+    expect(path.endsWith("/#/chat")).toBe(true);
+    expect(new URLSearchParams(query).get("conversationId")).toBe("conv 1");
+  });
+
+  it("uses the entity parameter the target view understands", () => {
+    const [path, query] = pushUrlFor("topup-approved", {
+      topUpId: "top_9",
+    }).split("?");
+    expect(path.endsWith("/#/wallet")).toBe(true);
+    expect(new URLSearchParams(query).get("topUpId")).toBe("top_9");
+  });
+
+  it("opens the right view with no query when metadata is absent", () => {
+    const url = pushUrlFor("proposal-accepted", null);
+    expect(url.endsWith("/#/proposals")).toBe(true);
+    expect(url).not.toContain("?");
+  });
+
+  it("falls back to the overview for a type it does not know", () => {
+    expect(pushUrlFor("something-new").endsWith("/#/overview")).toBe(true);
+  });
+});
+
+describe("pushAllowed", () => {
+  it("allows delivery when the account has no stored settings", () => {
+    expect(pushAllowed(null, "new-message")).toBe(true);
+    expect(pushAllowed(undefined, "new-message")).toBe(true);
+    expect(pushAllowed({}, "new-message")).toBe(true);
+  });
+
+  it("honours a global push opt-out in either supported shape", () => {
+    expect(pushAllowed({ push: false }, "new-message")).toBe(false);
+    expect(pushAllowed({ push: { enabled: false } }, "new-message")).toBe(false);
+  });
+
+  it("suppresses only the disabled category", () => {
+    const settings = { pushCategories: { messages: false } };
+    expect(pushAllowed(settings, "new-message")).toBe(false);
+    expect(pushAllowed(settings, "proposal-received")).toBe(true);
+  });
+
+  it("reads categories nested under categories as well", () => {
+    expect(pushAllowed({ categories: { payments: false } }, "escrow-released")).toBe(false);
+    expect(pushAllowed({ categories: { payments: false } }, "new-message")).toBe(true);
+  });
+
+  it("does not confuse the Telegram bot per-channel settings with push categories", () => {
+    expect(pushAllowed({ messages: false, payments: false }, "new-message")).toBe(true);
+  });
+});

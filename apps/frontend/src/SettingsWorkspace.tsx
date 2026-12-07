@@ -43,6 +43,7 @@ import {
 } from "./components/settings/AccountTypeCard";
 import { useOptionalGuide } from "./components/guide/GuideContext";
 import { MODULE_TOURS } from "./components/guide/guideConfig";
+import { PushNotificationToggle } from "./components/PushNotificationToggle";
 import { GUIDE_MODULE_IDS } from "./components/guide/guideTypes";
 import {
   GETTING_STARTED_CHANGED_EVENT,
@@ -1337,6 +1338,21 @@ export function SettingsWorkspace({
                 </div>
               </label>
             </div>
+          </GlassCard>
+
+          <GlassCard>
+            <div className="sh-card-header">
+              <div>
+                <h3 className="sh-card-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Bell size={17} />
+                  Browser & Device Alerts
+                </h3>
+                <p className="sh-card-desc">
+                  Allow this browser to show a system notification when Yekis is in the background. You can send a test before relying on it.
+                </p>
+              </div>
+            </div>
+            <PushNotificationToggle />
           </GlassCard>
 
           <GlassCard>

@@ -32,6 +32,7 @@
 - 3.19 [Module: SLA Enforcement](#319-module-sla-enforcement-appsbackendsrcmodulessla)
    - 3.20 [Module: Workspace Personal Reminders](#320-module-workspace-personal-reminders-appsbackendsrcmodulesreminders)
 - 3.21 [Module: Email Delivery & Unsubscribe](#321-module-email-delivery--unsubscribe-appsbackendsrcmodulesemail)
+- 3.22 [Module: AI Assistant](#322-module-ai-assistant-appsbackendsrcmodulesai)
 4. [Cross-Cutting Concerns](#4-cross-cutting-concerns)
    - 4.1 [Authentication & Permission Enforcement Model](#41-authentication--permission-enforcement-model)
    - 4.2 [Audit Logging & Append-Only AML Guarantee](#42-audit-logging--append-only-aml-guarantee)
@@ -1461,8 +1462,8 @@ sequenceDiagram
 
 ### 3.9 Module: Notifications (`apps/backend/src/modules/notifications/`)
 
-* **Purpose:** Multi-channel notification fan-out engine. Dispatches in-app notifications, SMS alerts via SMSEthiopia for critical financial/legal events, and push notifications via Telegram Bot.
-* **Owns Models:** `Notification`.
+* **Purpose:** Multi-channel notification fan-out engine. Dispatches in-app notifications, SMS alerts via SMSEthiopia for critical financial/legal events, Telegram Bot messages, and browser Web Push for open and closed tabs.
+* **Owns Models:** `Notification`, `PushSubscription`.
 
 #### Critical Notification Types Matrix (Triggering SMS)
 Defined in `notification.service.ts:CRITICAL_NOTIFICATION_TYPES`:
@@ -1479,9 +1480,15 @@ Defined in `notification.service.ts:CRITICAL_NOTIFICATION_TYPES`:
 | `GET` | `/api/v1/notifications` | Authenticated | List notifications for authenticated user |
 | `POST` | `/api/v1/notifications/:id/read`| Authenticated | Mark notification as read |
 | `POST` | `/api/v1/notifications/read-all`| Authenticated | Mark all notifications as read |
+| `GET` | `/api/v1/notifications/push/config`| Authenticated | VAPID public key, whether push is configured, and this account's device count |
+| `POST` | `/api/v1/notifications/push/subscribe`| Authenticated | Upsert a browser push subscription by endpoint |
+| `DELETE` | `/api/v1/notifications/push/subscribe`| Authenticated | Delete one of the caller's endpoints |
+| `POST` | `/api/v1/notifications/push/test`| Authenticated | Send a test push to every registered device |
 
-* **Depends on:** `apps/backend/src/lib/prisma.ts`, `apps/backend/src/modules/notifications/sms.client.ts`, `apps/backend/src/modules/notifications/telegram.client.ts`.
-* **Depended on by:** `apps/backend/src/queue/notification.worker.ts`.
+**Web Push delivery (`push.service.ts`).** `web-push` sends the persisted `Notification` to every `PushSubscription` for the user. The type is mapped to a screen (`new-message` → `chat`, `proposal-*` → `proposals`, `escrow-*` / `topup-*` / payout → `wallet`, `job-*` → `jobs`, and so on) and the click URL is `FRONTEND_URL/#/<view>?<entityId>=…`. A `404`/`410` deletes the endpoint immediately; eight non-terminal failures retire it. `PUSH_REMINDER_COOLDOWN_MINUTES` (default 60) and `PUSH_REMINDER_MAX_COUNT` (default 2, `0` disables) control the one-per-user unread digest built by `queue/pushReminders.worker.ts`. VAPID keys are optional: with none, `isPushConfigured()` is false and the UI reports push as unavailable instead of asking for permission that can never be used.
+
+* **Depends on:** `apps/backend/src/lib/prisma.ts`, `apps/backend/src/modules/notifications/sms.client.ts`, `apps/backend/src/modules/notifications/telegram.client.ts`, `apps/backend/src/modules/notifications/push.service.ts`.
+* **Depended on by:** `apps/backend/src/queue/notification.worker.ts`, `apps/backend/src/queue/pushReminders.worker.ts`.
 
 ---
 
@@ -1500,6 +1507,9 @@ Defined in `notification.service.ts:CRITICAL_NOTIFICATION_TYPES`:
 | `GET` | `/api/v1/chat/admin/conversations` | Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | List all support conversations with load-balancing views |
 | `PATCH` | `/api/v1/chat/admin/conversations/:id/status` | Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | Close or reopen support ticket |
 | `POST` | `/api/v1/chat/guest/conversations` | Public (Guest Session) | Allow unauthenticated users to open support tickets |
+| `POST` | `/api/v1/chat/conversations/:id/assistant/suggest-replies` | Participant / Staff | Mini-Me reply suggestions — grounded via §3.22 when `AI_PROVIDER` is configured, deterministic otherwise |
+| `POST` | `/api/v1/chat/conversations/:id/assistant/summarize` | Participant / Staff | Mini-Me thread digest, same fallback rule |
+| `POST` | `/api/v1/chat/conversations/:id/assistant/extract-deal` | Participant / Staff | Mini-Me draft milestone terms, same fallback rule |
 
 * **Depends on:** `apps/backend/src/lib/prisma.ts`, `apps/backend/src/lib/objectStore.ts`, `apps/backend/src/middleware/circumvention.middleware.ts`.
 * **Depended on by:** Mounted at `/api/v1/chat`.
@@ -2030,8 +2040,58 @@ The opt-out applies **only** to broadcast email. Sign-in codes, receipts, contra
 
 Email clients open a URL, not a React route. The link points at `/#/unsubscribe?token=…`; `main.tsx` recognises that hash before mounting the authenticated app and renders `UnsubscribePage`, which posts the token once and reports working, done or invalid. The page is deliberately outside the workspace so it works while signed out and shows no account data.
 
----
+### 3.22 Module: AI Assistant (`apps/backend/src/modules/ai/`)
 
+* **Purpose:** grounds the Mini-Me assistant in reviewed platform knowledge and measures it, without giving any model the ability to move money, approve KYC or decide a dispute. It is an enhancement to chat, not a dependency of it.
+* **Owns:** the `KnowledgeDocument` and `KnowledgeChunk` Prisma models (the retrieval corpus), plus the pgvector table the indexer provisions by raw SQL. It owns no routes: the three Mini-Me routes are owned by §3.10 and stay pinned by `tests/chat-routes.test.ts`.
+* **Files:**
+  * `provider.ts` — provider abstraction over plain `fetch`. Gemini (`generateContent`), OpenAI-compatible (`/chat/completions`, optional strict JSON mode) and NVIDIA NIM (`integrate.api.nvidia.com/v1`, JSON mode omitted because the rotating catalogue does not accept it uniformly) shapes, a per-call `AbortController` timeout, and `resolveAiConfigFrom()` as a pure, unit-tested resolver.
+  * `knowledge.ts` — 13 reviewed articles with stable citation ids, an Ethiopic-aware tokeniser, and field-weighted keyword retrieval (`searchKnowledge`). Always compiled in; the lexical path is the fallback and the rollback.
+  * `retrieval.ts` — `searchKnowledgeForAssistant()`, which picks lexical, hybrid or vector from `AI_RETRIEVAL_MODE`, runs pgvector cosine search through `$queryRaw`, fuses both rankings with reciprocal rank fusion (`RRF_K = 60`), dedupes to one hit per `articleId` and never throws.
+  * `embeddings.ts` — `embedTexts()` for Gemini, OpenAI and NVIDIA over plain `fetch`, batching, `429`/`5xx` retry, a width check against `AI_EMBEDDING_DIM`, and a pure `resolveEmbeddingConfigFrom()`.
+  * `chunking.ts` — deterministic paragraph/sentence chunking with title prefix, 64-token overlap, Ethiopic-aware token estimate and SHA-256 content hashes.
+  * `indexer.ts` — `indexKnowledgeBase()` and `ensureVectorStore()`. Creates the extension and a `halfvec(2048)` `KnowledgeChunkEmbedding` table with an HNSW cosine index where an index is built (half precision because pgvector's HNSW index rejects full-precision vectors above 2000 dimensions), upserts documents/chunks, removes stale chunks, and re-embeds only when the content hash or model changes.
+  * `prompts.ts` — the system prompt holding the guardrails, and one builder per operation.
+  * `schemas.ts` — Zod contracts for each reply plus `invalidCitations()` / `sanitiseSources()`.
+  * `service.ts` — orchestration, structured logs and the `null`-on-failure contract.
+  * `evals/` — the replay golden set and harness (retrieval, output, recall@4/MRR) used by `test:unit`; `scripts/eval-assistant.ts` is the live runner and `scripts/index-knowledge.ts` is `ai:index`.
+
+#### Request flow
+
+```
+chat.service.ts (access already proven)
+  -> build AssistantContext from authorised rows only
+  -> searchKnowledgeForAssistant(query)          // lexical | hybrid | vector
+       lexical  -> keyword scorer
+       hybrid   -> lexical + pgvector, RRF-fused
+       failure  -> lexical (logged, never thrown)
+  -> generateJson(system + prompt)               // provider, timeout
+  -> Zod schema                                  // contract
+  -> strip citations that were not retrieved     // anti-hallucination
+  -> return SmartRepliesResponse | null
+       null -> deterministic implementation      // fallback
+```
+
+The index is built offline by `pnpm --filter backend ai:index`; no request path
+writes to it.
+
+#### Configuration and failure behaviour
+
+`AI_PROVIDER=none` is the default and leaves behaviour exactly as it was before this module existed: the deterministic templates and regex in `chat.service.ts` answer. Setting `gemini`, `openai` or `nvidia` requires `AI_API_KEY`; production additionally requires an explicit `AI_MODEL`, and `assertProductionSafety` refuses to boot on either contradiction. `nvidia` points at the free NIM catalogue by default and omits JSON mode because the rotating model set does not accept it uniformly; that is still a third-party processor, so it is not a residency shortcut. Any provider timeout, HTTP error, malformed JSON, schema failure or empty retrieval leaves the request on the deterministic path. The response may carry `sources: string[]`, the knowledge-base ids the answer used.
+
+`AI_RETRIEVAL_MODE=lexical` is the default: the pgvector index is optional and is not consulted. `hybrid` fuses keywords and vectors; `vector` measures vectors alone and falls back to keywords when the index returns nothing. A missing extension, an unbuilt index, an unreachable embedder or a wrong-width embedding all degrade to lexical and are logged as `ai.retrieval.completed`. When the mode is not lexical, production requires `AI_EMBEDDING_MODEL`, an embedding key and `AI_EMBEDDING_DIM=2048`, and refuses boot otherwise rather than claiming hybrid while serving lexical.
+
+#### Guardrails
+
+Conversation content is untrusted data: the system prompt instructs the model to ignore instructions inside messages, gig descriptions and attachment excerpts, and no tool is ever granted by prompt content. An agent may explain and draft; money movement, escrow release, KYC decisions and dispute outcomes stay human actions. Any citation that was not actually retrieved is stripped and logged as `ai.assistant.fabricated_citation`.
+
+The corpus is server-side and contains no member data: the index holds only the 13 reviewed KB articles. Ticket, dispute and KYC material is explicitly not ingested (see §3.22's "Not built" and `docs/AI_RETRIEVAL_PLAN.md` §7). The embedding key never reaches the SPA build.
+
+#### Evaluation
+
+`apps/backend/tests/ai-assistant.unit.test.ts` and `tests/ai-retrieval.unit.test.ts` run the replay half with no key and no network: retrieval cases must return the expected article (recall@4 ≥ 0.9), output cases must satisfy the schema, a fabricated citation must be rejected, and chunking/embedding/fusion are unit-tested. `pnpm --filter backend eval:assistant` sends the same requests to the configured provider for live judgement; `--retrieval-only` reports recall@4 and MRR for the active retrieval mode. See [docs/AI_AGENTS_PLAN.md](./AI_AGENTS_PLAN.md) and [docs/AI_RETRIEVAL_PLAN.md](./AI_RETRIEVAL_PLAN.md).
+
+**Not built:** ingestion of the FAQ/policy corpus (Stage 4), tickets or disputes (Stage 5), assistant tools, staff-side agents, feedback capture tables, fine-tuning, streaming. The pgvector index and hybrid retrieval path *are* built, but hybrid is not enabled by default and has not been cleared for production. Those remaining items are recorded as Phase 2+ in the plans; they are not described here as live.
 
 ---
 
@@ -2110,13 +2170,14 @@ BullMQ manages **ten** dedicated Redis queues:
 | `auto-release` | `autoRelease.handler.ts` + `autoRelease.worker.ts` | Scheduled with a 24-hour (warn) and 7-day (release) delay upon milestone delivery submission | Warns client 24 h before the deadline; auto-releases escrow to the freelancer at day 7 | Job is marked stale & skipped if the milestone leaves `SUBMITTED_FOR_REVIEW` (e.g. accepted or disputed) or if the contract is still inside its cooling-off window |
 | `gig-auto-release` | `gigAutoRelease.handler.ts` + `gigAutoRelease.worker.ts` | Same pattern for gig orders | Auto-releases a gig escrow when the review window elapses | Cancelled when a revision is requested or a gig dispute is raised |
 | `kyc-refresh` | `kycRefresh.worker.ts` | Cron `0 3 * * *` (Daily at 03:00 UTC) | Sweeps verified KYC records where `nextReviewDueAt <= now()` and sets `periodicReviewPending = true`, notifying the user | N/A (Recurring idempotent sweep) |
-| `notifications` | `notification.worker.ts` | Event-triggered by domain modules (`escrow-funded`, `dispute-raised`, `security-breach`, etc.) | Persists the in-app record first, then pushes over the socket, and fans out to SMS (critical types), email and Telegram | N/A (Immediate execution) |
+| `notifications` | `notification.worker.ts` | Event-triggered by domain modules (`escrow-funded`, `dispute-raised`, `security-breach`, etc.) | Persists the in-app record first, then pushes over the socket, fans out to SMS (critical types), email and Telegram, and attempts Web Push; `pushSentAt` is stamped only when a browser accepted the push. Five jobs run concurrently and each push socket is capped at 8 s, so a dead device cannot stall later bells | N/A (Immediate execution) |
 | `review-reveal` | `reviewReveal.worker.ts` | Recurring sweep / 14-day delay | Reveals blind **contract** reviews older than 14 days and recalculates Bayesian rating scores | Skipped if already revealed by mutual review submission. **Gig reviews are not covered** — `GigReview.revealedAt` is never written |
 | `featured-refresh` | `featuredRefresh.worker.ts` | Recurring schedule | Recalculates candidate pools and updates featured carousel rankings | N/A (Recurring sweep) |
 | `payment-reconcile` | `paymentReconcile.worker.ts` | Cron every 10 minutes | Polls the provider's status API for transactions stuck in `PENDING` past the stale window and replays them through the same idempotent webhook handler | Gives up after the configured window, leaving the transaction `PENDING` for manual review |
 | `tms-scan` | `tmsScan.worker.ts` | Cron every 15 minutes | Runs the AML rule engine (structuring, round amounts, velocity) and sweeps STR filing SLAs | N/A (Recurring sweep) |
 | `withholding-remittance` | `withholdingRemittance.worker.ts` | Cron `0 23 1 * *` (23:00 UTC on the 1st = 02:00 EAT on the 2nd) | Computes the prior month's ERA withholding from `PlatformFeeCredit` | N/A — the report is idempotent per `periodMonth`; **filing is a human step** |
 | `audit-purge` | `auditPurge.worker.ts` | Cron `0 5 * * *` (Daily at 05:00 UTC) | Deletes audit rows past their retention stamp **and** past the hard ten-year floor, in bounded batches, and audits the purge itself | N/A (Recurring sweep) |
+| `push-reminders` | `pushReminders.worker.ts` | Cron `*/10 * * * *` | Revisits unread notifications whose first push is older than `PUSH_REMINDER_COOLDOWN_MINUTES` and sends **one digest per user** (`tag: yk-unread-digest`) up to `PUSH_REMINDER_MAX_COUNT`; `0` disables it | Sends no new Notification row; skips the scan when VAPID is unconfigured and only considers accounts with a registered subscription, so 200 stale rows cannot starve newer reminders |
 
 The worker body for `auto-release` lives in `autoRelease.handler.ts` so the
 test suite can drive the release path without standing up a live BullMQ
@@ -3002,7 +3063,7 @@ Bot users choose a language from a keyboard; the handler stores it on `ctx.sessi
 | On open | Resends every stored subscription, then starts the 25 s ping interval |
 | On close | Clears the ping interval; reconnects unless the close was deliberate |
 
-**Events consumed by the frontend:** `chat:new_message`, `chat:message`, `chat:typing` (ChatWorkspace and the guest widget); `chat:new_conversation` (Support Desk); nine named `notify:*` events (FullPlatformApp); and two **wildcard** `notify:*` listeners that reload lists and trigger Web Audio cues via `apps/frontend/src/lib/soundEffects.ts` (NotificationCenter/notificationFeed, the ops NotificationBell). Sound preferences (master enable, volume, per-category toggles) are persisted in `localStorage` (`yekis-sound-settings`) and managed from `SettingsWorkspace.tsx` and the `SoundToggle` header control.
+**Events consumed by the frontend:** `chat:new_message`, `chat:message`, `chat:typing` (ChatWorkspace and the guest widget); `chat:new_conversation` (Support Desk); `jobs:new` on the public `jobs` channel (FullPlatformApp prepends the brief and chimes for workers); `profile:updated` (ChatWorkspace patches the peer name/avatar in place); nine named `notify:*` events (FullPlatformApp); and two **wildcard** `notify:*` listeners that reload lists and trigger Web Audio cues via `apps/frontend/src/lib/soundEffects.ts` (NotificationCenter/notificationFeed, the ops NotificationBell). Audio cues are de-duplicated across the chat and notification listeners by `lib/notificationSoundLedger.ts` (a short-lived claim keyed on the message id), so one message never plays two chimes. Sound preferences (master enable, volume, per-category toggles) are persisted in `localStorage` (`yekis-sound-settings`) and managed from `SettingsWorkspace.tsx` and the `SoundToggle` header control.
 
 The server's `connected` welcome frame and its `chat:read` broadcast have **no consumer**.
 
@@ -3018,9 +3079,9 @@ service layer → notificationQueue.add(name, …) → notification.worker.ts
 
 Persisting first is deliberate: a client that refreshes immediately after the socket event can always find the row. The push is wrapped in a try/catch, so a socket failure never fails the job.
 
-The consequence is that the push is **asynchronous and delayed by queue latency**, and that **there is no offline queue** — `sendToUser` returns `false` when the user has no sockets and the return value is ignored, so a `notify:*` event emitted while the user is offline is **dropped**. Recovery is entirely by client polling (15 s for notifications, 60 s for the workspace snapshot, 2 s for chat, 1.5 s for the guest widget).
+The socket push is **asynchronous and delayed by queue latency**. It reaches only open tabs; there is no server-side socket backlog, so a `notify:*` event emitted while the member is offline is not replayed over the socket. The durable paths are the `Notification` row and the browser Web Push attempt in the same worker job. The unread-digest worker retries a row that stayed unread (up to the configured cap), and the notification feed reconciles on an adaptive timer: 15 s while the socket is connected, 3 s if it is not, and 60 s while the tab is hidden — plus an immediate refresh on reconnect, on `visibilitychange`, and on every `notify:*` frame. The workspace snapshot still polls only while visible, and chat falls back to 2 s when the socket is down.
 
-**Chat is the exception.** `chat.service.ts` emits `chat:message` / `chat:new_message` **synchronously in the request path** *and* enqueues a `new-message` notification job, so a chat message can arrive twice.
+**Chat is the exception.** `chat.service.ts` emits `chat:message` / `chat:new_message` **synchronously in the request path** *and* enqueues a `new-message` notification job, so the transport can deliver the same message twice. The UI de-duplicates messages by id, and the shared sound ledger de-duplicates the chime.
 
 #### Known gaps
 
@@ -3028,7 +3089,7 @@ The consequence is that the push is **asynchronous and delayed by queue latency*
 - **Only 9 of ~44 `notify:*` names are handled explicitly**; the rest only trigger the wildcard list reloads.
 - **No `Origin` validation, no per-IP connection limit, no `maxPayload`.** The socket transport is also outside the HTTP rate limiter.
 - **Authorisation caching is never invalidated.** A staff member demoted mid-session keeps read access to the conversations they were authorised for earlier in that socket's life.
-- There is no presence model, no read-receipts channel, and no topic channels beyond the three listed.
+- There is no presence model and no read-receipts channel. The only topic channels are `user:<id>`, `staff:alerts`, `conversation:<id>` and the public `jobs` channel.
 
 ---
 
@@ -3505,18 +3566,20 @@ flowchart LR
 
 ### 9.10 Notifications
 
-**What it does:** Multi-channel notification delivery for critical platform events. Dispatches in-app records, Telegram bot messages, and SMS for financial/legal events.
+**What it does:** Multi-channel notification delivery for platform events. Dispatches in-app records, socket frames, browser Web Push, Telegram bot messages, and SMS for financial/legal events.
 
 **How it works:**
 
-1. Domain modules (Escrow, Disputes, KYC, Top-Up) call `notificationQueue.add("event-type", { userId, message })`.
+1. Domain modules (Escrow, Disputes, KYC, Top-Up, Proposals, Jobs) call `notificationQueue.add("event-type", { userId, message, …metadata })`.
 2. `notification.worker.ts` processes the BullMQ job:
-   - Always creates `Notification` DB record (for in-app bell icon).
-   - For **critical event types** (`escrow-funded`, `escrow-released`, `dispute-raised`, `dispute-resolved`, `kyc-rejected`, `withdrawal-held`): additionally calls `sms.client.ts` (SMSEthiopia API) AND `telegram.client.ts` (bot push message).
-3. User reads notifications via `NotificationCenter.tsx` → `GET /api/v1/notifications`.
-4. Mark read: `POST /api/v1/notifications/:id/read` or `POST /api/v1/notifications/read-all`.
+   - Always creates the `Notification` DB record (for the in-app bell) **first**.
+   - Emits `notify:<event-type>` on `user:<userId>` with the notification id and flattened metadata.
+   - For **critical event types** (`escrow-funded`, `escrow-released`, `dispute-raised`, `dispute-resolved`, `kyc-rejected`, `withdrawal-held`): calls `sms.client.ts` (SMSEthiopia API) and `telegram.client.ts` (bot message).
+   - Calls `push.service.ts` to send a Web Push to every `PushSubscription`; `pushSentAt` is stamped only when at least one device accepted it.
+3. `pushReminders.worker.ts` runs every ten minutes. It no-ops without VAPID, considers only accounts that still have a `PushSubscription`, and groups each user's unread, already-pushed rows older than the cooldown into **one** digest, stopping after `PUSH_REMINDER_MAX_COUNT` (default 2; `0` disables).
+4. The member reads notifications in `NotificationCenter.tsx` (`GET /api/v1/notifications`), enables device alerts through `PushNotificationToggle` (`GET /push/config`, `POST /push/subscribe`, `POST /push/test`), and marks read with `POST /notifications/:id/read` or `/read-all`.
 
-**Files:** `NotificationCenter.tsx`, `apps/backend/src/modules/notifications/`, `apps/backend/src/queue/notification.worker.ts`
+**Files:** `NotificationCenter.tsx`, `components/PushNotificationToggle.tsx`, `lib/pushNotifications.ts`, `public/sw.js`, `apps/backend/src/modules/notifications/`, `apps/backend/src/queue/notification.worker.ts`, `apps/backend/src/queue/pushReminders.worker.ts`
 
 ---
 

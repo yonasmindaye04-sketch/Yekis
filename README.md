@@ -81,6 +81,8 @@ Two security defaults are worth knowing before you run anything:
 | [COMPLETENESS_CHECKLIST.md](COMPLETENESS_CHECKLIST.md) | Delivery and production-readiness matrix |
 | [PRIORITIZED_BACKLOG.md](PRIORITIZED_BACKLOG.md) | Gap analysis of the external marketplace checklist vs. current code, with execution phases |
 | [GIG_MODEL_PLAN.md](GIG_MODEL_PLAN.md) | Schema/module plan for the proposed Fiverr-style gig ordering system |
+| [AI_AGENTS_PLAN.md](AI_AGENTS_PLAN.md) | AI assistant plan: what is live (Phase 1 grounded core), the agent catalogue, guardrails, evals, and what is deliberately not built |
+| [AI_RETRIEVAL_PLAN.md](AI_RETRIEVAL_PLAN.md) | pgvector/hybrid retrieval: schema, embedding client, ingestion, eval gates, PII rules and rollback (index and hybrid path built and verified; corpus/ticket stages not built) |
 | [CHANGELOG.md](CHANGELOG.md) | Chronological record of changes |
 | [DECISIONS.md](DECISIONS.md) | Durable architectural and product decisions |
 

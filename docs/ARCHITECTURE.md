@@ -21,7 +21,7 @@ flowchart TB
   A --> O["MinIO / S3-compatible object store"]
   A --> S["OpenSearch (optional index, PostgreSQL fallback)"]
   A --> X["Fayda, PEP, Telebirr, CBE, M-Pesa, SMS and Telegram adapters"]
-  R --> W["9 workers: auto-release, gig-auto-release, review-reveal, featured-refresh, payment-reconcile, KYC refresh, TMS scan, notifications, withholding-remittance"]
+  R --> W["12 queues: auto-release, gig-auto-release, review-reveal, featured-refresh, payment-reconcile, KYC refresh, TMS scan, notifications, push-reminders, withholding-remittance, audit-purge, telegram-broadcasts"]
   W --> P
   W --> X
 ```
@@ -79,6 +79,7 @@ The payment webhook routes are deliberately mounted before `express.json()` so r
 | `tms` | `/api/v1/tms` | AML flags (structuring, velocity, round-amounts), review queue, STR recording, hold lift |
 | `notifications` | `/api/v1/notifications` | In-app notification ledger, read state |
 | `chat` | `/api/v1/chat` | Guest/authenticated support conversations, direct 2-party negotiation threads, auto staff assignment, file attachments, Mini-Me AI co-pilot |
+| `ai` | N/A (Internal service) | Grounded assistant core used by Mini-Me: provider abstraction (Gemini / OpenAI-compatible / NVIDIA NIM), knowledge retrieval (lexical by default; pgvector hybrid behind `AI_RETRIEVAL_MODE`), chunking/embedding ingestion (`ai:index`), stable citation ids, Zod output contracts, anti-hallucination citation check, deterministic fallback and the replay eval harness. Read-and-draft only — no tools, no money/KYC/dispute actions. See `docs/AI_AGENTS_PLAN.md` and `docs/AI_RETRIEVAL_PLAN.md` |
 | `profiles` | `/api/v1/users` | Public profiles, bio/skills/portfolio, visibility gates, completeness score, profile reporting, PDPP data-subject export and erasure |
 | `privacy` | N/A (Internal service) | PDPP data-subject rights: full personal-data export, and erasure that destroys personal content while retaining the AML and financial records the law requires (`modules/privacy/privacy.service.ts`) |
 | `email` | `/api/v1/email` | Public, signed-token opt-out from broadcast email (`POST /unsubscribe`). The SMTP/Brevo transport and `sendEmail()` live in `lib/email/email.service.ts`; broadcast rendering and fan-out live in the bot module |
@@ -297,13 +298,14 @@ sequenceDiagram
 | `featured-refresh` | Scheduled sweep / manual trigger from the ops console | Recomputes the featured talent carousel (staff-pinned, top-rated, recently verified) |
 | `payment-reconcile` | Scheduled sweep (default `PAYMENT_RECONCILE_STALE_MINUTES` threshold) | Webhook safety net: re-queries the provider transaction-status API for escrow funding transactions still `PENDING` past the stale threshold and feeds the result through the idempotent `handlePaymentWebhook` path. Telebirr only — CBE is skipped until its client implements `queryPaymentStatus` |
 | `kyc-refresh` | Daily schedule | Marks periodic reviews due (`periodicReviewPending = true`) without revoking verified access |
-| `notifications` | Domain events | Persists in-app notices and attempts configured SMS/Telegram delivery |
+| `notifications` | Domain events | Persists in-app notices, emits `notify:*` on the user socket, attempts configured SMS/Telegram delivery, and sends browser Web Push to every registered endpoint |
 | `tms-scan` | Every 15 minutes (`TMS_SCAN_CRON`, default `*/15 * * * *`) | Re-runs structuring/velocity/round-amounts rules; sweeps flags with expired 24h STR SLA clock; raises `STR_SLA_BREACH` audit events |
 | `withholding-remittance` | Monthly schedule (BullMQ cron) | Generates monthly withholding tax remittance reports (`WithholdingRemittanceReport`) |
 | `audit-purge` | Daily at 05:00 UTC (BullMQ cron) | Deletes audit rows past their retention stamp **and** past the hard ten-year floor, through a `SECURITY DEFINER` function the application role may execute but cannot delete past; audits the purge itself |
+| `push-reminders` | Every 10 minutes (BullMQ cron) | Sends one unread digest per user for notifications already pushed once and still unread, after `PUSH_REMINDER_COOLDOWN_MINUTES`, stopping at `PUSH_REMINDER_MAX_COUNT` (`0` disables); never creates another `Notification` row |
 | `telegram-broadcasts` | Admin presses Send on a draft | Delivers one Telegram message per resolved recipient in batches of 20 with a one-second pause, re-checks cancellation before each batch, records one `TelegramBroadcastDelivery` per recipient (unique per broadcast/user, `skipDuplicates`), retries a 429 once after `retry_after`, and finishes the row `SENT`/`PARTIAL`/`FAILED`. Deliberately separate from `notifications`: a broadcast run is long and must not delay transactional notices |
 
-All eleven queues are declared in `apps/backend/src/queue/queues.ts` (ten) and `apps/backend/src/queue/withholdingRemittance.worker.ts` (one). Workers start with the backend server and depend on Redis. Retried work must remain idempotent because delivery is at least once: the broadcast worker relies on the delivery table’s unique `(broadcastId, userId)` to make a retried batch safe.
+All twelve queues are declared in `apps/backend/src/queue/queues.ts` (eleven) and `apps/backend/src/queue/withholdingRemittance.worker.ts` (one). Workers start with the backend server and depend on Redis. Retried work must remain idempotent because delivery is at least once: the broadcast worker relies on the delivery table’s unique `(broadcastId, userId)` to make a retried batch safe.
 
 ## Multilingual System
 

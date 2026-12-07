@@ -26,6 +26,22 @@ for (const envPath of envPaths) {
  */
 export const AUTO_RELEASE_WINDOW_DAYS_DEFAULT = 7;
 
+/**
+ * Treat a blank value as unset.
+ *
+ * `.env.example` lists every optional key with an empty right-hand side so an
+ * operator can see the whole surface. Without this wrapper a copied `.env`
+ * coerces `""` to `0` and trips `.positive()`, or fails a URL check, on a key
+ * that was deliberately left alone — a boot failure caused only by the
+ * documentation of the setting.
+ */
+const blankToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess(
+    (value) =>
+      typeof value === "string" && value.trim() === "" ? undefined : value,
+    schema,
+  );
+
 const EnvSchema = z.object({
   NODE_ENV: z
     // "staging" was missing, and that gap was load-bearing. The safety checks
@@ -371,6 +387,18 @@ const EnvSchema = z.object({
 
   SENTRY_DSN: z.string().optional(),
 
+  // Web Push (VAPID). All three values are generated once per deployment with
+  // `npx web-push generate-vapid-keys`; they are not secrets at rest in the
+  // browser (the public key is served openly) but the private key is. A host
+  // without them simply reports push as unavailable instead of failing boot.
+  VAPID_PUBLIC_KEY: blankToUndefined(z.string().optional()),
+  VAPID_PRIVATE_KEY: blankToUndefined(z.string().optional()),
+  VAPID_SUBJECT: z.string().default("mailto:support@yekis.com"),
+  // Unread digest reminders. A push is sent at most this many times per
+  // notification row, and never more often than the cooldown below.
+  PUSH_REMINDER_COOLDOWN_MINUTES: z.coerce.number().int().min(10).default(60),
+  PUSH_REMINDER_MAX_COUNT: z.coerce.number().int().min(0).max(5).default(2),
+
   // Legal-capacity gate — set once counsel confirms minimum contracting age
   MINIMUM_CONTRACTING_AGE: z.coerce.number().default(18),
 
@@ -542,6 +570,75 @@ const EnvSchema = z.object({
   // OpenSearch (optional) — full-text search backend. Unset = search falls
   // back to the existing Postgres queries; no dependency is required to boot.
 OPENSEARCH_URL: z.string().url().optional(),
+
+  // ── AI assistant (Mini-Me) ────────────────────────────────────────────
+  //
+  // Optional by design. `none` (the default) keeps the deterministic assistant
+  // that has always answered these endpoints. Setting a provider turns on the
+  // grounded path in `modules/ai/`: retrieval over a checked-in knowledge base,
+  // structured output, and a fallback to the deterministic answer on any
+  // provider failure. See docs/AI_AGENTS_PLAN.md.
+  //
+  // The key is server-side only. It must never be exposed to the SPA: the old
+  // dev-only Gemini branch in `vite.config.ts` read it in the frontend build
+  // context, and was removed for exactly that reason.
+  //
+  // `nvidia` is NVIDIA's hosted NIM catalogue, which is OpenAI-compatible and
+  // has a free tier. "Free" is a pricing statement, not a residency one: it is
+  // still a third-party processor outside Ethiopia, so settle the PDPP question
+  // before exposing real member conversations to it.
+  AI_PROVIDER: blankToUndefined(
+    z.enum(["none", "gemini", "openai", "nvidia"]).default("none"),
+  ),
+  AI_API_KEY: blankToUndefined(z.string().optional()),
+  /** Model id. Defaults per provider when unset. */
+  AI_MODEL: blankToUndefined(z.string().optional()),
+  /** Override for an OpenAI-compatible gateway (self-hosted, regional proxy). */
+  AI_BASE_URL: blankToUndefined(z.string().url().optional()),
+  AI_TIMEOUT_MS: blankToUndefined(
+    z.coerce.number().int().positive().default(20_000),
+  ),
+  AI_MAX_OUTPUT_TOKENS: blankToUndefined(
+    z.coerce.number().int().positive().default(1_200),
+  ),
+  AI_TEMPERATURE: blankToUndefined(
+    z.coerce.number().min(0).max(2).default(0.4),
+  ),
+  /** Knowledge-base articles retrieved per request. */
+  AI_RETRIEVAL_TOP_K: blankToUndefined(
+    z.coerce.number().int().positive().max(10).default(4),
+  ),
+
+  // ── AI retrieval index (pgvector) ─────────────────────────────────────
+  //
+  // Embeddings are a batch/CLI path, not a request fallback: there is no
+  // hidden default model because dimensions differ per provider and the
+  // migration fixes the column at 2048. `AI_RETRIEVAL_MODE=lexical` (default)
+  // means the index is built but not consulted; failure is never fatal.
+  AI_EMBEDDING_PROVIDER: blankToUndefined(
+    z.enum(["gemini", "openai", "nvidia"]).optional(),
+  ),
+  AI_EMBEDDING_MODEL: blankToUndefined(z.string().optional()),
+  /** Must match the `halfvec(2048)` column the indexer provisions. */
+  AI_EMBEDDING_DIM: blankToUndefined(
+    z.coerce.number().int().positive().default(2048),
+  ),
+  AI_EMBEDDING_BATCH: blankToUndefined(
+    z.coerce.number().int().positive().max(128).default(32),
+  ),
+  AI_RETRIEVAL_MODE: blankToUndefined(
+    z.enum(["lexical", "hybrid", "vector"]).default("lexical"),
+  ),
+
+  // NVIDIA's own variable names, accepted as aliases when AI_PROVIDER=nvidia
+  // so an existing NIM setup does not have to rename its credentials. The
+  // AI_* names remain canonical and win when both are set.
+  NVIDIA_API_KEY: blankToUndefined(z.string().optional()),
+  NVIDIA_BASE_URL: blankToUndefined(z.string().url().optional()),
+  NVIDIA_MODEL: blankToUndefined(z.string().optional()),
+  NVIDIA_TIMEOUT_SECONDS: blankToUndefined(
+    z.coerce.number().positive().optional(),
+  ),
 });
 
 /**
@@ -763,6 +860,7 @@ export function assertProductionSafety(
 
     // No hardcoded fallback for the staff console: the bot must never send staff
     // to a domain this deployment does not control.
+
     // Disabling the abuse control in production removes the only thing between
     // the API and a request flood. The flag exists for the test suite, where
     // many apps share one process.
@@ -771,6 +869,70 @@ export function assertProductionSafety(
         "RATE_LIMIT_DISABLED is true but this is not a development/test environment. The API rate limiter is an abuse control and must stay enabled anywhere a real deployment could point. " +
           `NODE_ENV=${cfg.NODE_ENV}. Set NODE_ENV to development or test explicitly if that is genuinely what this is.`,
       );
+    }
+
+    // A provider selected with no key would silently answer from the
+    // deterministic fallback while the operator believes the assistant is on.
+    // Refuse the contradiction rather than run half-configured.
+    if (
+      cfg.AI_PROVIDER &&
+      cfg.AI_PROVIDER !== "none" &&
+      !cfg.AI_API_KEY &&
+      !(cfg.AI_PROVIDER === "nvidia" && cfg.NVIDIA_API_KEY)
+    ) {
+      violations.push(
+        `AI_PROVIDER is "${cfg.AI_PROVIDER}" but AI_API_KEY is not set. The assistant would silently fall back to the deterministic implementation. Set the key, or set AI_PROVIDER=none.`,
+      );
+    }
+
+    // There is no production-safe default for a model: the provider can rename
+    // or retire one without notice, and a wrong id fails every request at
+    // runtime while the process looks healthy at boot.
+    if (
+      cfg.AI_PROVIDER &&
+      cfg.AI_PROVIDER !== "none" &&
+      !cfg.AI_MODEL &&
+      !(cfg.AI_PROVIDER === "nvidia" && cfg.NVIDIA_MODEL)
+    ) {
+      violations.push(
+        `AI_MODEL must be set explicitly when NODE_ENV=production and AI_PROVIDER="${cfg.AI_PROVIDER}". Provider model ids are not stable enough to default in production.`,
+      );
+    }
+
+    // Retrieval mode is the only thing that makes the embedding provider
+    // load-bearing. Require the full triple rather than booting a process that
+    // would silently answer from lexical while claiming hybrid retrieval.
+    if (cfg.AI_RETRIEVAL_MODE && cfg.AI_RETRIEVAL_MODE !== "lexical") {
+      const embeddingProvider =
+        cfg.AI_EMBEDDING_PROVIDER ??
+        (cfg.AI_PROVIDER && cfg.AI_PROVIDER !== "none"
+          ? cfg.AI_PROVIDER
+          : undefined);
+      if (!embeddingProvider) {
+        violations.push(
+          `AI_RETRIEVAL_MODE="${cfg.AI_RETRIEVAL_MODE}" but neither AI_EMBEDDING_PROVIDER nor AI_PROVIDER selects a provider. Every request would fall back to lexical retrieval.`,
+        );
+      }
+      if (!cfg.AI_EMBEDDING_MODEL) {
+        violations.push(
+          `AI_EMBEDDING_MODEL is required when NODE_ENV=production and AI_RETRIEVAL_MODE="${cfg.AI_RETRIEVAL_MODE}". Embedding widths differ per model, so there is no safe default.`,
+        );
+      }
+      if (
+        !cfg.AI_API_KEY &&
+        !(embeddingProvider === "nvidia" && cfg.NVIDIA_API_KEY)
+      ) {
+        violations.push(
+          `AI_RETRIEVAL_MODE="${cfg.AI_RETRIEVAL_MODE}" but no embedding API key is set (AI_API_KEY or NVIDIA_API_KEY for the nvidia provider). The indexer and query embedder would both fail.`,
+        );
+      }
+      // Undefined means the schema default (2048) was applied upstream; only an
+      // explicit different width is a contradiction.
+      if (cfg.AI_EMBEDDING_DIM !== undefined && cfg.AI_EMBEDDING_DIM !== 2048) {
+        violations.push(
+          `AI_EMBEDDING_DIM must be 2048 while the pgvector column is halfvec(2048) (got ${cfg.AI_EMBEDDING_DIM}). A different width needs its own table and index, not an env change.`,
+        );
+      }
     }
 
     if (!cfg.STAFF_CONSOLE_URL) {
