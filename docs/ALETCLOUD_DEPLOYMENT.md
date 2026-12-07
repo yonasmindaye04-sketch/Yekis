@@ -643,7 +643,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `9558284`, aligned 2026-12-07) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `37672ca`, aligned 2026-12-07) |
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -749,6 +749,82 @@ What was verified against the live instance:
 - A termination signal stops the API gracefully
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
+
+### Service Agreement recovery went live (2026-12-07, evening)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `5891239`
+to `37672ca` (one commit, 19 files, no force-push) and the host rebuilt from
+it.
+
+**What changed:** accepting a proposal no longer depends on the PDF upload
+succeeding. `storeServiceAgreement()` renders and uploads inside its own
+try/catch and returns a boolean, so `createContractFromProposal()` always
+writes the `Contract` row and its milestones against a storage key fixed
+before the upload. The document route `HeadObject`s that key, re-renders and
+re-uploads when it is missing, and answers `503 DOCUMENT_UNAVAILABLE` instead
+of a signed URL that resolves to `NoSuchKey`.
+`ensureContractsForAcceptedProposals()` reconciles acceptances stranded by the
+old ordering from `GET /contracts`, `GET /jobs/proposals/mine` and a
+50-proposal sweep at boot; `winAnsiSafe()` replaces characters the standard
+PDF fonts cannot encode with `?` instead of aborting the render. The first-run
+checklist's trailing actions also collapse into one row so a locked step no
+longer stacks two full-width buttons on a phone.
+
+**No schema change and no migration** — boot stayed on the existing 52.
+
+**Gates before the push** (on `37672ca`): doc-parity, lockfile parity and
+secret scan clean (1,232 tracked files); backend `tsc --noEmit`; route audit;
+unit suite **297/297** across 40 files, including the new
+`tests/service-agreement-pdf.unit.test.ts`; `pnpm --filter frontend build`.
+The DB-backed suite was not run against a live bucket in this workspace; the
+new `tests/accepted-proposal-contract-recovery.test.ts` simulates a rejecting
+upload and passes.
+
+**Verified against the live host** on `2026-12-07T19:20:07Z`:
+
+- `scripts/check-deployment.mjs` passes **11/11**.
+- The runtime log shows **52** migrations, then `API listening on port 8080
+  (staging)`, the bucket, the database and the Telegram bot, with **no**
+  `level:50` or `level:60` entries.
+- The startup sweep did real repair work on its first run:
+  `{"created":1,"failed":0,"msg":"Reconciled accepted proposals with their
+  Service Agreements at startup"}` — one previously stranded acceptance now
+  has a contract.
+- The served CSS is `/assets/index-B-qGm-1J.css`, byte-identical to the local
+  build; the JavaScript is `/assets/index-xUBRp-JQ.js` (the host's build
+  environment changes that hash).
+
+### The responsive QA pass went live (2026-12-07, afternoon)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `c0a8fa5`
+to `5891239` and the host rebuilt. The build finished at
+`2026-12-07T14:22:58Z`.
+
+**How it landed:** the work was uncommitted in the working tree and based on
+the pre-`9558284` checkout, so it was backed up, stashed, the branch was
+fast-forwarded to `c0a8fa5`, and the work was re-applied on top. The 3-way
+merge was clean in all seven overlapping files and kept every line of the
+release's `FullPlatformApp` additions; each gate below was then run on the
+merged tree, not on either side alone.
+
+**What changed:** `workspaceRoutes.ts` is the single view-to-URL mapping and
+`FullPlatformApp` has one writer and one reader, so a reload, a shared link and
+the Back button restore the same view instead of falling to Overview; the
+reset flow keeps its token and validates inline; the register form gates on
+`submit` rather than a native `required` bubble; `ProfileCompletionDialog` is a
+native `<dialog>` whose score uses the same seven weights as
+`computeProfileCompleteness`; KYC reports "no tier yet" with no record; the
+banner falls back to the server figure instead of 75; dispute cards no longer
+render a dangling "Category /"; touch targets reach 44px; and
+`pnpm --filter backend db:prepare` applies existing migrations and regenerates
+the client for a fresh clone.
+
+**Gates on the merged tree**: doc-parity, lockfile parity and secret scan
+clean (1,230 files); backend `tsc --noEmit` (after `pnpm install` and
+`prisma generate`, which the release's new `web-push` dependency and Prisma
+models required); route audit; unit suite **294/294** across 39 files;
+frontend build. This deploy's live contract check was superseded by the
+evening rebuild before it was recorded.
 
 ### The grounded assistant, web push and the pgvector index went live (2026-12-07)
 
