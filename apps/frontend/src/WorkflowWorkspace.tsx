@@ -1457,9 +1457,15 @@ export function ContractsWorkspace({
     try {
       const { url } = await api.getContractDocumentUrl(contractId);
       window.open(url, "_blank", "noopener,noreferrer");
-    } catch {
-      setMessage(
-        copy.contracts.generatedPreviewNotice(contractId.slice(0, 8)),
+    } catch (err) {
+      // The API answers 503 with a message when the PDF is not in storage yet
+      // (it is regenerated on the next attempt). Surfacing that beats the old
+      // "generated preview" notice, which claimed a document the member could
+      // not open.
+      setErrorMessage(
+        err instanceof Error && err.message
+          ? err.message
+          : copy.contracts.generatedPreviewNotice(contractId.slice(0, 8)),
       );
     }
   };

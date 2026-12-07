@@ -201,7 +201,19 @@ export function FirstRunChecklist({
                 {step.hint}
               </p>
               {step.locked && step.unlockLabel && step.onUnlock && (
-                <div style={{ marginTop: 8 }}>
+                <button
+                  type="button"
+                  className="sh-btn sh-btn-secondary sh-unlock-btn"
+                  onClick={step.onUnlock}
+                >
+                  <ShieldCheck size={14} aria-hidden="true" />
+                  <span>{step.unlockLabel}</span>
+                </button>
+              )}
+            </div>
+            {(!step.done || (step.locked && step.unlockLabel && step.onUnlock)) && (
+              <div className="sh-first-run-step-actions">
+                {step.locked && step.unlockLabel && step.onUnlock && (
                   <button
                     type="button"
                     className="sh-btn sh-btn-secondary sh-unlock-btn"
@@ -210,18 +222,18 @@ export function FirstRunChecklist({
                     <ShieldCheck size={14} aria-hidden="true" />
                     <span>{step.unlockLabel}</span>
                   </button>
-                </div>
-              )}
-            </div>
-            {!step.done && (
-              <button
-                type="button"
-                className={step.locked ? "sh-btn sh-btn-secondary" : "sh-row-action-btn"}
-                disabled={step.locked}
-                onClick={step.onAction}
-              >
-                {step.actionLabel} <ArrowRight size={12} aria-hidden="true" />
-              </button>
+                )}
+                {!step.done && (
+                  <button
+                    type="button"
+                    className={step.locked ? "sh-btn sh-btn-secondary" : "sh-row-action-btn"}
+                    disabled={step.locked}
+                    onClick={step.onAction}
+                  >
+                    {step.actionLabel} <ArrowRight size={12} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             )}
           </li>
         ))}

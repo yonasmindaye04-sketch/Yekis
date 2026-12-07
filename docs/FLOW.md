@@ -114,7 +114,7 @@ CLIENT                          PLATFORM                        FREELANCER
 - Anti-self-bidding and serializable isolation prevent race conditions or duplicate awards.
 
 ### Stage 4 & 5 — Contract Execution, Cooling-Off, and Auto-Funding
-- Client acceptance rejects competing proposals, updates job to `IN_PROGRESS`, and auto-generates the Master Service Agreement PDF.
+- Client acceptance rejects competing proposals, updates job to `IN_PROGRESS`, and creates the contract plus the Master Service Agreement PDF. The contract is created even when the PDF cannot be stored right now; the document is re-rendered the first time either party opens it (`GET /api/v1/contracts/:id/document`), and an acceptance left without a contract is repaired the next time the Contracts or "My Submitted Proposals" page is read.
 - **Statutory 7-Day Cooling-Off Right:** Client retains statutory right to cancel (`POST /api/v1/contracts/:contractId/cancel-cooling-off`) per ECA Proclamation No. 1205/2020 while milestones remain in `PAYMENT_PENDING`.
 - **Digital Signatures:** Both parties click "Accept agreement" independently (`POST /api/v1/contracts/:contractId/accept`).
 - **Auto-Escrow Funding:** The moment the second signature commits:

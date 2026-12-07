@@ -25,6 +25,7 @@ import { prisma } from "./lib/prisma.js";
 import { initWebSocketServer } from "./lib/socket.js";
 import { ensureObjectStoreReady } from "./lib/objectStore.js";
 import { bootstrapAdminFromEnv } from "./bootstrap/admin.js";
+import { ensureContractsForAcceptedProposals } from "./modules/contracts/contracts.service.js";
 import { purgeDemoDataFromEnv } from "./bootstrap/demoCleanup.js";
 import { startBotDetailed, stopBot } from "./modules/bot/bot.service.js";
 // Importing the worker file starts it listening on the queue as a side effect.
@@ -121,6 +122,26 @@ const server = app.listen(env.PORT, async () => {
   ensureObjectStoreReady().catch((err) =>
     logger.error({ err }, "Failed to initialize object store bucket"),
   );
+
+  // Service agreements for proposals that were accepted before the creation
+  // path was made resilient (apps/backend/src/modules/contracts/contracts.service.ts).
+  //
+  // Those acceptances are invisible: the Contracts page lists Contract rows,
+  // and there is none. This sweep runs in the one process that holds a DB
+  // connection and is inert when nothing is missing, so a stranded acceptance
+  // is repaired by deploying rather than by waiting for someone to notice.
+  ensureContractsForAcceptedProposals({ limit: 50 })
+    .then(({ created, failed }) => {
+      if (created > 0 || failed > 0) {
+        logger.info(
+          { created, failed },
+          "Reconciled accepted proposals with their Service Agreements at startup",
+        );
+      }
+    })
+    .catch((err) =>
+      logger.error({ err }, "Startup contract reconciliation failed"),
+    );
 
   // Demo / test data purge (apps/backend/src/bootstrap/demoCleanup.ts).
   //

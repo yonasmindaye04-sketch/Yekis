@@ -1,5 +1,5 @@
 // === IMPORTS ===
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import { env } from "../../config/env.js";
 
 export const SERVICE_AGREEMENT_TEMPLATE_VERSION = "v1.0-2026";
@@ -33,6 +33,38 @@ function formatBirr(amountMinor: number): string {
  * counsel-approved. Swapping in the firm's final language later only
  * requires editing the CLAUSES array below, not the generation logic.
  */
+/**
+ * The standard PDF fonts are WinAnsi-only, so any character outside that
+ * encoding — Amharic, Arabic, emoji, CJK — makes `drawText` (and
+ * `widthOfTextAtSize`) throw. The throw used to abort the whole contract
+ * creation, so a job brief written partly in Amharic produced an accepted
+ * proposal with no Service Agreement at all.
+ *
+ * Replacing just the unencodable characters keeps the rest of the agreement
+ * readable instead of losing the contract. This is a limitation of the
+ * built-in fonts, not of the platform: embedding a Unicode font (Noto Sans
+ * Ethiopic) is the follow-up that lets the bilingual text render verbatim.
+ */
+function winAnsiSafe(text: string, font: PDFFont): string {
+  try {
+    font.encodeText(text);
+    return text;
+  } catch {
+    // Fall through: at least one character cannot be encoded.
+  }
+
+  let safe = "";
+  for (const character of text) {
+    try {
+      font.encodeText(character);
+      safe += character;
+    } catch {
+      safe += "?";
+    }
+  }
+  return safe;
+}
+
 export async function generateServiceAgreementPdf(
   data: ServiceAgreementData,
 ): Promise<Buffer> {
@@ -78,7 +110,7 @@ export async function generateServiceAgreementPdf(
   ) {
     const size = opts.size ?? 10;
     const useFont = opts.bold ? boldFont : font;
-    const lines = wrapText(text, size, useFont);
+    const lines = wrapText(winAnsiSafe(text, useFont), size, useFont);
     newPageIfNeeded(lines.length * (size + 4) + (opts.gap ?? 10));
     for (const line of lines) {
       page.drawText(line, {
@@ -93,9 +125,9 @@ export async function generateServiceAgreementPdf(
     y -= opts.gap ?? 10;
   }
 
-  function drawHeading(text: string) {
+  function drawHeading(heading: string) {
     newPageIfNeeded(30);
-    page.drawText(text, {
+    page.drawText(winAnsiSafe(heading, boldFont), {
       x: margin,
       y,
       size: 13,

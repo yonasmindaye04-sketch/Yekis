@@ -11,6 +11,9 @@ import {
 
 // Mock external services if needed
 vi.mock("../src/modules/contracts/contractStorage.js", () => ({
+  newContractDocumentKey: (jobId: string) =>
+    `contracts/${jobId}/service-agreement-test.pdf`,
+  contractDocumentExists: vi.fn().mockResolvedValue(true),
   uploadContractDocument: vi.fn().mockResolvedValue("contracts/test-contract.pdf"),
   getContractDocumentUrl: vi.fn().mockResolvedValue("https://mock-s3.local/contract.pdf"),
 }));

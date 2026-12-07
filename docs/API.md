@@ -215,11 +215,17 @@ so a client that lost the response to a timeout can retry instead of being stuck
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/contracts` | Authenticated party | List current user's contracts and milestones |
+| `GET` | `/api/v1/contracts` | Authenticated party | List current user's contracts and milestones. Before reading, creates the contract for any of this member's `ACCEPTED` proposals that has none (repairs an acceptance stranded by a failed creation) |
 | `GET` | `/api/v1/contracts/:contractId` | Contract party | Get contract details |
-| `GET` | `/api/v1/contracts/:contractId/document` | Contract party | Get a temporary signed URL for the PDF |
+| `GET` | `/api/v1/contracts/:contractId/document` | Contract party | Temporary signed URL for the Service Agreement PDF. The object is checked first; a missing PDF is re-rendered and uploaded, and the request fails with `503 DOCUMENT_UNAVAILABLE` if that is not possible |
 | `POST` | `/api/v1/contracts/:contractId/accept` | Contract party | Record that party's independent signature timestamp |
 | `POST` | `/api/v1/contracts/:contractId/cancel-cooling-off` | Client party | Exercise statutory 7-day cooling-off cancellation before work begins (ECA Proclamation No. 1205/2020) |
+
+Creating the contract never depends on the PDF: the row is written first-class and the
+document is produced (and, if necessary, reproduced) around it. A `503
+DOCUMENT_UNAVAILABLE` on the document route therefore means the contract exists and
+can be signed, but the object store could not accept the PDF — retrying the same
+request re-renders it.
 
 Funding is unavailable until both `clientAcceptedAt` and `freelancerAcceptedAt` are set.
 The 7-day cooling-off cancellation right may only be exercised by the client while all contract milestones remain in `PAYMENT_PENDING` (no escrow funds held).

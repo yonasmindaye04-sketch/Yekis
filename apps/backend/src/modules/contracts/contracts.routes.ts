@@ -3,16 +3,18 @@ import { Router } from "express";
 import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
 import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
-import { getSignedObjectUrl } from "../../lib/objectStore.js";
 import {
   getContract,
+  getContractDocumentUrl,
   acceptContract,
   cancelDuringCoolingOff,
+  ensureContractsForAcceptedProposals,
   ContractNotFoundError,
   NotContractPartyError,
   AlreadyAcceptedError,
   CoolingOffExpiredError,
   ContractWorkAlreadyStartedError,
+  ContractDocumentUnavailableError,
 } from "./contracts.service.js";
 import { InsufficientBalanceError } from "../escrow/escrow.service.js";
 
@@ -47,6 +49,14 @@ function handleKnownErrors(
       .json({ error: "WORK_ALREADY_STARTED", message: err.message });
     return true;
   }
+  if (err instanceof ContractDocumentUnavailableError) {
+    // The contract exists and is signable; only the PDF bytes are missing.
+    // 503 is honest about that: retrying the same request is the fix.
+    res
+      .status(503)
+      .json({ error: "DOCUMENT_UNAVAILABLE", message: err.message });
+    return true;
+  }
   if (err instanceof InsufficientBalanceError) {
     // Contract was signed but auto-funding failed — the signature stands;
     // this message tells the client they need to top up to start the work.
@@ -59,6 +69,18 @@ function handleKnownErrors(
 }
 
 contractsRouter.get("/", requireAuth, async (req: AuthedRequest, res) => {
+  // Repair first: an accepted proposal whose contract was never written is
+  // invisible on this page — the list is Contract rows. Awaiting it means the
+  // recovered agreement is in the response the member is looking at.
+  await ensureContractsForAcceptedProposals({ userId: req.user!.id }).catch(
+    (err) => {
+      logger.error(
+        { err },
+        "Could not reconcile accepted proposals with contracts",
+      );
+    },
+  );
+
   const contracts = await prisma.contract.findMany({
     where: { OR: [{ clientId: req.user!.id }, { freelancerId: req.user!.id }] },
     include: {
@@ -119,13 +141,12 @@ contractsRouter.get(
   requireAuth,
   async (req: AuthedRequest, res) => {
     try {
-      const contract = await getContract(
-        req.user!.id,
-        req.params.contractId as string,
+      return res.json(
+        await getContractDocumentUrl({
+          userId: req.user!.id,
+          contractId: req.params.contractId as string,
+        }),
       );
-      return res.json({
-        url: await getSignedObjectUrl(contract.documentStoragePath),
-      });
     } catch (err) {
       if (handleKnownErrors(err, res)) return;
       logger.error({ err }, "Failed to create contract document URL");

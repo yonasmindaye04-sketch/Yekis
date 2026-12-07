@@ -1047,7 +1047,7 @@ sequenceDiagram
     PropService->>DB: Update winning Proposal -> ACCEPTED
     PropService->>DB: Update competing Proposals -> REJECTED
     PropService->>DB: Update Job -> IN_PROGRESS
-    PropService->>ContractService: generateContractFromProposal(proposal)
+    PropService->>ContractService: createContractFromProposal(proposal)
     ContractService->>DB: Contract.create() + Milestone.createMany()
     ContractService->>Audit: recordAuditEvent("CONTRACT_CREATED")
     PropService->>Queue: "proposal-accepted" { jobId, proposalId, contractId }
@@ -1056,12 +1056,15 @@ sequenceDiagram
 ```
 
 Accepting is **idempotent**. The first attempt flips the proposal and the job inside the
-transaction and generates the contract outside it (PDF generation and object storage
-upload must not hold a DB transaction open). If the contract generation fails, the
-proposal stays accepted, the freelancer is still told they were hired, and the client
-gets an error it can act on. Retrying the accept returns the contract that exists — or
-creates it — instead of the "Proposal is already ACCEPTED" conflict that used to leave
-the client with no contract and no way forward.
+transaction and creates the contract outside it (PDF rendering and object storage
+upload must not hold a DB transaction open). A failed PDF upload does **not** stop the
+contract from being created: the `Contract` row is always written, and the document is
+rendered again the next time a party opens it (see §3.4, Flow 2). If the contract
+itself cannot be written, the proposal stays accepted and is repaired on the next read
+of `GET /api/v1/contracts` or `GET /api/v1/jobs/proposals/mine`, or by the start-up
+sweep. Retrying the accept returns the contract that exists — or creates it — instead
+of the "Proposal is already ACCEPTED" conflict that used to leave the client with no
+contract and no way forward.
 
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
@@ -1137,12 +1140,73 @@ sequenceDiagram
     API-->>Party: HTTP 200 OK { fullyExecuted }
 ```
 
+##### Flow 2: Service Agreement Creation That Cannot Leave a Member Without a Contract
+
+The accept transaction flips the proposal, the losing proposals and the job. The
+contract is created **after** that transaction commits — rendering and uploading a
+PDF must never hold a database transaction open — and that left a hole: when the
+PDF render or the object-store upload threw, the transaction had already
+committed, no `Contract` row was ever written, and every screen listed
+`Contract` rows. The proposal said "Accepted", the freelancer was told to sign
+a Service Agreement, and the Contracts page said "No contracts yet. Accepting a
+proposal creates one here."
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client
+    participant API as Proposal Route (jobs.routes.ts)
+    participant Jobs as Proposals Service (proposals.service.ts)
+    participant Contracts as Contracts Service (contracts.service.ts)
+    participant Store as Object Store (S3 / MinIO)
+    participant DB as PostgreSQL (Prisma)
+
+    Client->>API: POST /api/v1/jobs/proposals/:id/decision { decision: "ACCEPTED" }
+    API->>Jobs: decideProposal()
+    Jobs->>DB: $transaction(proposal -> ACCEPTED, siblings -> REJECTED, job -> IN_PROGRESS)
+    Jobs->>Contracts: ensureContractForAcceptedProposal()
+    Contracts->>Contracts: render Service Agreement PDF
+    Contracts->>Store: PutObject(contracts/<jobId>/service-agreement-<ts>.pdf)
+    alt upload succeeded
+        Store-->>Contracts: 200
+    else upload failed (store unreachable, bucket missing, render error)
+        Contracts->>Contracts: log the failure and keep going
+    end
+    Contracts->>DB: create Contract + Milestone rows (always)
+    Contracts-->>Jobs: { contract }
+    Jobs-->>Client: 200 { proposal, contract }
+```
+
+* **The contract row is written even when the PDF is not.** `storeServiceAgreement()`
+  returns a boolean instead of throwing, so the only way a contract is not created
+  is a database failure. The expected storage key is fixed at creation time
+  (`contracts/<jobId>/service-agreement-<timestamp>.pdf`).
+* **A missing PDF is repaired on read.** Signing a URL never checks that the object
+  exists, so `GET /api/v1/contracts/:id/document` `HeadObject`s the key first,
+  re-renders and re-uploads to the same key when it is absent, and answers
+  **`503 DOCUMENT_UNAVAILABLE`** if that still fails — never a signed URL that
+  resolves to `NoSuchKey`. This is also what makes the accept flow's "retry
+  accepting" advice safe: the contract exists, so the retry returns it.
+* **Acceptances stranded before this fix are reconciled.** `GET /api/v1/contracts`
+  (for the caller) and `GET /api/v1/jobs/proposals/mine` (for the freelancer, so
+  the "sign the Service Agreement" next step appears) call
+  `ensureContractsForAcceptedProposals()` before reading. It looks only at
+  `ACCEPTED` proposals whose job has no contract, creates the missing one, moves
+  a still-`OPEN` job to `IN_PROGRESS`, and treats a unique-key collision (another
+  request won the race) as success. `server.ts` runs the same sweep for 50
+  contracts at boot, so a deployment repairs the backlog without waiting for a
+  member to open the page.
+* **Unencodable text no longer aborts the render.** pdf-lib's standard fonts are
+  WinAnsi-only, so one Amharic word or emoji in a brief made the render throw.
+  `winAnsiSafe()` replaces only the characters the font cannot encode with `?`,
+  and the agreement is still produced.
+
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/contracts` | Authenticated (Party) | List all contracts associated with the authenticated user |
+| `GET` | `/api/v1/contracts` | Authenticated (Party) | List all contracts associated with the authenticated user; reconciles an accepted proposal that has no contract yet before reading |
 | `GET` | `/api/v1/contracts/:id` | Authenticated (Contract Party) | Get contract status, milestone details, and party signatures |
-| `GET` | `/api/v1/contracts/:id/document` | Authenticated (Contract Party) | Generate temporary signed URL to download legal Service Agreement PDF |
+| `GET` | `/api/v1/contracts/:id/document` | Authenticated (Contract Party) | Temporary signed URL for the Service Agreement PDF; regenerates and re-uploads the PDF when the object is missing, `503 DOCUMENT_UNAVAILABLE` when it still cannot be stored |
 | `POST` | `/api/v1/contracts/:id/accept` | Authenticated (Contract Party) | Record digital agreement signature timestamp |
 
 * **Depends on:** `apps/backend/src/lib/prisma.ts`, `apps/backend/src/lib/audit.ts`, `apps/backend/src/modules/contracts/serviceAgreement.template.ts`, `apps/backend/src/modules/contracts/contractStorage.ts`, `apps/backend/src/modules/escrow/fees.ts`, `apps/backend/src/queue/queues.ts`.
@@ -3374,8 +3438,8 @@ This section provides a plain-English description of every user-facing section o
    - Winning proposal → `ACCEPTED`
    - All other proposals → `REJECTED`
    - Job → `IN_PROGRESS`
-   - `contracts.service.ts:generateContractFromProposal()` is called → creates `Contract` + `Milestone` records + generates Service Agreement PDF.
-3. Accepting is idempotent: a client that retries gets the same contract back instead of a conflict.
+3. After that transaction commits, `contracts.service.ts:createContractFromProposal()` creates the `Contract` + `Milestone` records and renders/uploads the Service Agreement PDF. A failed upload does **not** cancel the contract — the row is always written and the PDF is regenerated the next time a party opens it (§3.4, Flow 2).
+4. Accepting is idempotent: a client that retries gets the same contract back instead of a conflict — and an acceptance whose contract was never written is repaired by that retry, by `GET /api/v1/contracts`, by `GET /api/v1/jobs/proposals/mine`, or by the start-up sweep.
 
 *The next step after acceptance (both sides):*
 - Accepting creates the contract — it does not start the work. Both parties still have to sign it, and the client still has to fund the first milestone into escrow.
@@ -3396,7 +3460,7 @@ All in-thread messages pass through `circumvention.middleware.ts` which strips o
 **How it works:**
 
 1. Contract is created with `status: "ACTIVE"` and both `clientAcceptedAt = null`, `freelancerAcceptedAt = null`.
-2. PDF service agreement is generated using `pdf-lib` from `serviceAgreement.template.ts`, stored in the encrypted object store, path saved in `Contract.documentStoragePath`.
+2. PDF service agreement is generated using `pdf-lib` from `serviceAgreement.template.ts`, stored in the encrypted object store, path saved in `Contract.documentStoragePath`. Characters the standard PDF fonts cannot encode (Amharic, emoji) are replaced rather than thrown on, and the contract row exists even when this upload fails — `GET /api/v1/contracts/:id/document` re-renders and uploads the PDF on demand and answers `503 DOCUMENT_UNAVAILABLE` if the store is still unreachable (§3.4, Flow 2).
 3. Each party signs independently → `POST /api/v1/contracts/:id/accept`.
 4. Backend records timestamp on `clientAcceptedAt` or `freelancerAcceptedAt`.
 5. **When both have signed (fully executed):**

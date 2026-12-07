@@ -5883,6 +5883,38 @@ dialog.sh-kanban-dialog::backdrop {
   color: var(--color-text-secondary, #475569);
 }
 
+/* Unlock and action sit on one line and shrink to their labels instead of
+   splitting the row. */
+.sh-first-run-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sh-first-run-step-actions .sh-btn.sh-unlock-btn {
+  height: 31px;
+  padding: 0 12px;
+  font-size: 0.78rem;
+  gap: 6px;
+}
+
+/* Both carry a 1px border, so 30px content height keeps the pair flush. */
+.sh-first-run-step-actions .sh-row-action-btn {
+  height: 30px;
+}
+
+@media (max-width: 760px) {
+  /* A tablet keeps the trailing actions on the icon/title column; only a
+     phone has to give them their own line. */
+  .sh-first-run-step-actions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    margin-top: 2px;
+  }
+}
+
 .sh-inline-unlock-link {
   border: 0;
   background: transparent;
@@ -6326,14 +6358,36 @@ dialog.sh-kanban-dialog::backdrop {
     margin-top: 2px;
   }
 
-  .sh-first-run-step > button {
+  /* The hint paragraph and the button share a column, so a button that does
+     not declare `width: auto` stretched into a full-width bar that was taller
+     than the copy above it. The trailing pair also stacked, because the
+     locked state renders an unlock button as well as the action. */
+  .sh-first-run-step-actions {
     grid-column: 2;
     justify-self: start;
+    align-self: start;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Sizing to the label fixed the bars. The pair still did not fit at 360px
+     and below, and letting it wrap produced a second row taller than the copy
+     it sits next to, so the two shrink together inside one 40px row instead:
+     at 320px that is 126px + 83px + 8px in a 217px column. One slightly
+     tighter row reads better than a button floating on its own line. */
+  .sh-first-run-step-actions > button {
     width: auto;
+    flex: 0 1 auto;
+    min-width: 0;
     min-height: 40px;
-    padding: 0 12px;
-    margin-top: 2px;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 0.75rem;
     justify-content: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 

@@ -39,6 +39,7 @@ import {
   allowedAttachmentContentType,
   sanitiseAttachmentFileName,
 } from "../../lib/attachmentFileNames.js";
+import { ensureContractsForAcceptedProposals } from "../contracts/contracts.service.js";
 
 export const jobsRouter = Router();
 
@@ -187,6 +188,18 @@ jobsRouter.get(
   "/proposals/mine",
   requireAuth,
   async (req: AuthedRequest, res) => {
+    // The listing carries job.contract.id, which is what turns an accepted
+    // proposal into the "sign the Service Agreement" next step. Make sure an
+    // acceptance that lost its contract to a failed PDF upload gets one before
+    // the page is rendered (see ensureContractsForAcceptedProposals).
+    await ensureContractsForAcceptedProposals({ userId: req.user!.id }).catch(
+      (err) => {
+        logger.error(
+          { err },
+          "Could not reconcile accepted proposals with contracts",
+        );
+      },
+    );
     return res.json(await listMyProposals(req.user!.id));
   },
 );

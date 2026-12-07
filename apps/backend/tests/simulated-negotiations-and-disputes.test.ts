@@ -21,6 +21,9 @@ import {
 
 // Mock object storage upload and PDF generation to keep tests pure and fast
 vi.mock("../src/modules/contracts/contractStorage.js", () => ({
+  newContractDocumentKey: (jobId: string) =>
+    `contracts/${jobId}/service-agreement-test.pdf`,
+  contractDocumentExists: vi.fn().mockResolvedValue(true),
   uploadContractDocument: vi.fn().mockResolvedValue("contracts/test-contract-mock.pdf"),
   getContractDocumentUrl: vi.fn().mockResolvedValue("https://mock-s3.local/contract.pdf"),
 }));

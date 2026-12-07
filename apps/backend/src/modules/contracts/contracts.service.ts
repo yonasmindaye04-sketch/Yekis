@@ -3,7 +3,13 @@ import { MilestonePlanItem } from "../../schemas";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
 import { env } from "../../config/env.js";
-import { uploadContractDocument } from "./contractStorage.js";
+import { logger } from "../../lib/logger.js";
+import { getSignedObjectUrl } from "../../lib/objectStore.js";
+import {
+  contractDocumentExists,
+  newContractDocumentKey,
+  uploadContractDocument,
+} from "./contractStorage.js";
 import {
   generateServiceAgreementPdf,
   SERVICE_AGREEMENT_TEMPLATE_VERSION,
@@ -16,18 +22,126 @@ export class AlreadyAcceptedError extends Error {}
 export class ProposalNotAcceptedError extends Error {}
 export class CoolingOffExpiredError extends Error {}
 export class ContractWorkAlreadyStartedError extends Error {}
+export class ContractDocumentUnavailableError extends Error {}
 
 const MilestoneBreakdown = z.array(MilestonePlanItem).min(1);
 
 /**
+ * The agreement is rendered from the proposal the client accepted, so these
+ * are the columns the renderer reads — nothing else on either row is needed.
+ */
+type ProposalForAgreement = {
+  id: string;
+  jobId: string;
+  freelancerId: string;
+  quotedAmountMinor: number;
+  estimatedDays: number;
+  milestoneBreakdown: unknown;
+  job: { id: string; title: string; description: string; clientId: string };
+  freelancer: { email: string };
+};
+
+/**
+ * The milestone schedule the agreement is built from: the freelancer's own
+ * breakdown, which is what the two parties agreed to by accepting the
+ * proposal.
+ *
+ * A breakdown that no longer parses (a legacy row, or a hand-edited one) must
+ * not be able to stop the contract from existing — the acceptance is already
+ * binding at that point. Fall back to a single milestone for the quoted amount
+ * so the parties can still sign, fund and complete the work; the mismatch is
+ * logged so it can be corrected.
+ */
+function milestonePlanFor(proposal: ProposalForAgreement): MilestonePlanItem[] {
+  const parsed = MilestoneBreakdown.safeParse(proposal.milestoneBreakdown);
+  if (parsed.success) return parsed.data;
+
+  logger.warn(
+    { proposalId: proposal.id, issues: parsed.error.flatten() },
+    "Accepted proposal has an unusable milestone breakdown; falling back to one milestone for the quoted amount",
+  );
+
+  const days = Math.max(1, proposal.estimatedDays);
+  const dueDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+  return [
+    {
+      title: "Full project delivery",
+      amount: { amountMinor: proposal.quotedAmountMinor, currency: "ETB" },
+      dueDate: dueDate.toISOString().slice(0, 10),
+    },
+  ];
+}
+
+/**
+ * Renders the Service Agreement and stores it under `storagePath`.
+ *
+ * Both steps are external and fallible (pdf-lib encoding, object-store
+ * reachability). Neither is allowed to decide whether the contract exists:
+ * the parties' acceptance is already recorded, and a contract the platform
+ * cannot show — or a Service Agreement that is never created — is exactly the
+ * "it says accepted but there is no agreement" state this function exists to
+ * prevent. The caller writes the Contract row whatever this returns; a `false`
+ * is retried on the download path (ensureContractDocument).
+ */
+async function storeServiceAgreement(params: {
+  proposal: ProposalForAgreement;
+  client: { email: string };
+  milestonePlan: MilestonePlanItem[];
+  storagePath: string;
+}): Promise<boolean> {
+  const totalAmountMinor = params.milestonePlan.reduce(
+    (sum, m) => sum + m.amount.amountMinor,
+    0,
+  );
+
+  try {
+    const pdfBytes = await generateServiceAgreementPdf({
+      contractId: params.proposal.jobId, // placeholder id in the PDF body itself; the real Contract.id is assigned by the caller
+      jobTitle: params.proposal.job.title,
+      jobDescription: params.proposal.job.description,
+      clientEmail: params.client.email,
+      freelancerEmail: params.proposal.freelancer.email,
+      milestones: params.milestonePlan.map((m) => ({
+        title: m.title,
+        amountMinor: m.amount.amountMinor,
+        dueDate: new Date(m.dueDate),
+      })),
+      totalAmountMinor,
+      generatedAt: new Date(),
+    });
+
+    await uploadContractDocument({
+      jobId: params.proposal.jobId,
+      fileBuffer: pdfBytes,
+      key: params.storagePath,
+    });
+    return true;
+  } catch (err) {
+    // Deliberately swallowed: see the docstring. The Contract row is what
+    // makes the agreement real; the PDF is retried by ensureContractDocument()
+    // when a party asks for it.
+    logger.error(
+      { err, proposalId: params.proposal.id, storagePath: params.storagePath },
+      "Service Agreement PDF could not be stored; the contract is created and the document will be regenerated on download",
+    );
+    return false;
+  }
+}
+
+/**
  * The handoff point referenced by the TODO in proposals.service.ts. Called
  * right after a proposal is marked ACCEPTED (same request, same logical
- * transaction boundary at the call site) â€” not on a queue, since the client
+ * transaction boundary at the call site) — not on a queue, since the client
  * is waiting to see the generated contract immediately.
  *
  * Seeds Milestone rows from the freelancer's accepted milestoneBreakdown
  * (not the client's original proposedMilestones on the Job) â€” that's what
  * the two parties actually agreed to via the accepted proposal.
+ *
+ * Order matters: the Contract row is written even when the PDF cannot be
+ * rendered or uploaded, because an accepted proposal with no contract row is
+ * invisible on BOTH sides (the freelancer's Contracts page lists rows, not
+ * proposals) and cannot be repaired from the UI.
  */
 export async function createContractFromProposal(proposalId: string) {
   const proposal = await prisma.proposal.findUnique({
@@ -45,31 +159,12 @@ export async function createContractFromProposal(proposalId: string) {
     where: { id: proposal.job.clientId },
   });
 
-  const milestonePlan = MilestoneBreakdown.parse(proposal.milestoneBreakdown);
-  const totalAmountMinor = milestonePlan.reduce(
-    (sum, m) => sum + m.amount.amountMinor,
-    0,
-  );
+  const milestonePlan = milestonePlanFor(proposal);
 
-  const pdfBytes = await generateServiceAgreementPdf({
-    contractId: proposal.jobId, // placeholder id in the PDF body itself; real Contract.id assigned below
-    jobTitle: proposal.job.title,
-    jobDescription: proposal.job.description,
-    clientEmail: client.email,
-    freelancerEmail: proposal.freelancer.email,
-    milestones: milestonePlan.map((m) => ({
-      title: m.title,
-      amountMinor: m.amount.amountMinor,
-      dueDate: new Date(m.dueDate),
-    })),
-    totalAmountMinor,
-    generatedAt: new Date(),
-  });
-
-  const storagePath = await uploadContractDocument({
-    jobId: proposal.jobId,
-    fileBuffer: pdfBytes,
-  });
+  // Named before the upload so the row and a later recovery retry agree on
+  // the object they are talking about.
+  const storagePath = newContractDocumentKey(proposal.jobId);
+  await storeServiceAgreement({ proposal, client, milestonePlan, storagePath });
 
   const contract = await prisma.$transaction(async (tx) => {
     /**
@@ -161,6 +256,176 @@ export async function getContract(userId: string, contractId: string) {
     throw new NotContractPartyError("Not a party to this contract.");
   }
   return contract;
+}
+
+/**
+ * Re-renders and re-uploads the agreement for an existing contract whose bytes
+ * never reached the object store. Returns the storage key, or null when the
+ * PDF still cannot be produced.
+ *
+ * The key already on the row is reused: recovery must not leave a trail of
+ * orphaned objects, and it must not change what the row points at. A row whose
+ * key is somehow empty gets a fresh one, persisted only after a successful
+ * upload.
+ */
+async function ensureContractDocument(contract: {
+  id: string;
+  jobId: string;
+  documentStoragePath: string;
+}): Promise<string | null> {
+  const proposal = await prisma.proposal.findFirst({
+    where: { jobId: contract.jobId, status: "ACCEPTED" },
+    include: { job: true, freelancer: true },
+  });
+  if (!proposal) {
+    logger.error(
+      { contractId: contract.id, jobId: contract.jobId },
+      "Cannot regenerate the Service Agreement: the accepted proposal for this job is missing",
+    );
+    return null;
+  }
+
+  const client = await prisma.user.findUnique({
+    where: { id: proposal.job.clientId },
+  });
+  if (!client) return null;
+
+  const storagePath =
+    contract.documentStoragePath || newContractDocumentKey(contract.jobId);
+  const stored = await storeServiceAgreement({
+    proposal,
+    client,
+    milestonePlan: milestonePlanFor(proposal),
+    storagePath,
+  });
+  if (!stored) return null;
+
+  if (storagePath !== contract.documentStoragePath) {
+    await prisma.contract.update({
+      where: { id: contract.id },
+      data: { documentStoragePath: storagePath },
+    });
+  }
+
+  logger.info(
+    { contractId: contract.id, storagePath },
+    "Recovered the Service Agreement PDF for a contract whose first upload failed",
+  );
+  return storagePath;
+}
+
+/**
+ * The temporary signed URL for a contract's Service Agreement PDF.
+ *
+ * Signing a URL never checks that the object exists, so a contract created
+ * while the object store was unreachable used to hand the user a link that
+ * answered NoSuchKey. The object is checked first and, when it is missing, the
+ * agreement is rendered and uploaded again before the URL is returned.
+ */
+export async function getContractDocumentUrl(params: {
+  userId: string;
+  contractId: string;
+}): Promise<{ url: string }> {
+  const contract = await getContract(params.userId, params.contractId);
+
+  let storagePath = contract.documentStoragePath;
+  let inStore = false;
+  try {
+    inStore = await contractDocumentExists(storagePath);
+  } catch (err) {
+    // Unreachable store: try to (re)upload; that call reports its own failure.
+    logger.warn(
+      { err, contractId: contract.id },
+      "Object store unreachable while checking the Service Agreement PDF",
+    );
+  }
+
+  if (!inStore) {
+    const recovered = await ensureContractDocument(contract);
+    if (!recovered) {
+      throw new ContractDocumentUnavailableError(
+        "The Service Agreement PDF could not be prepared right now. Try again in a moment.",
+      );
+    }
+    storagePath = recovered;
+  }
+
+  return { url: await getSignedObjectUrl(storagePath) };
+}
+
+/**
+ * Repairs the state this platform can actually reach in production: a proposal
+ * marked ACCEPTED whose Contract row was never written (the PDF render or the
+ * object-store upload threw before the row existed, in a build where that
+ * aborted the whole creation).
+ *
+ * The accept flow is now safe against that, but rows written before the fix —
+ * or by a future failure in the DB write itself — would otherwise stay
+ * invisible forever: the Contracts page lists Contract rows, so an accepted
+ * proposal with no contract simply does not appear anywhere, on either side.
+ *
+ * Idempotent and safe to call on read: it looks only at ACCEPTED proposals
+ * whose job has no contract, and the unique Contract.jobId makes a duplicate
+ * creation fail harmlessly.
+ */
+export async function ensureContractsForAcceptedProposals(
+  params: { userId?: string; limit?: number } = {},
+): Promise<{ created: number; failed: number }> {
+  const stranded = await prisma.proposal.findMany({
+    where: {
+      status: "ACCEPTED",
+      job: { contract: { is: null } },
+      ...(params.userId
+        ? {
+            OR: [
+              { freelancerId: params.userId },
+              { job: { clientId: params.userId } },
+            ],
+          }
+        : {}),
+    },
+    select: { id: true, jobId: true },
+    orderBy: { createdAt: "asc" },
+    take: params.limit ?? 25,
+  });
+
+  let created = 0;
+  let failed = 0;
+
+  for (const proposal of stranded) {
+    try {
+      const contract = await createContractFromProposal(proposal.id);
+      // The accept transaction moves the job itself; this only repairs a job
+      // that was left OPEN around a stranded acceptance.
+      await prisma.job.updateMany({
+        where: { id: proposal.jobId, status: "OPEN" },
+        data: { status: "IN_PROGRESS" },
+      });
+      created += 1;
+      logger.info(
+        { proposalId: proposal.id, contractId: contract.id },
+        "Created the missing Service Agreement for an already-accepted proposal",
+      );
+    } catch (err) {
+      // A concurrent request (or the other party's page load) won the race and
+      // created the contract first: that is success, not a failure.
+      if (
+        typeof err === "object" &&
+        err !== null &&
+        (err as { code?: string }).code === "P2002"
+      ) {
+        created += 1;
+        continue;
+      }
+      failed += 1;
+      logger.error(
+        { err, proposalId: proposal.id },
+        "Could not create the missing Service Agreement for an accepted proposal",
+      );
+    }
+  }
+
+  return { created, failed };
 }
 
 /**
