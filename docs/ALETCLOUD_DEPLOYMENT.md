@@ -643,7 +643,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `37672ca`, aligned 2026-12-07) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `cc6f4f8`, aligned 2026-12-08) |
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -750,28 +750,62 @@ What was verified against the live instance:
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
 
-### The platform-wide assistant is in the code but **not** on this host yet (2026-12-08)
+### The platform-wide assistant went live (2026-12-08)
 
-The live instance still runs the commit deployed on 2026-12-07 (`9558284`).
-The platform-wide assistant — `POST /api/v1/ai/ask`, `POST /api/v1/ai/feedback`
-and `GET /api/v1/ai/status`, the assistant panel in the member workspace and
-the operations console, and the `AiAssistantFeedback` table — is **not**
-deployed there yet. Nothing about the running instance changes until it is.
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `37672ca`
+to `cc6f4f8` (three commits: the platform-wide assistant, the status note that
+preceded this deploy, and the Amharic routing fix; no force-push). The push
+started the build itself; `lastDeployedAt` moved from
+`2026-12-07T19:20:07Z` to `2026-12-08T08:33:23Z`.
 
-To deploy it:
+**How it landed:** the local checkout held three commits on top of `c0a8fa5`
+while the host had already built `37672ca` from another checkout, so the
+histories had diverged. The three were rebased onto `origin/main` (`a16cf73`);
+the only conflict was in this runbook, where both sides had added a dated
+section under §11, and both were kept. Every gate below ran on the rebased
+tree, not on either side alone.
 
-1. Apply the one additive migration
-   `20261207120000_add_ai_assistant_feedback` (the `AiAssistantFeedback`
-   table). It creates one table and two indexes and touches nothing else.
-2. Push the commit and let the container run `prisma migrate deploy` as it
-   does today (the container applies every migration on start).
-3. Re-run the gates recorded below — the route baseline is now **242** routes.
+**What changed:** Mini-Me is no longer scoped to one conversation.
+`POST /api/v1/ai/ask`, `POST /api/v1/ai/feedback` and `GET /api/v1/ai/status`
+expose one platform assistant over the checked-in knowledge base, with a panel
+in the member workspace and in the operations console and an
+`AiAssistantFeedback` table for quality signals. An Amharic dispute question
+now routes to the dispute article rather than the closest keyword match.
 
-The assistant needs no new environment variable: it uses the same
-`AI_PROVIDER` / `AI_API_KEY` / `AI_MODEL` the deployment already holds, and
-with `AI_RETRIEVAL_MODE=lexical` it needs no embedding index. If
-`AI_PROVIDER` were absent, the panel would still answer, from the platform's
-own policy articles, and would say so.
+**Database work:** one additive migration,
+`20261207120000_add_ai_assistant_feedback` (one table, two indexes). The
+container found **53** migrations and applied it.
+
+**Gates before the push** (on `cc6f4f8`): doc-parity, lockfile parity and
+secret scan clean (1,243 tracked files); backend `tsc --noEmit`; route audit
+(**242** routes); unit suite **337/337** across 41 files; the DB-backed suite
+**1046/1046** across 106 files with `--no-file-parallelism`;
+`db:check-fresh` reports **"Schema matches: no difference"**;
+`pnpm --filter frontend build`; and `docker build -t yekis:check .` succeeds.
+
+**Environment:** no change. The assistant uses the `AI_PROVIDER` /
+`AI_API_KEY` / `AI_MODEL` values set on 2026-12-07, and `AI_RETRIEVAL_MODE`
+stays `lexical`, so the deployment needs no embedding index.
+
+**Verified against the live host** on `2026-12-08`:
+
+- `scripts/check-deployment.mjs` passes **11/11**.
+- The served CSS is `/assets/index-FZ0j0knV.css`, **byte-identical** to the
+  local build; the JavaScript is `/assets/index-CKlxd63L.js` and contains both
+  `/api/v1/ai/ask` and `/api/v1/ai/status`.
+- `GET /api/v1/ai/status` answers **401** and `POST /api/v1/ai/ask` answers
+  **401** — the routes are deployed and guarded, not missing.
+- The runtime log shows **53** migrations with
+  `Applying migration '20261207120000_add_ai_assistant_feedback'`,
+  `All migrations have been successfully applied.`, then
+  `🚀 API listening on port 8080 (staging)`, the database, the object-store
+  bucket and `🤖 Telegram bot started`, with no `level` 50 or 60 entries.
+
+**Not verified here:** an authenticated assistant answer. This workspace has
+no session against the deployed database, so the panel has not been walked end
+to end on the host; the three operations are covered by the local suite and
+the NIM evals recorded in the changelog.
+
 ### Service Agreement recovery went live (2026-12-07, evening)
 
 `main` and `fix/code-only-compliance-gaps` were fast-forwarded from `5891239`
