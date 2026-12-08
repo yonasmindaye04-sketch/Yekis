@@ -75,6 +75,20 @@ describe("intent routing", () => {
     expect(hits[0]?.article.id).toBe("fees");
   });
 
+  it("does not let a withdrawal verb swallow a dispute question", () => {
+    // "እንውጣት" ("to take out") is a withdrawal term and "ግጭት" ("a
+    // dispute") is a dispute term. The dispute term list matches this
+    // question twice, so it wins; and the generic "ስንት ነው" ("how much")
+    // must not make every "how much" a fee question.
+    expect(detectIntent("ግጭት ለመከር እንውጣት").intent).toBe("DISPUTE");
+    expect(detectIntent("የግጭት ስንት ነው?").intent).toBe("DISPUTE");
+    expect(searchKnowledge("ግጭት ለመከር እንውጣት", 2)[0]?.article.id).toBe(
+      "disputes",
+    );
+    // A late payment is a release situation.
+    expect(detectIntent("my payout is late").intent).toBe("ESCROW_RELEASE");
+  });
+
   it("falls back to GENERAL for a question about nothing in the platform", () => {
     const detection = detectIntent(
       "what is the airspeed velocity of an unladen swallow",

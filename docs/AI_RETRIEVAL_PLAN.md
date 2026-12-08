@@ -17,7 +17,7 @@ Related: [AI_AGENTS_PLAN.md](./AI_AGENTS_PLAN.md) §4 Phase 2, §6 and §7;
 
 ## 0. One-paragraph summary
 
-The assistant retrieves from 13 reviewed articles held in
+The assistant retrieves from 24 reviewed articles held in
 `apps/backend/src/modules/ai/knowledge.ts` with a field-weighted keyword scorer.
 That is enough to prove grounding and to gate it with tests, but it cannot hold
 the FAQ, the policy documents or resolved tickets, and it fails on paraphrase and
@@ -67,9 +67,11 @@ Postgres before production enablement.
 | Deterministic fallback | `service.ts`, `chat.service.ts` | A missing extension, a down embedder or a bad index must degrade to today's behaviour. |
 | Postgres | `docker-compose.yml`, `infra/postgres/` | Already deployed and backed up. This is the whole argument. |
 
-The 13 articles remain the **seed corpus**. They are not deleted when the index
+The articles remain the **seed corpus**. They are not deleted when the index
 lands; they are the source of truth that is embedded, and the lexical scorer stays
-as the always-available fallback.
+as the always-available fallback. The index was last built against thirteen of
+them; `ai:index` has since been re-run over the whole corpus and now holds
+**24 documents / 24 chunks** (11 embedded, 13 unchanged).
 
 ---
 
@@ -356,7 +358,8 @@ Each stage ships on its own and leaves the system working. Stages 1–3 are buil
 ### Stage 2 — Embedding client and indexer — **built**
 - `embedTexts()` for the three providers, with batching, retry, width validation
   and the content-hash cache.
-- `ai:index` for the 13 articles only.
+- `ai:index` for the articles only (it was last run against thirteen; a re-run
+  embeds the whole corpus).
 - Exit criteria met: a second run embeds zero chunks; a changed article re-embeds
   only its changed chunks; unit tests stub `fetch` exactly as the chat transport
   does.
@@ -392,7 +395,7 @@ Each stage ships on its own and leaves the system working. Stages 1–3 are buil
 ### Stage 6 — Tuning (only with data) — **not built**
 - HNSW `m`/`ef_construction`, `ef_search`, RRF weight, chunk size.
 - Only with a corpus large enough for the numbers to mean something and a live
-  eval run to compare against. Do not tune on 13 articles.
+  eval run to compare against. Do not tune on a corpus this small.
 
 ---
 

@@ -149,8 +149,8 @@ const INTENT_TERMS: Record<AssistantIntent, string[]> = {
     "ክፍያ",
     "መጠበቂያ",
     "ክፍያ መጠበቂያ",
+    "ክፍያ ስንት",
     "ዋጋ",
-    "ስንት ነው",
   ],
   KYC: [
     "kyc",
@@ -223,6 +223,7 @@ const INTENT_TERMS: Record<AssistantIntent, string[]> = {
     "ክርክር",
     "ማስረጃ",
     "ተቀማጭ",
+    "ለመከር",
     "adal",
   ],
   GIGS: [
@@ -436,23 +437,45 @@ export interface IntentDetection {
  * why "pay" style two-letter terms are not in the lists at all.
  */
 function termScore(term: string, phrase: string, words: string[]): number {
+  return matchTerm(term, phrase, words)?.score ?? 0;
+}
+
+/**
+ * Match one term against a question, and say where it matched.
+ *
+ * The position is reported so a caller can reason about *what* was matched,
+ * not only how strongly: "ግጭት ለመከር እንውጣት" ("how do I raise a
+ * dispute") matches the DISPUTE word "ግጭት" and the WITHDRAWAL verb "እንውጣት"
+ * ("to take out") equally well, and only the dispute term list matches the
+ * question twice.
+ */
+function matchTerm(
+  term: string,
+  phrase: string,
+  words: string[],
+): { score: number; position: number } | null {
   if (term.includes(" ")) {
-    return phrase.includes(` ${term} `) ? 2 + term.split(" ").length : 0;
+    const index = phrase.indexOf(` ${term} `);
+    if (index < 0) return null;
+    return { score: 2 + term.split(" ").length, position: index };
   }
   const isEthiopic = /[\u1200-\u137f]/.test(term);
-  for (const word of words) {
-    if (word === term) return 2;
+  for (let index = 0; index < words.length; index += 1) {
+    const word = words[index]!;
+    if (word === term) return { score: 2, position: index };
     // An Ethiopic word carries its affixes: "ክፍያዬ" ("my payment") holds the
     // term "ክፍያ", and "መጠበቂያው" holds "መጠበቂያ".
     if (isEthiopic && term.length >= 3 && word.length > term.length && word.includes(term)) {
-      return 1.5;
+      return { score: 1.5, position: index };
     }
     if (word.length <= term.length || !word.startsWith(term)) continue;
     const growth = word.length - term.length;
     const maxGrowth = isEthiopic ? 4 : 2;
-    if (term.length >= 3 && growth <= maxGrowth) return 1.5;
+    if (term.length >= 3 && growth <= maxGrowth) {
+      return { score: 1.5, position: index };
+    }
   }
-  return 0;
+  return null;
 }
 
 /**
@@ -488,15 +511,20 @@ export function detectIntent(query: string): IntentDetection {
     let score = 0;
     const matched: string[] = [];
     terms.forEach((term, index) => {
-      const value = termScore(term, phrase, words);
-      if (value === 0) return;
+      const hit = matchTerm(term, phrase, words);
+      if (!hit) return;
       // The first term of a list is the intent's strongest signal, so a match
       // on it outranks a scatter of weaker ones.
-      score += value + (index === 0 ? 2 : 0);
+      score += hit.score + (index === 0 ? 2 : 0);
       matched.push(term);
     });
 
     if (score === 0) continue;
+    // A tie goes to the intent that comes first in the table, which is the
+    // order the situations are written in. Where two intents match equally
+    // well, their term lists have to break it with one more term — "ግጭት
+    // ለመከር እንውጣት" is a dispute because it matches both dispute terms
+    // and only one withdrawal term.
     if (score > best.score) {
       best = { intent, matched, score, fallback: false };
     }

@@ -77,7 +77,7 @@ export const KNOWLEDGE_BASE: KnowledgeArticle[] = [
     keywords: [
       "tax", "vat", "charge", "cost", "deduct", "ጊዜ", "ታክስ", "ክፍያ",
       "kireessa", "በመቶ", "ገንዘብ በመቶ", "መጠበቂያ", "ዋጋ",
-      "ክፍያ መጠበቂያ", "ስንት ነው",
+      "ክፍያ መጠበቂያ",
     ],
     body:
       "The platform charges a 7% freelancer commission on a released milestone plus a 0.5% payment-provider fee. At the default settings the all-in take is therefore 7.5%, and the payer sees it itemised on the release. The client deposit surcharge defaults to 0%. Fee rates are configuration, so the numbers shown in the app at the time of a release are the authoritative ones.",
