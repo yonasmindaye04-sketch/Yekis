@@ -24,6 +24,7 @@ export const ActionChipTypeSchema = z.enum([
   "SUMMARIZE",
   "OPEN_CONTRACTS",
   "INSERT_MILESTONE_UPDATE",
+  "ASK_MINI_ME",
 ]);
 
 export const MiniMeContextSchema = z
@@ -83,9 +84,27 @@ export const DealTermsOutputSchema = z.object({
   sources: z.array(z.string()).optional(),
 });
 
+/**
+ * The platform-wide answer.
+ *
+ * `answer` is the short answer a member reads; `steps` are the ordered things
+ * to do; `relatedQuestions` keep the conversation going without the member
+ * having to invent the next question. `confidence` is the model's own read of
+ * how well the corpus covers the question — the service lowers it further when
+ * a claim cannot be traced.
+ */
+export const AssistantAnswerOutputSchema = z.object({
+  answer: z.string().min(1).max(1_500),
+  steps: z.array(z.string().min(1).max(240)).max(6).optional(),
+  relatedQuestions: z.array(z.string().min(1).max(160)).max(4).optional(),
+  confidence: z.enum(["HIGH", "MEDIUM", "LOW"]),
+  sources: z.array(z.string()).optional(),
+});
+
 export type SmartRepliesOutput = z.infer<typeof SmartRepliesOutputSchema>;
 export type ThreadDigestOutput = z.infer<typeof ThreadDigestOutputSchema>;
 export type DealTermsOutput = z.infer<typeof DealTermsOutputSchema>;
+export type AssistantAnswerOutput = z.infer<typeof AssistantAnswerOutputSchema>;
 
 /**
  * Anti-hallucination check.

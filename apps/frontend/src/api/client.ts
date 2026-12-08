@@ -531,6 +531,53 @@ export interface DealTermsResponse {
   sources?: string[];
 }
 
+/** The screens the assistant can send a member to. */
+export type AssistantActionType =
+  | "OPEN_ESCROW"
+  | "OPEN_WALLET"
+  | "OPEN_VERIFICATION"
+  | "OPEN_DISPUTES"
+  | "OPEN_CONTRACTS"
+  | "OPEN_GIGS"
+  | "OPEN_JOBS"
+  | "OPEN_PROFILE"
+  | "OPEN_SUPPORT"
+  | "OPEN_SETTINGS"
+  | "OPEN_NOTIFICATIONS";
+
+export interface AssistantCitation {
+  id: string;
+  title: string;
+}
+
+/** The platform-wide answer from Mini-Me. */
+export interface AssistantAnswerResponse {
+  answer: string;
+  steps: string[];
+  relatedQuestions: string[];
+  confidence: "HIGH" | "MEDIUM" | "LOW";
+  /** False when a number in the answer could not be traced to a policy article. */
+  grounded: boolean;
+  unsupportedClaims: string[];
+  sources: string[];
+  citations: AssistantCitation[];
+  intent: string;
+  actionRequest: boolean;
+  actionTypes: AssistantActionType[];
+  /** `ai` when a model wrote it, `knowledge` when the platform quoted its policy. */
+  answeredBy: "ai" | "knowledge";
+}
+
+export interface AssistantFeedbackPayload {
+  kind: "answer" | "suggest-replies" | "digest" | "deal";
+  helpful: boolean;
+  comment?: string;
+  prompt?: string;
+  answerExcerpt?: string;
+  sources?: string[];
+  conversationId?: string;
+}
+
 export interface StaffConversation {
   id: string;
   subject: string;
@@ -1901,6 +1948,36 @@ export class ApiClient {
 
   async markChatRead(conversationId: string): Promise<{ ok: boolean }> {
     return this.request(`/api/v1/chat/conversations/${conversationId}/read`, { method: "POST" });
+  }
+
+  /**
+   * Ask Mini-Me a question about Yekis from anywhere in the app.
+   *
+   * The answer is always present: the platform quotes its own policy articles
+   * when no model is configured, so this never fails for lack of a key.
+   */
+  async askAssistant(question: string, view?: string): Promise<AssistantAnswerResponse> {
+    return this.request("/api/v1/ai/ask", {
+      method: "POST",
+      body: JSON.stringify({ question, ...(view ? { view } : {}) }),
+    });
+  }
+
+  /** Tell the assistant whether its answer helped. This is the eval flywheel. */
+  async sendAssistantFeedback(payload: AssistantFeedbackPayload): Promise<{ ok: boolean }> {
+    return this.request("/api/v1/ai/feedback", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  /** What the assistant can do right now (generated answers or quoted policy). */
+  async getAssistantStatus(): Promise<{
+    enabled: boolean;
+    mode: "ai" | "knowledge";
+    articles: number;
+  }> {
+    return this.request("/api/v1/ai/status");
   }
 
   async getStaffConversations(params?: { page?: number; pageSize?: number; search?: string; status?: string; assignment?: string; sort?: string }): Promise<PaginatedResponse<StaffConversation>> {

@@ -606,6 +606,55 @@ answer was grounded in. The assistant performs **no writes**: it cannot move
 escrow, approve KYC or resolve a dispute. See `docs/AI_AGENTS_PLAN.md` and
 `docs/SYSTEM_DESIGN.md` §3.22.
 
+## The platform-wide assistant (`/api/v1/ai`)
+
+Mini-Me is not only a chat feature. It is also a helper that answers a member's
+question about the platform **from any screen**, which is why it has its own
+router rather than living under `/chat`: it is not scoped to a conversation,
+it reads no conversation and no personal record.
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `POST` | `/api/v1/ai/ask` | Authenticated | Ask a question about Yekis. Rate limited to 40 per 15 minutes per IP |
+| `POST` | `/api/v1/ai/feedback` | Authenticated | Record whether an answer helped (the eval flywheel) |
+| `GET` | `/api/v1/ai/status` | Authenticated | Whether answers are generated (`ai`) or quoted from the corpus (`knowledge`), and the corpus size |
+
+**`POST /api/v1/ai/ask`** takes `{ question: string (3–600 chars), view?: string, conversationId?: string }`
+and always returns an answer — there is no "assistant unavailable" state:
+
+```json
+{
+  "answer": "The platform charges a 7% freelancer commission on a released milestone plus a 0.5% payment-provider fee…",
+  "steps": ["Open the release to see the itemised fee."],
+  "relatedQuestions": ["What happens to a milestone I release?"],
+  "confidence": "HIGH",
+  "grounded": true,
+  "unsupportedClaims": [],
+  "sources": ["fees"],
+  "citations": [{ "id": "fees", "title": "Platform and payment fees" }],
+  "intent": "FEES",
+  "actionRequest": false,
+  "actionTypes": ["OPEN_ESCROW", "OPEN_WALLET"],
+  "answeredBy": "ai"
+}
+```
+
+* `grounded` is `false` when a number in the answer could not be traced to a
+  retrieved article **or** to the member's own question; `unsupportedClaims`
+  lists those numbers and the confidence drops with them.
+* `citations` are the articles the answer actually used — not every article
+  that was retrieved.
+* `actionRequest` is `true` when the member asked the assistant to *do*
+  something. The answer then refuses and names what the platform does.
+* `answeredBy` is `knowledge` when no provider is configured (or the provider
+  failed): the platform quotes its own policy articles instead of silence.
+
+**`POST /api/v1/ai/feedback`** takes `{ kind, helpful, comment?, prompt?, answerExcerpt?, sources?, conversationId? }`
+and writes one `AiAssistantFeedback` row plus one `AI_ASSISTANT_FEEDBACK` audit
+entry. It stores the question and the answer the member saw — never the
+conversation they came from.
+
+
 |---|---|
 | `200` | Successful read or transition |
 | `201` | Resource created |

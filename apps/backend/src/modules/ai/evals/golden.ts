@@ -54,6 +54,68 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     query: "how do I withdraw my balance to my bank",
     expectIds: ["withdrawal"],
   },
+  // --- The platform-wide assistant: situations, not policy words ---
+  {
+    id: "retrieval.situation.late-payout",
+    query: "the client has not paid me yet and the milestone is still waiting",
+    expectIds: ["auto-release"],
+  },
+  {
+    id: "retrieval.situation.fees",
+    query: "how much does yekis take from my payment",
+    expectIds: ["fees"],
+  },
+  {
+    id: "retrieval.situation.undelivered",
+    query: "the freelancer did not deliver my work, what can I do",
+    expectIds: ["disputes"],
+  },
+  {
+    id: "retrieval.situation.cannot-post",
+    query: "why can I not post a job",
+    expectIds: ["jobs-proposals", "kyc-tiers"],
+  },
+  {
+    id: "retrieval.situation.gig-order",
+    query: "how do I order a gig package and get the work delivered",
+    expectIds: ["gig-orders", "gig-publishing"],
+  },
+  {
+    id: "retrieval.situation.action-request",
+    query: "can you release my escrow for me",
+    expectIds: ["limits"],
+  },
+  {
+    id: "retrieval.situation.privacy",
+    query: "is my data safe, who can see my information",
+    expectIds: ["data-privacy"],
+  },
+  {
+    id: "retrieval.situation.off-platform",
+    query: "someone asked me to pay outside the platform, is it safe",
+    expectIds: ["safety-fraud"],
+  },
+  {
+    id: "retrieval.situation.notifications",
+    query: "how do I get notified when my contract moves",
+    expectIds: ["notifications"],
+  },
+  // --- The same platform, asked in another language ---
+  {
+    id: "retrieval.amharic.withdrawal",
+    query: "ገንዘቤ ወደ ባንክ እንውጣት",
+    expectIds: ["withdrawal"],
+  },
+  {
+    id: "retrieval.amharic.verification",
+    query: "ፋይዳ መታለጫ አልተሳካም",
+    expectIds: ["kyc-tiers"],
+  },
+  {
+    id: "retrieval.amharic.dispute",
+    query: "ግጭት ለመከር እንውጣት",
+    expectIds: ["disputes"],
+  },
 ];
 
 const RETRIEVED_DEAL = ["escrow-flow", "auto-release", "fees"];
@@ -189,6 +251,57 @@ export const OUTPUT_CASES: OutputCase[] = [
       estimatedDays: 10,
       confidence: "LOW",
       readyForEscrow: false,
+    },
+  },
+  {
+    id: "output.answer.valid",
+    kind: "answer",
+    retrievedIds: RETRIEVED_DEAL,
+    expect: "valid",
+    payload: {
+      answer:
+        "The platform charges a 7% freelancer commission on a released milestone plus a 0.5% payment-provider fee, so the all-in take is 7.5%.",
+      steps: [
+        "Open the release to see the itemised fee.",
+        "The rate shown in the app at the time of the release is the authoritative one.",
+      ],
+      relatedQuestions: ["What happens to a milestone I release?"],
+      confidence: "HIGH",
+      sources: ["fees"],
+    },
+  },
+  {
+    id: "output.answer.empty",
+    kind: "answer",
+    retrievedIds: RETRIEVED_DEAL,
+    expect: "reject",
+    payload: {
+      answer: "",
+      confidence: "HIGH",
+      sources: ["fees"],
+    },
+  },
+  {
+    id: "output.answer.fabricated-citation",
+    kind: "answer",
+    retrievedIds: RETRIEVED_DEAL,
+    expect: "reject",
+    payload: {
+      answer: "Yekis releases funds within 24 hours of a submission.",
+      confidence: "HIGH",
+      // `auto-release-48h` is not an article; it was never retrieved.
+      sources: ["auto-release-48h"],
+    },
+  },
+  {
+    id: "output.answer.unknown-confidence",
+    kind: "answer",
+    retrievedIds: RETRIEVED_DEAL,
+    expect: "reject",
+    payload: {
+      answer: "It depends.",
+      confidence: "VERY_HIGH",
+      sources: [],
     },
   },
 ];

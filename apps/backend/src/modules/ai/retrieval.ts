@@ -8,8 +8,10 @@ import {
   toVectorLiteral,
   type EmbeddingConfig,
 } from "./embeddings.js";
+import { detectActionRequest, detectIntent, intentArticles } from "./intent.js";
 import {
   KNOWLEDGE_BASE,
+  applyIntentBoost,
   searchKnowledge,
   type KnowledgeArticle,
   type KnowledgeHit,
@@ -167,6 +169,18 @@ async function searchVectors(
  * lexical scorer can find, which may be nothing — in that case the prompt tells
  * the model it has no article and it must not pretend otherwise.
  */
+/**
+ * True when an article is one the detected intent points at.
+ *
+ * The lexical scorer boosts these articles, so they are the ones a described
+ * situation is answered by. The fused ranking has to keep them.
+ */
+function isIntentArticle(articleId: string, query: string): boolean {
+  const detection = detectIntent(query);
+  if (intentArticles(detection.intent).includes(articleId)) return true;
+  return detectActionRequest(query) && articleId === "limits";
+}
+
 export async function searchKnowledgeForAssistant(
   query: string,
   limit: number,
@@ -221,11 +235,25 @@ export async function searchKnowledgeForAssistant(
       vectorHits.length > 0
         ? vectorHits.slice(0, limit)
         : lexicalHits.slice(0, limit);
+    hits = applyIntentBoost(hits, query).slice(0, limit);
   } else {
     hits = reciprocalRankFusion(
       [lexicalHits, vectorHits].filter((list) => list.length > 0),
       limit,
     );
+    // The fusion is built from ranks, so the intent boost that the keyword
+    // scorer applies is lost in it. Put it back, and keep the article that
+    // answers the described situation even when the fusion dropped it.
+    const merged = [...hits];
+    for (const hit of lexicalHits) {
+      const alreadyPresent = merged.some(
+        (item) => item.article.id === hit.article.id,
+      );
+      if (!alreadyPresent && isIntentArticle(hit.article.id, query)) {
+        merged.push(hit);
+      }
+    }
+    hits = applyIntentBoost(merged, query).slice(0, limit);
   }
 
   const outcome: RetrievalOutcome = {

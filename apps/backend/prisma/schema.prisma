@@ -1754,3 +1754,33 @@ model KnowledgeChunk {
   @@unique([documentId, chunkIndex])
   @@index([documentId])
 }
+
+/// Feedback captured from the Mini-Me surfaces.
+///
+/// The assistant has no other source of truth about whether it helped. Every
+/// thumbs-up, thumbs-down and comment is a question the corpus or the prompt
+/// failed (or succeeded) to answer, and it is the raw material for the next
+/// eval set — the flywheel the assistant plan calls for.
+///
+/// It stores the question and the answer the member saw. It never stores the
+/// conversation the answer came from, and it never stores money.
+model AiAssistantFeedback {
+  id             String   @id @default(cuid())
+  userId         String
+  /// "answer" | "suggest-replies" | "digest" | "deal".
+  kind           String   @db.VarChar(40)
+  helpful        Boolean
+  /// Optional free-text from the member.
+  comment        String?  @db.VarChar(600)
+  /// The question the member asked.
+  prompt         String?  @db.VarChar(600)
+  /// The first 600 characters of the answer the member saw.
+  answerExcerpt  String?  @db.VarChar(600)
+  /// Knowledge-base ids the answer was grounded in.
+  sources        String[] @default([])
+  conversationId String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([kind, createdAt])
+}

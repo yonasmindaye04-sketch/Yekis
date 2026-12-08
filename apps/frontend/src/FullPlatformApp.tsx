@@ -133,6 +133,7 @@ import {
 } from "./components/guide/GuideContext";
 import type { GuideModuleId, GuideRole } from "./components/guide/guideTypes";
 import { ProductTourOverlay } from "./components/guide/ProductTourOverlay";
+import { MiniMeAssistant } from "./components/assistant/MiniMeAssistant";
 import {
   FirstVisitWelcomeBar,
   GlobalHelpMenu,
@@ -4128,6 +4129,17 @@ const loadWorkspace = async () => {
         })}
       </nav>
       <ProductTourOverlay />
+      <MiniMeAssistant
+        currentView={view}
+        audience={
+          isStaff
+            ? "staff"
+            : marketplaceRole === "FREELANCER"
+              ? "freelancer"
+              : "client"
+        }
+        onNavigate={(target) => navigateToView(target as View)}
+      />
     </div>
     </GuideProvider>
   );

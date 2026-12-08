@@ -22,6 +22,7 @@ import {
   resolveAiConfig,
 } from "../src/modules/ai/provider.js";
 import {
+  generateAssistantAnswer,
   generateDealTerms,
   generateSuggestedReplies,
   generateThreadDigest,
@@ -106,6 +107,30 @@ const CASES: AssistantContext[] = [
   },
 ];
 
+/**
+ * The platform-wide questions.
+ *
+ * These are the questions a member asks from a screen, not from inside a
+ * chat. Each one has a situation behind it, and each one has to come back
+ * grounded in an article that actually answers it.
+ */
+const QUESTIONS: string[] = [
+  "how much does yekis take from my payment",
+  "my payout is late, the client has not released the money",
+  "can you release my escrow for me",
+  "how do I verify with fayda",
+  "how do I take my money out to my bank",
+  "my telebirr receipt was sent but the balance did not change",
+  "the freelancer did not deliver my work, what can I do",
+  "is my data safe",
+  "የእኔ ገንዘብ ወደ ባንክ እንውጣት",
+  // The Amharic fee question is the regression case for the Ethiopic
+  // genitive: "የክፍያ መጠበቂያ" is "the fee charge", and it used to
+  // retrieve no article at all.
+  "የክፍያ መጠበቂያ ስንት ነው?",
+  "የግጭት ሂደት እንዴት ነው?",
+];
+
 async function runRetrievalOnly(): Promise<number> {
   const mode = retrievalMode();
   console.log(
@@ -188,6 +213,34 @@ async function main(): Promise<number> {
       ? "\nAll live cases produced a valid, grounded response."
       : `\n${failures} check(s) failed.`,
   );
+
+  // The platform-wide answer, measured against the same rules.
+  console.log(`\nPlatform-wide answers (${QUESTIONS.length} question(s)):\n`);
+  let answerFailures = 0;
+  for (const question of QUESTIONS) {
+    const startedAt = Date.now();
+    const answer = await generateAssistantAnswer({ question });
+    const elapsed = Date.now() - startedAt;
+    const grounded = answer.grounded && answer.sources.length > 0;
+    if (!grounded) answerFailures += 1;
+    console.log(
+      `${grounded ? "PASS" : "FAIL"}  "${question}" (${elapsed}ms, intent=${answer.intent}, by=${answer.answeredBy})`,
+    );
+    console.log(`    ${answer.answer.slice(0, 200).replace(/\n/g, " ")}`);
+    console.log(
+      `    sources: ${answer.sources.join(", ") || "(none)"}${
+        answer.unsupportedClaims.length > 0
+          ? `  UNVERIFIED: ${answer.unsupportedClaims.join(", ")}`
+          : ""
+      }`,
+    );
+  }
+
+  if (answerFailures > 0) {
+    console.log(`\n${answerFailures} answer(s) were not grounded.`);
+    return 1;
+  }
+
   return failures === 0 ? 0 : 1;
 }
 

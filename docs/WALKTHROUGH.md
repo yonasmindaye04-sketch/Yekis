@@ -1079,6 +1079,7 @@ Important controls:
 | Wallet | Balance, manual top-up, top-up history, Tier 2 withdrawal |
 | Notifications | List unread/all notifications and mark read; a dot on each sidebar tab that has something waiting in it |
 | Support chat | Guest or authenticated conversations and messages |
+| Mini-Me (Ask Mini-Me) | A panel in the corner of every member screen and every console screen: ask a question about Yekis in English, Amharic, Oromo or Tigrinya and get an answer that cites the policy articles it used, lists the next steps, offers the follow-up questions as one-click chips, names the screen to go to next, and records a thumbs-up / thumbs-down. It explains and drafts; it cannot move money, approve a verification or rule on a dispute |
 | Phone layout (≤640px) | Every client and freelancer view is audited at 390×844: two-column 44px settings tabs, reserved KPI label lines, short bottom-nav wallet label, one-row smart replies, a scrim over gig covers, full-width filter selects, and no hanging "·" separators or horizontal overflow. See `docs/CHANGELOG.md` (2026-12-03) and `docs/SYSTEM_DESIGN.md` "Phone Layout Rules". |
 | Staff dashboard | KYC/top-up queues, dispute resolution, TMS filing and dismissal |
 
@@ -1492,6 +1493,38 @@ The **Common messages** picker groups eight prepared announcements: a new releas
 
 ### In the bot
 `/broadcast` and the staff **Broadcasts** button previously opened a stub. They now check `bot.manage` and reply with a pointer to the console, because composing a long message, previewing it and reading the delivery log needs the web editor. The member-facing bot is unchanged.
+
+## Mini-Me: The Platform-Wide Assistant (added 2026-12-07)
+
+Mini-Me used to live only inside a support conversation. It is now a helper on
+every screen, in the member workspace and in the operations console.
+
+1. **Asking.** The launcher sits in the corner of every screen. Press it and the
+   panel opens over the page — the page stays interactive and scrollable. Type a
+   question, or press one of the starter questions, which are written in the
+   member's language and in the words a member uses ("How do I get my money
+   out?", "እንዴት እውጣለሁ?"). The question goes to `POST /api/v1/ai/ask`.
+2. **The answer.** Mini-Me answers from Yekis's own policy articles and says so:
+   the answer names the articles it used, gives the next steps in order, offers
+   two follow-up questions as chips that ask the next question when pressed, and
+   offers the screen to go to next ("Open Wallet", "Open Verification"). With no
+   provider configured the platform quotes its policy text instead of a model
+   answer, and the panel labels which of the two produced it.
+3. **What it will not do.** The panel answers from policy only. It cannot move
+   money, approve a verification or rule on a dispute, and a request for it to
+   do so is answered with what the member does instead. The disclaimer is in the
+   panel, in the member's language.
+4. **Feedback.** The thumbs-up / thumbs-down under every answer writes one row
+   with the question, the answer and the articles it used. That row is the raw
+   material for the next version of the corpus.
+5. **In the console.** The same panel is mounted in the operations console, with
+   the console's own screens behind the action buttons: "Open Support" opens
+   the Support Desk, "Open Payments" opens the payments queue.
+6. **In the four languages.** The launcher, the title, the starter questions,
+   the disclaimers **and the citation titles** are all in the member's language.
+   The policy corpus itself stays in English — it is the quotable text the
+   model is shown — but the answer, the steps and the follow-up questions are
+   written in the language of the question.
 
 ## Member Messaging, Live Briefs, and Push Alerts (added 2026-12-06)
 

@@ -2,6 +2,7 @@
 import type { z } from "zod";
 import { searchKnowledge } from "../knowledge.js";
 import {
+  AssistantAnswerOutputSchema,
   DealTermsOutputSchema,
   SmartRepliesOutputSchema,
   ThreadDigestOutputSchema,
@@ -31,7 +32,7 @@ import {
  * because it must not depend on a provider key or network access.
  */
 
-export type GoldenKind = "suggest-replies" | "digest" | "deal";
+export type GoldenKind = "suggest-replies" | "digest" | "deal" | "answer";
 
 export interface RetrievalCase {
   id: string;
@@ -53,6 +54,7 @@ const OUTPUT_SCHEMAS: Record<GoldenKind, z.ZodTypeAny> = {
   "suggest-replies": SmartRepliesOutputSchema,
   digest: ThreadDigestOutputSchema,
   deal: DealTermsOutputSchema,
+  answer: AssistantAnswerOutputSchema,
 };
 
 export interface RetrievalResult {

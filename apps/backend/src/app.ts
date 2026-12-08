@@ -21,6 +21,7 @@ import { notificationsRouter } from "./modules/notifications/notification.routes
 import { tmsRouter } from "./modules/tms/tms.routes.js";
 import { topupsRouter } from "./modules/topups/topup.routes.js";
 import { chatRouter } from "./modules/chat/chat.routes.js";
+import { aiRouter } from "./modules/ai/ai.routes.js";
 import { profileRouter } from "./modules/profiles/profile.routes.js";
 import { skillsRouter } from "./modules/skills/skills.routes.js";
 import { reviewRouter } from "./modules/reviews/review.routes.js";
@@ -202,6 +203,7 @@ export function buildApp() {
   app.use("/api/v1/tms", tmsRouter);
   app.use("/api/v1/wallet/topups", topupsRouter);
   app.use("/api/v1/chat", chatRouter);
+  app.use("/api/v1/ai", aiRouter);
   app.use("/api/v1/users", profileRouter);
   app.use("/api/v1/skills", skillsRouter);
   app.use("/api/v1/reviews", reviewRouter);

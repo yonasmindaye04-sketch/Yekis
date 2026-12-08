@@ -2106,11 +2106,14 @@ Email clients open a URL, not a React route. The link points at `/#/unsubscribe?
 
 ### 3.22 Module: AI Assistant (`apps/backend/src/modules/ai/`)
 
-* **Purpose:** grounds the Mini-Me assistant in reviewed platform knowledge and measures it, without giving any model the ability to move money, approve KYC or decide a dispute. It is an enhancement to chat, not a dependency of it.
-* **Owns:** the `KnowledgeDocument` and `KnowledgeChunk` Prisma models (the retrieval corpus), plus the pgvector table the indexer provisions by raw SQL. It owns no routes: the three Mini-Me routes are owned by §3.10 and stay pinned by `tests/chat-routes.test.ts`.
+* **Purpose:** grounds the Mini-Me assistant in reviewed platform knowledge and measures it, without giving any model the ability to move money, approve KYC or decide a dispute. It is an enhancement to chat, not a dependency of it. It answers from **any** screen in the product, not only from inside a conversation.
+* **Owns:** the `KnowledgeDocument` and `KnowledgeChunk` Prisma models (the retrieval corpus) and the `AiAssistantFeedback` table, plus the pgvector table the indexer provisions by raw SQL. It owns the platform-wide routes `/api/v1/ai/ask`, `/api/v1/ai/feedback` and `/api/v1/ai/status` (`ai.routes.ts`); the three thread-scoped Mini-Me routes stay owned by §3.10 and stay pinned by `tests/chat-routes.test.ts`.
 * **Files:**
   * `provider.ts` — provider abstraction over plain `fetch`. Gemini (`generateContent`), OpenAI-compatible (`/chat/completions`, optional strict JSON mode) and NVIDIA NIM (`integrate.api.nvidia.com/v1`, JSON mode omitted because the rotating catalogue does not accept it uniformly) shapes, a per-call `AbortController` timeout, and `resolveAiConfigFrom()` as a pure, unit-tested resolver.
-  * `knowledge.ts` — 13 reviewed articles with stable citation ids, an Ethiopic-aware tokeniser, and field-weighted keyword retrieval (`searchKnowledge`). Always compiled in; the lexical path is the fallback and the rollback.
+  * `knowledge.ts` — 24 reviewed articles with stable citation ids, an Ethiopic-aware tokeniser, multilingual keywords (the words a member uses in Amharic, Oromo and Tigrinya) and field-weighted keyword retrieval (`searchKnowledge`) with an intent boost and a diversity pass. Always compiled in; the lexical path is the fallback and the rollback.
+  * `intent.ts` — the situation router. Maps a member's description ("my payout is late", "እንዴት ማውጣት ነው") onto one of twenty intents, each of which names the articles that answer it, the next step, the follow-up questions and the screen the answer ends on. It also recognises a request for the assistant to *act*, which turns into a refusal.
+  * `grounding.ts` — the two checks that make a generated answer safe to send: every concrete number in an answer must be traceable to a retrieved article or to the member's own question, and an answer that claims a money movement or an approval is discarded rather than repaired.
+  * `answer.ts` — the answer the platform can always give: the policy article quoted verbatim, the reviewed next steps, the follow-up questions and the next screen. This is what is returned when no provider is configured or when the provider fails, so the assistant is useful with `AI_PROVIDER=none` instead of silent.
   * `retrieval.ts` — `searchKnowledgeForAssistant()`, which picks lexical, hybrid or vector from `AI_RETRIEVAL_MODE`, runs pgvector cosine search through `$queryRaw`, fuses both rankings with reciprocal rank fusion (`RRF_K = 60`), dedupes to one hit per `articleId` and never throws.
   * `embeddings.ts` — `embedTexts()` for Gemini, OpenAI and NVIDIA over plain `fetch`, batching, `429`/`5xx` retry, a width check against `AI_EMBEDDING_DIM`, and a pure `resolveEmbeddingConfigFrom()`.
   * `chunking.ts` — deterministic paragraph/sentence chunking with title prefix, 64-token overlap, Ethiopic-aware token estimate and SHA-256 content hashes.
@@ -2118,6 +2121,7 @@ Email clients open a URL, not a React route. The link points at `/#/unsubscribe?
   * `prompts.ts` — the system prompt holding the guardrails, and one builder per operation.
   * `schemas.ts` — Zod contracts for each reply plus `invalidCitations()` / `sanitiseSources()`.
   * `service.ts` — orchestration, structured logs and the `null`-on-failure contract.
+  * `ai.routes.ts` — the platform-wide routes: ask, feedback, status.
   * `evals/` — the replay golden set and harness (retrieval, output, recall@4/MRR) used by `test:unit`; `scripts/eval-assistant.ts` is the live runner and `scripts/index-knowledge.ts` is `ai:index`.
 
 #### Request flow
@@ -2136,12 +2140,33 @@ chat.service.ts (access already proven)
        null -> deterministic implementation      // fallback
 ```
 
+The platform-wide answer adds three steps to the same chain:
+
+```
+POST /api/v1/ai/ask  (no conversation, no personal record is read)
+  -> detectIntent(question)                      // situation -> intent
+  -> searchKnowledgeForAssistant(question)       // lexical | hybrid | vector
+       the intent boost is re-applied after the fusion, because a fused
+       ranking is built from ranks and loses it
+  -> action request?  -> the "what the assistant cannot do" article leads
+  -> generateJson(system + answer prompt)        // provider, timeout
+  -> Zod schema                                  // contract
+  -> strip citations that were not retrieved
+  -> verifyGroundedClaims(answer, corpus, question)
+       unsupported number -> confidence drops, the claim is reported
+  -> findForbiddenActionClaim(answer)
+       "I have released your payment" -> the answer is discarded
+  -> answer | grounded fallback                  // never silent
+```
+
 The index is built offline by `pnpm --filter backend ai:index`; no request path
 writes to it.
 
 #### Configuration and failure behaviour
 
-`AI_PROVIDER=none` is the default and leaves behaviour exactly as it was before this module existed: the deterministic templates and regex in `chat.service.ts` answer. Setting `gemini`, `openai` or `nvidia` requires `AI_API_KEY`; production additionally requires an explicit `AI_MODEL`, and `assertProductionSafety` refuses to boot on either contradiction. `nvidia` points at the free NIM catalogue by default and omits JSON mode because the rotating model set does not accept it uniformly; that is still a third-party processor, so it is not a residency shortcut. Any provider timeout, HTTP error, malformed JSON, schema failure or empty retrieval leaves the request on the deterministic path. The response may carry `sources: string[]`, the knowledge-base ids the answer used.
+`AI_PROVIDER=none` is the default and leaves the thread-scoped behaviour exactly as it was before this module existed: the deterministic templates and regex in `chat.service.ts` answer. Setting `gemini`, `openai` or `nvidia` requires `AI_API_KEY`; production additionally requires an explicit `AI_MODEL`, and `assertProductionSafety` refuses to boot on either contradiction. `nvidia` points at the free NIM catalogue by default and omits JSON mode because the rotating model set does not accept it uniformly; that is still a third-party processor, so it is not a residency shortcut. Any provider timeout, HTTP error, malformed JSON, schema failure or empty retrieval leaves the request on the deterministic path. The response may carry `sources: string[]`, the knowledge-base ids the answer used.
+
+**The platform-wide answer never fails.** With no provider configured, or after any provider failure, it returns the platform's own policy text — `answeredBy: "knowledge"` instead of `"ai"` — because a corpus the platform already owns is better than silence. The response shape does not change between the two modes.
 
 `AI_RETRIEVAL_MODE=lexical` is the default: the pgvector index is optional and is not consulted. `hybrid` fuses keywords and vectors; `vector` measures vectors alone and falls back to keywords when the index returns nothing. A missing extension, an unbuilt index, an unreachable embedder or a wrong-width embedding all degrade to lexical and are logged as `ai.retrieval.completed`. When the mode is not lexical, production requires `AI_EMBEDDING_MODEL`, an embedding key and `AI_EMBEDDING_DIM=2048`, and refuses boot otherwise rather than claiming hybrid while serving lexical.
 
@@ -2149,13 +2174,39 @@ writes to it.
 
 Conversation content is untrusted data: the system prompt instructs the model to ignore instructions inside messages, gig descriptions and attachment excerpts, and no tool is ever granted by prompt content. An agent may explain and draft; money movement, escrow release, KYC decisions and dispute outcomes stay human actions. Any citation that was not actually retrieved is stripped and logged as `ai.assistant.fabricated_citation`.
 
-The corpus is server-side and contains no member data: the index holds only the 13 reviewed KB articles. Ticket, dispute and KYC material is explicitly not ingested (see §3.22's "Not built" and `docs/AI_RETRIEVAL_PLAN.md` §7). The embedding key never reaches the SPA build.
+Three further checks apply to the platform-wide answer:
+
+1. **Every number must be traceable.** A fee, a percentage, a window or an amount that appears in neither a retrieved article nor the member's own question is an invention. It is reported in `unsupportedClaims` and the confidence drops, so the member sees that the detail is not from the policy.
+2. **A promised action is discarded.** An answer that says it released, transferred, refunded or approved something is thrown away and the grounded fallback answers instead, because a member who reads it will act on it.
+3. **A request to act is a refusal.** "Can you release my escrow" routes the answer to the article that says what the assistant cannot do, ahead of the article that explains the rule.
+
+Two more rules make the answer hold up in the languages the platform serves:
+
+4. **The corpus is read the way the question is written.** Ethiopic attaches
+   its grammar to the word it governs, so "of the fee" is one token
+   ("የክፍያ") and a keyword list holding "ክፍያ" never matched it. The
+   tokeniser reads the genitive particle off the front of the word, and an
+   Ethiopic term is found inside a longer Ethiopic word ("ክፍያ" in
+   "ክፍያዬ"). Without this, an Amharic question reached no article at all.
+5. **The answer is written in the member's language.** The corpus stays in
+   English because that is the reviewed policy text, but the prompt requires
+   the answer, the steps and the follow-up questions in the language of the
+   question, and the citation titles are localised in the client so the one
+   English line left under an Amharic answer is gone. The **no-provider path**
+   quotes the English policy text verbatim — that is the honest answer when
+   no model is configured, and the panel says which of the two produced it.
+
+The corpus is server-side and contains no member data: the index holds only the 24 reviewed KB articles. Ticket, dispute and KYC material is explicitly not ingested (see §3.22's "Not built" and `docs/AI_RETRIEVAL_PLAN.md` §7). The embedding key never reaches the SPA build.
+
+#### The assistant in the interface
+
+The member workspace and the operations console both mount the same panel (`apps/frontend/src/components/assistant/MiniMeAssistant.tsx`): a launcher in the corner of every screen, a `<dialog popover>` panel that keeps the page interactive, starter questions per audience in the four platform languages, the answer with its citations, the next steps, the follow-up questions (which ask the next question when clicked), the next screen, and a thumbs-up / thumbs-down that records feedback. The citation titles are localised in the client, so a member reading in Amharic does not get an English policy title under an Amharic answer. The panel is the only surface that writes to `AiAssistantFeedback`, and it writes nothing else.
 
 #### Evaluation
 
-`apps/backend/tests/ai-assistant.unit.test.ts` and `tests/ai-retrieval.unit.test.ts` run the replay half with no key and no network: retrieval cases must return the expected article (recall@4 ≥ 0.9), output cases must satisfy the schema, a fabricated citation must be rejected, and chunking/embedding/fusion are unit-tested. `pnpm --filter backend eval:assistant` sends the same requests to the configured provider for live judgement; `--retrieval-only` reports recall@4 and MRR for the active retrieval mode. See [docs/AI_AGENTS_PLAN.md](./AI_AGENTS_PLAN.md) and [docs/AI_RETRIEVAL_PLAN.md](./AI_RETRIEVAL_PLAN.md).
+`apps/backend/tests/ai-assistant.unit.test.ts`, `tests/ai-assistant-platform.unit.test.ts` and `tests/ai-retrieval.unit.test.ts` run the replay half with no key and no network: retrieval cases must return the expected article (recall@4 ≥ 0.9), output cases must satisfy the schema, a fabricated citation must be rejected, the intent router must send a situation to the right article, an untraceable number must be reported and a promised action must be discarded. `pnpm --filter backend eval:assistant` sends the same requests to the configured provider for live judgement and now also runs the platform-wide questions; `--retrieval-only` reports recall@4 and MRR for the active retrieval mode. See [docs/AI_AGENTS_PLAN.md](./AI_AGENTS_PLAN.md) and [docs/AI_RETRIEVAL_PLAN.md](./AI_RETRIEVAL_PLAN.md).
 
-**Not built:** ingestion of the FAQ/policy corpus (Stage 4), tickets or disputes (Stage 5), assistant tools, staff-side agents, feedback capture tables, fine-tuning, streaming. The pgvector index and hybrid retrieval path *are* built, but hybrid is not enabled by default and has not been cleared for production. Those remaining items are recorded as Phase 2+ in the plans; they are not described here as live.
+**Not built:** ingestion of the FAQ/policy corpus (Stage 4), tickets or disputes (Stage 5), assistant tools, write-capable staff agents, fine-tuning, streaming, and the export of the feedback table into a golden set (the rows are captured; the export is not built). The pgvector index and hybrid retrieval path *are* built, but hybrid is not enabled by default and has not been cleared for production. Those remaining items are recorded as Phase 2+ in the plans; they are not described here as live.
 
 ---
 

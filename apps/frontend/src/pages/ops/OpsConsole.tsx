@@ -47,6 +47,7 @@ import { ToastContext } from "./components/ui";
 import CommandPalette from "./components/CommandPalette";
 import NotificationBell from "./components/NotificationBell";
 import { SoundToggle } from "../../components/SoundToggle";
+import { MiniMeAssistant } from "../../components/assistant/MiniMeAssistant";
 import { YekisAvatar } from "../../components/YekisAvatar";
 import { resolveMemberDisplayName } from "../../lib/memberDisplayName";
 import EvidenceViewer from "./components/EvidenceViewer";
@@ -750,6 +751,29 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
             >
               {tip?.text ?? ""}
             </div>
+
+            {/* Mini-Me, the platform assistant. Staff ask it the same
+                questions members ask — the SLA, the dispute flow, the
+                auto-release rule — and it answers from the same policy
+                corpus, so the two sides of the platform never disagree. */}
+            <MiniMeAssistant
+              currentView={activePage}
+              audience="staff"
+              onNavigate={(target) => navigate(target as OpsPageId)}
+              actionViews={{
+                OPEN_ESCROW: "escrow",
+                OPEN_WALLET: "payments",
+                OPEN_VERIFICATION: "kyc",
+                OPEN_DISPUTES: "dispute-queue",
+                OPEN_CONTRACTS: "contracts",
+                OPEN_GIGS: "gigs",
+                OPEN_JOBS: "overview",
+                OPEN_PROFILE: "users",
+                OPEN_SUPPORT: "support",
+                OPEN_SETTINGS: "profile",
+                OPEN_NOTIFICATIONS: "overview",
+              }}
+            />
           </div>
         </ToastContext.Provider>
       </ChartTipContext.Provider>
