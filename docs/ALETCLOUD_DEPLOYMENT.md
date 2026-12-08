@@ -750,6 +750,28 @@ What was verified against the live instance:
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
 
+### The platform-wide assistant is in the code but **not** on this host yet (2026-12-08)
+
+The live instance still runs the commit deployed on 2026-12-07 (`9558284`).
+The platform-wide assistant — `POST /api/v1/ai/ask`, `POST /api/v1/ai/feedback`
+and `GET /api/v1/ai/status`, the assistant panel in the member workspace and
+the operations console, and the `AiAssistantFeedback` table — is **not**
+deployed there yet. Nothing about the running instance changes until it is.
+
+To deploy it:
+
+1. Apply the one additive migration
+   `20261207120000_add_ai_assistant_feedback` (the `AiAssistantFeedback`
+   table). It creates one table and two indexes and touches nothing else.
+2. Push the commit and let the container run `prisma migrate deploy` as it
+   does today (the container applies every migration on start).
+3. Re-run the gates recorded below — the route baseline is now **242** routes.
+
+The assistant needs no new environment variable: it uses the same
+`AI_PROVIDER` / `AI_API_KEY` / `AI_MODEL` the deployment already holds, and
+with `AI_RETRIEVAL_MODE=lexical` it needs no embedding index. If
+`AI_PROVIDER` were absent, the panel would still answer, from the platform's
+own policy articles, and would say so.
 ### Service Agreement recovery went live (2026-12-07, evening)
 
 `main` and `fix/code-only-compliance-gaps` were fast-forwarded from `5891239`
