@@ -399,6 +399,19 @@ const EnvSchema = z.object({
   PUSH_REMINDER_COOLDOWN_MINUTES: z.coerce.number().int().min(10).default(60),
   PUSH_REMINDER_MAX_COUNT: z.coerce.number().int().min(0).max(5).default(2),
 
+  // Chat email reminders — how chat stops emailing once per message.
+  //
+  // A chat message never sends an email on its own. Instead one batched
+  // "waiting for your reply" email covers the conversations a member has left
+  // unanswered for CHAT_EMAIL_REMINDER_AFTER_MINUTES (default half an hour; 60
+  // is the other useful setting), at most CHAT_EMAIL_REMINDER_MAX_COUNT times
+  // per unanswered conversation and never more often than the cooldown between
+  // attempts. MAX_COUNT=0 disables chat email entirely and leaves the in-app
+  // bell and Web Push untouched.
+  CHAT_EMAIL_REMINDER_AFTER_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
+  CHAT_EMAIL_REMINDER_COOLDOWN_MINUTES: z.coerce.number().int().min(15).max(1440).default(180),
+  CHAT_EMAIL_REMINDER_MAX_COUNT: z.coerce.number().int().min(0).max(5).default(1),
+
   // Legal-capacity gate — set once counsel confirms minimum contracting age
   MINIMUM_CONTRACTING_AGE: z.coerce.number().default(18),
 

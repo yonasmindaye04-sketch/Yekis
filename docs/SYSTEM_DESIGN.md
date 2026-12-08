@@ -218,6 +218,7 @@ erDiagram
     User ||--o{ Conversation : "assigned as staff"
     User ||--o{ ConversationParticipant : "participates in"
     User ||--o{ ChatMessage : "sends in support"
+    User ||--o{ ChatEmailReminder : "reminded about unread chat"
     User ||--o{ DirectMessage : "sends in direct chat"
     User ||--o{ DirectThread : "client in thread"
     User ||--o{ DirectThread : "freelancer in thread"
@@ -243,6 +244,7 @@ erDiagram
 
     Conversation ||--o{ ConversationParticipant : "has participants"
     Conversation ||--o{ ChatMessage : "contains messages"
+    Conversation ||--o{ ChatEmailReminder : "reminder bookkeeping"
 
     DirectThread ||--o{ DirectMessage : "contains messages"
 
@@ -1551,15 +1553,17 @@ Defined in `notification.service.ts:CRITICAL_NOTIFICATION_TYPES`:
 
 **Web Push delivery (`push.service.ts`).** `web-push` sends the persisted `Notification` to every `PushSubscription` for the user. The type is mapped to a screen (`new-message` → `chat`, `proposal-*` → `proposals`, `escrow-*` / `topup-*` / payout → `wallet`, `job-*` → `jobs`, and so on) and the click URL is `FRONTEND_URL/#/<view>?<entityId>=…`. A `404`/`410` deletes the endpoint immediately; eight non-terminal failures retire it. `PUSH_REMINDER_COOLDOWN_MINUTES` (default 60) and `PUSH_REMINDER_MAX_COUNT` (default 2, `0` disables) control the one-per-user unread digest built by `queue/pushReminders.worker.ts`. VAPID keys are optional: with none, `isPushConfigured()` is false and the UI reports push as unavailable instead of asking for permission that can never be used.
 
-* **Depends on:** `apps/backend/src/lib/prisma.ts`, `apps/backend/src/modules/notifications/sms.client.ts`, `apps/backend/src/modules/notifications/telegram.client.ts`, `apps/backend/src/modules/notifications/push.service.ts`.
-* **Depended on by:** `apps/backend/src/queue/notification.worker.ts`, `apps/backend/src/queue/pushReminders.worker.ts`.
+**Email policy (`EMAIL_EXEMPT_NOTIFICATION_TYPES`).** Every event writes its in-app record, emits its socket frame and pushes; email is the one channel that is not automatic for every type. `new-message` is exempt because a chat turn used to produce one email per line — five lines, five letters, before the recipient had opened the app. Chat is covered instead by one batched reminder from `modules/chat/chatReminder.service.ts` (see §3.10). The exemption list is explicit rather than a critical/not-critical split, so a new money, dispute or security event emails without anyone remembering to opt it in; a type that is not listed falls back to the existing per-event email.
+
+* **Depends on:** `apps/backend/src/lib/prisma.ts`, `apps/backend/src/lib/email/email.service.ts`, `apps/backend/src/modules/notifications/sms.client.ts`, `apps/backend/src/modules/notifications/telegram.client.ts`, `apps/backend/src/modules/notifications/push.service.ts`.
+* **Depended on by:** `apps/backend/src/queue/notification.worker.ts`, `apps/backend/src/queue/pushReminders.worker.ts`, `apps/backend/src/modules/chat/chatReminder.service.ts`.
 
 ---
 
 ### 3.10 Module: Support Chat & Direct Messaging (`apps/backend/src/modules/chat/`)
 
 * **Purpose:** Provides authenticated and guest customer support ticketing (`Conversation.type = SUPPORT`) with staff auto-assignment, as well as isolated 1-on-1 direct messaging (`Conversation.type = DIRECT`) protected by regex anti-circumvention filters (blocking off-platform phone numbers, Telegram handles, and external payment prompts). Private `DIRECT` member chats are strictly participant-only across `getConversationAccess`, WebSocket subscriptions (`lib/socket.ts`), `broadcastToStaff`, `listStaffConversations`, `slaSummary`, `getDashboardSummary().metrics.openSupportTickets`, and `getUserSummary().recentConversations`; staff claim/assign/status endpoints refuse `DIRECT` threads.
-* **Owns Models:** `Conversation` (`ConversationType`: `SUPPORT | DIRECT`), `ConversationParticipant`, `ChatMessage`.
+* **Owns Models:** `Conversation` (`ConversationType`: `SUPPORT | DIRECT`), `ConversationParticipant`, `ChatMessage`, `ChatEmailReminder`.
 
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
@@ -1575,8 +1579,18 @@ Defined in `notification.service.ts:CRITICAL_NOTIFICATION_TYPES`:
 | `POST` | `/api/v1/chat/conversations/:id/assistant/summarize` | Participant / Staff | Mini-Me thread digest, same fallback rule |
 | `POST` | `/api/v1/chat/conversations/:id/assistant/extract-deal` | Participant / Staff | Mini-Me draft milestone terms, same fallback rule |
 
-* **Depends on:** `apps/backend/src/lib/prisma.ts`, `apps/backend/src/lib/objectStore.ts`, `apps/backend/src/middleware/circumvention.middleware.ts`.
-* **Depended on by:** Mounted at `/api/v1/chat`.
+#### Email reminders (`chatReminder.service.ts`)
+
+Chat never emails one message at a time. A message writes its `Notification` (`new-message`) and pushes; `queue/chatReminder.worker.ts` runs every five minutes and sends **one** reminder email per member, covering every conversation they left unanswered.
+
+* **Unanswered** means the newest public message (`ChatMessage.origin = INTERNAL` — a staff-internal note is never a message the client can answer, and its text never reaches a client inbox) was sent by somebody else and the participant's `lastReadAt` is older than it. Replying moves `lastReadAt`, so a member who answered is not reminded.
+* **Waited long enough** is `CHAT_EMAIL_REMINDER_AFTER_MINUTES` (default 30; set 60 for the one-hour nudge).
+* **Once per streak** is enforced by `ChatEmailReminder`, one row per `(conversationId, userId)`, recording the newest message the email covered. `CHAT_EMAIL_REMINDER_MAX_COUNT` (default 1; `0` disables chat email) caps follow-ups and `CHAT_EMAIL_REMINDER_COOLDOWN_MINUTES` (default 180) spaces them. Reading the thread, or replying in it, deletes the row, so the next message starts a fresh streak.
+* The email lists up to three conversations (sender, subject for support threads, a 140-character preview, and how long it has been waiting) and a single Open Messages button. Only conversations with activity in the last seven days are considered, and only `OPEN` ones: a closed ticket is not waiting for anyone.
+* Reminders create no `Notification` row and no second push — the in-app badge and the immediate push already reported the message. A member with no address, or a seeded `@yekis.local` address, is skipped.
+
+* **Depends on:** `apps/backend/src/lib/prisma.ts`, `apps/backend/src/lib/objectStore.ts`, `apps/backend/src/lib/email/email.service.ts`, `apps/backend/src/middleware/circumvention.middleware.ts`.
+* **Depended on by:** Mounted at `/api/v1/chat`; `apps/backend/src/queue/chatReminder.worker.ts` runs the reminder scan.
 
 ---
 
@@ -2278,14 +2292,14 @@ writes one.
 
 ### 4.3 Background Processing & Worker Registry
 
-BullMQ manages **ten** dedicated Redis queues:
+BullMQ manages dedicated Redis queues. The workers below are the ones with bookkeeping of their own; `ARCHITECTURE.md` carries the complete queue table, including `telegram-broadcasts`.
 
 | Queue Name | Worker File | Schedule / Trigger | Action | Cancellation Rule |
 |---|---|---|---|---|
 | `auto-release` | `autoRelease.handler.ts` + `autoRelease.worker.ts` | Scheduled with a 24-hour (warn) and 7-day (release) delay upon milestone delivery submission | Warns client 24 h before the deadline; auto-releases escrow to the freelancer at day 7 | Job is marked stale & skipped if the milestone leaves `SUBMITTED_FOR_REVIEW` (e.g. accepted or disputed) or if the contract is still inside its cooling-off window |
 | `gig-auto-release` | `gigAutoRelease.handler.ts` + `gigAutoRelease.worker.ts` | Same pattern for gig orders | Auto-releases a gig escrow when the review window elapses | Cancelled when a revision is requested or a gig dispute is raised |
 | `kyc-refresh` | `kycRefresh.worker.ts` | Cron `0 3 * * *` (Daily at 03:00 UTC) | Sweeps verified KYC records where `nextReviewDueAt <= now()` and sets `periodicReviewPending = true`, notifying the user | N/A (Recurring idempotent sweep) |
-| `notifications` | `notification.worker.ts` | Event-triggered by domain modules (`escrow-funded`, `dispute-raised`, `security-breach`, etc.) | Persists the in-app record first, then pushes over the socket, fans out to SMS (critical types), email and Telegram, and attempts Web Push; `pushSentAt` is stamped only when a browser accepted the push. Five jobs run concurrently and each push socket is capped at 8 s, so a dead device cannot stall later bells | N/A (Immediate execution) |
+| `notifications` | `notification.worker.ts` | Event-triggered by domain modules (`escrow-funded`, `dispute-raised`, `security-breach`, etc.) | Persists the in-app record first, then pushes over the socket, fans out to SMS (critical types), email (except `EMAIL_EXEMPT_NOTIFICATION_TYPES`) and Telegram, and attempts Web Push; `pushSentAt` is stamped only when a browser accepted the push. Five jobs run concurrently and each push socket is capped at 8 s, so a dead device cannot stall later bells | N/A (Immediate execution) |
 | `review-reveal` | `reviewReveal.worker.ts` | Recurring sweep / 14-day delay | Reveals blind **contract** reviews older than 14 days and recalculates Bayesian rating scores | Skipped if already revealed by mutual review submission. **Gig reviews are not covered** — `GigReview.revealedAt` is never written |
 | `featured-refresh` | `featuredRefresh.worker.ts` | Recurring schedule | Recalculates candidate pools and updates featured carousel rankings | N/A (Recurring sweep) |
 | `payment-reconcile` | `paymentReconcile.worker.ts` | Cron every 10 minutes | Polls the provider's status API for transactions stuck in `PENDING` past the stale window and replays them through the same idempotent webhook handler | Gives up after the configured window, leaving the transaction `PENDING` for manual review |
@@ -2293,6 +2307,7 @@ BullMQ manages **ten** dedicated Redis queues:
 | `withholding-remittance` | `withholdingRemittance.worker.ts` | Cron `0 23 1 * *` (23:00 UTC on the 1st = 02:00 EAT on the 2nd) | Computes the prior month's ERA withholding from `PlatformFeeCredit` | N/A — the report is idempotent per `periodMonth`; **filing is a human step** |
 | `audit-purge` | `auditPurge.worker.ts` | Cron `0 5 * * *` (Daily at 05:00 UTC) | Deletes audit rows past their retention stamp **and** past the hard ten-year floor, in bounded batches, and audits the purge itself | N/A (Recurring sweep) |
 | `push-reminders` | `pushReminders.worker.ts` | Cron `*/10 * * * *` | Revisits unread notifications whose first push is older than `PUSH_REMINDER_COOLDOWN_MINUTES` and sends **one digest per user** (`tag: yk-unread-digest`) up to `PUSH_REMINDER_MAX_COUNT`; `0` disables it | Sends no new Notification row; skips the scan when VAPID is unconfigured and only considers accounts with a registered subscription, so 200 stale rows cannot starve newer reminders |
+| `chat-reminders` | `chatReminder.worker.ts` | Cron `*/5 * * * *` | The only chat email: finds the conversations a member left unanswered past `CHAT_EMAIL_REMINDER_AFTER_MINUTES`, at most `CHAT_EMAIL_REMINDER_MAX_COUNT` times each with `CHAT_EMAIL_REMINDER_COOLDOWN_MINUTES` between attempts (`0` disables chat email), and sends **one email per member per scan** | Creates no Notification row and no push; `ChatEmailReminder` stops the same unanswered message being emailed twice, and reading or replying deletes the row |
 
 The worker body for `auto-release` lives in `autoRelease.handler.ts` so the
 test suite can drive the release path without standing up a live BullMQ
@@ -3196,7 +3211,7 @@ Persisting first is deliberate: a client that refreshes immediately after the so
 
 The socket push is **asynchronous and delayed by queue latency**. It reaches only open tabs; there is no server-side socket backlog, so a `notify:*` event emitted while the member is offline is not replayed over the socket. The durable paths are the `Notification` row and the browser Web Push attempt in the same worker job. The unread-digest worker retries a row that stayed unread (up to the configured cap), and the notification feed reconciles on an adaptive timer: 15 s while the socket is connected, 3 s if it is not, and 60 s while the tab is hidden — plus an immediate refresh on reconnect, on `visibilitychange`, and on every `notify:*` frame. The workspace snapshot still polls only while visible, and chat falls back to 2 s when the socket is down.
 
-**Chat is the exception.** `chat.service.ts` emits `chat:message` / `chat:new_message` **synchronously in the request path** *and* enqueues a `new-message` notification job, so the transport can deliver the same message twice. The UI de-duplicates messages by id, and the shared sound ledger de-duplicates the chime.
+**Chat is the exception.** `chat.service.ts` emits `chat:message` / `chat:new_message` **synchronously in the request path** *and* enqueues a `new-message` notification job, so the transport can deliver the same message twice. The UI de-duplicates messages by id, and the shared sound ledger de-duplicates the chime. That `new-message` job writes the row, emits `notify:new-message` and pushes, but sends **no email** — chat email is the separate batched reminder described in §3.9/§3.10.
 
 #### Known gaps
 
@@ -3692,9 +3707,10 @@ flowchart LR
    - For **critical event types** (`escrow-funded`, `escrow-released`, `dispute-raised`, `dispute-resolved`, `kyc-rejected`, `withdrawal-held`): calls `sms.client.ts` (SMSEthiopia API) and `telegram.client.ts` (bot message).
    - Calls `push.service.ts` to send a Web Push to every `PushSubscription`; `pushSentAt` is stamped only when at least one device accepted it.
 3. `pushReminders.worker.ts` runs every ten minutes. It no-ops without VAPID, considers only accounts that still have a `PushSubscription`, and groups each user's unread, already-pushed rows older than the cooldown into **one** digest, stopping after `PUSH_REMINDER_MAX_COUNT` (default 2; `0` disables).
-4. The member reads notifications in `NotificationCenter.tsx` (`GET /api/v1/notifications`), enables device alerts through `PushNotificationToggle` (`GET /push/config`, `POST /push/subscribe`, `POST /push/test`), and marks read with `POST /notifications/:id/read` or `/read-all`.
+4. Email is sent per event **except** for `EMAIL_EXEMPT_NOTIFICATION_TYPES` (`new-message`). Chat is covered by `chatReminder.worker.ts` instead: every five minutes it collects the conversations a member has left unanswered past `CHAT_EMAIL_REMINDER_AFTER_MINUTES` (default 30) and sends one batched reminder, capped by `CHAT_EMAIL_REMINDER_MAX_COUNT` (default 1; `0` disables chat email) and `CHAT_EMAIL_REMINDER_COOLDOWN_MINUTES` (default 180). The worker creates no `Notification` row — see §3.10 for the full rule.
+5. The member reads notifications in `NotificationCenter.tsx` (`GET /api/v1/notifications`), enables device alerts through `PushNotificationToggle` (`GET /push/config`, `POST /push/subscribe`, `POST /push/test`), and marks read with `POST /notifications/:id/read` or `/read-all`.
 
-**Files:** `NotificationCenter.tsx`, `components/PushNotificationToggle.tsx`, `lib/pushNotifications.ts`, `public/sw.js`, `apps/backend/src/modules/notifications/`, `apps/backend/src/queue/notification.worker.ts`, `apps/backend/src/queue/pushReminders.worker.ts`
+**Files:** `NotificationCenter.tsx`, `components/PushNotificationToggle.tsx`, `lib/pushNotifications.ts`, `public/sw.js`, `apps/backend/src/modules/notifications/`, `apps/backend/src/modules/chat/chatReminder.service.ts`, `apps/backend/src/queue/notification.worker.ts`, `apps/backend/src/queue/pushReminders.worker.ts`, `apps/backend/src/queue/chatReminder.worker.ts`
 
 ---
 
@@ -3711,8 +3727,9 @@ flowchart LR
 5. Staff views all open tickets via `GET /api/v1/chat/admin/conversations`.
 6. Staff can close ticket → `PATCH /api/v1/chat/admin/conversations/:id/status { status: "CLOSED" }`.
 7. Unauthenticated users (pre-login) can open guest conversations via `POST /api/v1/chat/guest/conversations`.
+8. Email: none per message. A conversation left unanswered for `CHAT_EMAIL_REMINDER_AFTER_MINUTES` (default 30) produces one reminder email per member per scan, listing what is waiting (§3.10).
 
-**Files:** `SupportChat.tsx`, `apps/backend/src/modules/chat/`
+**Files:** `SupportChat.tsx`, `apps/backend/src/modules/chat/`, `apps/backend/src/queue/chatReminder.worker.ts`
 
 ---
 

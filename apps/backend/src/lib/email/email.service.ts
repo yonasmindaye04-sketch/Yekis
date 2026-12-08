@@ -42,6 +42,21 @@ export interface PlatformMovementEmailOptions {
   actionUrl?: string;
 }
 
+export interface ChatReminderEmailOptions {
+  email: string;
+  recipientName?: string;
+  /** The unanswered conversations, most recent first. Capped by the caller. */
+  conversations: Array<{
+    senderName: string;
+    subject?: string | null;
+    preview: string;
+    waitingFor: string;
+    url: string;
+  }>;
+  /** How many conversations are still waiting in total (the list may be shorter). */
+  total: number;
+}
+
 export interface EmailVerificationCodeOptions {
   email: string;
   code: string;
@@ -618,7 +633,114 @@ export async function sendPlatformMovementEmail(
 }
 
 /**
- * 4. Email Verification Code (onboarding OTP)
+ * 4. Chat Reminder Email
+ *
+ * The ONLY email chat produces. Replaces the per-message letter the platform
+ * used to send: one reminder, batched across conversations, for a member who
+ * has left somebody unanswered past CHAT_EMAIL_REMINDER_AFTER_MINUTES. It is
+ * written to be skimmable in a notification preview — the sender, the line,
+ * and how long it has been waiting.
+ */
+export async function sendChatReminderEmail(options: ChatReminderEmailOptions) {
+  const recipient = options.recipientName
+    ? escapeHtml(options.recipientName)
+    : "Member";
+  const total = Math.max(options.total, options.conversations.length);
+  const shown = options.conversations.slice(0, 3);
+  const hiddenCount = Math.max(total - shown.length, 0);
+  const headline =
+    total === 1
+      ? "You have a message waiting"
+      : `${total} conversations are waiting for your reply`;
+
+  const rows = shown
+    .map((conversation) => {
+      const title = conversation.subject
+        ? escapeHtml(conversation.subject)
+        : "New message";
+      return `
+        <tr>
+          <td style="padding: 14px 0; border-bottom: 1px solid #e2e8f0;">
+            <div style="font-size: 15px; font-weight: 700; color: #0f172a;">
+              ${escapeHtml(conversation.senderName)}
+            </div>
+            <div style="font-size: 12px; font-weight: 600; color: #16a34a; margin-top: 2px;">
+              ${title} &bull; waiting ${escapeHtml(conversation.waitingFor)}
+            </div>
+            <div style="font-size: 14px; line-height: 1.5; color: #475569; margin-top: 6px;">
+              ${escapeHtml(conversation.preview)}
+            </div>
+          </td>
+        </tr>`;
+    })
+    .join("");
+
+  const bodyContent = `
+    <h2 style="margin: 0 0 14px; font-size: 20px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em;">${escapeHtml(headline)}</h2>
+    <p style="margin: 0 0 12px; font-size: 15px; line-height: 1.5; color: #334155;">Hello ${recipient},</p>
+    <p style="margin: 0 0 4px; font-size: 15px; line-height: 1.5; color: #475569;">
+      These conversations have messages you have not replied to yet. A short answer now keeps the work moving:
+    </p>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 12px 0 6px;">
+      <tbody>
+        ${rows}
+      </tbody>
+    </table>
+
+    ${hiddenCount > 0 ? `<p style="margin: 10px 0 0; font-size: 13px; line-height: 1.6; color: #475569;">…and ${hiddenCount} more ${hiddenCount === 1 ? "conversation" : "conversations"} waiting in Messages.</p>` : ""}
+
+    <div style="text-align: center; margin: 24px 0 10px;">
+      <a href="${shown[0]?.url ?? `${env.FRONTEND_URL}/#/chat`}" style="display: inline-block; background-color: #16a34a; color: #ffffff !important; padding: 12px 26px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 15px;">
+        Open Messages
+      </a>
+    </div>
+
+    <p style="margin: 16px 0 0; font-size: 13px; line-height: 1.6; color: #64748b;">
+      This is a single reminder — Yekis does not email you for every message you receive.
+    </p>
+  `;
+
+  const html = wrapCorporateEmail({
+    title: headline,
+    preheader: shown[0]
+      ? `${shown[0].senderName}: ${shown[0].preview}`.slice(0, 100)
+      : headline,
+    categoryBadge: "Waiting for your reply",
+    bodyContent,
+  });
+
+  const text = [
+    headline,
+    "",
+    `Hello ${options.recipientName ?? "Member"},`,
+    "",
+    ...shown.map(
+      (conversation) =>
+        `- ${conversation.senderName}${conversation.subject ? ` (${conversation.subject})` : ""}: ${conversation.preview} — waiting ${conversation.waitingFor}\n  ${conversation.url}`,
+    ),
+    ...(hiddenCount > 0
+      ? ["", `and ${hiddenCount} more ${hiddenCount === 1 ? "conversation" : "conversations"} waiting in Messages.`]
+      : []),
+    "",
+    "Open messages: " + (shown[0]?.url ?? `${env.FRONTEND_URL}/#/chat`),
+    "",
+    "This is a single reminder — Yekis does not email you for every message you receive.",
+  ].join("\n");
+
+  return sendEmail({
+    to: options.email,
+    subject:
+      total === 1
+        ? `Yekis: ${shown[0]?.senderName ?? "A member"} is waiting for your reply`
+        : `Yekis: ${total} conversations are waiting for your reply`,
+    html,
+    text,
+  });
+}
+
+/**
+ * 5. Email Verification Code (onboarding OTP)
  */
 export async function sendEmailVerificationCodeEmail(
   options: EmailVerificationCodeOptions,

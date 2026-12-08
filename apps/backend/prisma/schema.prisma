@@ -306,6 +306,7 @@ circumventionAlertCount Int        @default(0)
   conversationsAssigned    Conversation[]            @relation("ConversationAssignedStaff")
   conversationParticipants ConversationParticipant[]
   chatMessages             ChatMessage[]
+  chatEmailReminders       ChatEmailReminder[]
 
   sentDirectMessages        DirectMessage[]
   directThreadsAsClient     DirectThread[]  @relation("ClientThreads")
@@ -761,6 +762,30 @@ model PushSubscription {
   @@index([userId])
 }
 
+/// Email bookkeeping for chat, and the reason chat stopped emailing per message.
+///
+/// Every chat message used to write a Notification AND email the recipient, so
+/// an ordinary exchange produced one letter per line. Instead, one batched
+/// "waiting for your reply" email covers everything a member left unanswered
+/// past CHAT_EMAIL_REMINDER_AFTER_MINUTES, and this row records that it did:
+/// `lastNotifiedMessageId` is the newest unanswered message the email covered,
+/// `reminderCount` caps follow-ups, `lastSentAt` spaces them out. The row is
+/// deleted when the member reads the conversation, which starts a new streak.
+model ChatEmailReminder {
+  id                    String       @id @default(cuid())
+  conversationId        String
+  conversation          Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId                String
+  user                  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastNotifiedMessageId String
+  reminderCount         Int          @default(1)
+  lastSentAt            DateTime     @default(now())
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@index([conversationId])
+}
+
 model AuditLog {
   id         String   @id @default(cuid())
   userId     String?
@@ -826,8 +851,9 @@ model Conversation {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  participants ConversationParticipant[]
-  messages     ChatMessage[]
+  participants   ConversationParticipant[]
+  messages       ChatMessage[]
+  emailReminders ChatEmailReminder[]
 
   @@index([status])
   @@index([type, status])

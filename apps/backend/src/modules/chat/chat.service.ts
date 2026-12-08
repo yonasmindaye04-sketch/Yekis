@@ -5,6 +5,7 @@ import { notifyStaffOfEvent } from "../../lib/staffAlerts.js";
 import { randomBytes, randomInt } from "node:crypto";
 import { broadcastToConversation, broadcastToStaff, sendToUser } from "../../lib/socket.js";
 import { notificationQueue } from "../../queue/queues.js";
+import { clearChatReminder } from "./chatReminder.service.js";
 import { supportSla } from "../sla/sla.service.js";
 import { logger } from "../../lib/logger.js";
 import {
@@ -594,6 +595,18 @@ export async function sendMessage(params: {
           : {}),
         origin,
       },
+    });
+    // Replying is the strongest evidence a member has seen this thread, so it
+    // also moves their unread cursor and ends the "waiting for your reply"
+    // email streak for them: the next message deserves its own reminder.
+    // Scoped to the sender on purpose — a message must never mark anybody
+    // else's thread read.
+    await tx.conversationParticipant.updateMany({
+      where: { conversationId: conversation.id, userId: params.userId },
+      data: { lastReadAt: new Date() },
+    });
+    await tx.chatEmailReminder.deleteMany({
+      where: { conversationId: conversation.id, userId: params.userId },
     });
     await tx.conversation.update({
       where: { id: conversation.id },
@@ -1229,6 +1242,13 @@ export async function markConversationRead(params: {
       lastReadAt: new Date(),
     },
     update: { lastReadAt: new Date() },
+  });
+  // The thread is read, so the email reminder for this unread streak is spent:
+  // the next message starts a fresh one. Best-effort by contract (the helper
+  // swallows and logs), because bookkeeping must not fail marking a thread read.
+  await clearChatReminder({
+    conversationId: conversation.id,
+    userId: params.userId,
   });
   return { ok: true };
 }

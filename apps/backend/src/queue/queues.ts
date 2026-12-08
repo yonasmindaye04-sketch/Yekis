@@ -43,6 +43,14 @@ export const auditPurgeQueue = new Queue("audit-purge", { connection: redis });
 export const pushRemindersQueue = new Queue("push-reminders", {
   connection: redis,
 });
+// Chat email reminders: the ONE email chat sends. A periodic scan finds the
+// conversations a member left unanswered past
+// CHAT_EMAIL_REMINDER_AFTER_MINUTES and sends a single batched nudge. Kept off
+// the notification queue on purpose — chat no longer emails per message, and a
+// reminder must never look like a new message.
+export const chatReminderQueue = new Queue("chat-reminders", {
+  connection: redis,
+});
 // Admin Telegram broadcasts. Deliberately a separate queue from notifications:
 // a broadcast is a long, rate-limited fan-out that must not sit in front of a
 // payment receipt or a verification code.

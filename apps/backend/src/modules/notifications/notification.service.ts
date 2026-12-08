@@ -37,6 +37,31 @@ const CRITICAL_NOTIFICATION_TYPES = new Set([
 
 import { sendPlatformMovementEmail } from "../../lib/email/email.service.js";
 
+/**
+ * Notification types that must NOT produce a per-event email.
+ *
+ * Chat is the one that made email feel like spam: every message queued a
+ * notification and every notification emailed the recipient, so an ordinary
+ * back-and-forth delivered one letter per line. Chat email is now batched —
+ * one "waiting for your reply" reminder per member per scan, and only after
+ * CHAT_EMAIL_REMINDER_AFTER_MINUTES of silence (see
+ * modules/chat/chatReminder.service.ts). A type added here is still persisted
+ * in the inbox, still reaches an open socket, and still pushes; it simply does
+ * not write an email.
+ *
+ * The rule is deliberately an explicit list rather than "everything except
+ * critical": a new money, dispute or security event must email without anyone
+ * remembering to add it here.
+ */
+const EMAIL_EXEMPT_NOTIFICATION_TYPES: ReadonlySet<string> = new Set([
+  "new-message",
+]);
+
+/** Whether a notification type is worth an email on its own. */
+export function emailsForNotificationType(type: string): boolean {
+  return !EMAIL_EXEMPT_NOTIFICATION_TYPES.has(type);
+}
+
 function formatNotificationTitle(type: string): string {
   switch (type) {
     case "escrow-funded":
@@ -75,7 +100,8 @@ function formatNotificationTitle(type: string): string {
 /**
  * The single entry point the BullMQ worker calls for every job on the
  * "notifications" queue — persists the in-app record, then fans out to
- * SMS (if critical), Email, and Telegram without letting any single
+ * SMS (if critical), Email (except for the types in
+ * EMAIL_EXEMPT_NOTIFICATION_TYPES), and Telegram without letting any single
  * delivery channel's failure block the others or the in-app record itself.
  */
 export async function processNotification(params: {
@@ -103,15 +129,21 @@ export async function processNotification(params: {
   });
 
   const isCritical = CRITICAL_NOTIFICATION_TYPES.has(params.type);
+  // Exempt types (chat) reach the inbox, the socket and Web Push above and
+  // below; only the email leg is skipped, and a batched reminder covers it.
+  const shouldEmail =
+    emailsForNotificationType(params.type) &&
+    Boolean(user.email) &&
+    !user.email.endsWith("@yekis.local");
 
   void Promise.allSettled([
     isCritical
       ? sendSms({ phone: user.phone, message: params.message })
       : Promise.resolve({ sent: false }),
     sendTelegramPush({ userId: params.userId, message: params.message }),
-    user.email && !user.email.endsWith("@yekis.local")
+    shouldEmail
       ? sendPlatformMovementEmail({
-          email: user.email,
+          email: user.email!,
           recipientName: user.displayName || user.firstName || undefined,
           title: formatNotificationTitle(params.type),
           message: params.message,

@@ -134,6 +134,9 @@ VAPID_PRIVATE_KEY=<private key>
 VAPID_SUBJECT=mailto:support@yekis.com
 PUSH_REMINDER_COOLDOWN_MINUTES=60
 PUSH_REMINDER_MAX_COUNT=2
+CHAT_EMAIL_REMINDER_AFTER_MINUTES=30
+CHAT_EMAIL_REMINDER_COOLDOWN_MINUTES=180
+CHAT_EMAIL_REMINDER_MAX_COUNT=1
 ```
 
 Browsers only allow service workers and push on **HTTPS** (or `localhost`
@@ -141,6 +144,25 @@ while developing); `http://` LAN addresses cannot subscribe. `VAPID_SUBJECT`
 must be a `mailto:` or `https:` URL. Reminder scans run every ten minutes and
 send at most one digest per user per cooldown, up to `PUSH_REMINDER_MAX_COUNT`
 (`0` disables reminders without disabling immediate push).
+
+### Chat email (`CHAT_EMAIL_REMINDER_*`)
+
+Chat does **not** email once per message. The only chat email is a batched
+reminder for conversations a member left unanswered, and it is controlled by
+three server settings (defaults shown):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CHAT_EMAIL_REMINDER_AFTER_MINUTES` | `30` | How long a message may wait unanswered before the reminder goes out. Set `60` for the one-hour nudge. Range 5–1440 |
+| `CHAT_EMAIL_REMINDER_COOLDOWN_MINUTES` | `180` | Minimum gap before a follow-up reminder for the same conversation |
+| `CHAT_EMAIL_REMINDER_MAX_COUNT` | `1` | Reminders per unanswered conversation. `0` disables chat email entirely; the in-app bell and Web Push are unaffected |
+
+The scan (`chat-reminders` queue) runs every five minutes, so a reminder lands
+within five minutes of the configured wait. It sends one email per member per
+scan, listing up to three conversations, and never emails the same unanswered
+message twice. Reading or replying in the thread starts a fresh streak. Email
+still reaches the mail host through `SMTP_*` or `BREVO_API_KEY`; with neither,
+the reminder is logged and skipped.
 
 ### Demo accounts (`SEED_DEMO_PASSWORD`)
 
@@ -210,6 +232,13 @@ From the repo root:
 docker compose up -d
 ```
 
+> Note: the `predev` hook of `pnpm dev:backend` runs
+> `docker compose up -d` before the API starts. If a service image cannot be
+> pulled (for example `minio/minio` answering "pull access denied" on a network
+> that has no access to that registry), the pull fails and **takes the API start
+> with it**, even when Postgres, Redis and the object store are already running.
+> Start the API directly in that case: `pnpm --filter backend exec tsx src/server.ts`.
+
 ### Local services
 
 | Service | Address | Local credentials |
@@ -237,6 +266,15 @@ pnpm --filter frontend dev
 
 - Frontend: `http://127.0.0.1:3000`
 - API health: `http://127.0.0.1:4000/health`
+
+The Vite dev server stays on port **3000** on purpose. The API allows CORS for
+exactly one origin, `FRONTEND_URL` (default `http://localhost:3000`). If you
+serve the SPA from anywhere else (`pnpm exec vite --port 5173`), the page loads
+but every `fetch` fails with `TypeError: Failed to fetch` and the browser just
+shows the sign-in screen. Keep the SPA on the origin `FRONTEND_URL` names, or
+point `FRONTEND_URL` at the origin you actually use. The session lives in `localStorage` **per origin**, so a sign-in
+made on `127.0.0.1:3000` is not seen at `localhost:3000` — sign in again after
+switching.
 
 Both dev servers bind to **loopback only** (`127.0.0.1`). The Vite dev server also
 enforces a `Host` header allowlist, so opening it through a LAN IP or a tunnel

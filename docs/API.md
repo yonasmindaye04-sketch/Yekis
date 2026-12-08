@@ -553,6 +553,8 @@ The API records a filing performed by a human; it does not submit to the FIC. A 
 | `DELETE` | `/api/v1/notifications/push/subscribe` | Authenticated | Remove the caller's subscription for an `endpoint` |
 | `POST` | `/api/v1/notifications/push/test` | Authenticated | Send a test push to every registered device; returns the delivery counts |
 
+**Email is the channel that got quieter.** Every event still writes the `Notification` row and still pushes; email is sent per event except for the types in `EMAIL_EXEMPT_NOTIFICATION_TYPES`. That list is currently just `new-message`: a chat message used to email the recipient once per message, so five lines produced five letters. Chat email is now a single batched reminder — see Support Chat below — and no other event lost its email.
+
 **Push is a delivery channel, not a second inbox.** Every event still writes the `Notification` row first, then `notify:*` reaches an open socket, then `web-push` attempts the OS notification. A row pushed once is retried as a single unread digest after `PUSH_REMINDER_COOLDOWN_MINUTES` and at most `PUSH_REMINDER_MAX_COUNT` times; both defaults (60 minutes, 2) are operator-configurable and `0` disables reminders without disabling the immediate push. Stale endpoints are deleted on a `404`/`410` response. Push requires HTTPS (or `localhost`), a configured VAPID key pair and a root-scoped `/sw.js`.
 
 ## Support Chat
@@ -565,7 +567,7 @@ The API records a filing performed by a human; it does not submit to the FIC. A 
 | `POST` | `/api/v1/chat/direct` | Authenticated | Create/fetch direct 2-party conversation with client/freelancer |
 | `GET` | `/api/v1/chat/conversations/:conversationId/messages` | Participant | List messages in thread |
 | `POST` | `/api/v1/chat/conversations/:conversationId/messages` | Participant | Send message (broadcasts real-time to channel & recipient) |
-| `POST` | `/api/v1/chat/conversations/:conversationId/read` | Participant | Update read marker |
+| `POST` | `/api/v1/chat/conversations/:conversationId/read` | Participant | Update read marker. Also ends the conversation's "waiting for your reply" email streak |
 | `POST` | `/api/v1/chat/conversations/:conversationId/assistant/suggest-replies` | Participant / Staff | Mini-Me reply suggestions. Grounded in the knowledge base when `AI_PROVIDER` is configured; deterministic otherwise. Responses may carry `sources` |
 | `POST` | `/api/v1/chat/conversations/:conversationId/assistant/summarize` | Participant / Staff | Mini-Me thread digest (topic, key points, budget, timeline, next step). Same fallback rule |
 | `POST` | `/api/v1/chat/conversations/:conversationId/assistant/extract-deal` | Participant / Staff | Mini-Me draft milestone terms (title, budget ETB, days, confidence). Same fallback rule |
