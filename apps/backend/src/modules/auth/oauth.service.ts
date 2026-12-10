@@ -2,6 +2,7 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
+import type { User } from "@prisma/client";
 import { recordAuditEvent } from "../../lib/audit.js";
 import { logger } from "../../lib/logger.js";
 import { hashPassword, verifyPassword } from "../../lib/password";
@@ -10,6 +11,7 @@ import {
   AccountLinkRequiredError,
   accountLinkRequiredMessage,
   isPasswordOwnedAccount,
+  isUniqueConstraintViolation,
   withPlaceholderPhone,
 } from "./identity.js";
 import { normalizeEmail } from "./email-verification.service.js";
@@ -36,6 +38,20 @@ export interface OAuthProfile {
   provider: "GOOGLE" | "APPLE" | "FACEBOOK";
   providerId: string;
   email: string;
+  /**
+   * Whether the PROVIDER proved that the member controls `email`.
+   *
+   * The address is only a merge signal when both sides proved it: the Yekis
+   * account (`emailVerified`) and the provider. A provider that hands back an
+   * address it has not verified is asserting a label, and using that label to
+   * find an account would be the account-takeover primitive the no-auto-merge
+   * rule exists to prevent.
+   *
+   * Google and Apple state it explicitly in the signed token. Facebook's Graph
+   * API returns the confirmed primary address and exposes no separate claim, so
+   * Facebook sets this only because the address cannot appear there unconfirmed.
+   */
+  emailVerified: boolean;
   name?: string;
   avatarUrl?: string;
 }
@@ -95,6 +111,7 @@ export async function verifyGoogleIdToken(
     provider: "GOOGLE",
     providerId: String(payload.sub ?? ""),
     email,
+    emailVerified: true,
     name: typeof payload.name === "string" ? payload.name : undefined,
     avatarUrl:
       typeof payload.picture === "string" ? payload.picture : undefined,
@@ -130,9 +147,16 @@ export async function verifyAppleIdToken(
 
   const email =
     typeof payload.email === "string" ? payload.email.toLowerCase() : "";
-  if (!email) {
+  // Apple sends `email_verified` as the STRING "true"/"false" (some clients
+  // emit a boolean). It was ignored entirely, so a token asserting an
+  // unverified mailbox was accepted and the account it provisioned was stamped
+  // `emailVerified: true`. That turns an unproven address into a merge signal:
+  // a federated account that happens to use the same address could be claimed.
+  const emailVerified =
+    payload.email_verified === true || payload.email_verified === "true";
+  if (!email || !emailVerified) {
     throw new OAuthVerificationError(
-      "Apple credential did not include an email.",
+      "Apple account email is not verified.",
     );
   }
 
@@ -142,6 +166,7 @@ export async function verifyAppleIdToken(
     provider: "APPLE",
     providerId: String(payload.sub ?? ""),
     email,
+    emailVerified: true,
     name: email.split("@")[0]?.replace(/[._]/g, " "),
   };
 }
@@ -205,6 +230,11 @@ export async function verifyFacebookAccessToken(
     provider: "FACEBOOK",
     providerId: String(me.id ?? debug.data.user_id),
     email,
+    // Graph returns the account's confirmed primary address; there is no
+    // per-token `email_verified` field to read. Facebook does not expose an
+    // unconfirmed address here, so the assertion is as strong as the Graph
+    // token that carried it.
+    emailVerified: true,
     name: me.name,
     avatarUrl: me.picture?.data?.url,
   };
@@ -266,6 +296,165 @@ async function issueOAuthSession(
   return result;
 }
 
+/**
+ * Provisions the row for a first-ever social sign-in.
+ *
+ * The provider id is written in the SAME insert as the email. Leaving it out
+ * and binding it in a follow-up write (the old behaviour) created a window in
+ * which the credential existed on no row, so a concurrent first login could not
+ * find it and went on to race the email unique constraint.
+ */
+async function provisionOAuthAccount(
+  profile: OAuthProfile,
+  requestedRole: "CLIENT" | "FREELANCER" | undefined,
+  providerField: string,
+) {
+  // Sentinel password hash (same pattern as Telegram signup): OAuth accounts
+  // have no platform password until the member sets one.
+  const sentinelHash = await hashPassword(randomBytes(32).toString("hex"));
+
+  const names = (profile.name ?? "").trim().split(" ");
+  const firstName = names[0] || "Member";
+  const lastName = names.slice(1).join(" ") || "";
+
+  const userRole = requestedRole === "FREELANCER" ? "FREELANCER" : "CLIENT";
+
+  return withPlaceholderPhone((phone) =>
+    prisma.$transaction(async (tx) => {
+      return tx.user.create({
+        data: {
+          email: profile.email,
+          // Only ever true when the PROVIDER proved the address. Stamping an
+          // unverified address as verified would make it a merge target.
+          emailVerified: profile.emailVerified,
+          emailVerifiedAt: profile.emailVerified ? new Date() : null,
+          // Phone is collected later in onboarding; the reserved
+          // +251 0xxxxxxxx placeholder satisfies the unique constraint
+          // without fabricating an operator-allocated number.
+          phone,
+          passwordHash: sentinelHash,
+          // Stays NULL: marks the account as federated-owned so a later
+          // social sign-in on the same address may merge into it.
+          firstName,
+          lastName,
+          displayName: profile.name ?? firstName,
+          avatarUrl: profile.avatarUrl,
+          role: userRole,
+          languagePreference: "en",
+          [providerField]: profile.providerId,
+          // F-02: a Google/Apple/Facebook account is not a verified account.
+          // Creating this VERIFIED with no document defeated every
+          // requireKycVerified gate for the social sign-up path.
+          kyc: { create: { tier: "TIER_1", status: "PENDING" } },
+          wallet: { create: { balanceMinor: 0 } },
+          consents: {
+            create: [
+              { purpose: "kyc_data_processing", granted: true },
+              {
+                purpose: `${profile.provider.toLowerCase()}_account_linking`,
+                granted: true,
+              },
+              { purpose: "marketing_communications", granted: false },
+              { purpose: "analytics", granted: false },
+            ],
+          },
+        },
+      });
+    }),
+  );
+}
+
+/**
+ * Binds a provider identity to an account found by ADDRESS, after applying the
+ * no-auto-merge rule.
+ *
+ * Both sides must have proved the mailbox: the Yekis account
+ * (`user.emailVerified`) and the provider (`profile.emailVerified`). Otherwise
+ * a pre-registered password account — or an unverified provider assertion —
+ * would be an account-takeover primitive.
+ */
+async function mergeIntoExistingAccount(
+  user: User | null,
+  profile: OAuthProfile,
+  providerField: string,
+) {
+  if (!user) throw new OAuthVerificationError("Account not found.");
+
+  if (
+    isPasswordOwnedAccount(user) &&
+    !(user.emailVerified && profile.emailVerified)
+  ) {
+    logger.warn(
+      {
+        userId: user.id,
+        provider: profile.provider,
+        emailVerified: user.emailVerified,
+        providerVerifiedEmail: profile.emailVerified,
+      },
+      "Refusing OAuth merge into an unverified password-owned account",
+    );
+    throw new AccountLinkRequiredError(accountLinkRequiredMessage(profile.email));
+  }
+
+  if (!profile.emailVerified) {
+    // The provider has not proved the address, so matching it must not grant a
+    // session on this account. Creating a NEW account without marking it
+    // verified is still allowed (handled by the caller); reaching an existing
+    // one is not.
+    throw new OAuthVerificationError(
+      "The provider did not verify this email address.",
+    );
+  }
+
+  if (!user.emailVerified) {
+    user = await prisma.user.update({
+      where: { id: user.id },
+      data: { emailVerified: true, emailVerifiedAt: new Date() },
+    });
+  }
+
+  const boundProviderId = (user as Record<string, unknown>)[providerField];
+
+  /**
+   * The account is already bound to a DIFFERENT credential from this same
+   * provider. Overwriting it would hand the account to whoever holds that
+   * other credential — and the address is exactly what makes that possible:
+   * a provider account can change its address, and the old address can then
+   * be registered by somebody else. The account belongs to the credential it
+   * was linked to, not to whoever shows up with the same address later.
+   */
+  if (boundProviderId && boundProviderId !== profile.providerId) {
+    logger.warn(
+      { userId: user.id, provider: profile.provider },
+      "Refusing to overwrite an existing provider binding",
+    );
+    throw new OAuthVerificationError(
+      "This Yekis account is already linked to a different account at this provider. Sign in with the one you linked.",
+    );
+  }
+
+  if (boundProviderId !== profile.providerId) {
+    try {
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: { [providerField]: profile.providerId },
+      });
+    } catch (err) {
+      // Provider id already bound to a DIFFERENT account - refuse rather
+      // than silently merging identities.
+      if (isUniqueConstraintViolation(err)) {
+        logger.warn({ err, provider: profile.provider }, "OAuth link conflict");
+        throw new OAuthVerificationError(
+          "This social account is already linked to a different Yekis account.",
+        );
+      }
+      throw err;
+    }
+  }
+
+  return user;
+}
+
 export async function loginWithOAuthProfile(
   profile: OAuthProfile,
   requestedRole?: "CLIENT" | "FREELANCER",
@@ -285,163 +474,97 @@ export async function loginWithOAuthProfile(
    * password check ran before anything looked at the provider id. The email
    * match below is a MERGE candidate; this one is not.
    */
-  let user = await prisma.user.findFirst({
+  const linked = await prisma.user.findFirst({
     where: providerIdWhere(profile),
   });
 
-  if (user) {
+  if (linked) {
     // The link was made deliberately — by the member, from a signed-in
     // session — so this is a sign-in, not a merge. The provider's address is
     // NOT copied onto the account: the Yekis email is the login identifier
     // and the destination of every transactional mail, and it only changes
     // when the member changes it themselves.
-    if (normalizeEmail(user.email) !== profile.email) {
+    if (normalizeEmail(linked.email) !== profile.email) {
       logger.warn(
-        { userId: user.id, provider: profile.provider },
+        { userId: linked.id, provider: profile.provider },
         "OAuth provider address no longer matches the account address",
       );
     }
-    return await issueOAuthSession(user, profile);
+    return await issueOAuthSession(linked, profile);
   }
 
   // 2. No provider link. The address the provider proved is all that is left,
   //    and this is the path where a merge could happen.
-  user = await prisma.user.findFirst({
+  const byEmail = await prisma.user.findFirst({
     where: { email: { equals: profile.email, mode: "insensitive" } },
   });
+  if (byEmail) {
+    const merged = await mergeIntoExistingAccount(
+      byEmail,
+      profile,
+      providerField,
+    );
+    return await issueOAuthSession(merged, profile);
+  }
 
   /**
-   * Refuse to take over an unverified password-owned account.
+   * 3. First sign-in: provision.
    *
-   * An attacker could pre-register `victim@gmail.com` with a password and
-   * skip email verification; if we auto-merged when `emailVerified` is false,
-   * the attacker would retain password access to the victim's account.
-   *
-   * Conversely, when BOTH the Yekis account's email is verified
-   * (`user.emailVerified === true`) AND the OAuth provider cryptographically
-   * verified ownership of that same email (e.g. Google `email_verified: true`),
-   * both sides have proven control of the mailbox, so we can safely link and
-   * sign the user in.
+   * Two concurrent first logins with the same credential used to both observe
+   * "no account" and both insert. One won the unique index and the other
+   * surfaced the raw P2002 as a 500. The loser now re-reads the winner's row
+   * and treats the request as a normal sign-in. The retry is bounded; a
+   * persistent collision is a verification failure, not an availability one.
    */
-  const providerVerifiedEmail = profile.provider === "GOOGLE";
-  if (
-    user &&
-    isPasswordOwnedAccount(user) &&
-    !(user.emailVerified && providerVerifiedEmail)
-  ) {
-    logger.warn(
-      { userId: user.id, provider: profile.provider, emailVerified: user.emailVerified },
-      "Refusing OAuth merge into an unverified password-owned account",
-    );
-    throw new AccountLinkRequiredError(accountLinkRequiredMessage(profile.email));
-  }
-
-  if (user && !user.emailVerified) {
-    // Federated providers verify email ownership - mark verified on first
-    // OAuth login.
-    user = await prisma.user.update({
-      where: { id: user.id },
-      data: { emailVerified: true },
-    });
-  }
-
-  if (!user) {
-    // Sentinel password hash (same pattern as Telegram signup): OAuth
-    // accounts have no platform password until they set one via reset flow.
-    const sentinelHash = await hashPassword(randomBytes(32).toString("hex"));
-
-    const names = (profile.name ?? "").trim().split(" ");
-    const firstName = names[0] || "Member";
-    const lastName = names.slice(1).join(" ") || "";
-
-    const userRole = requestedRole === "FREELANCER" ? "FREELANCER" : "CLIENT";
-
-    user = await withPlaceholderPhone((phone) =>
-      prisma.$transaction(async (tx) => {
-        return tx.user.create({
-          data: {
-            email: profile.email,
-            emailVerified: true,
-            // Phone is collected later in onboarding; the reserved
-            // +251 0xxxxxxxx placeholder satisfies the unique constraint
-            // without fabricating an operator-allocated number.
-            phone,
-            passwordHash: sentinelHash,
-            // Stays NULL: marks the account as federated-owned so a later
-            // social sign-in on the same address may merge into it.
-            firstName,
-            lastName,
-            displayName: profile.name ?? firstName,
-            avatarUrl: profile.avatarUrl,
-            role: userRole,
-            languagePreference: "en",
-            // F-02: a Google/Apple/Facebook account is not a verified account.
-            // Creating this VERIFIED with no document defeated every
-            // requireKycVerified gate for the social sign-up path.
-            kyc: { create: { tier: "TIER_1", status: "PENDING" } },
-            wallet: { create: { balanceMinor: 0 } },
-            consents: {
-              create: [
-                { purpose: "kyc_data_processing", granted: true },
-                {
-                  purpose: `${profile.provider.toLowerCase()}_account_linking`,
-                  granted: true,
-                },
-                { purpose: "marketing_communications", granted: false },
-                { purpose: "analytics", granted: false },
-              ],
-            },
-          },
-        });
-      }),
-    );
-
-    await recordAuditEvent({
-      userId: user.id,
-      eventType: `USER_REGISTERED_OAUTH_${profile.provider}`,
-      entityType: "User",
-      entityId: user.id,
-      metadata: { email: profile.email, providerId: profile.providerId },
-    });
-  }
-
-  // 3. Ensure the provider id is linked for future direct lookup.
-  const linkData = { [providerField]: profile.providerId };
-  const boundProviderId = (user as Record<string, unknown>)[providerField];
-  const needsLink = boundProviderId !== profile.providerId;
-
-  /**
-   * The account is already bound to a DIFFERENT credential from this same
-   * provider. Overwriting it would hand the account to whoever holds that
-   * other credential — and the address is exactly what makes that possible:
-   * a provider account can change its address, and the old address can then
-   * be registered by somebody else. The account belongs to the credential it
-   * was linked to, not to whoever shows up with the same address later.
-   */
-  if (needsLink && boundProviderId) {
-    logger.warn(
-      { userId: user.id, provider: profile.provider },
-      "Refusing to overwrite an existing provider binding",
-    );
-    throw new OAuthVerificationError(
-      "This Yekis account is already linked to a different account at this provider. Sign in with the one you linked.",
-    );
-  }
-
-  if (needsLink) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      await prisma.user.update({ where: { id: user.id }, data: linkData });
-    } catch (err) {
-      // Provider id already bound to a DIFFERENT account - refuse rather
-      // than silently merging identities.
-      logger.warn({ err, provider: profile.provider }, "OAuth link conflict");
-      throw new OAuthVerificationError(
-        "This social account is already linked to a different Yekis account.",
+      const created = await provisionOAuthAccount(
+        profile,
+        requestedRole,
+        providerField,
       );
+
+      await recordAuditEvent({
+        userId: created.id,
+        eventType: `USER_REGISTERED_OAUTH_${profile.provider}`,
+        entityType: "User",
+        entityId: created.id,
+        metadata: { email: profile.email, providerId: profile.providerId },
+      });
+
+      return await issueOAuthSession(created, profile);
+    } catch (err) {
+      if (!isUniqueConstraintViolation(err)) throw err;
+
+      const raced =
+        (await prisma.user.findFirst({ where: providerIdWhere(profile) })) ??
+        (await prisma.user.findFirst({
+          where: { email: { equals: profile.email, mode: "insensitive" } },
+        }));
+
+      if (!raced) {
+        if (attempt < 2) continue;
+        break;
+      }
+
+      // The winner may already hold this credential (the other request) — a
+      // plain sign-in — or may be an account that appeared on the address and
+      // still has to pass the no-auto-merge rule.
+      if ((raced as Record<string, unknown>)[providerField] === profile.providerId) {
+        return await issueOAuthSession(raced, profile);
+      }
+      const merged = await mergeIntoExistingAccount(
+        raced,
+        profile,
+        providerField,
+      );
+      return await issueOAuthSession(merged, profile);
     }
   }
 
-  return await issueOAuthSession(user, profile);
+  throw new OAuthVerificationError(
+    "Could not complete social sign-in. Please try again.",
+  );
 }
 
 // ---- Linking a provider to an account the member already owns ----
@@ -472,6 +595,14 @@ export async function linkGoogleToUser(userId: string, profile: OAuthProfile) {
     );
   }
 
+  if (!profile.emailVerified) {
+    // The route verifies the token, and Google refuses an unverified address,
+    // so this is defence in depth for any future caller.
+    throw new OAuthVerificationError(
+      "Google account email is not verified.",
+    );
+  }
+
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, email: true, googleId: true },
@@ -480,7 +611,7 @@ export async function linkGoogleToUser(userId: string, profile: OAuthProfile) {
 
   if (normalizeEmail(profile.email) !== normalizeEmail(user.email)) {
     throw new OAuthEmailMismatchError(
-      "Use the Google account that matches the email address on your Yekis account.",
+      "This Google account's email does not match the email on this Yekis account. Add that email in Linked accounts first, or sign in to the Yekis account that already uses it.",
     );
   }
 
@@ -490,7 +621,7 @@ export async function linkGoogleToUser(userId: string, profile: OAuthProfile) {
   });
   if (owner && owner.id !== userId) {
     throw new OAuthLinkConflictError(
-      "This Google account is already linked to a different Yekis account.",
+      "This Google account is already linked to a different Yekis account. Sign in to that account and link Telegram there instead.",
     );
   }
 

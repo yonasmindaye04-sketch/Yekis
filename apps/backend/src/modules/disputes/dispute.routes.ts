@@ -334,6 +334,7 @@ disputesRouter.post(
 disputesRouter.post(
   "/:disputeId/withdraw",
   requireAuth,
+  requireFreshAuth(300),
   async (req: AuthedRequest, res) => {
     const parsed = z
       .object({

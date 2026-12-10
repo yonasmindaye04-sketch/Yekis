@@ -46,6 +46,23 @@ export function isUniqueConstraintViolation(err: unknown): boolean {
 }
 
 /**
+ * The columns a P2002 unique-constraint violation actually collided on.
+ *
+ * Prisma reports the target either as a `string[]` or a single string depending
+ * on the connector version. Callers that only know how to recover from ONE of
+ * several unique columns (the placeholder phone, for example) must check this,
+ * otherwise an email collision is retried as if it were a phone collision —
+ * burning the whole retry budget and surfacing a raw P2002 as a 500.
+ */
+export function uniqueConstraintTargets(err: unknown): string[] {
+  const meta = (err as { meta?: { target?: unknown } } | null)?.meta;
+  const target = meta?.target;
+  if (Array.isArray(target)) return target.map(String);
+  if (typeof target === "string") return [target];
+  return [];
+}
+
+/**
  * Runs `attempt` with a freshly generated placeholder phone, retrying on a
  * unique-constraint violation. The pre-insert race is inherent (two requests
  * can draw the same random number), so recovery is handled by retry rather
@@ -60,7 +77,13 @@ export async function withPlaceholderPhone<T>(
       return await attempt(phone);
     } catch (err) {
       const isLast = i === PLACEHOLDER_PHONE_MAX_ATTEMPTS - 1;
-      if (isLast || !isUniqueConstraintViolation(err)) throw err;
+      // Only a collision on `phone` is recoverable here. Every other unique
+      // column (email, telegramUserId, googleId) means "this account already
+      // exists" and must reach the caller as its own error instead of being
+      // retried with a new random number and then reported as a 500.
+      const targets = uniqueConstraintTargets(err);
+      const isPhoneCollision = targets.length === 0 || targets.includes("phone");
+      if (isLast || !isUniqueConstraintViolation(err) || !isPhoneCollision) throw err;
     }
   }
   throw new Error("Unreachable: placeholder phone retry loop exhausted.");

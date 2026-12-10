@@ -75,8 +75,27 @@ export async function raiseGigDispute(params: {
     );
   }
 
-  const [dispute] = await prisma.$transaction([
-    prisma.dispute.create({
+  // Conditional claim + dispute row in one transaction. The unconditional
+  // update could rewrite an already-RELEASED order back to DISPUTED after an
+  // accept/auto-release had paid the seller, and the resolver would then pay
+  // it again. A count of 0 means the order left the disputable states.
+  const dispute = await prisma.$transaction(async (tx) => {
+    const claim = await tx.gigOrder.updateMany({
+      where: {
+        id: order.id,
+        escrowState: {
+          in: ["ESCROW_HELD", "WORK_IN_PROGRESS", "SUBMITTED_FOR_REVIEW"],
+        },
+      },
+      data: { escrowState: "DISPUTED", status: "DISPUTED" },
+    });
+    if (claim.count === 0) {
+      throw new InvalidGigDisputeStateError(
+        "Cannot raise a dispute: the gig order is no longer in a disputable state.",
+      );
+    }
+
+    return tx.dispute.create({
       data: {
         gigOrderId: order.id,
         category: params.category,
@@ -85,12 +104,8 @@ export async function raiseGigDispute(params: {
         stage: "STAGE_1_NEGOTIATION",
         negotiationDeadlineAt: daysFromNow(NEGOTIATION_WINDOW_DAYS),
       },
-    }),
-    prisma.gigOrder.update({
-      where: { id: order.id },
-      data: { escrowState: "DISPUTED", status: "DISPUTED" },
-    }),
-  ]);
+    });
+  });
 
   // A disputed gig order must never auto-release out from under the process.
   try {

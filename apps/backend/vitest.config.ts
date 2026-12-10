@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -18,6 +19,21 @@ export default defineConfig({
     // repeatedly. Forks give each file its own process, so a native fault is
     // contained instead of taking the run down with it.
     pool: "forks",
+    // How many test files run at once. Derived from CPU count, not fixed at one
+    // per core: the only real resource they contend for is Postgres
+    // connections, and the container's limit is 100 for the app, the Prisma CLI
+    // and every worker together. Capping below the core count keeps headroom.
+    //
+    // The cap is two, not four. A high-core developer machine used to run four
+    // forks, and each fork builds its own Prisma client and supertest servers;
+    // the result was "Can't reach database server" and "Transaction already
+    // closed: timeout 5000 ms" in whichever suite was unlucky, while every one
+    // of those files passed in isolation. That is worse than a slower run,
+    // because it teaches people to ignore real failures. Two files at a time
+    // matches a two-core CI runner and leaves the database's connection budget
+    // for the app and the Prisma CLI.
+    maxForks: Math.max(2, Math.min(2, Number(availableParallelism?.() ?? 2) - 1)),
+    minForks: 1,
     testTimeout: 30000,
     hookTimeout: 30000,
     // Suites that import src/lib/prisma.js directly never load config/env.js,

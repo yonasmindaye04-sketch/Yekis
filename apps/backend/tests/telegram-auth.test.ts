@@ -504,6 +504,11 @@ describe("account linking", () => {
         email: "unlink@example.com",
         phone: "+25101234575",
         passwordHash: "hash",
+        // The service (not only the route) refuses to remove the last way in.
+        // This account therefore has to carry a real password before the
+        // detach is allowed — a sentinel hash with `passwordSetAt` NULL is a
+        // federated shell, and removing its Telegram would lock it out.
+        passwordSetAt: new Date(),
         role: "CLIENT",
         telegramUserId: BigInt(66001122),
         telegramChatId: "66001122",

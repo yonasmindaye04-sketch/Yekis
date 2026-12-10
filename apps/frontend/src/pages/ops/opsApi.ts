@@ -171,6 +171,20 @@ const escrowState = (s: PrismaEscrowState): Escrow["state"] =>
 
 const payoutStatus = (s: PrismaPayoutStatus): Payout["status"] => s;
 
+/** Escrow states in which the client's money is actually out of their hands. */
+const WALLET_FUNDED_ESCROW_STATES = new Set<Escrow["state"]>([
+  "ESCROW_HELD",
+  "WORK_IN_PROGRESS",
+  "SUBMITTED_FOR_REVIEW",
+  "ACCEPTED",
+  "DISPUTED",
+  "RELEASED",
+  "REFUNDED",
+  "PARTIAL_REFUND",
+]);
+
+const isWalletFundedState = (s: PrismaEscrowState) => WALLET_FUNDED_ESCROW_STATES.has(escrowState(s));
+
 /** Payment status is a free-form String server-side. */
 const paymentStatus = (s: string): Payment["status"] =>
   s === "SUCCESS" || s === "FAILED" ? s : "PENDING";
@@ -351,7 +365,7 @@ const toPayout = (r: RawPayout): Payout => ({
   created: r.createdAt,
 });
 
-const toEscrow = (r: RawEscrow): Escrow => {
+export const toEscrow = (r: RawEscrow): Escrow => {
   const primaryTx =
     r.paymentTransactions.find((p) => p.status === "SUCCESS") ?? r.paymentTransactions[0];
   return {
@@ -365,9 +379,17 @@ const toEscrow = (r: RawEscrow): Escrow => {
     clientEmail: r.contract.client.email,
     fl: nameOf(r.contract.freelancer),
     flEmail: r.contract.freelancer.email,
-    rail: primaryTx?.provider ?? "WALLET",
+    // Not every funded milestone has a provider rail: wallet funding debits
+    // the client's balance and posts an escrow journal, with no
+    // PaymentTransaction at all. Printing "WALLET" as if it were a rail made an
+    // unfunded milestone look settled. null means "no provider rail recorded"
+    // and every render site must say so.
+    rail: primaryTx?.provider ?? null,
     txId: primaryTx?.providerTransactionId,
     hasPaymentTx: r.paymentTransactions.length > 0,
+    // Escrow money that arrived from the platform wallet rather than a rail.
+    fundedFromWallet: r.paymentTransactions.length === 0 && isWalletFundedState(r.escrowState),
+    fundedAt: r.fundedAt ?? null,
     deliverableUrl: r.deliverableUrl ?? null,
     created: r.createdAt,
     held: r.escrowHolds.length > 0,
@@ -799,6 +821,7 @@ async function loadReports(): Promise<ReportsBundle> {
     return {
       financial: {
         vol: raw.financial.transactionVolumeMinor,
+        walletTopUps: raw.financial.approvedWalletTopUpsMinor ?? 0,
         released: raw.financial.releasedFundsMinor,
         refunded: raw.financial.refundedFundsMinor,
         payouts: raw.financial.payoutsMinor,
@@ -881,6 +904,7 @@ async function loadReports(): Promise<ReportsBundle> {
   return {
     financial: {
       vol: f.transactionVolumeMinor,
+      walletTopUps: f.approvedWalletTopUpsMinor ?? 0,
       released: f.releasedFundsMinor,
       refunded: f.refundedFundsMinor,
       payouts: f.payoutsMinor,
@@ -1436,6 +1460,12 @@ export const opsApi = {
   fileStr: (flagId: string, notes: string, ref: string, suspendAccount = false) =>
     api.fileStr(flagId, notes, ref, suspendAccount),
   dismissFlag: (flagId: string, notes: string) => api.dismissFlag(flagId, notes),
+  // A late provider payment is not a generic flag dismissal: crediting it posts
+  // a wallet ledger entry, so it goes through the wallet module's own route.
+  creditLateProviderPayment: (topUpId: string, note: string) =>
+    api.creditLateProviderPayment(topUpId, note),
+  dismissLateProviderPayment: (topUpId: string, note: string) =>
+    api.dismissLateProviderPayment(topUpId, note),
   liftHold: (userId: string, reason?: string) => api.liftTmsHold(userId, reason),
 
   /* ── user moderation actions (admin) ── */

@@ -46,6 +46,8 @@ import "./LinkedAccountsCard.css";
 export interface AuthIdentities {
   email: string;
   emailVerified: boolean;
+  /** False for the internal `@yekis.local` placeholder of a federated account. */
+  emailUsable: boolean;
   passwordSet: boolean;
   google: boolean;
   apple: boolean;
@@ -136,6 +138,12 @@ export function LinkedAccountsCard({
   const [emailCodeError, setEmailCodeError] = useState<string | null>(null);
   const [emailBusy, setEmailBusy] = useState(false);
   const emailInputRef = useRef<HTMLInputElement>(null);
+  // Adding/replacing the address (the federated-account rescue path) needs the
+  // address itself; verifying the stored one does not. The mode decides which
+  // endpoint the panel talks to.
+  const [emailChangeMode, setEmailChangeMode] = useState(false);
+  const [emailAddress, setEmailAddress] = useState("");
+  const [emailTarget, setEmailTarget] = useState<string | null>(null);
 
   // ---- Telegram linking --------------------------------------------------
   const [telegramPending, setTelegramPending] = useState(false);
@@ -213,11 +221,16 @@ export function LinkedAccountsCard({
 
   // ---- Email: send a code -------------------------------------------------
 
-  const sendEmailCode = useCallback(async () => {
+  /**
+   * Sends a code for the CURRENT address. Used by "Verify email" (the stored
+   * address is deliverable) and by "Send a new code" inside either panel.
+   */
+  const sendStoredAddressCode = useCallback(async () => {
     setEmailBusy(true);
     setEmailCodeError(null);
     try {
       await api.startAccountEmailVerification();
+      setEmailTarget(identities?.email ?? null);
       setEmailCodeSent(true);
       setEmailPanelOpen(true);
       emailInputRef.current?.focus();
@@ -226,10 +239,55 @@ export function LinkedAccountsCard({
     } finally {
       setEmailBusy(false);
     }
-  }, [describeError]);
+  }, [describeError, identities?.email]);
 
-  const handleVerifyEmail = async (event: React.FormEvent) => {
+  /** Sends a code to the address the member typed in the "Add email" panel. */
+  const sendNewAddressCode = useCallback(async () => {
+    const address = emailAddress.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(address)) {
+      setEmailCodeError(s.emailAddressInvalid);
+      return;
+    }
+    setEmailBusy(true);
+    setEmailCodeError(null);
+    try {
+      const challenge = await api.startAccountEmailChange(address);
+      setEmailTarget(challenge.email);
+      setEmailCodeSent(true);
+      emailInputRef.current?.focus();
+    } catch (err) {
+      setEmailCodeError(describeError(err));
+    } finally {
+      setEmailBusy(false);
+    }
+  }, [describeError, emailAddress, s.emailAddressInvalid]);
+
+  const resetEmailPanel = useCallback(() => {
+    setEmailPanelOpen(false);
+    setEmailChangeMode(false);
+    setEmailAddress("");
+    setEmailTarget(null);
+    setEmailCode("");
+    setEmailCodeSent(false);
+    setEmailCodeError(null);
+  }, []);
+
+  const openAddEmailPanel = () => {
+    setEmailChangeMode(true);
+    setEmailCodeSent(false);
+    setEmailTarget(null);
+    setEmailCodeError(null);
+    setEmailPanelOpen(true);
+  };
+
+  const handleEmailSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+
+    if (emailChangeMode && !emailCodeSent) {
+      await sendNewAddressCode();
+      return;
+    }
+
     const code = emailCode.trim();
     if (!/^\d{6}$/.test(code)) {
       setEmailCodeError(s.emailVerifyFailed);
@@ -238,10 +296,12 @@ export function LinkedAccountsCard({
     setEmailBusy(true);
     setEmailCodeError(null);
     try {
-      await api.checkAccountEmailVerification(code);
-      setEmailPanelOpen(false);
-      setEmailCode("");
-      setEmailCodeSent(false);
+      if (emailChangeMode && emailTarget) {
+        await api.checkAccountEmailChange(emailTarget, code);
+      } else {
+        await api.checkAccountEmailVerification(code);
+      }
+      resetEmailPanel();
       onSuccess(s.emailVerifySuccess);
       await onRefresh();
     } catch (err) {
@@ -386,11 +446,11 @@ export function LinkedAccountsCard({
     if (def.id === "email") {
       providerRows.push({
         def,
-        description: identities.email
-          ? identities.emailVerified
-            ? s.emailVerifiedDesc
-            : s.emailUnverifiedDesc
-          : s.emailNotSet,
+        description: identities.emailVerified
+          ? s.emailVerifiedDesc
+          : identities.emailUsable
+            ? s.emailUnverifiedDesc
+            : s.emailNotUsableDesc,
         status: identities.emailVerified
           ? { text: copy.common.verified, tone: "ok" }
           : { text: copy.common.notLinked, tone: "warn" },
@@ -398,12 +458,20 @@ export function LinkedAccountsCard({
           <button
             type="button"
             className="sh-btn sh-btn-secondary"
-            onClick={() => void sendEmailCode()}
+            onClick={() =>
+              identities.emailUsable
+                ? void sendStoredAddressCode()
+                : openAddEmailPanel()
+            }
             disabled={emailBusy}
             style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
           >
             <ShieldCheck size={14} />
-            {emailBusy ? copy.common.loading : s.verifyEmailBtn}
+            {emailBusy
+              ? copy.common.loading
+              : identities.emailUsable
+                ? s.verifyEmailBtn
+                : s.emailAddBtn}
           </button>
         ),
       });
@@ -542,7 +610,7 @@ export function LinkedAccountsCard({
             <div className="linked-provider-text">
               <div className="linked-provider-label">{row.def.label}</div>
               <div className="linked-provider-desc">
-                {row.def.id === "email" && identities.email
+                {row.def.id === "email" && identities.emailUsable
                   ? `${identities.email} — ${row.description}`
                   : row.description}
               </div>
@@ -555,44 +623,81 @@ export function LinkedAccountsCard({
 
           {row.def.id === "email" && emailPanelOpen && (
             <form
-              onSubmit={handleVerifyEmail}
+              onSubmit={handleEmailSubmit}
               className="linked-accounts-panel"
               style={{ maxWidth: 460 }}
             >
-              <div style={{ fontSize: "0.85rem", fontWeight: 700 }}>{s.emailCodeTitle}</div>
-              {/* The hint sits ABOVE the input so the mobile keyboard and the
-                  autofill popover can never cover it. */}
-              <p
-                id="linked-email-code-hint"
-                style={{ margin: 0, fontSize: "0.78rem", color: "var(--color-text-secondary)" }}
-              >
-                {emailCodeSent
-                  ? s.emailCodeSentDesc(identities.email)
-                  : s.emailCodeLabel}
-              </p>
-              <label
-                htmlFor="linked-email-code"
-                style={{ fontSize: "0.78rem", fontWeight: 700 }}
-              >
-                {s.emailCodeLabel}
-              </label>
-              <input
-                id="linked-email-code"
-                ref={emailInputRef}
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="\d{6}"
-                maxLength={6}
-                required
-                value={emailCode}
-                onChange={(e) => setEmailCode(e.target.value)}
-                aria-invalid={emailCodeError ? "true" : "false"}
-                aria-describedby={
-                  emailCodeError ? "linked-email-code-error" : "linked-email-code-hint"
-                }
-                className="linked-accounts-code-input"
-              />
+              {emailChangeMode && !emailCodeSent ? (
+                <>
+                  <div style={{ fontSize: "0.85rem", fontWeight: 700 }}>
+                    {s.emailAddBtn}
+                  </div>
+                  <label
+                    htmlFor="linked-email-address"
+                    style={{ fontSize: "0.78rem", fontWeight: 700 }}
+                  >
+                    {s.emailAddressLabel}
+                  </label>
+                  <input
+                    id="linked-email-address"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    required
+                    autoFocus
+                    value={emailAddress}
+                    onChange={(e) => setEmailAddress(e.target.value)}
+                    placeholder={s.emailAddressPlaceholder}
+                    aria-invalid={emailCodeError ? "true" : "false"}
+                    aria-describedby={
+                      emailCodeError ? "linked-email-code-error" : undefined
+                    }
+                    className="linked-accounts-code-input"
+                  />
+                </>
+              ) : (
+                <>
+                  <div style={{ fontSize: "0.85rem", fontWeight: 700 }}>
+                    {s.emailCodeTitle}
+                  </div>
+                  {/* The hint sits ABOVE the input so the mobile keyboard and
+                      the autofill popover can never cover it. */}
+                  <p
+                    id="linked-email-code-hint"
+                    style={{ margin: 0, fontSize: "0.78rem", color: "var(--color-text-secondary)" }}
+                  >
+                    {emailCodeSent
+                      ? emailChangeMode
+                        ? s.emailAddressSentDesc(emailTarget ?? "")
+                        : s.emailCodeSentDesc(emailTarget ?? identities.email)
+                      : s.emailCodeLabel}
+                  </p>
+                  <label
+                    htmlFor="linked-email-code"
+                    style={{ fontSize: "0.78rem", fontWeight: 700 }}
+                  >
+                    {s.emailCodeLabel}
+                  </label>
+                  <input
+                    id="linked-email-code"
+                    ref={emailInputRef}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="\d{6}"
+                    maxLength={6}
+                    required
+                    autoFocus
+                    value={emailCode}
+                    onChange={(e) => setEmailCode(e.target.value)}
+                    aria-invalid={emailCodeError ? "true" : "false"}
+                    aria-describedby={
+                      emailCodeError ? "linked-email-code-error" : "linked-email-code-hint"
+                    }
+                    className="linked-accounts-code-input"
+                  />
+                </>
+              )}
               {emailCodeError && (
                 <p
                   id="linked-email-code-error"
@@ -614,27 +719,32 @@ export function LinkedAccountsCard({
                   disabled={emailBusy}
                 >
                   <Check size={14} />
-                  {emailBusy ? s.emailCodeSubmittingBtn : s.emailCodeSubmitBtn}
+                  {emailBusy
+                    ? s.emailCodeSubmittingBtn
+                    : emailChangeMode && !emailCodeSent
+                      ? s.verifyEmailBtn
+                      : s.emailCodeSubmitBtn}
                 </button>
+                {(!emailChangeMode || emailCodeSent) && (
+                  <button
+                    type="button"
+                    className="sh-btn"
+                    onClick={() =>
+                      void (emailChangeMode
+                        ? sendNewAddressCode()
+                        : sendStoredAddressCode())
+                    }
+                    disabled={emailBusy}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                  >
+                    <RefreshCw size={14} />
+                    {s.resendCodeBtn}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="sh-btn"
-                  onClick={() => void sendEmailCode()}
-                  disabled={emailBusy}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-                >
-                  <RefreshCw size={14} />
-                  {s.resendCodeBtn}
-                </button>
-                <button
-                  type="button"
-                  className="sh-btn"
-                  onClick={() => {
-                    setEmailPanelOpen(false);
-                    setEmailCodeError(null);
-                    setEmailCodeSent(false);
-                    setEmailCode("");
-                  }}
+                  onClick={resetEmailPanel}
                   disabled={emailBusy}
                 >
                   {copy.common.cancel}

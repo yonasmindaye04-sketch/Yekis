@@ -245,13 +245,13 @@ chatRouter.post(
 );
 
 chatRouter.get("/attachments/:key(*)", requireMemberSession, async (req: AuthedRequest, res) => {
-  const rawKey = req.params.key as string;
-  let key: string;
-  try {
-    key = decodeURIComponent(rawKey);
-  } catch {
-    return res.status(400).json({ error: "INVALID_KEY" });
-  }
+  // Express already percent-decodes route params. Decoding a second time was
+  // the bug: `%252e%252e%252f` passed through the first decode as
+  // `%2e%2e%2f`, and the second decode turned it into `../`, which the storage
+  // helper then resolved against the process working directory. Use the value
+  // Express produced, and let the service reject anything that is not a real
+  // chat-attachment key.
+  const key = req.params.key as string;
 
   // Authorize before touching storage. The key is opaque and unguessable, but
   // serving on the strength of the key alone would make any leaked URL a

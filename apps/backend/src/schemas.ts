@@ -1,4 +1,4 @@
-﻿import { z } from "zod";
+import { z } from "zod";
 
 /**
  * These schemas are the single source of truth for shapes shared between
@@ -256,7 +256,9 @@ export type TopUpStatus = z.infer<typeof TopUpStatus>;
 export const SubmitTopUpInput = z.object({
   provider: PaymentProvider,
   amountMinor: AmountMinor.positive(),
-  referenceNumber: z.string().min(3).max(100),
+  // Trim first: "   " is not a reference, and " REF " must be stored as "REF"
+  // so the duplicate guard compares the value the user meant to type.
+  referenceNumber: z.string().trim().min(3).max(100),
 });
 export type SubmitTopUpInput = z.infer<typeof SubmitTopUpInput>;
 
@@ -309,6 +311,16 @@ export const FlagTopUpInput = z.object({
   reason: z.string().min(10).max(1000),
 });
 export type FlagTopUpInput = z.infer<typeof FlagTopUpInput>;
+
+// Staff resolution of a provider payment that arrived after the top-up was
+// rejected. The decision itself (credit or dismiss) comes from the route, never
+// from this body — only the free-text justification is accepted here.
+export const TopUpResolveInput = z
+  .object({
+    note: z.string().min(5).max(1000),
+  })
+  .strict();
+export type TopUpResolveInput = z.infer<typeof TopUpResolveInput>;
 
 // ---------- TMS (Transaction Monitoring / AML) ----------
 

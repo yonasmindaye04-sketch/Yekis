@@ -39,6 +39,7 @@ import { Alert, AlertTitle } from "@/components/base-ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/base-ui/avatar";
 import { FileUploader } from "@/components/ui/file-upload-1";
 import { ContextualHelpTrigger } from "./components/guide/ContextualHelpTrigger";
+import { ContractReviewPanel } from "./components/reviews/ContractReviewPanel";
 import { saveFundReturnContext } from "./utils/fundReturnContext";
 
 // === INTERFACES & TYPES ===
@@ -1959,6 +1960,12 @@ export function ContractsWorkspace({
                     </div>
                   ))}
                 </div>
+
+                <ContractReviewPanel
+                  contract={contract}
+                  copy={copy.reviews}
+                  onSubmitted={onChanged}
+                />
               </article>
             );
           },

@@ -963,3 +963,25 @@ Rows **E-20 and E-21** are the evidence behind the Google link work of
 | Env | `apps/backend/src/config/env.ts` |
 | Frontend sign-in | `apps/frontend/src/FullPlatformApp.tsx`, `components/SocialSignInButtons.tsx`, `api/client.ts`, `i18n.ts` |
 | Deployment runbook | `docs/ALETCLOUD_DEPLOYMENT.md` |
+
+---
+
+## Appendix C — implementation status (2026-12-10)
+
+This audit deliberately described the plan, not the code. Two parts of section
+7 are now implemented under different route names, because the original design
+assumed `passwordlessEmailAt` and an email-OTP account-creation flow that the
+platform still does not have:
+
+| Section 7 plan | Shipped as | Notes |
+|---|---|---|
+| "A passwordless member acquires a strong factor" (§7.4) | `POST /auth/password/set` + `requireRecentAuth` | Gated on a recent session, **not** a fresh OTP. The account already controls the session; the action only adds a credential. `change-password` still requires the current password. |
+| "A federated account can be rescued" (the gap in §7/§13) | `POST /auth/email/address/start` + `/check` | Proves a NEW address by OTP, bound to the account, then writes it. `409 EMAIL_IN_USE` instead of a merge. Sends a security notice to the old address. |
+| `User.passwordlessEmailAt` (§7.11) | **Not added** | The no-auto-merge rule is now enforced by the explicit `emailVerified` claim pair, not by a marker column. Adding an unused column would have required a migration with no behaviour attached. |
+| `/auth/register/email`, `/auth/email/login` (§7.4) | **Not implemented** | Still planned. Email remains a proof/verification channel, not a passwordless sign-in method. |
+| `AuthSession` / `sid` registry, refresh-reuse detection (§7.7) | **Not implemented** | The one open item from this audit that is a real security limitation. `sessionVersion` covers revocation (password change, reset, staff action); per-token reuse detection is future work. |
+
+The executable evidence for the 2026-12-10 pass is
+`apps/backend/tests/auth-login-signup-hardening.test.ts`; the narrative is
+`docs/auth/AUTH_HARDENING_2026-12-10.md`.
+

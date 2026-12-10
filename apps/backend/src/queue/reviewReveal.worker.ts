@@ -20,7 +20,7 @@ export const reviewRevealWorker = new Worker(
           createdAt: { lt: fourteenDaysAgo },
           revealedAt: null,
         },
-        select: { id: true, targetUserId: true },
+        select: { id: true, contractId: true, targetUserId: true },
       });
 
       if (reviewsToReveal.length === 0) {
@@ -29,18 +29,34 @@ export const reviewRevealWorker = new Worker(
       }
 
       const reviewIds = reviewsToReveal.map((r) => r.id);
-      const targetUserIds = [
-        ...new Set(reviewsToReveal.map((r) => r.targetUserId)),
+      // A contract carries one review per party. When the window closes, the
+      // pair is revealed together — leaving the counterparty's row blind would
+      // show a one-sided conversation on the contract card.
+      const contractIds = [
+        ...new Set(reviewsToReveal.map((r) => r.contractId)),
       ];
 
       // Update reviews
       await prisma.review.updateMany({
-        where: { id: { in: reviewIds } },
+        where: {
+          OR: [
+            { id: { in: reviewIds } },
+            { contractId: { in: contractIds }, isBlind: true },
+          ],
+        },
         data: {
           isBlind: false,
           revealedAt: new Date(),
         },
       });
+
+      const revealedPairs = await prisma.review.findMany({
+        where: { contractId: { in: contractIds } },
+        select: { targetUserId: true },
+      });
+      const targetUserIds = [
+        ...new Set(revealedPairs.map((r) => r.targetUserId)),
+      ];
 
       // Simple rating recalculation for affected users
       for (const userId of targetUserIds) {

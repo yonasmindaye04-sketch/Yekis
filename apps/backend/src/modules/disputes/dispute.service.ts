@@ -248,8 +248,34 @@ export async function raiseDispute(params: {
 
   const negotiationDeadline = daysFromNow(NEGOTIATION_WINDOW_DAYS);
 
-  const [dispute] = await prisma.$transaction([
-    prisma.dispute.create({
+  // Claim the milestone and create the dispute in one transaction.
+  //
+  // The milestone update was unconditional, so it could run AFTER an
+  // auto-release or a competing settlement had already moved the money: the
+  // read above saw SUBMITTED_FOR_REVIEW, the release flipped it to RELEASED,
+  // and this update then rewrote RELEASED back to DISPUTED. A later resolver
+  // saw a settleable state and paid the milestone a SECOND time.
+  //
+  // The conditional claim closes that window. A count of 0 means the milestone
+  // left the disputable states while this request was in flight, so no dispute
+  // row is created either and the caller is told the state changed.
+  const dispute = await prisma.$transaction(async (tx) => {
+    const claim = await tx.milestone.updateMany({
+      where: {
+        id: params.milestoneId,
+        escrowState: {
+          in: ["ESCROW_HELD", "WORK_IN_PROGRESS", "SUBMITTED_FOR_REVIEW"],
+        },
+      },
+      data: { escrowState: "DISPUTED" },
+    });
+    if (claim.count === 0) {
+      throw new InvalidEscrowStateForDisputeError(
+        "Cannot raise a dispute: the milestone is no longer in a disputable state.",
+      );
+    }
+
+    return tx.dispute.create({
       data: {
         contractId: params.contractId,
         milestoneId: params.milestoneId,
@@ -259,12 +285,8 @@ export async function raiseDispute(params: {
         stage: "STAGE_1_NEGOTIATION",
         negotiationDeadlineAt: negotiationDeadline,
       },
-    }),
-    prisma.milestone.update({
-      where: { id: params.milestoneId },
-      data: { escrowState: "DISPUTED" },
-    }),
-  ]);
+    });
+  });
 
   // Defense in depth â€” see function docstring. Safe to call even if the
   // jobs already fired or don't exist; BullMQ no-ops on an unknown jobId.
@@ -1166,17 +1188,26 @@ export async function withdrawDisputeMutually(params: {
     );
   }
 
-  if (!dispute.withdrawalRequestedByUserId) {
-    const updated = await prisma.dispute.update({
-      where: { id: dispute.id },
-      data: {
-        withdrawalRequestedByUserId: params.userId,
-        withdrawalProposedOutcome: params.proposedOutcome,
-        withdrawalProposedFreelancerShareMinor:
-          params.proposedFreelancerShareMinor ?? null,
-      },
-    });
+  // Read-then-write on `withdrawalRequestedByUserId` was racy: two parties
+  // proposing at the same moment both saw null and both wrote, so the second
+  // proposal silently replaced the first instead of being treated as a
+  // confirmation. The conditional claim makes exactly one of them the
+  // proposal; the loser re-reads and is routed into the confirmation branch.
+  const proposalClaim = await prisma.dispute.updateMany({
+    where: {
+      id: dispute.id,
+      withdrawalRequestedByUserId: null,
+      resolvedAt: null,
+    },
+    data: {
+      withdrawalRequestedByUserId: params.userId,
+      withdrawalProposedOutcome: params.proposedOutcome,
+      withdrawalProposedFreelancerShareMinor:
+        params.proposedFreelancerShareMinor ?? null,
+    },
+  });
 
+  if (proposalClaim.count === 1) {
     await recordAuditEvent({
       userId: params.userId,
       eventType: "DISPUTE_MUTUAL_WITHDRAWAL_PROPOSED",
@@ -1202,20 +1233,26 @@ export async function withdrawDisputeMutually(params: {
         "The other party has proposed a mutual settlement. Review and confirm to close the dispute.",
     });
 
-    return updated;
+    return prisma.dispute.findUniqueOrThrow({ where: { id: dispute.id } });
   }
 
-  if (dispute.withdrawalRequestedByUserId === params.userId) {
+  // Someone else proposed while this request was in flight (or the proposal
+  // existed before the request). Re-read so the comparison below uses the
+  // winning proposal, not the stale pre-transaction snapshot.
+  const current = await prisma.dispute.findUniqueOrThrow({
+    where: { id: dispute.id },
+  });
+  if (current.withdrawalRequestedByUserId === params.userId) {
     throw new InvalidDisputeStageError(
-      "You already proposed withdrawal â€” waiting for the other party to confirm.",
+      "You already proposed withdrawal — waiting for the other party to confirm.",
     );
   }
 
   const outcomeMatches =
-    dispute.withdrawalProposedOutcome === params.proposedOutcome;
+    current.withdrawalProposedOutcome === params.proposedOutcome;
   const shareMatches =
     params.proposedOutcome !== "PARTIAL_SPLIT" ||
-    dispute.withdrawalProposedFreelancerShareMinor ===
+    current.withdrawalProposedFreelancerShareMinor ===
       (params.proposedFreelancerShareMinor ?? null);
 
   if (!outcomeMatches || !shareMatches) {
@@ -1224,10 +1261,25 @@ export async function withdrawDisputeMutually(params: {
     );
   }
 
-  await prisma.dispute.update({
-    where: { id: dispute.id },
+  // Mark the confirmation and move the case to the decision stage. Conditional
+  // on "still open" only: the write is idempotent, so a retry after a failed
+  // settlement can run again, while a concurrent confirmation or a staff
+  // resolution makes this update lose. The actual money-moving claim is the
+  // conditional one inside resolveDispute, so exactly one caller can settle.
+  const confirmationClaim = await prisma.dispute.updateMany({
+    where: {
+      id: dispute.id,
+      withdrawalRequestedByUserId: { not: null },
+      resolvedAt: null,
+      stage: { in: ["STAGE_1_NEGOTIATION", "STAGE_2_EVIDENCE", "STAGE_3_MEDIATION"] },
+    },
     data: { stage: "STAGE_3_MEDIATION", withdrawalConfirmedAt: new Date() },
   });
+  if (confirmationClaim.count === 0) {
+    throw new DisputeAlreadyResolvedError(
+      "This dispute can no longer be confirmed: it was resolved by another request.",
+    );
+  }
 
   const resolved = await resolveDispute({
     staffUserId: params.userId,

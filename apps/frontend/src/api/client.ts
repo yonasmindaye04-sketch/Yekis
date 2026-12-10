@@ -318,6 +318,16 @@ export interface TransactionMovement {
   receiptUrl?: string;
 }
 
+/** A review as it is safe for the viewer of a contract to see. */
+export interface ContractReviewSummary {
+  id: string | null;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+  /** Public answer from the reviewed party, when there is one. */
+  response?: string | null;
+}
+
 export interface Contract {
   id: string;
   jobId: string;
@@ -332,6 +342,14 @@ export interface Contract {
   createdAt: string;
   job: { id: string; title: string; status: string };
   milestones: Milestone[];
+  /** True once a milestone has been released — the review entry point. */
+  reviewEligible?: boolean;
+  /** The viewer's own review, always visible to them. */
+  myReview?: ContractReviewSummary | null;
+  /** The counterparty's review, only after the double-blind reveal. */
+  counterpartyReview?: ContractReviewSummary | null;
+  /** The counterparty reviewed, but the blind has not lifted yet. */
+  counterpartyReviewPending?: boolean;
   client?: {
     id: string;
     email: string;
@@ -408,7 +426,7 @@ export interface ChatConversation {
   latestMessage: { body: string; createdAt: string; senderId: string } | null;
   otherParticipant?: {
     id: string;
-    email: string;
+    email?: string;
     role: string;
     displayName?: string | null;
     firstName?: string | null;
@@ -1569,6 +1587,8 @@ export class ApiClient {
   async getAuthIdentities(): Promise<{
     email: string;
     emailVerified: boolean;
+    /** False for the internal `@yekis.local` placeholder of a federated account. */
+    emailUsable: boolean;
     passwordSet: boolean;
     google: boolean;
     apple: boolean;
@@ -1669,6 +1689,42 @@ export class ApiClient {
   }
 
   /**
+   * Starts replacing the account's address with one the member types in.
+   *
+   * This is the only path an account with an internal `@yekis.local` address
+   * (Telegram, or a federated signup that did not yield an address) can take:
+   * the verification pair above needs a deliverable stored address, and such an
+   * account has none. A code is sent to the NEW address and the server only
+   * writes it after the code is redeemed, so the browser cannot claim an inbox
+   * it does not control.
+   */
+  async startAccountEmailChange(email: string): Promise<{
+    sent: boolean;
+    email: string;
+    expiresAt: string;
+    retryAfterSec: number;
+    devCode?: string;
+  }> {
+    return this.request(
+      "/api/v1/auth/email/address/start",
+      { method: "POST", body: JSON.stringify({ email }) },
+      { strictHttpErrors: true },
+    );
+  }
+
+  /** Redeems the code sent by `startAccountEmailChange` and stores the address. */
+  async checkAccountEmailChange(
+    email: string,
+    code: string,
+  ): Promise<{ verified: boolean; email: string }> {
+    return this.request(
+      "/api/v1/auth/email/address/check",
+      { method: "POST", body: JSON.stringify({ email, code }) },
+      { strictHttpErrors: true },
+    );
+  }
+
+  /**
    * Changes the account type (CLIENT / FREELANCER / BOTH) for the signed-in
    * member.
    *
@@ -1715,6 +1771,37 @@ export class ApiClient {
         body: JSON.stringify(input),
       },
     );
+    if (res.accessToken) {
+      this.setSession({ accessToken: res.accessToken, refreshToken: res.refreshToken });
+    }
+    return res;
+  }
+
+  /**
+   * Sets the FIRST password on an account that has none.
+   *
+   * Telegram- and OAuth-created accounts have no current password, so the
+   * change-password call above can never succeed for them. This is the only way
+   * such an account acquires a strong factor (and with it step-up for money
+   * routes and the ability to unlink its only credential). The server requires a
+   * recently authenticated session and returns a fresh token pair, which is
+   * adopted here like change-password does.
+   */
+  async setInitialPassword(newPassword: string): Promise<{
+    ok: boolean;
+    message: string;
+    accessToken?: string;
+    refreshToken?: string;
+  }> {
+    const res = await this.request<{
+      ok: boolean;
+      message: string;
+      accessToken?: string;
+      refreshToken?: string;
+    }>("/api/v1/auth/password/set", {
+      method: "POST",
+      body: JSON.stringify({ newPassword }),
+    });
     if (res.accessToken) {
       this.setSession({ accessToken: res.accessToken, refreshToken: res.refreshToken });
     }
@@ -2060,6 +2147,18 @@ export class ApiClient {
 
   async flagTopUpSuspicious(topUpId: string, reason: string): Promise<unknown> {
     return this.request(`/api/v1/wallet/topups/${topUpId}/flag`, { method: "POST", body: JSON.stringify({ reason }) });
+  }
+
+  /**
+   * Staff resolution of a provider payment confirmed AFTER the top-up was
+   * rejected. The two paths are separate URLs because the outcome is decided by
+   * the action the officer took, not by a field in the body.
+   */
+  async creditLateProviderPayment(topUpId: string, note: string): Promise<unknown> {
+    return this.request(`/api/v1/wallet/topups/${topUpId}/provider-payment/credit`, { method: "POST", body: JSON.stringify({ note }) });
+  }
+  async dismissLateProviderPayment(topUpId: string, note: string): Promise<unknown> {
+    return this.request(`/api/v1/wallet/topups/${topUpId}/provider-payment/dismiss`, { method: "POST", body: JSON.stringify({ note }) });
   }
 
   async getDisputeQueue(params?: { page?: number; pageSize?: number; search?: string; status?: string }): Promise<PaginatedResponse<Dispute>> {

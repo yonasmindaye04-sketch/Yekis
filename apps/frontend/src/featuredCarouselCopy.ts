@@ -44,7 +44,7 @@ export type FeaturedCarouselCopy = {
   openFullProfileBtn: string;
   removeShortlistTitle: string;
   saveShortlistTitle: string;
-  statNew: string;
+  statNoReviews: string;
   statRating: string;
   statJobsDone: string;
   statOnTime: string;
@@ -80,7 +80,7 @@ export const FEATURED_CAROUSEL_COPY: Record<Language, FeaturedCarouselCopy> = {
   en: {
     sectionAria: "Featured Talent",
     heading: "Featured Talent",
-    subtitle: "Verified Ethiopian professionals available for hire",
+    subtitle: "Explore verified Ethiopian freelancers, their skills, ratings and delivery history.",
     filterAria: "Talent filter",
     tabAll: "All",
     tabSaved: "Saved",
@@ -123,7 +123,7 @@ export const FEATURED_CAROUSEL_COPY: Record<Language, FeaturedCarouselCopy> = {
     openFullProfileBtn: "Open Full Profile",
     removeShortlistTitle: "Remove from shortlist",
     saveShortlistTitle: "Save to shortlist",
-    statNew: "New",
+    statNoReviews: "No reviews yet",
     statRating: "Rating",
     statJobsDone: "Jobs done",
     statOnTime: "On-time",
@@ -134,9 +134,9 @@ export const FEATURED_CAROUSEL_COPY: Record<Language, FeaturedCarouselCopy> = {
     skillsHeading: "Skills & Expertise",
     reviewsHeading: "Client Reviews",
     reviewsCount: (n) => `${n} reviews`,
-    newVerifiedTalentTitle: "New Verified Talent",
+    newVerifiedTalentTitle: "No client reviews yet",
     newVerifiedTalentDesc: (first) =>
-      `${first} recently completed Fayda identity verification. Be the first client to collaborate and leave a review.`,
+      `${first} has no client reviews yet. Ratings and feedback will appear here as clients review completed work.`,
     engagementHeading: "Engagement",
     perHourUnit: "/ hr starting",
     perHourShort: "/hr",
@@ -161,7 +161,7 @@ export const FEATURED_CAROUSEL_COPY: Record<Language, FeaturedCarouselCopy> = {
   am: {
     sectionAria: "ተለይተው የቀረቡ ባለሙያዎች",
     heading: "ተለይተው የቀረቡ ባለሙያዎች",
-    subtitle: "ለቅጥር ዝግጁ የሆኑ የተረጋገጡ የኢትዮጵያ ባለሙያዎች",
+    subtitle: "የተረጋገጡ የኢትዮጵያ ባለሙያዎችን፣ ክህሎቶቻቸውንና የደንበኛ ግምገማዎቻቸውን ያነጻጽሩ።",
     filterAria: "የባለሙያዎች ማጣሪያ",
     tabAll: "ሁሉም",
     tabSaved: "የተቀመጡ",
@@ -203,7 +203,7 @@ export const FEATURED_CAROUSEL_COPY: Record<Language, FeaturedCarouselCopy> = {
     openFullProfileBtn: "ሙሉ መገለጫ ክፈት",
     removeShortlistTitle: "ከአጭር ዝርዝር አስወግድ",
     saveShortlistTitle: "በአጭር ዝርዝር አስቀምጥ",
-    statNew: "አዲስ",
+    statNoReviews: "ገና ግምገማ የለም",
     statRating: "ደረጃ",
     statJobsDone: "የተጠናቀቁ ሥራዎች",
     statOnTime: "በሰዓቱ",
@@ -214,9 +214,9 @@ export const FEATURED_CAROUSEL_COPY: Record<Language, FeaturedCarouselCopy> = {
     skillsHeading: "ክህሎቶች እና እውቀት",
     reviewsHeading: "የደንበኛ ግምገማዎች",
     reviewsCount: (n) => `${n} ግምገማዎች`,
-    newVerifiedTalentTitle: "አዲስ የተረጋገጠ ባለሙያ",
+    newVerifiedTalentTitle: "ገና የደንበኛ ግምገማ የለም",
     newVerifiedTalentDesc: (first) =>
-      `${first} በቅርቡ የፋይዳ ማንነት ማረጋገጫ አጠናቋል። በመጀመሪያ አብረው ይሥሩ እና ግምገማ ይስጡ።`,
+      `ለ${first} ገና የደንበኛ ግምገማ አልተሰጠም። ደንበኞች የተጠናቀቀ ሥራን ሲገመግሙ ነጥብና አስተያየት እዚህ ይታያሉ።`,
     engagementHeading: "ውል እና ክፍያ",
     perHourUnit: "/ ሰዓት መነሻ",
     perHourShort: "/ሰዓት",
@@ -239,7 +239,7 @@ export const FEATURED_CAROUSEL_COPY: Record<Language, FeaturedCarouselCopy> = {
   om: {
     sectionAria: "Ogeeyyii Filatamoo",
     heading: "Ogeeyyii Filatamoo",
-    subtitle: "Ogeeyyii Itoophiyaa mirkaneeffaman qacarriif qophaa'an",
+    subtitle: "Ogeeyyii Itoophiyaa mirkaneeffaman, ogummaa fi madaallii hojii isaanii ilaalaa.",
     filterAria: "Calaltuu ogeeyyii",
     tabAll: "Hunda",
     tabSaved: "Olkaa'aman",
@@ -282,7 +282,7 @@ export const FEATURED_CAROUSEL_COPY: Record<Language, FeaturedCarouselCopy> = {
     openFullProfileBtn: "Piroofaayila Guutuu Bani",
     removeShortlistTitle: "Tarree gabaabaa keessaa baasi",
     saveShortlistTitle: "Tarree gabaabaa keessatti olkaa'i",
-    statNew: "Haaraa",
+    statNoReviews: "Yaadni hin jiru",
     statRating: "Madaallii",
     statJobsDone: "Hojiilee xumuraman",
     statOnTime: "Yeroon",
@@ -293,9 +293,9 @@ export const FEATURED_CAROUSEL_COPY: Record<Language, FeaturedCarouselCopy> = {
     skillsHeading: "Ogummaafi Beekumsa",
     reviewsHeading: "Yaada Maamiltootaa",
     reviewsCount: (n) => `Yaada ${n}`,
-    newVerifiedTalentTitle: "Ogeessa Haaraa Mirkaneeffame",
+    newVerifiedTalentTitle: "Yaadni maamilaa hin jiru",
     newVerifiedTalentDesc: (first) =>
-      `${first} dhiyeenya mirkaneessa eenyummaa Fayda xumureera. Maamila jalqabaa ta'aatii waliin hojjedhaa.`,
+      `${first} hanga ammaatti yaada maamilaa hin qabu. Yaadni fi madaalliin hojii xumurame booda asitti mul'atu.`,
     engagementHeading: "Qindaa'ina Hojii",
     perHourUnit: "/ sa'aatii irraa",
     perHourShort: "/sa'aa",
@@ -319,7 +319,7 @@ export const FEATURED_CAROUSEL_COPY: Record<Language, FeaturedCarouselCopy> = {
   ti: {
     sectionAria: "ፍሉያት ክኢላታት",
     heading: "ፍሉያት ክኢላታት",
-    subtitle: "ንቆጻርነት ድሉዋት ዝኾኑ ዝተረጋገጹ ኢትዮጵያውያን ክኢላታት",
+    subtitle: "ዝተረጋገጹ ኢትዮጵያውያን ክኢላታት፣ ክእለቶምን ደረጃ ግምገማኦምን ተመልከቱ።",
     filterAria: "መጻረዪ ክኢላታት",
     tabAll: "ኩሎም",
     tabSaved: "ዝተዓቀቡ",
@@ -362,7 +362,7 @@ export const FEATURED_CAROUSEL_COPY: Record<Language, FeaturedCarouselCopy> = {
     openFullProfileBtn: "ምሉእ መግለጺ ክፈት",
     removeShortlistTitle: "ካብ ሓጺር ዝርዝር ኣውጽእ",
     saveShortlistTitle: "ኣብ ሓጺር ዝርዝር ዓቅብ",
-    statNew: "ሓድሽ",
+    statNoReviews: "ገና ግምገማ የለን",
     statRating: "ደረጃ",
     statJobsDone: "ዝተዛዘሙ ስራሕቲ",
     statOnTime: "ብሰዓቱ",
@@ -373,9 +373,9 @@ export const FEATURED_CAROUSEL_COPY: Record<Language, FeaturedCarouselCopy> = {
     skillsHeading: "ክእለታትን ብቕዓትን",
     reviewsHeading: "ግምገማታት ዓሚል",
     reviewsCount: (n) => `${n} ግምገማታት`,
-    newVerifiedTalentTitle: "ሓድሽ ዝተረጋገጸ ክኢላ",
+    newVerifiedTalentTitle: "ገና ግምገማ ዓሚል የለን",
     newVerifiedTalentDesc: (first) =>
-      `${first} ኣብ ቀረባ እዋን መረጋገጺ መንነት ፋይዳ ወዲኡ። ቀዳማይ ዓሚል ኮይንኩም ብሓባር ስርሑን ግምገማ ሃቡን።`,
+      `${first} ክሳብ ሕጂ ናይ ዓሚል ግምገማ የብሉን። ዓማዊል ዝተዛዘመ ስራሕ ምስ ገምገሙ ግምገማን ርእይቶን ኣብዚ ይርኣዩ።`,
     engagementHeading: "ውዕልን ክፍሊትን",
     perHourUnit: "/ ሰዓት መበገሲ",
     perHourShort: "/ሰዓት",

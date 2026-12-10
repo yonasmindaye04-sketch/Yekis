@@ -9,6 +9,12 @@ import { logger } from "../../lib/logger.js";
 // === MAIN FUNCTIONS ===
 export class FlagNotFoundError extends Error {}
 export class FlagAlreadyResolvedError extends Error {}
+/**
+ * Two-person review for the compliance queue: the officer who raised a flag
+ * cannot be the officer who dismisses it. Same rule, same reason, as the
+ * top-up clearance guard in the wallet module.
+ */
+export class SelfReviewForbiddenError extends Error {}
 export class WithdrawalHeldForReviewError extends Error {}
 
 async function createFlag(params: {
@@ -28,6 +34,8 @@ async function createFlag(params: {
     data: {
       userId: params.userId,
       type: params.type,
+      // Every flag this module raises comes from a rule, not a person.
+      flagActorKind: "SYSTEM",
       details: params.details as never,
       relatedEntityId: params.relatedEntityId,
       strDeadlineAt,
@@ -640,6 +648,9 @@ export async function dismissFlag(params: {
   });
   if (!flag) throw new FlagNotFoundError();
   if (flag.status !== "PENDING_REVIEW") throw new FlagAlreadyResolvedError();
+  if (flag.flaggedByStaffId && flag.flaggedByStaffId === params.staffUserId) {
+    throw new SelfReviewForbiddenError();
+  }
 
   const updated = await prisma.transactionFlag.update({
     where: { id: flag.id },

@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   TriangleAlert,
   Unlock,
 } from "lucide-react";
@@ -38,8 +39,22 @@ import { useOpsUi } from "../opsUiContext";
 type RiskDialogState =
   | { kind: "str"; flag: RiskFlag }
   | { kind: "dismiss"; flag: RiskFlag }
+  | { kind: "credit"; flag: RiskFlag }
   | { kind: "lift"; flag: RiskFlag }
   | null;
+
+/**
+ * A WALLET_MISMATCH raised by the top-up webhook is different from the AML
+ * rules: the provider already took the client's money and the wallet was never
+ * credited. Dismissing it silently leaves the client out of pocket, so the
+ * resolve actions go through the wallet route that can post the ledger entry.
+ */
+function latePaymentTopUpId(flag: RiskFlag): string | null {
+  if (flag.type !== "WALLET_MISMATCH") return null;
+  if (flag.details?.source !== "topup_late_success") return null;
+  const id = flag.details?.topUpId;
+  return typeof id === "string" && id ? id : null;
+}
 
 export default function Risk({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
@@ -80,8 +95,21 @@ export default function Risk({ focusId }: { focusId?: string }) {
         await opsApi.fileStr(dialog.flag.id, values.notes, values.ref, checked);
         toast(checked ? "STR filed and account suspended." : "STR filed.");
       } else if (dialog.kind === "dismiss") {
-        await opsApi.dismissFlag(dialog.flag.id, values.notes);
-        toast("Flag dismissed.");
+        const topUpId = latePaymentTopUpId(dialog.flag);
+        if (topUpId) {
+          // Dismissing this one means "no credit", so it must close the flag on
+          // the top-up too — otherwise the queue and the wallet disagree.
+          await opsApi.dismissLateProviderPayment(topUpId, values.notes);
+          toast("Flag closed without crediting the client.");
+        } else {
+          await opsApi.dismissFlag(dialog.flag.id, values.notes);
+          toast("Flag dismissed.");
+        }
+      } else if (dialog.kind === "credit") {
+        const topUpId = latePaymentTopUpId(dialog.flag);
+        if (!topUpId) throw new Error("This flag has no linked top-up.");
+        await opsApi.creditLateProviderPayment(topUpId, values.notes);
+        toast("Payment credited to the client's wallet.");
       } else {
         await opsApi.liftHold(dialog.flag.user.id, values.reason || undefined);
         toast("Compliance hold lifted.");
@@ -91,7 +119,17 @@ export default function Risk({ focusId }: { focusId?: string }) {
       reload();
       ui.refreshBadges();
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Compliance action failed");
+      const raw = e instanceof Error ? e.message : "Compliance action failed";
+      // The API answers with a code, never prose; translate the two the officer
+      // can actually act on.
+      if (raw.includes("SELF_REVIEW_FORBIDDEN")) {
+        toast("You raised this flag — a second officer has to resolve it.");
+      } else if (raw.includes("NO_OPEN_MISMATCH_FLAG")) {
+        toast("Another officer already resolved this payment.");
+        reload();
+      } else {
+        toast(raw);
+      }
     } finally {
       setBusy(false);
     }
@@ -275,6 +313,15 @@ export default function Risk({ focusId }: { focusId?: string }) {
                           </div>
                         ) : null}
                         <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
+                          {latePaymentTopUpId(f) && f.status === "OPEN" ? (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => setDialog({ kind: "credit", flag: f })}
+                            >
+                              <ShieldCheck size={13} /> Credit client
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             className="btn btn-red btn-sm"
@@ -291,7 +338,7 @@ export default function Risk({ focusId }: { focusId?: string }) {
                             title={f.status === "RESOLVED" ? "Flag is already resolved" : undefined}
                             onClick={() => setDialog({ kind: "dismiss", flag: f })}
                           >
-                            Dismiss flag
+                            {latePaymentTopUpId(f) ? "Dismiss without credit" : "Dismiss flag"}
                           </button>
                           <button
                             type="button"
@@ -346,6 +393,31 @@ export default function Risk({ focusId }: { focusId?: string }) {
           hint: "Suspending blocks the user immediately on every authenticated request.",
           defaultChecked: false,
         }}
+        onConfirm={handleConfirm}
+        onCancel={() => !busy && setDialog(null)}
+      />
+
+      <OpsActionModal
+        open={dialog?.kind === "credit"}
+        title="Credit a late provider payment"
+        description={
+          dialog?.kind === "credit"
+            ? `The provider confirmed this transfer after the top-up was rejected. Crediting posts a wallet ledger entry and closes the flag for ${dialog.flag.user.email}.`
+            : undefined
+        }
+        confirmLabel="Credit client"
+        busy={busy}
+        fields={[
+          {
+            name: "notes",
+            label: "Verification note",
+            placeholder: "What did you check — provider statement, receipt, bank confirmation?",
+            multiline: true,
+            required: true,
+            minLength: 10,
+            maxLength: 1000,
+          },
+        ]}
         onConfirm={handleConfirm}
         onCancel={() => !busy && setDialog(null)}
       />

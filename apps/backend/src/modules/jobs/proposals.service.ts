@@ -163,7 +163,6 @@ export async function listProposalsForJob(params: {
         select: {
           id: true,
           ucid: true,
-          email: true,
           displayName: true,
           firstName: true,
           lastName: true,
@@ -370,9 +369,24 @@ export async function decideProposal(params: {
   }
 
   if (params.decision !== "ACCEPTED") {
-    const updated = await prisma.proposal.update({
-      where: { id: proposal.id },
+    // Conditional, for the same reason as the accept branch below: the status
+    // read above is stale by the time this write happens. Without the WHERE a
+    // concurrent ACCEPT could be overwritten by a REJECT/SHORTLIST after the
+    // client had already accepted, breaking the job/proposal invariant.
+    const decided = await prisma.proposal.updateMany({
+      where: {
+        id: proposal.id,
+        status: { in: ["SUBMITTED", "SHORTLISTED"] },
+      },
       data: { status: params.decision },
+    });
+    if (decided.count === 0) {
+      throw new InvalidJobStateError(
+        "The proposal was already decided by another request.",
+      );
+    }
+    const updated = await prisma.proposal.findUniqueOrThrow({
+      where: { id: proposal.id },
     });
     await recordAuditEvent({
       userId: params.requestingUserId,
@@ -476,9 +490,25 @@ export async function withdrawProposal(params: {
     );
   }
 
-  const updated = await prisma.proposal.update({
-    where: { id: proposal.id },
+  // Conditional claim: only a proposal that is still biddable may be
+  // withdrawn. The previous unconditional update could overwrite ACCEPTED
+  // after the client accepted it, leaving a contract and an IN_PROGRESS job
+  // whose proposal said WITHDRAWN — or let a reject land on an accepted row.
+  const claim = await prisma.proposal.updateMany({
+    where: {
+      id: proposal.id,
+      freelancerId: params.requestingUserId,
+      status: { in: ["SUBMITTED", "SHORTLISTED"] },
+    },
     data: { status: "WITHDRAWN" },
+  });
+  if (claim.count === 0) {
+    throw new InvalidJobStateError(
+      "The proposal can no longer be withdrawn: it was already decided.",
+    );
+  }
+  const updated = await prisma.proposal.findUniqueOrThrow({
+    where: { id: proposal.id },
   });
 
   await recordAuditEvent({

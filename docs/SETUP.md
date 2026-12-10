@@ -230,14 +230,28 @@ From the repo root:
 
 ```powershell
 docker compose up -d
+pnpm --filter backend s3:dev   # local object store, in a second terminal
 ```
+
+The object store is no longer a container. `s3:dev` runs `s3rver` — an
+S3-compatible server that is a dev dependency — on the same port and bucket the
+backend expects, storing objects under `.s3-dev/` (git-ignored). Nothing to
+pull, no second set of credentials to keep in sync. It accepts exactly one
+access key, `S3RVER` (it does not verify the secret, and it must not be exposed
+off `127.0.0.1`), which is what `apps/backend/.env` must set as
+`OBJECT_STORE_ACCESS_KEY`. The stack prints a warning at start-up when that
+value disagrees, because the failure mode is a bare `InvalidAccessKeyId` on the
+first upload.
+
+MinIO is still available behind a profile if you want its console:
+`docker compose --profile legacy-minio up -d minio` (then set
+`OBJECT_STORE_ACCESS_KEY`/`SECRET_KEY` back to the MinIO ones).
 
 > Note: the `predev` hook of `pnpm dev:backend` runs
 > `docker compose up -d` before the API starts. If a service image cannot be
-> pulled (for example `minio/minio` answering "pull access denied" on a network
-> that has no access to that registry), the pull fails and **takes the API start
-> with it**, even when Postgres, Redis and the object store are already running.
-> Start the API directly in that case: `pnpm --filter backend exec tsx src/server.ts`.
+> pulled, the pull fails and **takes the API start with it**, even when Postgres
+> and Redis are already running. Start the API directly in that case:
+> `pnpm --filter backend exec tsx src/server.ts`.
 
 ### Local services
 
@@ -245,8 +259,8 @@ docker compose up -d
 |---|---|---|
 | PostgreSQL | `localhost:5433` | `marketplace` / `marketplace_dev_only` |
 | Redis | `localhost:6379` | None |
-| MinIO API | `http://localhost:9000` | `marketplace` / `marketplace_dev_only` |
-| MinIO console | `http://localhost:9001` | Same credentials as API |
+| Object store (`pnpm --filter backend s3:dev`) | `http://127.0.0.1:9000` | `OBJECT_STORE_ACCESS_KEY=S3RVER` (secret unchecked) |
+| MinIO, optional (`--profile legacy-minio`) | `http://localhost:9000`, console `:9001` | `marketplace` / `marketplace_dev_only` |
 
 PostgreSQL uses `5433` to avoid collisions with native installations on `5432`.
 
@@ -405,7 +419,8 @@ Do not manually edit applied SQL.
 - `pnpm` not found: install with `npm install -g pnpm` or enable Corepack.
 - `prisma` binary missing: rerun `pnpm install --ignore-scripts=false` and then `pnpm --filter backend prisma:generate`.
 - Wrong database port: confirm `DATABASE_URL` uses `localhost:5433`.
-- MinIO upload failure: verify `9000/9001`, credentials, and container health.
+- Object-store upload failure: check that `pnpm --filter backend s3:dev` is running on `9000`, and that `OBJECT_STORE_ACCESS_KEY` is `S3RVER` (s3rver knows no other key). An `InvalidAccessKeyId` in the API log is that mismatch, not a missing bucket.
+- Receipt rejected with `RECEIPT_CONTENT_MISMATCH`: the file's first bytes are not the type it claims (the check is intentional — see `docs/API.md`, wallet top-ups).
 - Queue worker issues: ensure Redis is running and backend starts successfully.
 - Provider webhook failure: send raw JSON with the expected HMAC.
 

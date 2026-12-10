@@ -784,5 +784,7 @@ describe("C.4 matrix & D.2 hermetic delta invariants on _test", () => {
     await prisma.ledgerEntry.deleteMany({ where: { journal: { idempotencyKey: `payout-${wd.payoutId}` } } });
     await prisma.ledgerJournal.deleteMany({ where: { idempotencyKey: `payout-${wd.payoutId}` } });
     await prisma.payoutTransaction.deleteMany({ where: { id: wd.payoutId } });
-  });
+    // This end-to-end snapshot walks seven money paths sequentially. It runs
+    // in ~7s alone but can exceed the 30s default under a full-suite load.
+  }, 90_000);
 });

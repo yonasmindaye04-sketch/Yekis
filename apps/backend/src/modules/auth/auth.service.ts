@@ -27,6 +27,38 @@ export class PhoneInUseError extends Error {}
 export class InvalidCredentialsError extends Error {}
 export class InvalidTokenError extends Error {}
 
+/**
+ * A real Argon2id hash of a value nobody knows, used to keep the "no such
+ * account" login path as expensive as the "wrong password" one.
+ *
+ * Both paths return the same body, but without this the missing-account path
+ * skipped Argon2 entirely and answered in a fraction of the time (measured
+ * ~20 ms vs ~38 ms locally). That difference is a reliable account-enumeration
+ * oracle: an attacker submits a candidate address and learns from the latency
+ * alone whether it is registered, without ever guessing a password. The login
+ * limiter caps the sample rate but does not remove the signal.
+ *
+ * Computed lazily and cached: hashing at module load would add ~50 ms to every
+ * cold start for a value used only on a miss.
+ */
+let dummyPasswordHash: Promise<string> | null = null;
+function getDummyPasswordHash(): Promise<string> {
+  dummyPasswordHash ??= hashPassword(randomBytes(32).toString("hex"));
+  return dummyPasswordHash;
+}
+
+/**
+ * Spend the same Argon2 work an existing account would have spent, and always
+ * report "no match". Used only where there is no stored hash to check.
+ */
+async function burnPasswordVerification(password: string): Promise<void> {
+  try {
+    await verifyPassword(await getDummyPasswordHash(), password);
+  } catch {
+    // Never surface anything: the caller only needs the time it took.
+  }
+}
+
 async function getSessionVersion(userId: string): Promise<number> {
   try {
     const rows = await prisma.$queryRaw<Array<{ sessionVersion: number }>>(
@@ -176,19 +208,18 @@ export async function registerUser(input: RegisterInput) {
   // is to sign in with it. The route answers 202 either way, so nothing about
   // the account is disclosed.
   //
-  // A PHONE collision with a NEW email is not recoverable at all. The email
-  // has just been proven, but no account can be created for it, so the
-  // address never becomes an account and every retry fails the same way. The
-  // 202 hid that, the sign-in that followed answered 401, and the person was
-  // told to "sign in" with an address that had no account — a dead end with
-  // no way out and nothing to act on.
+  // A PHONE collision with a NEW email is not recoverable through this
+  // endpoint: the email has just been proven, but no account can be created
+  // for it, so the address never becomes an account and every retry fails the
+  // same way. The route answers 202 for this case too (the alternative was a
+  // phone-number enumeration oracle), so the dead-end is handled by support
+  // out of band rather than by telling an anonymous caller that a number is
+  // registered to somebody on the platform.
   //
-  // So the phone collision is reported as itself. It discloses that a number
-  // is registered to somebody on the platform; it never discloses whether an
-  // EMAIL is registered, which is the guarantee the enumeration rule (L-02)
-  // is about. The address being registered is the person's own input, and
-  // the only way to learn anything from the answer is to already be trying to
-  // register.
+  // The two errors stay distinct internally because they are not the same
+  // event: an email collision means "sign in instead", a phone collision means
+  // "the account cannot be created at all". Both reach the route, which logs
+  // them for operators and returns the same generic body to the caller.
   const emailTaken = await prisma.user.findFirst({
     where: { email: { equals: canonicalEmail, mode: "insensitive" } },
   });
@@ -413,7 +444,12 @@ export async function loginUser(input: LoginInput) {
     },
   });
 
-  if (!user) throw new InvalidCredentialsError();
+  if (!user) {
+    // Same cost as a real miss (see burnPasswordVerification). Keep this before
+    // the throw so the response time does not reveal which identifiers exist.
+    await burnPasswordVerification(input.password);
+    throw new InvalidCredentialsError();
+  }
 
   // verifyPassword THROWS on a malformed hash rather than returning false.
   // Legacy/seeded/corrupted rows would otherwise surface as a 500 on the
@@ -735,8 +771,8 @@ export async function changePassword(
     throw new PasswordMismatchError("Current password is incorrect");
   }
 
-  if (!newPassword || newPassword.length < 8) {
-    throw new Error("Password must be at least 8 characters long");
+  if (!newPassword || newPassword.length < 10) {
+    throw new Error("Password must be at least 10 characters long");
   }
 
   const passwordHash = await hashPassword(newPassword);
@@ -796,6 +832,101 @@ export async function changePassword(
   );
 
   return tokens;
+}
+
+export class PasswordAlreadySetError extends Error {
+  constructor(message = "This account already has a password") {
+    super(message);
+    this.name = "PasswordAlreadySetError";
+  }
+}
+
+/**
+ * Gives a passwordless account its first strong factor.
+ *
+ * WHY THIS EXISTS
+ * Telegram- and OAuth-created accounts store a sentinel hash and leave
+ * `passwordSetAt` NULL. `changePassword` needs the CURRENT password, which such
+ * an account can never have; `resetPassword` needs a deliverable mailbox, which
+ * a Telegram account does not have (`telegram+<id>@yekis.local`). The result was
+ * a permanent deadlock: the account could never acquire a strong factor, so it
+ * could never pass `requireFreshAuth` — no withdrawal, no role switch, no
+ * unlinking of its only credential, and no way to add a second way in.
+ *
+ * WHAT PROVES THE CALLER
+ * A recently authenticated session (`requireRecentAuth`) created by the very
+ * credential the account already owns. This ADD a credential; it does not
+ * replace one the attacker would have to know, so there is nothing stronger to
+ * ask for. Every session revocation is bumped in the same write, exactly like
+ * `changePassword`, and the call returns a `["pwd"]` pair so the member is
+ * immediately step-up capable.
+ *
+ * Refuses when a password already exists: that path must present the current
+ * password (`changePassword`), which is what stops a stolen session from
+ * silently replacing a password the attacker does not know.
+ */
+export async function setInitialPassword(userId: string, newPassword: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      ucid: true,
+      role: true,
+      staffRole: true,
+      isSuspended: true,
+      passwordSetAt: true,
+    },
+  });
+
+  if (!user) throw new InvalidCredentialsError("User not found");
+  if (user.isSuspended) throw new InvalidCredentialsError("Account is suspended");
+  if (user.passwordSetAt !== null) {
+    throw new PasswordAlreadySetError(
+      "This account already has a password. Use change-password with your current password.",
+    );
+  }
+
+  if (!newPassword || newPassword.length < 10) {
+    throw new Error("Password must be at least 10 characters long");
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+
+  const updatedUser = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      passwordHash,
+      passwordSetAt: new Date(),
+      // A password set on a session that may have been open for a while must
+      // not leave older sessions alive with the weaker credential event.
+      sessionVersion: { increment: 1 },
+    },
+    select: {
+      id: true,
+      ucid: true,
+      role: true,
+      staffRole: true,
+      sessionVersion: true,
+    },
+  });
+
+  await recordAuditEvent({
+    userId,
+    eventType: "PASSWORD_SET_INITIAL",
+    entityType: "User",
+    entityId: userId,
+  });
+
+  return createAuthTokens(
+    {
+      id: updatedUser.id,
+      ucid: updatedUser.ucid,
+      role: updatedUser.role,
+      staffRole: updatedUser.staffRole,
+      sessionVersion: updatedUser.sessionVersion,
+    },
+    ["pwd"],
+  );
 }
 
 export async function revokeOtherSessionsAndRefresh(userId: string) {

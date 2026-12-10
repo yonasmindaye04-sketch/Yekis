@@ -38,6 +38,17 @@ import {
 } from "../components/ui";
 import { useOpsUi } from "../opsUiContext";
 
+/**
+ * Which rows the review actions apply to.
+ *
+ * PENDING is fresh work; FLAGGED is a hold that compliance has to finish —
+ * clearing a false positive credits the transfer, dismissing it rejects it.
+ * Anything else is already settled and must not be re-decided.
+ */
+function isDecidable(status: string): boolean {
+  return status === "PENDING" || status === "FLAGGED";
+}
+
 type ReceiptDialogState =
   | { kind: "APPROVED"; row: RawTopUpItem }
   | { kind: "REJECTED"; row: RawTopUpItem }
@@ -282,7 +293,7 @@ export default function Receipts({ focusId }: { focusId?: string }) {
                         <button
                           type="button"
                           className="btn btn-red btn-sm"
-                          disabled={busyId === r.id || r.status !== "PENDING"}
+                          disabled={busyId === r.id || !isDecidable(r.status)}
                           onClick={(e) => {
                             e.stopPropagation();
                             setDialog({ kind: "REJECTED", row: r });
@@ -293,7 +304,7 @@ export default function Receipts({ focusId }: { focusId?: string }) {
                         <button
                           type="button"
                           className="btn btn-green btn-sm"
-                          disabled={busyId === r.id || r.status !== "PENDING"}
+                          disabled={busyId === r.id || !isDecidable(r.status)}
                           onClick={(e) => {
                             e.stopPropagation();
                             setDialog({ kind: "APPROVED", row: r });

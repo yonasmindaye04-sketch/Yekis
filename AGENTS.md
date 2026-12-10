@@ -20,7 +20,8 @@ the rules and commands a new contributor needs.
 ```powershell
 pnpm install
 pnpm --filter backend prisma:generate
-docker compose up -d          # Postgres on :5433, Redis on :6379, MinIO on :9000/:9001
+docker compose up -d          # Postgres on :5433, Redis on :6379
+pnpm --filter backend s3:dev  # object store on :9000 (s3rver; MinIO is `--profile legacy-minio`)
 ```
 
 Run the apps in separate terminals: `pnpm dev:backend` and `pnpm --filter frontend dev`.

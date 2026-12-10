@@ -45,6 +45,8 @@ export class InvalidEscrowStateError extends Error {}
 export class ContractNotFullyExecutedError extends Error {}
 export class InsufficientBalanceError extends Error {}
 export class ActiveContractWithdrawalBlockedError extends Error {}
+/** A compliance-held account cannot move money out until the hold is lifted. */
+export class WithdrawalComplianceHoldError extends Error {}
 export class EscrowAdminHoldError extends Error {}
 /** Persisted rail transaction amount diverges from expected milestone charge. */
 export class PaymentAmountMismatchError extends Error {}
@@ -760,6 +762,7 @@ export async function acceptMilestone(params: {
     milestone.id,
     milestone.contract.freelancerId,
     milestone.amountMinor,
+    { allowedStates: ["SUBMITTED_FOR_REVIEW"] },
   );
 
   await autoReleaseQueue.remove(`warn-${milestone.id}`);
@@ -908,9 +911,23 @@ export async function releaseMilestoneFunds(
    * Without `tx` the historical standalone behaviour is preserved: own
    * transaction, log-and-return on a lost claim, then best-effort post-steps.
    */
-  opts: { tx?: Prisma.TransactionClient } = {},
+  opts: {
+    tx?: Prisma.TransactionClient;
+    /**
+     * Escrow states this release may claim from.
+     *
+     * Defaults to both legal settlement entry states. Callers that are NOT a
+     * dispute resolution — explicit accept and the auto-release worker — pass
+     * `["SUBMITTED_FOR_REVIEW"]` so a dispute raised concurrently with the
+     * timer freezes the money instead of being released out from under the
+     * process.
+     */
+    allowedStates?: Array<"SUBMITTED_FOR_REVIEW" | "DISPUTED">;
+  } = {},
 ) {
   const outerTx = opts.tx;
+  const allowedStates =
+    opts.allowedStates ?? (["SUBMITTED_FOR_REVIEW", "DISPUTED"] as const);
 
   if (!outerTx) {
     await assertEscrowNotHeld(milestoneId);
@@ -940,7 +957,7 @@ export async function releaseMilestoneFunds(
     const claim = await tx.milestone.updateMany({
       where: {
         id: milestoneId,
-        escrowState: { in: ["SUBMITTED_FOR_REVIEW", "DISPUTED"] },
+        escrowState: { in: [...allowedStates] },
         escrowHolds: { none: { active: true } },
       },
       data: { escrowState: "RELEASED", releasedAt: new Date() },
@@ -1113,7 +1130,10 @@ export async function withdrawFromWallet(params: {
   }
 
   if (user.isComplianceHeld) {
-    throw new Error(
+    // A named error, not a bare `Error`: the route mapped the generic throw to
+    // 500 INTERNAL_ERROR, which told a member the platform had broken when the
+    // truth is that their account is under review and no retry will help.
+    throw new WithdrawalComplianceHoldError(
       "Your account is under compliance review. Withdrawals are temporarily restricted.",
     );
   }
@@ -1209,6 +1229,21 @@ export async function withdrawFromWallet(params: {
   // bounded: a PROCESSING payout with a provider reference exists, which is
   // exactly the state the reconciliation sweep and staff settlement exist for.
   const payout = await prisma.$transaction(async (tx) => {
+    // Spend the SMS approval BEFORE any money moves, in this same transaction.
+    //
+    // The approval used to be deleted only after the provider returned, so two
+    // requests holding the same verified code could both pass the pre-check and
+    // both disburse. `deleteMany` is the atomic claim: exactly one transaction
+    // deletes a live row, the loser sees count=0 and aborts, and because the
+    // delete shares the wallet debit's transaction a later failure rolls the
+    // approval back so it can still be used for a legitimate retry.
+    const consumed = await consumeWithdrawalApproval(params.userId, { tx });
+    if (consumed === 0) {
+      throw new WithdrawalOtpRequiredError(
+        "Confirm the withdrawal code we sent you by SMS before withdrawing.",
+      );
+    }
+
     // Atomic conditional decrement: two concurrent withdrawals both pass the
     // pre-check above, but only decrements that still leave balance >= 0
     // succeed. A loser gets count=0 -> InsufficientBalanceError, so the wallet
@@ -1361,10 +1396,6 @@ export async function withdrawFromWallet(params: {
   const updatedWallet = await prisma.wallet.findUniqueOrThrow({
     where: { userId: params.userId },
   });
-
-  // The approval has been spent. Deleting it means a code approved for one
-  // payout cannot be replayed for a second one inside the approval window.
-  await consumeWithdrawalApproval(params.userId);
 
   return {
     payoutId: payout.id,

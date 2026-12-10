@@ -66,6 +66,13 @@ const PROVIDER_LABELS: Record<PaymentRail, string> = {
   M_PESA: "Safaricom M-Pesa",
 };
 
+/**
+ * Copy for the top-up form's field-level feedback. Kept next to the rails
+ * rather than inline so the hint text and the submit handler can never drift.
+ */
+const DUPLICATE_REFERENCE_HINT =
+  "This reference is already tied to a top-up awaiting review or already approved. Open Recent top-ups below to check its status — if it is still pending, attach the receipt there. If it is not in your list, contact support: the transfer is already claimed and sending it again will not credit you twice.";
+
 const PROVIDER_LOGOS: Record<PaymentRail, string> = {
   TELEBIRR: "/payment/Telebirr.png",
   CBE_BIRR: "/payment/cbe payment.jpg",
@@ -91,6 +98,8 @@ export function BrowserWallet({
 }) {
   const { t } = useI18n();
   const ff = t.workspace.fundingFlow;
+  const topUpAmountHintId = useId();
+  const topUpRefHintId = useId();
   const [checkoutRail, setCheckoutRail] = useState<PaymentRail>("TELEBIRR");
   const [topUpRail, setTopUpRail] = useState<PaymentRail>("CBE_BIRR");
   const [withdrawRail, setWithdrawRail] = useState<PaymentRail>("TELEBIRR");
@@ -100,6 +109,10 @@ export function BrowserWallet({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [topUpMessage, setTopUpMessage] = useState("");
   const [topUpMessageIsError, setTopUpMessageIsError] = useState(false);
+  const [topUpFieldErrors, setTopUpFieldErrors] = useState<{
+    amount?: string;
+    reference?: string;
+  }>({});
   const [withdrawMessage, setWithdrawMessage] = useState("");
   const [withdrawMessageIsError, setWithdrawMessageIsError] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState("");
@@ -206,6 +219,7 @@ export function BrowserWallet({
   }, []);
 
   const setTopUpSuccess = (msg: string) => {
+    setTopUpFieldErrors({});
     setTopUpMessage(msg);
     setTopUpMessageIsError(false);
   };
@@ -546,14 +560,17 @@ export function BrowserWallet({
   const submitTopUp = async () => {
     const amountNum = Number(amount);
     if (!amountNum || amountNum <= 0) {
+      setTopUpFieldErrors({});
       setTopUpError("Please enter a valid amount.");
       return;
     }
     if (!reference.trim()) {
+      setTopUpFieldErrors({});
       setTopUpError("Please enter the transaction or reference number.");
       return;
     }
     if (!receipt) {
+      setTopUpFieldErrors({});
       setTopUpError("Please upload your transfer receipt image or PDF.");
       return;
     }
@@ -578,7 +595,21 @@ export function BrowserWallet({
       setReceipt(null);
       await Promise.all([onChanged(), loadMovements()]);
     } catch (err) {
-      setTopUpError(err instanceof Error ? err.message : "Submission failed.");
+      // A rejected reference is a field problem, not a transient failure:
+      // mark the input and keep it editable so the user can correct or look
+      // up the existing request instead of retyping the whole form.
+      const code = (err as { code?: string } | undefined)?.code;
+      const isDuplicateRef = code === "DUPLICATE_REFERENCE";
+      setTopUpFieldErrors(isDuplicateRef ? { reference: DUPLICATE_REFERENCE_HINT } : {});
+      // The API answers a duplicate with the code only, so the sentence the
+      // reader needs is the client's, not the transport's.
+      setTopUpError(
+        isDuplicateRef
+          ? "This reference has already been submitted. Check Recent top-ups below — if the transfer is still pending, attach its receipt there, and if it is not listed, contact support instead of sending it again."
+          : err instanceof Error
+            ? err.message
+            : "Submission failed.",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -1424,15 +1455,26 @@ export function BrowserWallet({
                   </button>
                 </div>
 
+                {/* Each control is bound to the alert above it, so a failed submit
+                    tells assistive tech which field to fix instead of only
+                    restating the problem in a detached banner. */}
                 <div className="browser-topup-fields">
                   <label>
                     Amount sent (ETB)
                     <input
                       type="number"
                       min="1"
+                      inputMode="decimal"
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
                       placeholder="e.g. 5000"
+                      aria-invalid={Boolean(topUpFieldErrors.amount)}
+                      // The guidance is only referenced while it is shown: text
+                      // an aria-describedby points at is announced even when
+                      // hidden, so an empty message must not be linked at all.
+                      aria-describedby={
+                        topUpFieldErrors.amount ? topUpAmountHintId : undefined
+                      }
                     />
                   </label>
                   <label>
@@ -1440,6 +1482,13 @@ export function BrowserWallet({
                     <input
                       value={reference}
                       onChange={(e) => setReference(e.target.value)}
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      enterKeyHint="next"
+                      aria-invalid={Boolean(topUpFieldErrors.reference)}
+                      aria-describedby={topUpFieldErrors.reference ? topUpRefHintId : undefined}
                       placeholder={
                         topUpRail === "TELEBIRR"
                           ? "e.g. TB-12345 or receipt number"
@@ -1467,6 +1516,28 @@ export function BrowserWallet({
                     />
                   </div>
                 </div>
+                <p
+                  id={topUpRefHintId}
+                  role={topUpFieldErrors.reference ? "alert" : undefined}
+                  style={{
+                    fontSize: "0.78rem",
+                    color: topUpFieldErrors.reference ? "var(--danger, #b42318)" : "var(--text-muted)",
+                    marginTop: 8,
+                    fontWeight: topUpFieldErrors.reference ? 600 : undefined,
+                  }}
+                >
+                  {topUpFieldErrors.reference ??
+                    "Use the reference printed on your receipt. A transfer can be credited only once, so a reference already awaiting review cannot be submitted again."}
+                </p>
+                {topUpFieldErrors.amount ? (
+                  <p
+                    id={topUpAmountHintId}
+                    role="alert"
+                    style={{ fontSize: "0.78rem", color: "var(--danger, #b42318)", fontWeight: 600 }}
+                  >
+                    {topUpFieldErrors.amount}
+                  </p>
+                ) : null}
                 <button
                   className="btn-primary"
                   style={{ marginTop: 16 }}
@@ -1479,7 +1550,10 @@ export function BrowserWallet({
             )}
 
             {topUpMessage && (
-              <Alert variant={topUpMessageIsError ? "destructive" : "success"} className="flex flex-wrap items-center gap-2.5 my-2.5"
+              <Alert
+                variant={topUpMessageIsError ? "destructive" : "success"}
+                className="flex flex-wrap items-center gap-2.5 my-2.5"
+                role={topUpMessageIsError ? "alert" : "status"}
               >
                 <Avatar className="size-6 rounded-[5px] shrink-0">
                   <AvatarFallback

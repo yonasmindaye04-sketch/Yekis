@@ -18,8 +18,14 @@ const STRANGER_EMAIL = `attach.stranger.${SUFFIX}@example.com`;
 const OTHER_EMAIL = `attach.other.${SUFFIX}@example.com`;
 const STAFF_EMAIL = `attach.staff.${SUFFIX}@example.com`;
 
-const KEY = `chat-attachments/ab/${SUFFIX}-statement.pdf`;
+const KEY = `chat-attachments/ab/123e4567-e89b-42d3-a456-426614174000-${SUFFIX}-statement.pdf`;
 const ATTACHMENT_URL = `/api/v1/chat/attachments/${encodeURIComponent(KEY)}`;
+
+// A traversal payload a client could persist before the key format was
+// validated. `authorizeAttachmentAccess` must refuse it even though a message
+// row now exists with exactly this URL.
+const TRAVERSAL_KEY = "chat-attachments/../../.env";
+const TRAVERSAL_URL = `/api/v1/chat/attachments/${encodeURIComponent(TRAVERSAL_KEY)}`;
 
 async function makeUser(email: string, staffRole?: string) {
   return prisma.user.create({
@@ -59,7 +65,12 @@ beforeAll(async () => {
         subject: "Attachment authorization thread",
         participants: { create: [{ userId: ownerId }] },
         messages: {
-          create: { senderId: ownerId, body: "see attached", attachmentUrl: ATTACHMENT_URL },
+          create: [
+            { senderId: ownerId, body: "see attached", attachmentUrl: ATTACHMENT_URL },
+            // Crafted by the owner: even owning the message must not turn a
+            // non-key path into a readable file.
+            { senderId: ownerId, body: "traversal", attachmentUrl: TRAVERSAL_URL },
+          ],
         },
       },
     })
@@ -128,7 +139,18 @@ describe("Attachment read authorization", () => {
 
   it("denies when the key matches no message at all", async () => {
     const allowed = await authorizeAttachmentAccess({
-      storageKey: "chat-attachments/ff/does-not-exist.pdf",
+      storageKey: "chat-attachments/ff/123e4567-e89b-42d3-a456-426614174099-missing.pdf",
+      userId: ownerId,
+    });
+    expect(allowed).toBeNull();
+  });
+
+  it("denies a key that escapes the attachment directory", async () => {
+    // The exploit: store `chat-attachments/../../.env` as a message's
+    // attachmentUrl, then read it back. The key-shape check rejects it before
+    // the ownership lookup, even though the owner has a matching message.
+    const allowed = await authorizeAttachmentAccess({
+      storageKey: TRAVERSAL_KEY,
       userId: ownerId,
     });
     expect(allowed).toBeNull();

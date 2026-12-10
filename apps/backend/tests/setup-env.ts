@@ -47,3 +47,25 @@ process.env.RATE_LIMIT_DISABLED = "true";
 // Distinct limiter keys for this process, so enabling the limiter in one suite
 // cannot disturb another.
 process.env.RATE_LIMIT_KEY_PREFIX = `vitest-${process.pid}-`;
+
+// A syntactically valid but non-existent bot token.
+//
+// Suites that drive the bot (bot-updates, bot-error-resilience, the Telegram
+// account-linking flows) install a grammY API transformer that answers every
+// call locally — they never touch the network. But `createBot()` refuses to
+// construct at all without TELEGRAM_BOT_TOKEN, so the whole group failed with
+// "TELEGRAM_BOT_TOKEN is not configured" and no assertion ever ran. The token
+// shape matters: grammY validates `<digits>:<chars>` before constructing.
+//
+// Deliberately a dummy: a real token here would let a test that forgets to stub
+// the API post to Telegram, and would be a credential in the repository.
+// `??=` is not enough: apps/backend/.env defines TELEGRAM_BOT_TOKEN as an empty
+// string, which is not nullish, so the assignment would be skipped.
+if (!process.env.TELEGRAM_BOT_TOKEN) {
+  process.env.TELEGRAM_BOT_TOKEN = "123456789:AAHtest-token-not-a-real-bot";
+}
+// The bot builds t.me links from the username; without it those handlers throw
+// before reaching the stubbed API. `ye_kis_test_bot` is not a registered bot.
+if (!process.env.TELEGRAM_BOT_USERNAME) {
+  process.env.TELEGRAM_BOT_USERNAME = "ye_kis_test_bot";
+}

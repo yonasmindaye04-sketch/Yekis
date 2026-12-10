@@ -92,7 +92,7 @@ export async function listEscrows(params: {
         },
         paymentTransactions: {
           orderBy: { createdAt: "desc" },
-          select: { provider: true, providerTransactionId: true, status: true },
+          select: { provider: true, providerTransactionId: true, status: true, createdAt: true },
         },
         escrowHolds: { where: { active: true }, orderBy: { createdAt: "desc" }, take: 1, select: { id: true, reason: true, createdAt: true } },
       },
@@ -103,6 +103,32 @@ export async function listEscrows(params: {
     prisma.milestone.count({ where }),
   ]);
 
+  // Wallet-funded escrow leaves no PaymentTransaction, only an ESCROW_FUND
+  // journal. Look those up so the console can show when the money actually
+  // arrived instead of falling back to the milestone's creation time.
+  const milestoneIds = items.map((item) => item.id);
+  const fundJournals = milestoneIds.length
+    ? await prisma.ledgerJournal.findMany({
+        where: { referenceType: "ESCROW_FUND", referenceId: { in: milestoneIds } },
+        select: { referenceId: true, postedAt: true },
+        orderBy: { postedAt: "desc" },
+      })
+    : [];
+  const fundedFromWalletAt = new Map<string, Date>();
+  for (const journal of fundJournals) {
+    if (journal.referenceId && !fundedFromWalletAt.has(journal.referenceId)) {
+      fundedFromWalletAt.set(journal.referenceId, journal.postedAt);
+    }
+  }
+
+  const enriched = items.map((item) => {
+    const succeeded = item.paymentTransactions.find((tx) => tx.status === "SUCCESS");
+    return {
+      ...item,
+      fundedAt: succeeded?.createdAt ?? fundedFromWalletAt.get(item.id) ?? null,
+    };
+  });
+
   // Aggregate financial rollups in one pass without extra RTT.
   const rollup = await prisma.milestone.aggregate({
     where: { escrowState: { in: ["ESCROW_HELD", "SUBMITTED_FOR_REVIEW", "WORK_IN_PROGRESS"] } },
@@ -110,7 +136,7 @@ export async function listEscrows(params: {
   });
 
   return {
-    items,
+    items: enriched,
     total,
     page,
     pageSize: limit,

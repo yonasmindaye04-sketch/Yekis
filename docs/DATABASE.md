@@ -82,7 +82,7 @@ erDiagram
 | `AuditLog` | Append-only event record for important state transitions; hardened with `actorRole`, `action`, `previousState`, `newState`, `amountMinor`, `requestId`, `ipAddress`. Every row carries `retentionUntil` — the instant after which it may be purged (createdAt + `AUDIT_RETENTION_YEARS`, default 10 years) |
 | `Skill` | Standardized skills available for profiles |
 | `UserSkill` | Junction table for user skills and proficiency |
-| `Review` | Double-blind contract feedback (author, target, contract, rating, comment); visible once both parties submit or 14-day window expires |
+| `Review` | Double-blind contract feedback (author, target, contract, rating, comment, optional `response`). **One row per party per contract** — `@@unique([contractId, authorId])`, not a unique `contractId` — because the client reviews the freelancer and the freelancer reviews the client. Visible once both parties submit or the 14-day window expires |
 | `PortfolioItem` | Freelancer work samples (title, description, URL, attachments) |
 | `UserAvatar` | Uploaded profile photo bytes (`BYTEA`, JPEG/PNG/WebP, ≤2 MB) with `contentType` and `sizeBytes`. `User.avatarUrl` stores the short public URL `/api/v1/users/avatars/<id>`, never the image itself — that column is `VARCHAR(500)` and is selected by chat, contract, gig and featured queries. Each upload creates a new id (so the URL is immutable and can be cached forever); the previous row for that user is deleted in the same transaction. PDPP erasure deletes the rows explicitly because erasure retains the `User` row |
 | `FeaturedLog` | History of users featured in the talent carousel |
@@ -122,6 +122,23 @@ All monetary values are integers in minor units. For ETB, `100` represents ETB 1
 - A freelancer has at most one proposal per job.
 - Each provider transaction identifier is unique (e.g. Telebirr order ID format: `YKS-<timestamp>-<6char>`).
 - Telebirr C2B Web Checkout integration requires no schema changes (`TELEBIRR` already exists in the `PaymentProvider` enum).
+- One provider reference backs at most one live `WalletTopUp`, **across the whole platform** (any account), for the statuses `PENDING`, `CHECKOUT_PENDING`, `APPROVED` and `FLAGGED`. This is enforced in `topup.service.ts` (`findActiveTopUpByReference` + `pg_advisory_xact_lock`) rather than by a unique index, because the comparison is `lower(btrim("referenceNumber"))` and is scoped to a subset of statuses — neither of which a plain unique constraint can express, and because rows written before the guard existed would make the index fail to build. `REJECTED` rows are deliberately reusable: a rejection can be about the photograph, not the transfer.
+- Historical duplicates are **not** repaired automatically. The read-only query below lists references that are still held by more than one live row, so the finance team can decide per reference instead of a script moving money on judgement it does not have:
+
+  ```sql
+  SELECT lower(btrim("referenceNumber")) AS reference,
+         count(*) AS live_rows,
+         array_agg(id ORDER BY "createdAt") AS topup_ids,
+         array_agg("userId" ORDER BY "createdAt") AS user_ids
+  FROM "WalletTopUp"
+  WHERE "referenceNumber" IS NOT NULL
+    AND status::text IN ('PENDING', 'CHECKOUT_PENDING', 'APPROVED', 'FLAGGED')
+  GROUP BY 1
+  HAVING count(*) > 1
+  ORDER BY live_rows DESC, reference;
+  ```
+
+  Zero rows is the healthy answer. Any row means two staff approvals could still credit one deposit twice, and the second row must be rejected (with the reason recorded) before the first is approved.
 - A partial unique SQL index permits at most one `PENDING` payment transaction per milestone.
 - A milestone has at most one dispute through unique `Dispute.milestoneId`.
 - A gig order has at most one dispute through unique `Dispute.gigOrderId`.
@@ -131,8 +148,8 @@ All monetary values are integers in minor units. For ETB, `100` represents ETB 1
 - Release/refund/split services combine guarded updates with Prisma transactions; constraints support, but do not replace, service state checks.
 - `AuditLog` is insert-only by application convention and database privileges. Historical rows appended prior to Phase A hardening (where KYC reviews, STR/compliance lifts, background SLA alerts, and webhook top-up/escrow callbacks recorded the subject/target `userId` in `AuditLog.userId` instead of `staffUserId` or `actorRole: "SYSTEM"` + `metadata.targetUserId`) are **never modified or deleted** per ten-year AML immutability; query paths (`GET /api/v1/admin/audit-logs?userId=` and `getUserSummary`) match both actor `userId` and `entityId`/`metadata.targetUserId`.
 - `AuditLog.retentionUntil` is NOT NULL: an audit row without a defined expiry is the ambiguity the ten-year retention requirement exists to remove. The purge runs through the `SECURITY DEFINER` function `purge_expired_audit_logs()`, which the application role may call but through which it holds no `DELETE` privilege on the table. The function deletes a row only when **both** its stamp has expired **and** it is at least ten years old, so a misconfigured retention period cannot shorten a statutory obligation.
-- A contract has at most two reviews, one from each party, enforcing the double-blind system.
-- Reviews are only visible once both parties have submitted them, or the 14-day window expires.
+- A contract has at most two reviews, one from each party, enforcing the double-blind system. The key that guarantees it is the composite `Review(contractId, authorId)` unique index (`20261209140000_reciprocal_contract_reviews` replaced the single-column `contractId` index): a unique `contractId` let the first party review and made the second submission fail on a constraint, while every reveal path assumed both directions existed.
+- Reviews are only visible once both parties have submitted them, or the 14-day window expires. `GET /api/v1/contracts` projects that rule per viewer (`myReview`, `counterpartyReview`, `counterpartyReviewPending`, `reviewEligible`) and never returns a still-blind comment, so the rule is enforced for every client rather than in the UI.
 - Profile completeness percentage is dynamically calculated based on skills, bio, portfolio, and verified status.
 - `LedgerJournal` entries must sum to zero (zero-sum invariant enforced by application `postJournalEntry` before insert, PostgreSQL statement triggers in `20261013120000_ledger_journal_balance_guard`, and checked via `pnpm --filter backend ledger:check`). `ledger:check` additionally reconciles every cached `LedgerAccount.balanceMinor` with its entries, and `PlatformOperatingAccount` with `PlatformFeeCredit` and GL `4000-REVENUE-PLATFORM-FEES` / `2050-LIABILITY-WITHHOLDING-ERA`; drift fails on a dev database and warns on `*_test`. The GL `2000-LIABILITY-ESCROW` balance is compared against active (non-`seed-`) escrow holds for reporting only. Local/test drift is repaired by `pnpm --filter backend ledger:repair-dev` (dry run by default, `--confirm` to apply, local `marketplace`/`marketplace_test` only); production drift is corrected with adjusting journals, never by deleting or editing entries. A `DEFERRABLE INITIALLY DEFERRED` commit-time guard rejecting zero-entry/empty `LedgerJournal` headers is deferred until before production and must be proven inside interactive `prisma.$transaction(async (tx) => ...)` transactions before shipping.
 - A broadcast has at most one delivery row per recipient (unique `(broadcastId, userId)`), so a worker retry cannot message the same member twice for the same run.
@@ -215,6 +232,7 @@ All monetary values are integers in minor units. For ETB, `100` represents ETB 1
 | `20261206120000_add_web_push_notifications` | Adds `PushSubscription` (unique `endpoint`, indexed on `userId`, cascade from the user) for browser push delivery, and adds `Notification.pushSentAt` / `Notification.pushReminderCount` plus the `(userId, isRead, createdAt)` index that the unread-digest reminder scan uses |
 | `20261208100000_add_chat_email_reminders` | Adds `ChatEmailReminder` (unique `(conversationId, userId)`, indexed on each, cascade from both), the bookkeeping that replaced per-message chat email with one batched reminder |
 | `20261206140000_pgvector_knowledge_index` | Adds `KnowledgeDocument` and `KnowledgeChunk`, the human-readable half of the assistant's retrieval index. Deliberately does **not** create the `vector` extension or `KnowledgeChunkEmbedding`: Prisma cannot model `vector`/`halfvec`, so those would be permanent drift for `db:check-fresh`. The indexer CLI provisions them where an operator builds an index (a `halfvec(2048)` column with an HNSW cosine index); every environment without pgvector keeps running lexical retrieval |
+| `20261209140000_reciprocal_contract_reviews` | Replaces the single-column unique index `Review_contractId_key` with the composite unique index `Review(contractId, authorId)`, so a contract can carry both directions of a double-blind review. No backfill: existing rows already satisfy the narrower key |
 | `20261207120000_add_ai_assistant_feedback` | Adds `AiAssistantFeedback`, the assistant's own quality signal. One row per thumbs-up / thumbs-down on a Mini-Me answer, with the question and the answer the member saw (both capped), the knowledge-base ids the answer cited, and the conversation it came from as a reference only. Indexed on `(userId, createdAt)` and `(kind, createdAt)` so the feedback can be turned into the next eval set without a full scan. It stores no conversation text and no money |
 
 ### Re-runnable migrations

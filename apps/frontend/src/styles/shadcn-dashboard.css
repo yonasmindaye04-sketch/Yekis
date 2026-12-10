@@ -596,6 +596,40 @@
   backdrop-filter: blur(3px);
 }
 
+/* ── Step-up password gate (member workspace) ───────────────────────────── */
+/*
+  Mounted by the member app for the whole session, because the API answers
+  `401 REAUTH_REQUIRED` to funding, releasing, disputing and account-type
+  changes and the client has to be able to answer it. Reuses the native
+  `<dialog>` backdrop above; only the panel and its two rows are new.
+*/
+.sh-reauth-dialog {
+  position: relative;
+  width: min(100%, 460px);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-xl);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--color-text);
+}
+
+.sh-reauth-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 24px 4px;
+}
+
+.sh-reauth-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 24px 20px;
+}
+
 .sh-profile-completion-dialog {
   position: relative;
   width: min(100%, 960px);

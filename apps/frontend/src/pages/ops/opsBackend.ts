@@ -196,6 +196,7 @@ export interface RawReportCategorySummary {
 export interface RawReportsSummary {
   financial: {
     transactionVolumeMinor: number;
+    approvedWalletTopUpsMinor?: number;
     releasedFundsMinor: number;
     refundedFundsMinor: number;
     payoutsMinor: number;
@@ -320,6 +321,9 @@ export interface RawEscrow {
     status: string;
   }>;
   escrowHolds: Array<{ id: string; reason: string; createdAt: string }>;
+  /** When the money actually landed (provider SUCCESS, else ESCROW_FUND
+      journal). null for a milestone still awaiting funds. */
+  fundedAt?: string | null;
 }
 export interface RawPayout {
   id: string;

@@ -30,6 +30,9 @@ export type SettingsWorkspaceCopy = {
   credentialErrors: {
     reauthRequired: string;
     stepUpRequired: string;
+    emailNotUsable: string;
+    emailInUse: string;
+    passwordAlreadySet: string;
     googlePopupBlocked: string;
     googleVerifyFailed: string;
     googleLinkFailed: string;
@@ -88,6 +91,13 @@ export type SettingsWorkspaceCopy = {
     resendCodeBtn: string;
     emailVerifySuccess: string;
     emailVerifyFailed: string;
+    /** Shown when the stored address is an internal placeholder (no mailbox). */
+    emailNotUsableDesc: string;
+    emailAddBtn: string;
+    emailAddressLabel: string;
+    emailAddressPlaceholder: string;
+    emailAddressInvalid: string;
+    emailAddressSentDesc: (email: string) => string;
     connectTelegramBtn: string;
     connectingTelegramBtn: string;
     disconnectTelegramBtn: string;
@@ -253,6 +263,12 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
       reauthRequired:
         "Your sign-in is too old to change how you sign in. Sign in again with your password, then try this.",
       stepUpRequired: "Sign in with your password first, then link Google.",
+      emailNotUsable:
+        "That address cannot receive mail. Enter an address that can.",
+      emailInUse:
+        "That address already belongs to another Yekis account. Sign in to that account instead of merging the two.",
+      passwordAlreadySet:
+        "This account already has a password. Enter the current password to change it.",
       googlePopupBlocked:
         "Google sign-in popup could not open. Allow popups or try again.",
       googleVerifyFailed: "Could not verify your Google account.",
@@ -324,6 +340,14 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
       emailVerifySuccess: "Email address verified.",
       emailVerifyFailed:
         "That code is not valid. Request a new one and try again.",
+      emailNotUsableDesc:
+        "No email address can receive mail for this account yet. Add one to verify it — that also makes it possible to recover the account and sign in without Telegram.",
+      emailAddBtn: "Add email",
+      emailAddressLabel: "Email address",
+      emailAddressPlaceholder: "you@example.com",
+      emailAddressInvalid: "Enter an email address that can receive mail.",
+      emailAddressSentDesc: (email: string) =>
+        `A code was sent to ${email}. Enter it below to confirm the address.`,
       connectTelegramBtn: "Connect Telegram",
       connectingTelegramBtn: "Waiting for Telegram...",
       disconnectTelegramBtn: "Disconnect",
@@ -518,6 +542,12 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
       reauthRequired:
         "የመግቢያ ክፍለ ጊዜዎ የመግቢያ ዘዴን ለመቀየር ቆይቷል። በይለፍ ቃልዎ እንደገና ይግቡና ይሞክሩ።",
       stepUpRequired: "መጀመሪያ በይለፍ ቃልዎ ይግቡና ከዚያ Googleን ያገናኙ።",
+      emailNotUsable:
+        "ይህ አድራሻ ኢሜይል ሊቀበል አይችልም። መልእክት መቀበል የሚችል አድራሻ ያስገቡ።",
+      emailInUse:
+        "ይህ አድራሻ አስቀድሞ በሌላ የየኪስ መለያ ላይ ነው። መለያዎችን ከማዋሃድ ይልቅ በዚያ መለያ ይግቡ።",
+      passwordAlreadySet:
+        "ይህ መለያ አስቀድሞ የይለፍ ቃል አለው። ለመቀየር የአሁኑን የይለፍ ቃል ያስገቡ።",
       googlePopupBlocked:
         "የGoogle መግቢያ መስኮት ሊከፈት አልቻለም። ብቅ-ባዮችን ይፍቀዱ ወይም እንደገና ይሞክሩ።",
       googleVerifyFailed: "የGoogle መለያዎን ማረጋገጥ አልተቻለም።",
@@ -588,6 +618,14 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
       resendCodeBtn: "አዲስ ኮድ ላክ",
       emailVerifySuccess: "የኢሜይል አድራሻ ተረጋገጧል።",
       emailVerifyFailed: "ኮዱ ትክክል አይደለም። አዲስ ኮድ ይጠይቁ እና እንደገና ይሞክሩ።",
+      emailNotUsableDesc:
+        "ይህ መለያ መልእክት መቀበል የሚችል የኢሜይል አድራሻ የለውም። አንዱን ጨምረው ያረጋግጡ — ይህም መለያውን መመለስ እና ያለ Telegram መግባት ያስችላል።",
+      emailAddBtn: "ኢሜይል ጨምር",
+      emailAddressLabel: "የኢሜይል አድራሻ",
+      emailAddressPlaceholder: "you@example.com",
+      emailAddressInvalid: "መልእክት መቀበል የሚችል የኢሜይል አድራሻ ያስገቡ።",
+      emailAddressSentDesc: (email: string) =>
+        `ኮድ ወደ ${email} ተልኳል። አድራሻውን ለማረጋገጥ ከታች ያስገቡ።`,
       connectTelegramBtn: "Telegram አገናኝ",
       connectingTelegramBtn: "Telegram በመጠበቅ ላይ...",
       disconnectTelegramBtn: "አላቅቅ",
@@ -782,6 +820,12 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
         "Seensi keessan mala seensaa jijjiiruuf tureera. Jecha darbii keessaniin deebi'aatii seenaa yaalaa.",
       stepUpRequired:
         "Dura jecha darbii keessaniin seenaa, sana booda Google walqabsiisaa.",
+      emailNotUsable:
+        "Teessoon kun emeelii fudhachuu hin danda'u. Teessoo emeelii fudhachuu danda'u galchi.",
+      emailInUse:
+        "Teessoon kun duraan akkaawuntii Yekis biraatti qabameera. Akkaawuntiiwwan walitti makuu malee akkaawuntii sana keessa seeni.",
+      passwordAlreadySet:
+        "Akkaawuntiin kun duraan jecha darbii qaba. Jecha darbii jijjiiruu jechuuf jecha darbii ammaa galchi.",
       googlePopupBlocked:
         "Foddaan seensaa Google banamuu hin dandeenye. Pop-up hayyamaa ykn irra deebi'aa yaalaa.",
       googleVerifyFailed: "Herrega Google keessan mirkaneessuun hin danda'amne.",
@@ -855,6 +899,15 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
       emailVerifySuccess: "Imeelii mirkaneessame.",
       emailVerifyFailed:
         "Koodichi dogogora. Koodii haaraa gaafadhu irra deebi'aa.",
+      emailNotUsableDesc:
+        "Herregni kun teessoo imeelii ergaa fudhachuu danda'u hin qabu. Tokko dabaluun mirkaneessi — kunis herrega kee deebisuu fi Telegram malee seenuu dandeessisa.",
+      emailAddBtn: "Imeelii dabali",
+      emailAddressLabel: "Teessoo imeelii",
+      emailAddressPlaceholder: "you@example.com",
+      emailAddressInvalid:
+        "Teessoo imeelii ergaa fudhachuu danda'u galchi.",
+      emailAddressSentDesc: (email: string) =>
+        `Koodiin gara ${email} ergameera. Teessoo mirkaneessuuf gadiin galchi.`,
       connectTelegramBtn: "Telegram walqabsi",
       connectingTelegramBtn: "Telegram eegamaa jira...",
       disconnectTelegramBtn: "Citee",
@@ -1050,6 +1103,12 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
         "መእተዊ ክፍለ ግዜኹም ኣገባብ መእተዊ ንምቕያር ነዊሕ ገይሩ እዩ። ብመሕለፊ ቃልኩም እንደገና እተዉ እሞ ፈትኑ።",
       stepUpRequired:
         "ቅድም ብመሕለፊ ቃልኩም እተዉ፣ ድሕሪኡ Google ኣተኣሳስሩ።",
+      emailNotUsable:
+        "እዚ ኣድራሻ ኢመይል ክቕበል ኣይክእልን። መልእኽቲ ክቕበል ዝኽእል ኣድራሻ ኣእቱ።",
+      emailInUse:
+        "እዚ ኣድራሻ ቀዲሙ ኣብ ካልእ ሒሳብ የኪስ ተመዝጊቡ ኣሎ። ሒሳባት ከይተወሃሃዱ በቲ ሒሳብ ተኣታቶ።",
+      passwordAlreadySet:
+        "እዚ ሒሳብ ቀዲሙ ፓስወርድ ኣለዎ። ንምቕያር እቲ ህሉው ፓስወርድ ኣእቱ።",
       googlePopupBlocked:
         "መስኮት መእተዊ Google ክኽፈት ኣይከኣለን። ብቕ-ባያት ፍቐዱ ወይ እንደገና ፈትኑ።",
       googleVerifyFailed: "ሕሳብ Googleኹም ምርግጋጽ ኣይተኻእለን።",
@@ -1121,6 +1180,14 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
       resendCodeBtn: "አዲስ ኮድ ላክ",
       emailVerifySuccess: "የኢመይል አድራሻ ተረጋገጧል።",
       emailVerifyFailed: "ኮዱ ትክክል አይደለም። አዲስ ኮድ ይጠይቁ።",
+      emailNotUsableDesc:
+        "እዚ መለያ መልእኽቲ ክቕበል ዝኽእል ኣድራሻ ኢመይል የብሉን። ሓደ ወሲኽካ ኣረጋግጽ — እዚ ድማ መለያኻ ንምምላስን ብዘይ Telegram ንምእታውን የኽእል።",
+      emailAddBtn: "ኢመይል ወስኽ",
+      emailAddressLabel: "ኣድራሻ ኢመይል",
+      emailAddressPlaceholder: "you@example.com",
+      emailAddressInvalid: "መልእኽቲ ክቕበል ዝኽእል ኣድራሻ ኢመይል ኣእቱ።",
+      emailAddressSentDesc: (email: string) =>
+        `ኮድ ናብ ${email} ተላኢኹ። ኣድራሻው ንምርግጋጽ ኣብ ታሕቲ ኣእቱ።`,
       connectTelegramBtn: "Telegram ኣሳስር",
       connectingTelegramBtn: "Telegram በመጠበቅ ላይ...",
       disconnectTelegramBtn: "አላቅቅ",

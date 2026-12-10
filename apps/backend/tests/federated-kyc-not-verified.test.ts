@@ -62,7 +62,10 @@ async function createFederatedStyleUser(label: string) {
   return prisma.user.create({
     data: {
       email: `f02-telegram-${STAMP}-${label}@telegram.invalid`,
-      phone: `+2519${String(10000000 + (labelSeq * 7919))}`,
+      // STAMP is in the number as well as the email: cleanup is scoped to this
+      // run's STAMP, so a previous run's rows survive and a phone derived only
+      // from labelSeq collides with them.
+      phone: `+2519${String(10000000 + ((STAMP + labelSeq * 7919) % 89999999))}`,
       passwordHash: "federated-sentinel",
       role: "FREELANCER",
       telegramUserId: telegramId,

@@ -5,6 +5,7 @@ import {
   SubmitTopUpInput,
   TopUpRejectInput,
   FlagTopUpInput,
+  TopUpResolveInput,
   AmountMinor,
   PaymentProvider,
 } from "../../schemas";
@@ -16,14 +17,25 @@ import { prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
 import { PaymentProviderUnavailableError } from "../escrow/providers/paymentProvider.interface.js";
 import {
+  assertReceiptFile,
+  ReceiptContentMismatchError,
+  ReceiptEmptyError,
+  ReceiptTypeNotAllowedError,
+} from "../../lib/receiptFile.js";
+import {
   submitTopUp,
   getTopUpQueue,
   getReceiptViewUrl,
   approveTopUp,
   rejectTopUp,
   flagTopUpSuspicious,
+  resolveUncreditedProviderPayment,
   TopUpNotFoundError,
   TopUpAlreadyResolvedError,
+  TopUpDuplicateReferenceError,
+  NoOpenMismatchFlagError,
+  SelfReviewForbiddenError,
+  TopUpStateConflictError,
   getUserTopUps,
   getTopUpMethods,
   initiateCheckoutTopUp,
@@ -39,6 +51,54 @@ const upload = multer({
   limits: { fileSize: 8 * 1024 * 1024 },
 });
 
+/** Same limit, exported so the route can say what the limit was. */
+const RECEIPT_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Multer, with its failures turned into codes the wallet form can key copy off.
+ *
+ * Express only hands a middleware error to the error handler, which answers a
+ * generic 500 — so an 8 MB receipt used to look like a server fault instead of
+ * "this file is too big". Map that one case (the only limit set above) and let
+ * anything unexpected fall through as a 400.
+ */
+function receiptUpload(
+  req: import("express").Request,
+  res: import("express").Response,
+  next: import("express").NextFunction,
+) {
+  upload.single("receipt")(req, res, (err: unknown) => {
+    if (!err) return next();
+    if (err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE") {
+      return res
+        .status(413)
+        .json({ error: "FILE_TOO_LARGE", maxBytes: RECEIPT_MAX_BYTES });
+    }
+    logger.warn({ err }, "Receipt upload rejected by multipart parser");
+    return res.status(400).json({ error: "INVALID_UPLOAD" });
+  });
+}
+
+/** Maps the receipt content checks onto their public error codes. */
+function sendReceiptFileError(
+  err: unknown,
+  res: import("express").Response,
+): boolean {
+  if (err instanceof ReceiptTypeNotAllowedError) {
+    res.status(400).json({ error: "UNSUPPORTED_RECEIPT_TYPE" });
+    return true;
+  }
+  if (err instanceof ReceiptContentMismatchError) {
+    res.status(400).json({ error: "RECEIPT_CONTENT_MISMATCH" });
+    return true;
+  }
+  if (err instanceof ReceiptEmptyError) {
+    res.status(400).json({ error: "EMPTY_RECEIPT_FILE" });
+    return true;
+  }
+  return false;
+}
+
 // === MAIN FUNCTIONS ===
 function handleKnownErrors(
   err: unknown,
@@ -50,6 +110,28 @@ function handleKnownErrors(
   }
   if (err instanceof TopUpAlreadyResolvedError) {
     res.status(409).json({ error: "ALREADY_RESOLVED" });
+    return true;
+  }
+  // A duplicate reference is explained to the user by the wallet form, which
+  // keys its copy off this code. The body stays code-only here: this router
+  // must never serialise an exception message (a provider error can carry
+  // gateway detail), and tests/topup-provider-rails.test.ts enforces that.
+  if (err instanceof TopUpDuplicateReferenceError) {
+    res.status(409).json({ error: "DUPLICATE_REFERENCE" });
+    return true;
+  }
+  if (err instanceof NoOpenMismatchFlagError) {
+    res.status(404).json({ error: "NO_OPEN_MISMATCH_FLAG" });
+    return true;
+  }
+  // Two-person review: the UI keys its copy off this code, so it stays
+  // code-only like the rest of this router.
+  if (err instanceof SelfReviewForbiddenError) {
+    res.status(403).json({ error: "SELF_REVIEW_FORBIDDEN" });
+    return true;
+  }
+  if (err instanceof TopUpStateConflictError) {
+    res.status(409).json({ error: "STATE_CONFLICT" });
     return true;
   }
   return false;
@@ -74,10 +156,21 @@ topupsRouter.get("/methods", requireAuth, (_req: AuthedRequest, res) => {
 topupsRouter.post(
   "/",
   requireAuth,
-  upload.single("receipt"),
+  receiptUpload,
   async (req: AuthedRequest, res) => {
     if (!req.file)
       return res.status(400).json({ error: "MISSING_RECEIPT_FILE" });
+
+    let receiptContentType: string;
+    try {
+      receiptContentType = assertReceiptFile({
+        buffer: req.file.buffer,
+        declaredType: req.file.mimetype,
+      });
+    } catch (err) {
+      if (sendReceiptFileError(err, res)) return;
+      throw err;
+    }
 
     // amountMinor arrives as a string over multipart form fields â€” coerce
     // before validating, same pattern as the KYC document submission route.
@@ -98,10 +191,11 @@ topupsRouter.post(
         amountMinor: parsed.data.amountMinor,
         referenceNumber: parsed.data.referenceNumber,
         fileBuffer: req.file.buffer,
-        contentType: req.file.mimetype,
+        contentType: receiptContentType,
       });
       return res.status(201).json({ id: topUp.id, status: topUp.status });
     } catch (err) {
+      if (handleKnownErrors(err, res)) return;
       logger.error({ err }, "Top-up submission failed");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
     }
@@ -177,10 +271,21 @@ topupsRouter.post("/checkout", requireAuth, async (req: AuthedRequest, res) => {
 topupsRouter.post(
   "/:topUpId/attach-receipt",
   requireAuth,
-  upload.single("receipt"),
+  receiptUpload,
   async (req: AuthedRequest, res) => {
     if (!req.file) {
       return res.status(400).json({ error: "MISSING_RECEIPT_FILE" });
+    }
+
+    let receiptContentType: string;
+    try {
+      receiptContentType = assertReceiptFile({
+        buffer: req.file.buffer,
+        declaredType: req.file.mimetype,
+      });
+    } catch (err) {
+      if (sendReceiptFileError(err, res)) return;
+      throw err;
     }
     const referenceNumber = (req.body.referenceNumber || "").trim();
     if (!referenceNumber || referenceNumber.length < 3) {
@@ -193,7 +298,7 @@ topupsRouter.post(
         topUpId: req.params.topUpId as string,
         referenceNumber,
         fileBuffer: req.file.buffer,
-        contentType: req.file.mimetype,
+        contentType: receiptContentType,
       });
       return res.json({ id: topUp.id, status: topUp.status, referenceNumber: topUp.referenceNumber });
     } catch (err) {
@@ -398,3 +503,61 @@ topupsRouter.post(
     }
   },
 );
+
+topupsRouter.post(
+  "/:topUpId/provider-payment/credit",
+  requireAuth,
+  requirePermission("topups.review"),
+  async (req: AuthedRequest, res) => {
+    // CREDIT vs DISMISS is decided by the URL, not by the body: a body of
+    // { decision: "DISMISS" } against the credit route must not be able to
+    // change what the officer clicked.
+    const parsed = TopUpResolveInput.safeParse(req.body);
+    if (!parsed.success)
+      return res
+        .status(400)
+        .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+
+    try {
+      const result = await resolveUncreditedProviderPayment({
+        staffUserId: req.user!.id,
+        topUpId: req.params.topUpId as string,
+        decision: "CREDIT",
+        note: parsed.data.note,
+      });
+      return res.json(result);
+    } catch (err) {
+      if (handleKnownErrors(err, res)) return;
+      logger.error({ err }, "Failed to credit a late provider payment");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
+topupsRouter.post(
+  "/:topUpId/provider-payment/dismiss",
+  requireAuth,
+  requirePermission("topups.review"),
+  async (req: AuthedRequest, res) => {
+    const parsed = TopUpResolveInput.safeParse(req.body);
+    if (!parsed.success)
+      return res
+        .status(400)
+        .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+
+    try {
+      const result = await resolveUncreditedProviderPayment({
+        staffUserId: req.user!.id,
+        topUpId: req.params.topUpId as string,
+        decision: "DISMISS",
+        note: parsed.data.note,
+      });
+      return res.json(result);
+    } catch (err) {
+      if (handleKnownErrors(err, res)) return;
+      logger.error({ err }, "Failed to dismiss a late provider payment");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+

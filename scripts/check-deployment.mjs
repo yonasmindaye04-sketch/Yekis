@@ -81,6 +81,18 @@ try {
     "GET /health answers 200 with {\"status\":\"ok\"}",
     `status ${response.status}\nbody ${body.slice(0, 200)}`,
   );
+
+  // Which build is this? Without it, "the deploy did not take" and "the bug
+  // is still there" look identical from outside. `version` comes from the
+  // packaged package.json, `commit`/`builtAt` from the image environment, and
+  // all three are null/absent when the image predates this field — which is
+  // itself the answer to "was the new image rolled out?".
+  const hasVersion = typeof parsed?.version === "string" && /^\d+\.\d+\.\d+/.test(parsed.version);
+  report(
+    hasVersion,
+    "GET /health names the build (version, and commit/builtAt keys)",
+    `version ${parsed?.version ?? "(absent)"}, commit ${parsed?.commit ?? "(absent)"}, builtAt ${parsed?.builtAt ?? "(absent)"}`,
+  );
 } catch (error) {
   report(false, "GET /health answers 200 with {\"status\":\"ok\"}", String(error));
 }

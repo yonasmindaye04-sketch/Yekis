@@ -165,6 +165,25 @@ export type WorkflowWorkspaceCopy = {
     arbitrationRecordedSuccess: string;
     escalateArbitrationBtn: string;
   };
+  reviews: {
+    panelTitle: string;
+    yourReviewTitle: string;
+    yourRating: (n: number) => string;
+    counterpartyTitle: string;
+    theirRating: (n: number) => string;
+    counterpartyPending: string;
+    awaitingCounterparty: string;
+    ratingLegend: string;
+    ratingRequired: string;
+    starLabel: (n: number) => string;
+    commentLabel: string;
+    commentHint: string;
+    commentPlaceholder: string;
+    submitBtn: string;
+    submittingBtn: string;
+    submittedSuccess: string;
+    submitFailed: string;
+  };
 };
 
 export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = {
@@ -355,6 +374,29 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
         "Arbitration escalation recorded for AACCSA filing.",
       escalateArbitrationBtn: "Escalate to AACCSA Arbitration",
     },
+    reviews: {
+      panelTitle: "Reviews",
+      yourReviewTitle: "Your review",
+      yourRating: (n) => `You rated ${n} of 5`,
+      counterpartyTitle: "Their review",
+      theirRating: (n) => `They rated ${n} of 5`,
+      counterpartyPending:
+        "The other party has reviewed. Both reviews appear together once the blind lifts.",
+      awaitingCounterparty:
+        "Your review stays hidden from them until they submit theirs, or 14 days pass.",
+      ratingLegend: "Overall rating",
+      ratingRequired: "Choose a rating from 1 to 5 before submitting.",
+      starLabel: (n) => `${n} star${n === 1 ? "" : "s"}`,
+      commentLabel: "Comment (optional)",
+      commentHint:
+        "Kept private until the review is revealed. Do not include phone numbers or emails.",
+      commentPlaceholder: "What went well, and what could have gone better?",
+      submitBtn: "Submit review",
+      submittingBtn: "Submitting…",
+      submittedSuccess:
+        "Review submitted. It stays hidden until the other party submits theirs, or 14 days pass.",
+      submitFailed: "Review could not be submitted.",
+    },
   },
   am: {
     common: {
@@ -534,6 +576,29 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
       submitEvidenceBtn: "የማስረጃ መግለጫ አስገባ",
       arbitrationRecordedSuccess: "ለAACCSA መዝገብ የግልግል ጥያቄ ተመዝግቧል።",
       escalateArbitrationBtn: "ወደ AACCSA ግልግል አሳድግ",
+    },
+    reviews: {
+      panelTitle: "ግምገማዎች",
+      yourReviewTitle: "የእርስዎ ግምገማ",
+      yourRating: (n) => `ከ5 ውስጥ ${n} ሰጥተዋል`,
+      counterpartyTitle: "የሌላው ወገን ግምገማ",
+      theirRating: (n) => `ከ5 ውስጥ ${n} ሰጥተዋል`,
+      counterpartyPending:
+        "ሌላው ወገን ገምግሟል። ሁለቱም ግምገማዎች የግምገማ ጊዜው ሲያልቅ አብረው ይታያሉ።",
+      awaitingCounterparty:
+        "ሌላው ወገን እስኪገምግም ወይም 14 ቀናት እስኪያልፉ ድረስ ግምገማዎ ከእነሱ ተደብቋል።",
+      ratingLegend: "አጠቃላይ ደረጃ",
+      ratingRequired: "ከመላክዎ በፊት ከ1 እስከ 5 ደረጃ ይምረጡ።",
+      starLabel: (n) => `${n} ኮከብ`,
+      commentLabel: "አስተያየት (አማራጭ)",
+      commentHint:
+        "ግምገማው እስኪገለጽ ድረስ ሚስጥራዊ ነው። የስልክ ቁጥር ወይም ኢሜይል አያካትቱ።",
+      commentPlaceholder: "የተሳካው እና የሚሻሻለው ነገር ምን ነበር?",
+      submitBtn: "ግምገማ አስገባ",
+      submittingBtn: "በመላክ ላይ…",
+      submittedSuccess:
+        "ግምገማ ገብቷል። ሌላው ወገን እስኪገምግም ወይም 14 ቀናት እስኪያልፉ ድረስ የተደበቀ ነው።",
+      submitFailed: "ግምገማውን ማስገባት አልተቻለም።",
     },
   },
   om: {
@@ -736,6 +801,29 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
         "Ol-iyyannoon murtee alagaa galmee AACCSAaf galmaa'eera.",
       escalateArbitrationBtn: "Gara Murtee Alagaa AACCSAAtti Ol-iyyadhu",
     },
+    reviews: {
+      panelTitle: "Yaada",
+      yourReviewTitle: "Yaada keessan",
+      yourRating: (n) => `Keenna keessan ${n}/5`,
+      counterpartyTitle: "Yaada gama biraa",
+      theirRating: (n) => `Isaan ${n}/5 kennan`,
+      counterpartyPending:
+        "Gama biraa yaada kenneera. Yaadni lamaan yeroo dhokannaan banamu waliin mul'atu.",
+      awaitingCounterparty:
+        "Yaadni keessan hanga gama biraa yaada kennutti yookaan guyyaa 14 darbeetti isaan irraa dhokata.",
+      ratingLegend: "Madaallii waliigalaa",
+      ratingRequired: "Ergaa erguu keessan dura madaallii 1 hanga 5 filadhaa.",
+      starLabel: (n) => `Urjii ${n}`,
+      commentLabel: "Yaada (filannoo)",
+      commentHint:
+        "Hanga yaadni mul'atutti dhoksaa ta'a. Lakkoofsa bilbilaa yookaan imeelii hin galchinaa.",
+      commentPlaceholder: "Maal gaarii ture, maal fooyya'uu danda'a?",
+      submitBtn: "Yaada ergi",
+      submittingBtn: "Ergamaa jira…",
+      submittedSuccess:
+        "Yaadni ergameera. Hanga gama biraa yaada kennutti yookaan guyyaa 14 darbeetti dhokata.",
+      submitFailed: "Yaadni hin ergamne.",
+    },
   },
   ti: {
     common: {
@@ -916,6 +1004,29 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
       submitEvidenceBtn: "መግለጺ መረዳእታ ኣቅርብ",
       arbitrationRecordedSuccess: "ምዕባይ ናብ ግልግል ንመዝገብ AACCSA ተመዝጊቡ።",
       escalateArbitrationBtn: "ናብ ግልግል AACCSA ኣዕብዮ",
+    },
+    reviews: {
+      panelTitle: "ግምገማታት",
+      yourReviewTitle: "ግምገማኹም",
+      yourRating: (n) => `ካብ 5 ${n} ሂብኩም`,
+      counterpartyTitle: "ግምገማ እቲ ካልእ ወገን",
+      theirRating: (n) => `ንሳቶም ካብ 5 ${n} ሂቦም`,
+      counterpartyPending:
+        "እቲ ካልእ ወገን ገምጊሙ። ክልቲኦም ግምገማታት ግዜ ግምገማ ምስ ተወድአ ብሓባር ይርአዩ።",
+      awaitingCounterparty:
+        "እቲ ካልእ ወገን ክሳብ ዝገምግም ወይ 14 መዓልታት ክሳብ ዝሓልፉ ግምገማኹም ካብኦም ተሓቢኡ ኣሎ።",
+      ratingLegend: "ሓፈሻዊ ደረጃ",
+      ratingRequired: "ቅድሚ ምስዳድኩም ካብ 1 ክሳብ 5 ደረጃ ምረጹ።",
+      starLabel: (n) => `${n} ኮኾብ`,
+      commentLabel: "ርእይቶ (ኣማራጺ)",
+      commentHint:
+        "ግምገማ ክሳብ ዝግለጽ ምስጢራዊ እዩ። ቁጽሪ ስልኪ ወይ ኢመይል ኣየካትቱ።",
+      commentPlaceholder: "እንታይ ጽቡቕ ነበረ፣ እንታይ ክመሓየሽ ይኽእል?",
+      submitBtn: "ግምገማ ኣእቱ",
+      submittingBtn: "ይለኣኽ ኣሎ…",
+      submittedSuccess:
+        "ግምገማ ኣትዩ። እቲ ካልእ ወገን ክሳብ ዝገምግም ወይ 14 መዓልታት ክሳብ ዝሓልፉ ተሓቢኡ እዩ።",
+      submitFailed: "ግምገማ ምእታው ኣይተኻእለን።",
     },
   },
 };

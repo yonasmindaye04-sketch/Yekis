@@ -75,6 +75,11 @@ export async function handleAutoReleaseJob(job: {
     milestoneId,
     milestone.contract.freelancerId,
     milestone.amountMinor,
+    // Only a still-unreviewed milestone may auto-release. `DISPUTED` is a
+    // legal entry state for dispute resolution, not for this timer: if a
+    // dispute was raised while the job was in flight, the conditional claim
+    // below must lose and leave the money frozen.
+    { allowedStates: ["SUBMITTED_FOR_REVIEW"] },
   );
 
   await recordAuditEvent({

@@ -228,41 +228,57 @@ export async function resolveOrProvisionTelegramUser(
   // later social sign-in on the same address merge into it safely.
   const sentinelHash = await hashPassword(randomBytes(32).toString("hex"));
 
-  return withPlaceholderPhone((phone) =>
-    prisma.user.create({
-      data: {
-        email: telegramEmail(telegram.id),
-        phone,
-        passwordHash: sentinelHash,
-        role: selectedRole as any,
-        firstName: telegram.firstName || "",
-        lastName: telegram.lastName || "",
-        displayName: profile.displayName ?? "Telegram Member",
-        avatarUrl: telegram.photoUrl || null,
-        languagePreference: profile.languagePreference,
-        telegramUserId: telegram.id,
-        telegramChatId: chatId,
-        // F-02: a federated account is NOT a verified account. This used to be
-        // created VERIFIED with no document ever uploaded, which satisfied
-        // requireKycVerified for the highest-volume sign-up path. New
-        // federated users verify like anyone else: submit a document, and the
-        // same Fayda/manual review flow applies.
-        kyc: { create: { tier: "TIER_1", status: "PENDING" } },
-        wallet: { create: { balanceMinor: 0 } },
-        consents: {
-          create: [
-            { purpose: "kyc_data_processing", granted: true },
-            { purpose: "financial_data_processing", granted: true },
-            { purpose: "platform_notifications", granted: true },
-            { purpose: "telegram_account_linking", granted: true },
-            { purpose: "marketing_communications", granted: false },
-            { purpose: "analytics", granted: false },
-          ],
+  try {
+    return await withPlaceholderPhone((phone) =>
+      prisma.user.create({
+        data: {
+          email: telegramEmail(telegram.id),
+          phone,
+          passwordHash: sentinelHash,
+          role: selectedRole as any,
+          firstName: telegram.firstName || "",
+          lastName: telegram.lastName || "",
+          displayName: profile.displayName ?? "Telegram Member",
+          avatarUrl: telegram.photoUrl || null,
+          languagePreference: profile.languagePreference,
+          telegramUserId: telegram.id,
+          telegramChatId: chatId,
+          // F-02: a federated account is NOT a verified account. This used to be
+          // created VERIFIED with no document ever uploaded, which satisfied
+          // requireKycVerified for the highest-volume sign-up path. New
+          // federated users verify like anyone else: submit a document, and the
+          // same Fayda/manual review flow applies.
+          kyc: { create: { tier: "TIER_1", status: "PENDING" } },
+          wallet: { create: { balanceMinor: 0 } },
+          consents: {
+            create: [
+              { purpose: "kyc_data_processing", granted: true },
+              { purpose: "financial_data_processing", granted: true },
+              { purpose: "platform_notifications", granted: true },
+              { purpose: "telegram_account_linking", granted: true },
+              { purpose: "marketing_communications", granted: false },
+              { purpose: "analytics", granted: false },
+            ],
+          },
         },
-      },
-      include: { kyc: { select: { tier: true, status: true } } },
-    }),
-  );
+        include: { kyc: { select: { tier: true, status: true } } },
+      }),
+    );
+  } catch (err) {
+    if (isUniqueConstraintViolation(err)) {
+      // Two bot updates for the same new contact can arrive together; the
+      // loser re-reads the row the winner created instead of 500ing.
+      const raced = await findUserByTelegramIdentity(telegram.id);
+      if (raced) {
+        return prisma.user.update({
+          where: { id: raced.id },
+          data: { ...profile, telegramChatId: chatId },
+          include: { kyc: { select: { tier: true, status: true } } },
+        });
+      }
+    }
+    throw err;
+  }
 }
 
 export async function loginWithTelegram(telegram: TgUser, method: AuthMethod = "tg_miniapp") {
@@ -304,39 +320,64 @@ export async function registerTelegramUser(telegram: TgUser, role: string) {
   const sentinelHash = await hashPassword(randomBytes(32).toString("hex"));
   const profile = profileFields(telegram);
 
-  const user = await withPlaceholderPhone((phone) =>
-    prisma.user.create({
-      data: {
-        email: telegramEmail(telegram.id),
-        phone,
-        passwordHash: sentinelHash,
-        role: role as any,
-        firstName: telegram.firstName || "",
-        lastName: telegram.lastName || "",
-        displayName: profile.displayName ?? "Telegram Member",
-        avatarUrl: telegram.photoUrl || null,
-        languagePreference: profile.languagePreference,
-        telegramUserId: telegram.id,
-        telegramChatId: telegramChatId(telegram.id),
-        // F-02: see the note at the other create site — PENDING, not VERIFIED.
-        kyc: { create: { tier: "TIER_1", status: "PENDING" } },
-        wallet: { create: { balanceMinor: 0 } },
-        consents: {
-          create: [
-            { purpose: "kyc_data_processing", granted: true },
-            { purpose: "financial_data_processing", granted: true },
-            { purpose: "platform_notifications", granted: true },
-            { purpose: "telegram_account_linking", granted: true },
-            { purpose: "marketing_communications", granted: false },
-            { purpose: "analytics", granted: false },
-          ],
+  try {
+    const user = await withPlaceholderPhone((phone) =>
+      prisma.user.create({
+        data: {
+          email: telegramEmail(telegram.id),
+          phone,
+          passwordHash: sentinelHash,
+          role: role as any,
+          firstName: telegram.firstName || "",
+          lastName: telegram.lastName || "",
+          displayName: profile.displayName ?? "Telegram Member",
+          avatarUrl: telegram.photoUrl || null,
+          languagePreference: profile.languagePreference,
+          telegramUserId: telegram.id,
+          telegramChatId: telegramChatId(telegram.id),
+          // F-02: see the note at the other create site — PENDING, not VERIFIED.
+          kyc: { create: { tier: "TIER_1", status: "PENDING" } },
+          wallet: { create: { balanceMinor: 0 } },
+          consents: {
+            create: [
+              { purpose: "kyc_data_processing", granted: true },
+              { purpose: "financial_data_processing", granted: true },
+              { purpose: "platform_notifications", granted: true },
+              { purpose: "telegram_account_linking", granted: true },
+              { purpose: "marketing_communications", granted: false },
+              { purpose: "analytics", granted: false },
+            ],
+          },
         },
-      },
-      include: { kyc: { select: { tier: true, status: true } } },
-    })
-  );
+        include: { kyc: { select: { tier: true, status: true } } },
+      })
+    );
 
-  return buildAuthResponse(user, telegram, "tg_miniapp");
+    return buildAuthResponse(user, telegram, "tg_miniapp");
+  } catch (err) {
+    if (isUniqueConstraintViolation(err)) {
+      // A double-submitted registration, or two devices onboarding at once.
+      // The Telegram identity is already proven, so the safe and useful answer
+      // is the session for the row that won — not a raw P2002 dressed as a 500,
+      // and not a second account.
+      const existing = await findUserByTelegramIdentity(telegram.id);
+      if (existing) {
+        const updated = await prisma.user.update({
+          where: { id: existing.id },
+          data: {
+            ...profile,
+            telegramChatId: telegramChatId(telegram.id),
+          },
+          include: { kyc: { select: { tier: true, status: true } } },
+        });
+        return buildAuthResponse(updated, telegram, "tg_miniapp");
+      }
+      throw new TelegramAccountConflictError(
+        "This Telegram account is already linked to a different Yekis account.",
+      );
+    }
+    throw err;
+  }
 }
 
 /**
@@ -412,6 +453,22 @@ export async function linkTelegramToUser(userId: string, telegram: TgUser) {
 }
 
 export async function unlinkTelegramFromUser(userId: string) {
+  // Last-method guard, inside the service as well as the route so every caller
+  // (the HTTP route, a future admin action, a test) gets the same answer. A
+  // Telegram-only account has no password and no deliverable address; removing
+  // the Telegram identity would leave no way back in at all.
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { passwordSetAt: true, emailVerified: true, telegramUserId: true },
+  });
+  if (!user) throw new TelegramAccountConflictError("Account not found.");
+  if (!user.telegramUserId) return { unlinked: false };
+  if (!user.passwordSetAt && !user.emailVerified) {
+    throw new TelegramAccountConflictError(
+      "Set a password or verify your email before unlinking Telegram.",
+    );
+  }
+
   await prisma.user.update({
     where: { id: userId },
     data: { telegramUserId: null, telegramChatId: null },

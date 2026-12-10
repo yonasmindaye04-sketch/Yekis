@@ -139,7 +139,7 @@ export async function buildUserDataExport(userId: string) {
         include: {
           milestones: true,
           disputes: { include: { evidence: true } },
-          review: true,
+          reviews: true,
         },
         orderBy: { createdAt: "desc" },
       },
@@ -147,7 +147,7 @@ export async function buildUserDataExport(userId: string) {
         include: {
           milestones: true,
           disputes: { include: { evidence: true } },
-          review: true,
+          reviews: true,
         },
         orderBy: { createdAt: "desc" },
       },

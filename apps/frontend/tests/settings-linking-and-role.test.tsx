@@ -29,6 +29,9 @@ const COPY = SETTINGS_WORKSPACE_COPY.en;
 const IDENTITIES: AuthIdentities = {
   email: "member@example.com",
   emailVerified: false,
+  // A real address can receive mail, so the row offers "Verify email" rather
+  // than the "Add email" rescue path for a federated placeholder address.
+  emailUsable: true,
   passwordSet: true,
   google: false,
   apple: false,

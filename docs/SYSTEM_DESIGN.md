@@ -666,6 +666,7 @@ erDiagram
 * **Purpose:** Handles user registration, age gating (18+ requirement), credential authentication, JWT token issuance (access/refresh), password hashing (Argon2), consent capture, Telegram Mini App session verification, and the **onboarding OTP** that proves control of the signup address before the account exists.
 * **Owns Models:** `User`, `ConsentRecord`, `PhoneVerificationCode`, `EmailVerificationCode`.
 * **Phase 0 audit (2026-11-20):** `docs/auth/PHASE0_AUTH_AUDIT.md` holds the read-only audit and threat model for the *planned* multi-channel work (email OTP sign-in, Telegram push OTP, optional Google on one account). **None of that plan is implemented** — the module behaves exactly as the audit measured it, including two open defects on the live staging host: email one-time codes are returned in the API response outside `development`, and `/auth/verification/channels` advertises an email channel the host cannot deliver.
+* **Post-audit hardening (2026-12-10):** the code-disclosure and channel-reporting defects above are fixed (`isDevCodeDisclosureAllowed`, configuration-derived `isEmailDeliveryConfigured`). The sign-in/sign-up pass added the first-password path for federated accounts, authenticated address replacement, provider-verified email claims, constant-cost login, conflict-safe concurrent provisioning, and a service-level last-credential guard. See `docs/auth/AUTH_HARDENING_2026-12-10.md` and `docs/CHANGELOG.md`. The only Phase 0 item still planned is the server-side refresh-token reuse registry (see §3.1 *Known limitation*).
 
 #### State Machine
 Auth does not have a multi-step entity state machine, but enforces an active session gate:
@@ -689,8 +690,9 @@ sequenceDiagram
     Service->>DB: prisma.$transaction([User.create, ConsentRecord.createMany, Wallet.create, KycRecord.create])
     DB-->>Service: Created User & Wallet
     Service->>Audit: recordAuditEvent("USER_REGISTERED")
-    Service-->>API: { user, accessToken, refreshToken }
-    API-->>User: HTTP 201 Created (Tokens & User Profile)
+    Service-->>API: { user }
+    API-->>User: HTTP 202 Accepted (generic body)
+    Note over API: A duplicate address or phone returns the same 202 body,<br/>so signup cannot answer "does this account exist?"
 ```
 
 ##### Flow 1b: Onboarding OTP (the signup proof)
@@ -719,6 +721,8 @@ sequenceDiagram
 
 The proof is raised **before** the account exists, which is why both OTP routes are unauthenticated, and it is attached to the new row by `registerUser`. `User.email` is the login identifier and the destination of every transactional mail, so an unproven address is somebody else's inbox. The SMS phone codes are deliberately left alone: `User.phone` is the payout destination and the withdrawal-approval code is money, so that flow is not weakened to make signup work.
 
+`POST /api/v1/auth/register` also returns the **same 202 body for a duplicate address or phone number** as for a new account. A `409 EMAIL_IN_USE` / `409 PHONE_IN_USE` would have turned signup into a bulk account-enumeration oracle, which is exactly what the public endpoint must not be. The two errors are still raised internally — the route logs them for operators — but the caller learns only "sign in to continue". Timing stays close to the new-account path because the password hash is computed before the uniqueness lookups.
+
 **A code is never disclosed to a reachable host.** The OTP services used to return the code itself in the API response whenever the environment was not `production` — and `staging` is a real, publicly reachable host. On 2026-11-19 the live staging deployment answered `POST /api/v1/auth/email/code` with the six-digit code in the body, so anyone on the internet could ask for a code for **any** address and read it out of the reply; the same rule covered the **withdrawal approval code**, the second factor in front of a payout. The disclosure affordances are now confined to the two environments that are not reachable by the public — `development` (a laptop) and `test` (the automated suite) — by `isDevCodeDisclosureAllowed()` in `config/env.ts`. On `staging` and `production` a code that cannot be delivered is not delivered: the row is deleted and the caller is told the message was not sent.
 
 **The capability endpoint reports the configuration, not the environment name.** `isEmailDeliveryConfigured()` used to answer `true` for anything that was not production, so the live staging host advertised email as available while it had no mail transport at all and the onboarding step dead-ended at the first request. It now answers from the transport configuration, and the phone channel is derived from the SMS key or the Telegram bot in the same way. A host with no provider is a host with no verification channel, and the platform says so rather than pretending.
@@ -727,16 +731,7 @@ The proof is raised **before** the account exists, which is why both OTP routes 
 
 **The address is stored in one canonical form.** `registerUser` lower-cases and trims the address before it is written, and the duplicate check matches it case-insensitively. Every other path that touches `User.email` already uses that form — the login lookup lower-cases it, the OAuth path lower-cases it, and the OTP proof is issued and looked up against it — so storing the address as it was typed would put the row outside all of them. An account registered as `Alice@Example.com` could not sign in, because login searches for `alice@example.com`; and because the account existed by then, every retry hit the duplicate path and failed the same way. The canonical form also means one mailbox cannot end up with two accounts spelled differently. The password-reset lookup uses the same canonical form: a lookup by the raw string is case-sensitive on PostgreSQL and would miss the account entirely, and the person would be told a reset token was on its way when none had been created.
 
-**The two registration collisions are separate events.** An address that is already on file and a number that is already on file are different situations, and treating them as one is what made a registration disappear.
-
-| The collision | What the person is told | Why |
-|---|---|---|
-| The **address** is on file | `409 {"error":"EMAIL_IN_USE"}` (both on `/email/code` for unauthenticated signup and on `/register`) | Prevents the signup wizard from sending an OTP and advancing to verification/login when the email already has an account; directs the user to sign in instead. |
-| The **number** is on file, the address is not | `409 {"error":"PHONE_IN_USE"}` | **No account can be created.** Answering `202` here is what made the signup a dead end: the address that had just been proven never became an account, the sign-in that followed answered `401`, and the person was told to sign in with an address that had no account. |
-
-The second row discloses that a *number* is registered. It never discloses whether an *address* is registered, and it tells the person nothing about an address they are not registering. The alternative — accepting the registration and dropping it — is the dead end above, and a dead end with nothing to act on is a support queue rather than a control.
-
-The frontend names the cause: a registration that ends in `INVALID_CREDENTIALS` says that the number may already be registered and offers the two ways forward — sign in with the address used the first time, or use a different number.
+**Both registration collisions answer the same generic `202`.** An address that is already on file and a number that is already on file are different events internally — `DuplicateUserError` means "sign in instead", `PhoneInUseError` means "this registration cannot be created" — but the public route returns the identical `202 {"ok":true,"message":"…"}` for either. A `409 EMAIL_IN_USE` / `409 PHONE_IN_USE` would have turned signup into a bulk account-enumeration oracle: an anonymous caller could ask which addresses and numbers have accounts. The errors are logged for operators, never returned to the caller; support handles the phone dead-end out of band. The same rule applies to `POST /api/v1/auth/email/code` during unauthenticated signup: it issues a code for a registered address exactly like a fresh one, because refusing it would leak the same existence fact. `registerUser` still refuses the duplicate, so the caller cannot create a second account for that address.
 
 **An account can be created from an address alone.** `User.phone` is a non-null unique column because escrow payouts, KYC and the SMS codes depend on it, and the number is the Telebirr / M-Pesa payout destination. It is still **optional at registration**: the Mini App's sign-up offers an address as well as a number, and an account created from an address alone is given the **reserved placeholder** — the `+2510…` block no operator is allocated, which is what the federated sign-ins (Google, Apple, Facebook, Telegram all hand out no number) have always used. Writing a made-up `+2519…` would put somebody else's real subscriber number into the PII store and could collide with a live subscriber, breaking that person's login.
 
@@ -857,6 +852,51 @@ Registration asks one question — client, freelancer, or both — and the answe
 
 Two things it deliberately does not do. It does not **move** anything: contracts, proposals, jobs and escrow keep the type the member held when they were created, because rewriting history to match a new label is how a dispute becomes unanswerable. And it does not mint a fresh credential window: the re-minted token **carries `auth_time` and `amr` over** from the presented one, so a stolen session token does not become "strong and recent" the moment the role changes.
 
+##### Flow 1f: Rescuing an account that has no password and no real address
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Signed-in member (Telegram or OAuth)
+    participant UI as Settings → Security
+    participant API as Auth Router
+    participant Svc as Auth / email-verification services
+    participant DB as PostgreSQL (Prisma)
+
+    Note over User: Telegram sign-up created the row with a sentinel hash,<br/>passwordSetAt = NULL and telegram+<id>@yekis.local
+    User->>UI: Set a password (no "current password" field)
+    UI->>API: POST /api/v1/auth/password/set { newPassword }
+    Note over API: requireRecentAuth(300): a fresh session, NOT a strong factor —<br/>demanding a strong factor here is the deadlock itself.
+    API->>Svc: setInitialPassword()
+    Svc->>DB: passwordHash, passwordSetAt, sessionVersion++
+    API-->>UI: fresh access/refresh with amr=["pwd"]
+    Note over User: The account can now pass every requireFreshAuth gate.
+
+    User->>UI: Add an email address
+    UI->>API: POST /api/v1/auth/email/address/start { email }
+    API->>Svc: startAccountEmailAddressChange()
+    Svc-->>User: 6-digit code to the NEW address
+    UI->>API: POST /api/v1/auth/email/address/check { email, code }
+    Svc->>DB: email, emailVerified = true
+    Svc-->>User: security notice to the OLD address (fire-and-forget)
+```
+
+A federated account owns no password and — for Telegram — no deliverable address. `change-password` needs the current password and `reset-password` needs a mailbox, so before these two paths the account could never acquire a strong factor: it was permanently refused by every `requireFreshAuth` route (withdrawal, role switch, unlinking its only credential) and permanently unable to link Google, because `linkGoogleToUser` requires the provider address to equal the account address. The fix is two narrowly scoped additions, not a loosening of the money gate:
+
+* **First password** (`POST /auth/password/set`) requires a *recent* session (`requireRecentAuth`), not a strong one. The action only **adds** a credential to an account the caller already controls; `change-password` still requires the current password and `reset-password` still requires mailbox control. On success the row is stamped `passwordSetAt`, `sessionVersion` is bumped, and the response carries a `["pwd"]` pair so the member is immediately step-up capable.
+* **Address replacement** (`POST /auth/email/address/start` + `check`) proves a NEW address with the same OTP the platform already trusts. The code is bound to the account, so it cannot be redeemed elsewhere, and the write is refused with `409 EMAIL_IN_USE` if another account already owns the address. Accounts are never merged. The old address receives a security notice; a send failure never undoes a change the member already proved.
+
+**The guard rails were tightened at the same time.** Unlinking Telegram now enforces the last-credential rule in the service, not only in the route, so every caller gets the same answer. The deep-link handshake (`/telegram/link/start`) now requires a recent session: binding an attacker's chat to a stolen long-lived session would give that attacker a durable login, while `requireFreshAuth` would deadlock a passwordless account.
+
+##### Sign-in / sign-up invariants (2026-12-10)
+
+* **Login costs the same whether or not the address exists.** `loginUser` used to skip Argon2 when no row matched and answer in a fraction of the time (~20 ms vs ~38 ms locally). That is a reliable enumeration oracle: the response body was already generic, but the clock was not. The miss path now verifies a cached hash of a random secret (`burnPasswordVerification`) before returning `InvalidCredentialsError`. The per-IP limiter slows sampling; it does not remove the signal.
+* **A provider assertion is not a verification.** `OAuthProfile` carries `emailVerified`, and a provider-asserted but unverified address can never be a merge key. Google sets it from `email_verified === true` (the verifier already throws otherwise); Apple previously ignored its `email_verified` claim — now the verifier refuses an unverified Apple mailbox, and provisioning no longer stamps `emailVerified: true` unconditionally. Facebook's Graph response exposes only the confirmed primary address, so its flag is `true` by construction.
+* **Concurrent provisioning is idempotent.** Two concurrent first sign-ins used to both observe "no account" and both insert; the loser surfaced a raw Prisma `P2002` as a 500. The OAuth provisioning write now includes the provider id in the same insert, and the loser of a unique race re-reads the winner's row and treats it as a normal sign-in. Telegram registration does the same, so a double-submitted Mini App signup returns the winning session instead of a 500.
+* **Only a `phone` collision is retried.** `withPlaceholderPhone` used to retry every `P2002` with a fresh random number; an `email` or `telegramUserId` collision was retried three times and then surfaced raw. It now inspects the constraint target (`uniqueConstraintTargets`) and rethrows anything that is not a phone collision.
+* **One password rule everywhere.** Registration, password reset, `POST /auth/password/set` and `POST /auth/change-password` all require **10 characters** (`changePassword` used to accept 8 in both its route schema and its service check, so a member could downgrade the account's password policy after sign-up). The Settings card's strength hint reads from the same number.
+* **Mini App `initData` has an explicit freshness window.** `/telegram` and `/telegram/miniapp` read `TELEGRAM_INIT_DATA_MAX_AGE_SECONDS` (default 900s) and registration caps it at 600s. The verifier's own default — one hour — is no longer reachable from a route, because the credential is replayed on every app open.
+* **Known limitation (unchanged):** refresh tokens rotate but are not tracked in a session registry, so a leaked *old* refresh token stays valid for its remaining lifetime and reuse cannot be detected. The documented `AuthSession` design in `docs/auth/PHASE0_AUTH_AUDIT.md` is not implemented. Revocation is covered by `sessionVersion` (password change, reset, staff action); per-token reuse detection is future work.
+
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
 |---|---|---|---|
@@ -873,7 +913,10 @@ Two things it deliberately does not do. It does not **move** anything: contracts
 | `POST` | `/api/v1/auth/role` | Authenticated + fresh strong session | Change the account type (`CLIENT` / `FREELANCER` / `BOTH`). No historic record is moved; the token pair is re-minted with the credential carried over |
 | `POST` | `/api/v1/auth/email/verification/start` | Authenticated | Send a 6-digit code to the address already on the account, so the member can prove it from Settings |
 | `POST` | `/api/v1/auth/email/verification/check` | Authenticated | Redeem that code and stamp `emailVerified` / `emailVerifiedAt` |
-| `POST` | `/api/v1/auth/telegram/link/start` | Authenticated | Mint the one-time bot handshake and return the deep link that connects the Telegram chat |
+| `POST` | `/api/v1/auth/email/address/start` | Authenticated + recent session | Send a code to a NEW address the member is claiming, so a federated account can replace its internal `@yekis.local` placeholder |
+| `POST` | `/api/v1/auth/email/address/check` | Authenticated + recent session | Redeem the code and write `email` + `emailVerified`; `409 EMAIL_IN_USE` if another account owns it, with a security notice to the old address |
+| `POST` | `/api/v1/auth/password/set` | Authenticated + recent session | Give a passwordless (Telegram/OAuth) account its first password; `409 PASSWORD_ALREADY_SET` if one exists. Returns a `["pwd"]` token pair |
+| `POST` | `/api/v1/auth/telegram/link/start` | Authenticated + recent session | Mint the one-time bot handshake and return the deep link that connects the Telegram chat |
 | `GET` | `/api/v1/auth/telegram/link/:sid/status` | Authenticated | Poll the handshake: `pending` → `linked` → `expired` \| `conflict` |
 
 * **Depends on:** `apps/backend/src/lib/prisma.ts`, `apps/backend/src/lib/audit.ts`, `apps/backend/src/config/env.ts`.
@@ -1068,6 +1111,20 @@ sweep. Retrying the accept returns the contract that exists — or creates it �
 of the "Proposal is already ACCEPTED" conflict that used to leave the client with no
 contract and no way forward.
 
+**Withdrawal and rejection are conditional too.** `withdrawProposal` and the
+non-accept branch of `decideProposal` both claim the row with
+`updateMany({ where: { id, status: { in: ["SUBMITTED", "SHORTLISTED"] } } })` and
+throw `InvalidJobStateError` when `count` is 0. An unconditional write would let a
+`REJECTED` or `WITHDRAWN` land on a proposal that another request had just accepted —
+or overwrite an accepted row — leaving a contract and an `IN_PROGRESS` job whose
+proposal said something else. The accept branch already used the same pattern, so all
+three decisions now agree on "exactly one state transition wins".
+
+The job poster's proposal list (`GET /jobs/:id/proposals`) deliberately does **not**
+include the applicant's `email`: a client needs a name, avatar, rating and the bid,
+not the freelancer's login identifier.
+
+
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
 |---|---|---|---|
@@ -1078,7 +1135,7 @@ contract and no way forward.
 | `POST` | `/api/v1/jobs/:id/proposals` | Authenticated (`FREELANCER`, Tier 1) | Submit a bid proposal with quoted price and milestone breakdown |
 | `GET` | `/api/v1/jobs/:id/proposals` | Authenticated (Job Client Only) | List all proposals submitted to a specific job (with attachment metadata) |
 | `GET` | `/api/v1/jobs/proposals/mine` | Authenticated (Freelancer) | List all proposals submitted by the current freelancer (with attachment metadata) |
-| `POST` | `/api/v1/jobs/:id/proposals/upload` | Authenticated (`FREELANCER`) | Upload a proposal attachment; returns the storage path and the file metadata |
+| `POST` | `/api/v1/jobs/:id/proposals/upload` | Authenticated (`FREELANCER` / `BOTH`, Tier 1) | Upload a proposal attachment; returns the storage path and the file metadata. Refused for clients, guests, and the job's own client |
 | `GET` | `/api/v1/jobs/proposals/:id/attachments/:index` | Authenticated (the proposal's freelancer or the job's client) | Stream one proposal attachment through the API |
 | `POST` | `/api/v1/jobs/proposals/:id/decision` | Authenticated (Job Client Only) | Shortlist, reject, or atomically accept a proposal |
 | `POST` | `/api/v1/jobs/proposals/:id/counter` | Authenticated (Job Client Only) | Propose modified milestone amounts or timelines to freelancer |
@@ -1239,7 +1296,7 @@ The freelancer submits work via `POST /api/v1/escrow/milestones/:id/submit`. The
 - A **warn job** fires 24 hours before the auto-release deadline (notifying the client their review window is almost up).
 - A **release job** fires at the deadline (`AUTO_RELEASE_WINDOW_DAYS` from submission) and calls `releaseMilestoneFunds()` automatically.
 
-The client can act in one of two ways before the timer fires: **accept** the work (releases funds immediately) or **raise a dispute** (freezes escrow and cancels both BullMQ jobs).
+Submission and acceptance are money-adjacent writes, so both require `requireFreshAuth(300)` (a password-verified `auth_time` in the last five minutes) in addition to the contract-party check. The client can act in one of two ways before the timer fires: **accept** the work (releases funds immediately) or **raise a dispute** (freezes escrow and cancels both BullMQ jobs).
 
 **Phase 5 — Release & Fee Split**
 Whether triggered by the client's explicit acceptance or the auto-release timer, `releaseMilestoneFunds()` executes an atomic three-way transaction:
@@ -1249,12 +1306,16 @@ Whether triggered by the client's explicit acceptance or the auto-release timer,
 
 The **freelancer's net amount** is: `gross − platform fee (7%) − provider fee (0.5%)` = **92.5% of gross**. The provider fee is the cost of moving the money through Telebirr and is collected once, on the transaction gross, at release time — so the platform's overall take is a single 7.5% rather than 7% here plus a surprise deduction at cash-out. Under the MVP launch policy, statutory withholding tax is held at 0% pending formal tax remittance procedures, so there is no withholding deduction. After release, `checkAndUpdateContractCompletion()` checks whether every milestone on the contract has reached a terminal state (`RELEASED`, `REFUNDED`, or `PARTIAL_REFUND`) and marks the contract `COMPLETED` if so.
 
+The release claim is a conditional `updateMany` over an explicit **entry-state allow-list**. Explicit acceptance and the auto-release worker pass `["SUBMITTED_FOR_REVIEW"]` only; dispute resolution and arbitration pass the default `["SUBMITTED_FOR_REVIEW", "DISPUTED"]`. That distinction matters when a dispute is raised while the timer is firing: the release loses the claim and leaves the money frozen for mediation instead of paying the freelancer out from under the process.
+
 **Phase 5b — Dispute Path**
 If either party calls `POST /api/v1/disputes` while the milestone is in `ESCROW_HELD`, `WORK_IN_PROGRESS`, or `SUBMITTED_FOR_REVIEW`, the milestone transitions to `DISPUTED` and both BullMQ jobs are cancelled immediately. Funds remain frozen in the escrow ledger (no wallet entries are written) while a three-stage mediation process runs (Negotiation → Admin Review → Mediation). A staff mediator resolves the dispute with one of three outcomes: `RELEASE_TO_FREELANCER` (calls `releaseMilestoneFunds`), `REFUND_TO_CLIENT` (calls `refundMilestoneToClient`, crediting the client's wallet), or `PARTIAL_SPLIT` (calls both with split amounts, milestone → `PARTIAL_REFUND`).
 
+The transition into `DISPUTED` is itself a conditional claim inside the same transaction that creates the dispute row, restricted to the three disputable states. It used to be an unconditional update, so a release that committed between the read and the write could be rewritten back to `DISPUTED` and then settled a second time by a resolver. A count of 0 now aborts before a dispute row exists.
+
 **Phase 6 — Freelancer Withdrawal**
-Once funds are in the freelancer's wallet, they can request a payout via `POST /api/v1/escrow/wallet/withdraw`. This endpoint requires **verified KYC** — Tier 1 under the MVP launch policy (`TIN_FEATURE_ENABLED = false`, so the gate resolves to `requireKycVerified("TIER_1")`; Tier 2 is the Phase 4 upgrade). Four additional guards apply:
-- **Two-factor approval of the payout.** `POST /api/v1/escrow/wallet/withdraw/otp` sends an SMS code to the number on the account, and the withdrawal requires it as `otpCode`. The code approves one payout, is verified inside the service immediately before the wallet is debited, and is consumed when the payout completes. A phone-*verification* code cannot approve a payout — `PhoneVerificationCode.purpose` keeps the two separate.
+Once funds are in the freelancer's wallet, they can request a payout via `POST /api/v1/escrow/wallet/withdraw`. This endpoint requires **verified KYC** — Tier 1 under the MVP launch policy (`TIN_FEATURE_ENABLED = false`, so the gate resolves to `requireKycVerified("TIER_1")`; Tier 2 is the Phase 4 upgrade) — and `requireFreshAuth(300)`. Funding from the wallet (`POST /api/v1/escrow/fund-from-wallet`) and the deprecated external funding route carry the same fresh-auth requirement. Four additional guards apply:
+- **Two-factor approval of the payout.** `POST /api/v1/escrow/wallet/withdraw/otp` sends an SMS code to the number on the account, and the withdrawal requires it as `otpCode`. The code approves one payout, is verified inside the service immediately before the wallet is debited, and is **consumed by the same transaction as the debit** (`deleteMany` is the atomic claim). A second request holding the same code loses the claim, sees zero consumed rows, and aborts before any money moves; a later failure rolls the deletion back so a legitimate retry can still use the approval. A phone-*verification* code cannot approve a payout — `PhoneVerificationCode.purpose` keeps the two separate.
 - If the user is the paying party on an active contract milestone or an open dispute, the withdrawal is blocked entirely (`ActiveContractWithdrawalBlockedError`).
 - **Wallet-mismatch check (hard block):** If the payout destination account does not match the identity on the KYC record, the withdrawal is held for compliance review and returns HTTP 202 (`HELD_FOR_REVIEW`). Funds are not moved.
 - **Pass-through check (soft flag):** If the withdrawal looks like an immediate pass-through (funds in → funds out with no real activity), a `TransactionFlag` is created for staff review but the withdrawal is not blocked.
@@ -1417,9 +1478,43 @@ stateDiagram-v2
     PENDING --> APPROVED: approveTopUp()\n[Staff Review -> Credits Wallet]
     PENDING --> REJECTED: rejectTopUp()\n[Staff Review -> Reason Logged]
     PENDING --> FLAGGED: flagTopUpSuspicious()\n[Creates TMS TransactionFlag]
-    FLAGGED --> APPROVED: Compliance Clearance
-    FLAGGED --> REJECTED: Compliance Dismissal
+    FLAGGED --> APPROVED: approveTopUp()\n[Compliance Clearance -> Credits Wallet]
+    FLAGGED --> REJECTED: rejectTopUp()\n[Compliance Dismissal]
+    CHECKOUT_PENDING --> APPROVED: handleTopUpWebhook()\n[Provider SUCCESS -> Credits Wallet]
+    CHECKOUT_PENDING --> REJECTED: handleTopUpWebhook()\n[Provider FAILED]
+    CHECKOUT_PENDING --> PENDING: attachReceiptToTopUp()\n[Manual receipt fallback]
 ```
+
+`FLAGGED` is a **hold, not a verdict**. Both decision endpoints accept `PENDING` **or** `FLAGGED` and claim the row with a status predicate (`status IN ('PENDING','FLAGGED')`), so a clearance credits the wallet exactly once and a dismissal rejects it. Until this was allowed, flagging a top-up was a one-way door: the state diagram above promised a way out that no endpoint implemented, and a transfer flagged by mistake could never be credited. `CHECKOUT_PENDING` is deliberately **not** decidable by staff — only a verified provider callback or an attached manual receipt can move it.
+
+#### One transfer, one credit (`submitTopUp` / `attachReceiptToTopUp`)
+
+The provider reference printed on the receipt identifies one real bank transfer, so the same value can be in flight only once per user. `submitTopUp` normalises the reference (`trim()`, schema `z.string().trim()`) and refuses a reference that is already attached to a row in `PENDING`, `CHECKOUT_PENDING`, `APPROVED` or `FLAGGED` with **409 `DUPLICATE_REFERENCE`** (a code-only body — this router never serialises an exception message). The comparison runs in SQL — `lower(btrim("referenceNumber")) = lower(btrim($1))` — because the column must be normalised too, not only the incoming value. The check runs before the receipt upload (so a refused submission leaves no orphaned object) **and again inside a `prisma.$transaction` under `pg_advisory_xact_lock(hashtext('topup-ref:<userId>:<ref>'), hashtext('wallet-topup'))`**, because two concurrent POSTs would otherwise both see "no duplicate" and both insert. `attachReceiptToTopUp` applies the same guard while converting a `CHECKOUT_PENDING` row, so the two paths cannot produce a duplicate pair either. A **`REJECTED` reference may be resubmitted**: a receipt can be rejected for a bad photograph while the transfer itself was real.
+
+Before this guard, two submissions of one bank transfer created two independent rows, each of which `approveTopUp` would credit — the wallet could be credited twice for one deposit. The wallet form marks the reference input invalid (`aria-invalid`, `aria-describedby` pointing at the hint) and keeps the entry, so the user can open **Recent top-ups** instead of retrying.
+
+```mermaid
+sequenceDiagram
+    participant U as Client
+    participant API as POST /wallet/topups
+    participant DB as Postgres
+    U->>API: amount, provider, reference, receipt
+    API->>DB: SELECT ... WHERE userId AND lower(btrim(ref)) = ... AND status IN (active)
+    alt active row exists
+        DB-->>API: row
+        API-->>U: 409 DUPLICATE_REFERENCE
+    else no active row
+        API->>API: uploadTopUpReceipt()
+        API->>DB: BEGIN; pg_advisory_xact_lock(...)
+        API->>DB: re-check, then INSERT WalletTopUp (PENDING)
+        DB-->>API: COMMIT
+        API-->>U: 201 PENDING
+    end
+```
+
+#### What a receipt is allowed to be (`lib/receiptFile.ts`)
+
+A receipt is uploaded by a member and later opened by a reviewer through a short-lived signed URL, so the bytes decide what the object-store origin serves back. The route accepts four declared types — `image/jpeg`, `image/png`, `image/webp`, `application/pdf` — and then checks the **first bytes** agree: JPEG `FF D8 FF`, the PNG signature, `RIFF….WEBP`, or `%PDF-`. The stored `ContentType` is the detected one, not the declared one. Any other declared type answers `400 UNSUPPORTED_RECEIPT_TYPE`; a mismatch between claim and bytes answers `400 RECEIPT_CONTENT_MISMATCH`; an empty part is `400 EMPTY_RECEIPT_FILE`; and a file over the 8 MB multer limit is mapped to `413 FILE_TOO_LARGE` instead of falling through to a generic 500. Without the content check any account could store an HTML or SVG document and have it served from the bucket.
 
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
@@ -1477,10 +1572,19 @@ sequenceDiagram
     Party->>API: POST /api/v1/disputes (RaiseDisputeInput)
     API->>Service: raiseDispute(userId, contractId, milestoneId, category, description)
     Note over Service: Validates milestone state is ESCROW_HELD, WORK_IN_PROGRESS, or SUBMITTED_FOR_REVIEW<br/>Ensures no existing active dispute exists on contract
-    Service->>DB: prisma.$transaction([Dispute.create(STAGE_1_NEGOTIATION), Milestone.update(DISPUTED)])
+    Service->>DB: prisma.$transaction: Milestone.updateMany(DISPUTED WHERE state IN the three disputable states) + Dispute.create(STAGE_1_NEGOTIATION)
+    Note over DB: count = 0 means a release or settlement won the race,<br/>so the transaction rolls back and no dispute row is created
     Service->>Queue: add("dispute-raised", { contractId, milestoneId })
     API-->>Party: HTTP 201 Created (Dispute Record)
 ```
+
+Mutual withdrawal/direct settlement (`POST /api/v1/disputes/:disputeId/withdraw`,
+fresh auth required) is a two-step agreement. The first party's proposal is written with a
+conditional `updateMany` restricted to `withdrawalRequestedByUserId: null`, so two
+simultaneous proposals cannot silently overwrite each other; the loser re-reads and is
+treated as the confirming party. Confirmation then marks `withdrawalConfirmedAt` and calls
+`resolveDispute`, whose own conditional claim is what actually moves the money, so exactly
+one settlement can take effect even if both parties confirm at once.
 
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
@@ -1490,6 +1594,7 @@ sequenceDiagram
 | `POST` | `/api/v1/disputes` | Authenticated (Contract Party) | Raise dispute on a funded milestone (freezes escrow) |
 | `POST` | `/api/v1/disputes/:id/evidence` | Authenticated (Dispute Party) | Submit statement/evidence during Stage 2 |
 | `POST` | `/api/v1/disputes/:id/escalate` | Authenticated (Dispute Party) | Escalate from Negotiation $\rightarrow$ Evidence or Evidence $\rightarrow$ Mediation |
+| `POST` | `/api/v1/disputes/:disputeId/withdraw` | Authenticated (Dispute Party), fresh auth (5 min) | Propose or confirm a mutual withdrawal/direct settlement with the matching outcome and split |
 | `GET` | `/api/v1/disputes/admin/queue` | Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | List disputes in Stage 3 Mediation requiring staff resolution |
 | `POST` | `/api/v1/disputes/admin/:id/resolve`| Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | Execute binding outcome (`RELEASE_TO_FREELANCER`, `REFUND_TO_CLIENT`, `PARTIAL_SPLIT`) |
 | `POST` | `/api/v1/disputes/admin/:id/arbitrate`| Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | Escalate complex legal claim to Stage 4 AACCSA arbitration |
@@ -1565,6 +1670,24 @@ Defined in `notification.service.ts:CRITICAL_NOTIFICATION_TYPES`:
 * **Purpose:** Provides authenticated and guest customer support ticketing (`Conversation.type = SUPPORT`) with staff auto-assignment, as well as isolated 1-on-1 direct messaging (`Conversation.type = DIRECT`) protected by regex anti-circumvention filters (blocking off-platform phone numbers, Telegram handles, and external payment prompts). Private `DIRECT` member chats are strictly participant-only across `getConversationAccess`, WebSocket subscriptions (`lib/socket.ts`), `broadcastToStaff`, `listStaffConversations`, `slaSummary`, `getDashboardSummary().metrics.openSupportTickets`, and `getUserSummary().recentConversations`; staff claim/assign/status endpoints refuse `DIRECT` threads.
 * **Owns Models:** `Conversation` (`ConversationType`: `SUPPORT | DIRECT`), `ConversationParticipant`, `ChatMessage`, `ChatEmailReminder`.
 
+#### Attachment keys and counterparty identity
+
+A chat attachment is served by `GET /api/v1/chat/attachments/:key(*)`. Express decodes the
+route parameter once and the route uses that value as-is — it must not decode again, which
+is what turned `%252e%252e%252f` into `../../../` and let any signed-in account read the
+server's `.env`. The key is required to match the exact shape the uploader produces,
+`chat-attachments/<2 hex>/<uuid>-<sanitised name>` (`lib/chatAttachmentKey.ts`), before both
+the ownership lookup and the storage read. `getChatAttachmentStream` repeats the check and
+keeps the local fallback contained under `uploads/chat-attachments`. A message whose stored
+`attachmentUrl` points anywhere else is refused; `sendMessage` canonicalises the reference
+before persisting it, so a traversal payload cannot be stored by any route.
+
+`POST /api/v1/chat/direct` accepts a **recipient user id only**. It used to resolve email,
+phone and UCID too, which made a signed-in member able to probe which addresses and numbers
+have accounts; those lookups are gone and the UI asks for a User ID. User cards exchanged by
+a conversation carry `id`, `role`, `displayName`, `firstName`, `lastName` and `avatarUrl`,
+but no `email`; staff message lists add the sender's email only for support work.
+
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
 |---|---|---|---|
@@ -1572,6 +1695,9 @@ Defined in `notification.service.ts:CRITICAL_NOTIFICATION_TYPES`:
 | `POST` | `/api/v1/chat/conversations` | Authenticated | Open new support ticket |
 | `GET` | `/api/v1/chat/conversations/:id/messages` | Authenticated (Participant/Staff) | Get messages in support thread |
 | `POST` | `/api/v1/chat/conversations/:id/messages` | Authenticated (Participant/Staff) | Send message in support thread |
+| `POST` | `/api/v1/chat/upload` | Authenticated | Upload a chat attachment; returns the canonical attachment URL and key |
+| `GET` | `/api/v1/chat/attachments/:key(*)` | Authenticated participant / staff | Stream an attachment after re-checking the canonical key shape and the message's conversation membership |
+| `POST` | `/api/v1/chat/direct` | Authenticated | Start or fetch a 1-on-1 direct thread by `recipientId` (user id only) |
 | `GET` | `/api/v1/chat/admin/conversations` | Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | List all support conversations with load-balancing views |
 | `PATCH` | `/api/v1/chat/admin/conversations/:id/status` | Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | Close or reopen support ticket |
 | `POST` | `/api/v1/chat/guest/conversations` | Public (Guest Session) | Allow unauthenticated users to open support tickets |
@@ -1603,6 +1729,16 @@ Chat never emails one message at a time. A message writes its `Notification` (`n
   * **Featured Talent (`apps/backend/src/modules/featured/`):** Cold-start carousel rotation algorithm balancing top-rated, recently verified, and staff-pinned talent.
   * **Portfolio (`apps/backend/src/modules/portfolio/`):** Freelancer work showcase items.
 * **Owns Models:** `Skill`, `UserSkill`, `Review`, `PortfolioItem`, `UserAvatar`, `FeaturedLog`, `ProfileReport`, `ProfileView`.
+
+#### Portfolio visibility
+
+Portfolio is part of the profile's public surface, so `GET /api/v1/users/:userId/portfolio`
+applies the same rules as `GET /api/v1/users/:userId/profile`. `PRIVATE` answers `403` to
+anonymous visitors and to members who are neither the owner nor staff. `PROPOSERS` returns
+the items only to the owner, staff, or a signed-in member who has a contract with that user;
+everyone else gets an empty list rather than the project names, descriptions and links. The
+route is `optionalAuth` so an anonymous visitor can still read a `PUBLIC` portfolio, and
+portfolio ownership writes remain behind `requireAuth`.
 
 > For code-verified answers to recurring user questions on profile impact, client vs. freelancer setup, Featured Talent criteria, rating/review gaps, and unpersisted quick-view fields (such as engagement rate), see [docs/USER_FAQ.md](./USER_FAQ.md).
 
@@ -1697,10 +1833,10 @@ Packages are **immutable after creation** (`UpdateGigInput` omits `packages`), a
 | `PENDING_PAYMENT` | `createGigOrder()` — `gig.service.ts:358` | The gig must be `ACTIVE` and the client must not be the gig's owner |
 | `ESCROW_HELD` | `fundGigOrderFromWallet()` — `gig.service.ts:394` | Wallet debit uses a conditional `updateMany` with a `gte` guard, so the database arbitrates a concurrent double-funding |
 | `SUBMITTED_FOR_REVIEW` | `submitGigDelivery()` — `gig.service.ts:480` | Schedules the `gig-auto-release` BullMQ job at `now + AUTO_RELEASE_WINDOW_DAYS` (7) |
-| `WORK_IN_PROGRESS` | `requestGigRevision()` — `gig.service.ts:537` | Cancels the auto-release job and increments `revisionsUsed` |
+| `WORK_IN_PROGRESS` | `requestGigRevision()` — `gig.service.ts` | Conditional claim on `SUBMITTED_FOR_REVIEW`; cancels the auto-release job and increments `revisionsUsed`. A just-released order cannot be rewritten back to in-progress |
 | `COMPLETED` | `acceptGigOrder()` — `gig.service.ts:587` | Conditional claim on `escrowState: "SUBMITTED_FOR_REVIEW"`; a loser of the race credits nobody |
 | `COMPLETED` | `gigAutoRelease.worker.ts` — the timeout path | Same conditional-claim pattern |
-| `DISPUTED` | `raiseGigDispute()` — `gigDispute.service.ts` | Cancels the auto-release job so a disputed order cannot auto-release |
+| `DISPUTED` | `raiseGigDispute()` — `gigDispute.service.ts` | Conditional claim on the three disputable states inside the same transaction as the dispute row; cancels the auto-release job so a disputed order cannot auto-release |
 | `COMPLETED` → review | `createGigReview()` — `gig.service.ts:646` | One review per order (`GigReview.orderId @unique`), created blind |
 
 #### How Gigs Differ From Milestone Contracts — the important part
@@ -1740,7 +1876,10 @@ The frontend discovery experience for gigs is built with the AFRO-TECH visual la
 `Dispute` is polymorphic: exactly one of `contractId` or `gigOrderId` is set,
 enforced by the DB constraint `Dispute_subject_check`. A gig dispute uses the
 order's `clientId` and the **gig's** `freelancerId` as its parties, flips the
-order to `DISPUTED`, and cancels the auto-release job.
+order to `DISPUTED`, and cancels the auto-release job. The flip is a conditional
+`updateMany` over `ESCROW_HELD | WORK_IN_PROGRESS | SUBMITTED_FOR_REVIEW` in the
+same transaction as the `Dispute.create`; a zero count means a release or
+settlement already won, and the transaction rolls back.
 
 Only stages 1 and 2 are reachable from the gig path — negotiation and
 evidence. Mediation and arbitration are **not implemented for gigs**;
@@ -3101,6 +3240,7 @@ There are two distinct fallback mechanisms:
 
 #### Remediated client-only stubs, data accuracy & workspace parity
 
+- **Escrow funding is stated, never assumed (`opsApi.ts` `toEscrow`, `opsTypes.ts` `Escrow`, `opsBackend.ts` `RawEscrow`, `pages/Escrow.tsx` `railLabel`/`fundingCheckLabel`, `financeAdmin.service.ts` `listEscrows`)**: the console mapped `rail: primaryTx?.provider ?? "WALLET"`, so a milestone with **no** `PaymentTransaction` — including one never funded — displayed `WALLET` in the list row, the detail header, the Funding Rail cell, the evidence viewer and the CSV export, and the readiness check read `No Linked Payment TX` beside it. The detail line also read `Funded <createdAt>`, i.e. the moment the milestone row was created, which for an unfunded milestone is the only date there is. `rail` is now `string | null`; `listEscrows` returns `fundedAt` (the `SUCCESS` payment's time, else the `ESCROW_FUND` journal's `postedAt`, else `null`), and the page distinguishes **Inbound Rail TX Recorded**, **Funded From Client Wallet** and **No Linked Payment TX**, showing `Funded <fundedAt>` only when money actually landed (with `Opened <createdAt>` beside it) and `Not funded yet` otherwise.
 - **Generic action endpoints & synthetic calculations removed**: `Contracts`, `Payments`, `Escrow`, `Reconciliation`, `Ledger`, `Reports`, `DisputeQueue`, `ReportsQueue`, `WithholdingReports`, and `EvidenceViewer` no longer call non-existent generic `/admin/*` endpoints, compute fake fee/tax/VAT ratios (`10%`, `3% WHT`, `15% VAT`, `4500000` fallbacks, fake `deriveLegs()` GL rows, `TB26101899201`, `SHA256-OK-*` seals, hardcoded deliverable file lists, or always-passing integrity badges), or submit unsupported `RESOLVED_WARNED`/`RESOLVED_ACCOUNT_RESTRICTED` or `SWITCH_RAIL`/`RETRY`/`HOLD` outcomes. Fees read `feeConfiguration` from `dashboard/summary`, `reports/summary`, and `contracts/:contractId`; journal drawers render real `entries[]` legs & `idempotencyKey`; reports render DB-derived trailing-6-month `months` / `rails` (`TELEBIRR`, `CBE_BIRR`, `M_PESA`) / `categories`; and SVG charts use minor units with adaptive `ETB`/`K`/`M` formatting (`unit="count"` on entity-count Donuts).
 - **Staff module permission & query alignment**: Backend guards on `tms`, `topups`, `finance`, `featured`, `bot`, and `staff/reports` were aligned onto `requirePermission(...)`, `profiles.moderate` was added to `COMPLIANCE_SET`, `listReconciliation` filters `recStatus` prior to pagination slicing, `listPayouts` & `getContractDetail` return real KYC tier/status fields, and `monitoring/health` reports `cbeConfigured` & `mpesaConfigured` checks alongside Telebirr.
 - **Phase B Ops Integrity, GL Truth & Queue Alert Routing (`OPS-03`, `OPS-05`, `OPS-09`, `OPS-10`, `OPS-11`, `OPS-13b`, `OPS-14`, `OPS-16`)**: `getDashboardSummary()` and `getReportsSummary()` compute platform fees (`4000-REVENUE-PLATFORM-FEES`), disbursement fees (`4010-REVENUE-DISBURSEMENT-FEES`), and withholding (`2050-LIABILITY-WITHHOLDING-ERA`) live from `LedgerEntry` with zero percentage fallbacks, share `getReconciliationSummary()` with `Overview`, `Reports`, `Reconciliation`, and `actionCenter.tsx`, and gate `ledgerIntegrity` strictly on `ledger.view || monitoring.view` (rendering `"Restricted"` for unauthorized roles while keeping `topups.review` Compliance-only and `FINANCE_ADMIN` without `monitoring.view`). `WithholdingReports` reads `res.items`, binds `withholdingEnabled` from `GET /api/v1/finance/withholding`, and references `Account 2050`; `Contracts` displays live `${feePctLabel} combined fee · Withholding deferred (0%)`; legacy `CHAPA` records roll into `legacy` / `"CHAPA (legacy)"` while `demoActivity.ts` uses active rails only; `Users.tsx` + `withUserDetail` preserve live KYC/suspension state without stale `[rows]` closures; `Payouts.tsx` disables settlement actions on `CONFIRMED | FAILED | REVERSED`; `/telegram/health` & `/telegram/info` share `probeBotDiagnostics()` returning HTTP `200` 5-state diagnostics (`not_configured | invalid_token | unreachable | degraded | ok`, never `500`); and `notifyStaffOfEvent()` (`staffAlerts.ts`) routes queue notifications strictly by `STAFF_ALERT_PERMISSIONS`.
@@ -3455,7 +3595,7 @@ This section provides a plain-English description of every user-facing section o
 
 *Document Upload Flow:*
 1. User uploads ID photo/selfie via `BrowserVerification.tsx` → `api.submitFreelancerFaydaSelfie(formData)` → `POST /api/v1/kyc/fayda-selfie` (multipart).
-2. Backend stores file in **encrypted MinIO/S3 WORM bucket** via `lib/objectStore.ts`, creates `KycDocument` record with storage path.
+2. Backend stores file in the **private, server-side-encrypted object-store bucket** via `lib/objectStore.ts`, creates `KycDocument` record with storage path. On a developer machine the bucket is served by `s3rver` (`pnpm --filter backend s3:dev`, data under `.s3-dev/`) rather than a MinIO container: every operation the backend issues is server-side S3 (Put/Get/Delete + presigned GET), so an S3-compatible endpoint is the whole contract. s3rver accepts one fixed access key (`S3RVER`), verifies no signature and must stay bound to `127.0.0.1`.
 3. Backend calls Fayda API (stubbed) for biometric deduplication and PEP client for sanctions screening.
 4. `KycRecord.status` moves to `UNDER_REVIEW`.
 
@@ -3751,13 +3891,14 @@ flowchart LR
 - `GET /api/v1/skills` returns the full taxonomy for selection UI.
 
 *Double-Blind Reviews:*
-1. After contract completion, both parties can submit reviews via `POST /api/v1/reviews { contractId, rating, comment }`.
-2. Review created with `isBlind: true` — hidden from the target user.
-3. Reveal triggers:
-   - **Both parties submit**: `isBlind → false` immediately.
-   - **14-day timeout**: `reviewReveal.worker.ts` reveals all blind reviews older than 14 days.
+1. A member of a contract whose money has moved (at least one `RELEASED` milestone) submits `POST /api/v1/reviews/contracts/:id/review { rating, comment }`. A contract carries **one review per party** (`@@unique([contractId, authorId])`): the client reviews the freelancer and the freelancer reviews the client, and a second submission by the same author is refused.
+2. The review is created with `isBlind: true` — hidden from the other party.
+3. Reveal triggers, applied to the **pair** (revealing one side alone would read as a one-sided conversation):
+   - **Both parties submit**: `isBlind → false` for both rows immediately (`review.service.ts`).
+   - **14-day timeout**: `reviewReveal.worker.ts` takes every blind review older than 14 days, reveals that contract's reviews and recalculates the ratings of both targets.
 4. On reveal, Bayesian rating recalculated: $R = \frac{5 \times 4.5 + \sum \text{ratings}}{5 + n}$ (prior: $m=4.5, C=5$).
 5. `User.ratingBayesianScore` and `User.ratingAverage` updated.
+6. `GET /api/v1/contracts` projects the rule per viewer — `reviewEligible`, `myReview`, `counterpartyReview` (only once revealed) and `counterpartyReviewPending` — so the blind is enforced by the API, and `ContractReviewPanel` in the contract card only renders those fields.
 
 *Featured Talent Carousel:*
 - `FeaturedCarousel.tsx` → `GET /api/v1/featured` returns a curated list of freelancers.

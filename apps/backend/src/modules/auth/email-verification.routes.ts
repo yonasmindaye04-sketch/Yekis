@@ -2,7 +2,7 @@
 import type { Response, Router } from "express";
 import { z } from "zod";
 import { rateLimit } from "../../lib/rateLimit.js";
-import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
+import { requireAuth, requireRecentAuth, type AuthedRequest } from "../../middleware/auth.js";
 import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
@@ -13,13 +13,17 @@ import {
   isEmailDeliveryConfigured,
   normalizeEmail,
   isDeliverableEmailShape,
+  isReservedEmailAddress,
+  startAccountEmailAddressChange,
+  confirmAccountEmailAddressChange,
   EmailCodeNotFoundError,
   EmailCodeExpiredError,
   EmailCodeAttemptsExceededError,
   EmailCodeRateLimitedError,
   EmailCodeDeliveryFailedError,
   EmailCodeInvalidError,
-  EmailAlreadyRegisteredError,
+  EmailAddressUnusableError,
+  EmailAddressInUseError,
 } from "./email-verification.service.js";
 
 /**
@@ -73,7 +77,11 @@ export function handleEmailVerificationError(
   err: unknown,
   res: Response,
 ): boolean {
-  if (err instanceof EmailAlreadyRegisteredError) {
+  if (err instanceof EmailAddressUnusableError) {
+    res.status(409).json({ error: "EMAIL_NOT_USABLE", message: err.message });
+    return true;
+  }
+  if (err instanceof EmailAddressInUseError) {
     res.status(409).json({ error: "EMAIL_IN_USE", message: err.message });
     return true;
   }
@@ -249,7 +257,7 @@ export function registerEmailVerificationRoutes(router: Router): void {
         });
       }
       const email = normalizeEmail(user.email);
-      if (!isDeliverableEmailShape(email)) {
+      if (!isDeliverableEmailShape(email) || isReservedEmailAddress(email)) {
         // An account created from a federated sign-in or the Mini App can
         // carry a placeholder address. There is nothing to send a code to, and
         // saying so beats pretending a code was sent.
@@ -323,6 +331,88 @@ export function registerEmailVerificationRoutes(router: Router): void {
       } catch (err) {
         if (handleEmailVerificationError(err, res)) return;
         logger.error({ err }, "Failed to verify the account email code");
+        return res.status(500).json({ error: "INTERNAL_ERROR" });
+      }
+    },
+  );
+
+  // -------------------------------------------------------------------------
+  // Replacing the address on the account (the federated-account rescue path).
+  //
+  // The pair above verifies the address ALREADY stored, so it cannot help an
+  // account whose stored address is the reserved `@yekis.local` placeholder:
+  // there is nothing to deliver to. These routes prove a NEW address and write
+  // it to the account. The proof is the same OTP the platform already trusts,
+  // and it is bound to the account, so it cannot be redeemed elsewhere.
+  //
+  // Requiring `requireRecentAuth` (fresh, not necessarily strong) is the
+  // deliberate difference from `requireFreshAuth`: a passwordless account has
+  // no strong factor and would be deadlocked. The OTP to the address being
+  // claimed is the thing the attacker does not have.
+  // -------------------------------------------------------------------------
+
+  const emailAddressLimiter = rateLimit({
+    scope: "email-address-change",
+    windowSec: 60 * 60,
+    limit: 10,
+  });
+
+  router.post(
+    "/email/address/start",
+    requireAuth,
+    requireRecentAuth(300),
+    emailAddressLimiter,
+    async (req: AuthedRequest, res: Response) => {
+      const parsed = EmailRequest.safeParse(req.body);
+      if (!parsed.success) {
+        return res
+          .status(400)
+          .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+      }
+      try {
+        const challenge = await startAccountEmailAddressChange({
+          userId: req.user!.id,
+          email: parsed.data.email,
+        });
+        return res.json({
+          sent: true,
+          email: challenge.email,
+          expiresAt: challenge.expiresAt,
+          retryAfterSec: challenge.retryAfterSec,
+          ...(challenge.devCode && isDevCodeDisclosureAllowed()
+            ? { devCode: challenge.devCode }
+            : {}),
+        });
+      } catch (err) {
+        if (handleEmailVerificationError(err, res)) return;
+        logger.error({ err }, "Failed to start account email address change");
+        return res.status(500).json({ error: "INTERNAL_ERROR" });
+      }
+    },
+  );
+
+  router.post(
+    "/email/address/check",
+    requireAuth,
+    requireRecentAuth(300),
+    emailCheckLimiter,
+    async (req: AuthedRequest, res: Response) => {
+      const parsed = EmailVerify.safeParse(req.body);
+      if (!parsed.success) {
+        return res
+          .status(400)
+          .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+      }
+      try {
+        const result = await confirmAccountEmailAddressChange({
+          userId: req.user!.id,
+          email: parsed.data.email,
+          code: parsed.data.code,
+        });
+        return res.json({ verified: true, email: result.email });
+      } catch (err) {
+        if (handleEmailVerificationError(err, res)) return;
+        logger.error({ err }, "Failed to confirm account email address change");
         return res.status(500).json({ error: "INTERNAL_ERROR" });
       }
     },

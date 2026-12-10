@@ -1,4 +1,5 @@
 // === IMPORTS ===
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { logger } from "../../lib/logger.js";
 import {
@@ -165,15 +166,34 @@ export async function assertWithdrawalApproved(userId: string): Promise<void> {
 }
 
 /**
- * Consumes the approval once the money has actually moved.
+ * Atomically consumes the live approval(s) for this user.
  *
- * Without this, a code approved for one withdrawal could be replayed for a
- * second one inside the approval window.
+ * This MUST run inside the same transaction that debits the wallet and creates
+ * the payout row. The previous version verified the code, disbursed, and only
+ * then deleted the approval — a check-then-act window in which two concurrent
+ * requests both passed `assertWithdrawalApproved` and both paid out.
+ *
+ * `deleteMany` is the claim: under READ COMMITTED the second transaction blocks
+ * on the first's row lock, re-evaluates the WHERE after the winner commits,
+ * matches zero rows, and is rejected. A returned count of 0 therefore means
+ * another request already spent this approval, and the caller must abort
+ * before moving any money.
+ *
+ * @returns how many approvals this transaction claimed (0 or more).
  */
-export async function consumeWithdrawalApproval(userId: string): Promise<void> {
-  await prisma.phoneVerificationCode.deleteMany({
-    where: { userId, purpose: "WITHDRAWAL" },
+export async function consumeWithdrawalApproval(
+  userId: string,
+  opts: { tx?: Prisma.TransactionClient } = {},
+): Promise<number> {
+  const client = opts.tx ?? prisma;
+  const result = await client.phoneVerificationCode.deleteMany({
+    where: {
+      userId,
+      purpose: "WITHDRAWAL",
+      verifiedAt: { not: null, gte: new Date(Date.now() - APPROVAL_WINDOW_MS) },
+    },
   });
+  return result.count;
 }
 
 /** Exposed for tests and for the ops console. */

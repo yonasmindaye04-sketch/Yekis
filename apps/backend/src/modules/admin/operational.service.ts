@@ -308,6 +308,7 @@ export async function getReportsSummary() {
 
   const [
     paymentsAgg,
+    approvedWalletTopUpsAgg,
     milestonesAgg,
     refundsAgg,
     payoutsAgg,
@@ -334,6 +335,10 @@ export async function getReportsSummary() {
     prisma.paymentTransaction.aggregate({
       _sum: { amountMinor: true },
       where: { status: "SUCCESS" },
+    }),
+    prisma.walletTopUp.aggregate({
+      _sum: { amountMinor: true },
+      where: { status: "APPROVED" },
     }),
     prisma.milestone.aggregate({
       _sum: { amountMinor: true },
@@ -583,7 +588,11 @@ export async function getReportsSummary() {
 
   return {
     financial: {
+      // PaymentTransaction covers provider-funded escrow only. Client wallet
+      // top-ups are a separate source of client funds and never create that row;
+      // report them explicitly so approved deposits are visible to finance.
       transactionVolumeMinor: paymentsAgg._sum.amountMinor ?? 0,
+      approvedWalletTopUpsMinor: approvedWalletTopUpsAgg._sum.amountMinor ?? 0,
       releasedFundsMinor: milestonesAgg._sum.amountMinor ?? 0,
       refundedFundsMinor: refundsAgg._sum.amountMinor ?? 0,
       payoutsMinor: payoutsAgg._sum.netAmountMinor ?? 0,

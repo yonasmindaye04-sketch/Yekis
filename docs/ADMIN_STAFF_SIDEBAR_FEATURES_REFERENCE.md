@@ -44,7 +44,7 @@ Access inside the Operations Console is governed by two layers:
 
 ### 1.2 Step-Up Fresh Authentication (`requireFreshAuth(300)`)
 
-- Eleven sensitive administrative and financial write routes enforce `requireFreshAuth(300)` in the backend, requiring a password-verified `auth_time` within the last 300 seconds (5 minutes).
+- Sensitive administrative and financial write routes enforce `requireFreshAuth(300)` in the backend, requiring a password-verified `auth_time` within the last 300 seconds (5 minutes). This covers the admin/ops write routes, escrow funding (`/escrow/fund`, `/escrow/fund-from-wallet`), milestone submission and acceptance, wallet withdrawal, and mutual dispute withdrawal. Broadcast sends and cancels use the longer `requireFreshAuth(600)` window.
 - Calls exceeding the 5-minute window fail with HTTP `401` (`REAUTH_REQUIRED`); OAuth or Telegram-authenticated sessions without a fresh password timestamp fail with HTTP `403` (`STEP_UP_REQUIRED`).
 
 ### 1.3 Sidebar Layout, Badges, Topbar & Responsive Navigation (`OpsConsole.tsx`)
@@ -358,8 +358,8 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
   - **Admin & Finance Admin**: Full platform BI analytics.
   - **All Other Employee Roles**: Hidden.
 - **What It Shows**:
-  - **Server-Aggregated Financial & Marketplace KPIs**: Reads `GET /api/v1/admin/reports/summary` (true full-database SQL/Prisma aggregation across all-time records, unlike `Overview.tsx` which buckets the latest `100` rows).
-  - **Trailing-6-Month DB Charts**: `AreaChart` of monthly transaction volume and `BarChart` of payment rail throughput across **Telebirr**, **CBE Birr**, and **M-Pesa**.
+  - **Server-Aggregated Financial & Marketplace KPIs**: Reads `GET /api/v1/admin/reports/summary` (true full-database SQL/Prisma aggregation across all-time records, unlike `Overview.tsx` which buckets the latest `100` rows). `Provider Escrow Payment Volume` (`transactionVolumeMinor`, provider-funded `PaymentTransaction` only) and `Approved Client Wallet Top-Ups` (`approvedWalletTopUpsMinor`, approved `WalletTopUp` rows) are reported as two separate metrics — wallet-funded escrow never creates a `PaymentTransaction`, and the two figures are never added together.
+  - **Trailing-6-Month DB Charts**: `AreaChart` of monthly provider escrow payment volume and `BarChart` of payment rail throughput across **Telebirr**, **CBE Birr**, and **M-Pesa**.
   - **5 Interactive Live Queue Cohorts**: Clickable cards (`payouts`, `recon`, `disputes`, `escrows`, `risk`) linking straight into their authoritative workbenches (note: Finance employees clicking `disputes` or `risk` land inside `OpsConsole` where unauthorized pages remain gated).
   - **Marketplace Breakdown**: **Users by Role** and **Contracts by Status** count-based `Donut` charts plus **Completed by Category** horizontal `HBars`.
 - **What It Executes**:

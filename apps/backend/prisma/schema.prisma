@@ -491,7 +491,8 @@ model Contract {
 
   milestones Milestone[]
   disputes   Dispute[] // one per milestone now that disputes are milestone-scoped
-  review     Review?
+  // Two rows at most: one written by the client, one by the freelancer.
+  reviews    Review[]
 
   @@index([clientId])
   @@index([freelancerId])
@@ -709,6 +710,12 @@ model TransactionFlag {
   status             TransactionFlagStatus @default(PENDING_REVIEW)
   details            Json // rule-specific context (e.g. matched transaction IDs, amounts)
   relatedEntityId    String? // milestoneId, PaymentTransaction id, or withdrawal reference
+  // Who raised the flag, and who cleared it. flaggedByStaffId is null for the
+  // automated AML rules (SYSTEM); it is written for every staff-raised flag so
+  // that "the person who flagged it cannot be the one who clears it" survives
+  // a restart, and so a cleared STAFF_FLAGGED can be traced to both officers.
+  flagActorKind      String? // "STAFF" | "SYSTEM"
+  flaggedByStaffId   String?
   reviewedByStaffId  String?
   reviewNotes        String?
   strFiledAt         DateTime?
@@ -934,7 +941,9 @@ model UserSkill {
 model Review {
   id String @id @default(cuid())
 
-  contractId String   @unique // one review per contract direction
+  // One review per party per contract: the client reviews the freelancer and
+  // the freelancer reviews the client, so contractId alone cannot be unique.
+  contractId String
   contract   Contract @relation(fields: [contractId], references: [id])
 
   authorId String
@@ -967,9 +976,10 @@ model Review {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([contractId, authorId])
+  @@index([contractId])
   @@index([targetUserId, isEligible, revealedAt])
   @@index([authorId])
-  @@index([contractId])
 }
 
 // ---------- Portfolio ----------

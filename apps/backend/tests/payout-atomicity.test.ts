@@ -519,3 +519,43 @@ describe("settlePayout cannot settle the same payout twice", () => {
     expect(await journalForPayout(payout.id)).toBeNull();
   });
 });
+
+describe("the SMS approval is single-use", () => {
+  it("spends the approval exactly once when two withdrawals race", async () => {
+    // Before the approval was consumed inside the payout transaction, two
+    // concurrent requests carrying the same verified code both passed the
+    // pre-check and both disbursed — one SMS approval paid out twice.
+    // `deleteMany` inside the transaction is the claim; the loser aborts
+    // before the debit.
+    const user = await makeUser("approval-race", 1_000_000);
+    const code = await grantWithdrawalApproval(user.id);
+    const before = await balanceOf(user.id);
+
+    const request = () =>
+      withdrawFromWallet({
+        userId: user.id,
+        amountMinor: AMOUNT,
+        provider: "TELEBIRR" as never,
+        payoutAccountIdentifier: user.phone,
+        otpCode: code,
+      });
+
+    const results = await Promise.allSettled([request(), request()]);
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    expect(
+      fulfilled,
+      "one approval must produce exactly one payout",
+    ).toHaveLength(1);
+
+    expect(await balanceOf(user.id)).toBe(before - AMOUNT);
+    expect(
+      await prisma.payoutTransaction.count({ where: { userId: user.id } }),
+    ).toBe(1);
+    expect(
+      await prisma.phoneVerificationCode.count({
+        where: { userId: user.id, purpose: "WITHDRAWAL" },
+      }),
+      "the approval must be gone once it has been spent",
+    ).toBe(0);
+  });
+});

@@ -15,7 +15,9 @@ export async function submitReview(
     where: { id: contractId },
     include: {
       milestones: true,
-      review: true,
+      // A contract holds one review per party, so "has this author already
+      // reviewed?" is a filter over the set, not a single nullable relation.
+      reviews: { select: { authorId: true } },
     },
   });
 
@@ -35,7 +37,11 @@ export async function submitReview(
     throw new Error("BAD_REQUEST: Contract has no eligible milestones");
   }
 
-  if (contract.review && contract.review.authorId === authorId) {
+  const alreadyReviewed = contract.reviews.some(
+    (existing: any) => existing.authorId === authorId,
+  );
+
+  if (alreadyReviewed) {
     throw new Error("BAD_REQUEST: Review already submitted");
   }
 
@@ -65,18 +71,21 @@ export async function submitReview(
     metadata: { contractId, reviewId: review.id },
   });
 
-  // Check if both parties submitted
-  const allReviews = await prisma.review.findMany({
-    where: { contractId },
-  });
+  // Both sides have now reviewed (this submission plus whatever the contract
+  // already carried) — lift the blind and score both parties.
+  const authors = new Set<string>([
+    ...contract.reviews.map((existing: any) => existing.authorId),
+    authorId,
+  ]);
+  const bothPartiesReviewed =
+    authors.has(contract.clientId) && authors.has(contract.freelancerId);
 
-  if (allReviews.length >= 2) {
+  if (bothPartiesReviewed) {
     await prisma.review.updateMany({
       where: { contractId },
       data: { isBlind: false, revealedAt: new Date() },
     });
 
-    // Both revealed, calculate ratings for both parties
     await recalculateUserRating(contract.clientId);
     await recalculateUserRating(contract.freelancerId);
   }

@@ -37,6 +37,38 @@ import { broadcastRouter } from "./modules/bot/broadcast.routes.js";
 import { emailRouter } from "./modules/email/email.routes.js";
 import { mountStaticSite } from "./lib/staticSite.js";
 import { env } from "./config/env.js";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+/**
+ * Build identity for `/health`.
+ *
+ * A deployment runbook needs one thing the old health response could not give:
+ * WHICH build is answering. "It is up" and "it is the build we shipped" are
+ * different questions, and without the second a failed deploy looks like a
+ * passing one until a user hits a removed route.
+ *
+ * `version` comes from the workspace manifest, `commit` from the image build
+ * (`GIT_COMMIT_SHA`, set by CI/Docker). Nothing here is environment-specific
+ * or secret.
+ */
+const BUILD_INFO = (() => {
+  let version = "unknown";
+  try {
+    const manifest = JSON.parse(
+      // CommonJS build: __dirname is `<app>/dist`, so the manifest is one
+      // level up. Resolved at import time, never per request.
+      readFileSync(path.resolve(__dirname, "../package.json"), "utf8"),
+    ) as { version?: string };
+    if (typeof manifest.version === "string") version = manifest.version;
+  } catch {
+    // A trimmed image without the manifest still has to answer /health.
+  }
+  const commit =
+    process.env.GIT_COMMIT_SHA?.slice(0, 12) || process.env.BUILD_ID || null;
+  return { version, commit, builtAt: process.env.BUILD_TIME ?? null };
+})();
+
 export function buildApp() {
   const app = express();
   app.disable("x-powered-by");
@@ -191,7 +223,17 @@ export function buildApp() {
     }),
   );
 
-  app.get("/health", (_req, res) => res.json({ status: "ok" }));
+  app.get("/health", (_req, res) =>
+    res.json({
+      status: "ok",
+      version: BUILD_INFO.version,
+      commit: BUILD_INFO.commit,
+      builtAt: BUILD_INFO.builtAt,
+      // Seconds since the process started: enough to tell a fresh deploy from
+      // a long-lived one without exposing the host clock.
+      uptimeSec: Math.round(process.uptime()),
+    }),
+  );
 
   app.use("/api/v1/auth", authRouter);
   app.use("/api/v1/kyc", kycRouter);

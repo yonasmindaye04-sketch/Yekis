@@ -11,6 +11,7 @@ import {
   EyeOff,
   Laptop,
   RefreshCw,
+  Send,
   Sun,
   Moon,
   Edit,
@@ -64,22 +65,36 @@ import "./SettingsWorkspace.css";
  * Turns a failed link/unlink into something a person can act on.
  *
  * The API answers with a code and, where it has one, a sentence. The
- * step-up middleware answers with a code only, so those two are translated
- * here — "REAUTH_REQUIRED" is not an instruction anyone can follow.
+ * step-up middleware answers with a code only, so codes are translated here —
+ * a machine token like "REAUTH_REQUIRED" is not an instruction anyone can
+ * follow. The client attaches the server's code to the thrown error, so the
+ * mapping also works when the API's sentence is already human-readable (the
+ * email routes answer 409 with both a code and a sentence).
  */
 function describeCredentialError(
   err: unknown,
   copy: SettingsWorkspaceCopy = SETTINGS_WORKSPACE_COPY.en,
 ): string {
+  // Read the code off the error object itself: a thrown Error's `code` is not
+  // in its type, and narrowing to `Error` first would drop the property.
+  const candidate =
+    err && typeof err === "object" ? (err as { code?: unknown }).code : undefined;
+  const code = typeof candidate === "string" ? candidate : undefined;
   const raw =
     err instanceof Error && err.message
       ? err.message
       : copy.common.somethingWentWrong;
-  switch (raw) {
+  switch (code ?? raw) {
     case "REAUTH_REQUIRED":
       return copy.credentialErrors.reauthRequired;
     case "STEP_UP_REQUIRED":
       return copy.credentialErrors.stepUpRequired;
+    case "EMAIL_NOT_USABLE":
+      return copy.credentialErrors.emailNotUsable;
+    case "EMAIL_IN_USE":
+      return copy.credentialErrors.emailInUse;
+    case "PASSWORD_ALREADY_SET":
+      return copy.credentialErrors.passwordAlreadySet;
     default:
       return raw;
   }
@@ -171,6 +186,24 @@ export function SettingsWorkspace({
   const [identities, setIdentities] = useState<AuthIdentities | null>(null);
   const [credentialError, setCredentialError] = useState<string | null>(null);
   const [credentialMessage, setCredentialMessage] = useState<string | null>(null);
+
+  // Payout phone verification.
+  //
+  // The row above used to print a hard-coded "Verified" beside the number, so
+  // a member who skipped the SMS step at signup was told their phone was
+  // confirmed and then met `403 PHONE_NOT_VERIFIED` at the first withdrawal,
+  // with no screen anywhere in the member app that could fix it. The state now
+  // comes from `/auth/identities`, and the fix is offered in place.
+  const [phoneVerificationPhase, setPhoneVerificationPhase] = useState<
+    "idle" | "sending" | "sent" | "verifying"
+  >("idle");
+  const [phoneVerificationCode, setPhoneVerificationCode] = useState("");
+  const [phoneVerificationDevCode, setPhoneVerificationDevCode] = useState<
+    string | null
+  >(null);
+  const [phoneVerificationError, setPhoneVerificationError] = useState<
+    string | null
+  >(null);
 
   // Preferences State
   const [selectedTimezone, setSelectedTimezone] = useState(
@@ -276,6 +309,66 @@ export function SettingsWorkspace({
   }, [activeTab, loadIdentities]);
 
   /**
+   * Sends the SMS code that proves the member holds the payout number.
+   *
+   * This is the same pair of endpoints the signup flow uses
+   * (`POST /auth/phone/code`, `POST /auth/phone/verify`); the account already
+   * exists here, so a success stamps `phoneVerifiedAt` on the signed-in user
+   * and the withdrawal gate stops refusing the payout.
+   */
+  const handleRequestPhoneVerification = async () => {
+    if (!user.phone) {
+      setPhoneVerificationError(
+        "Add a phone number to your profile before verifying it.",
+      );
+      return;
+    }
+    setPhoneVerificationPhase("sending");
+    setPhoneVerificationError(null);
+    try {
+      const res = await api.requestPhoneCode(user.phone);
+      setPhoneVerificationDevCode(res.devCode ?? null);
+      setPhoneVerificationPhase("sent");
+    } catch (err) {
+      setPhoneVerificationPhase("idle");
+      setPhoneVerificationError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not send the verification code. Try again.",
+      );
+    }
+  };
+
+  const handleVerifyPhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = phoneVerificationCode.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setPhoneVerificationError("Enter the 6-digit code we sent you.");
+      return;
+    }
+    setPhoneVerificationPhase("verifying");
+    setPhoneVerificationError(null);
+    try {
+      await api.verifyPhoneCode(user.phone, code);
+      setPhoneVerificationPhase("idle");
+      setPhoneVerificationCode("");
+      setPhoneVerificationDevCode(null);
+      await loadIdentities();
+      handleCredentialSuccess(
+        "Phone verified. Withdrawals can be paid out to this number.",
+      );
+    } catch (err) {
+      setPhoneVerificationPhase("sent");
+      setPhoneVerificationError(
+        err instanceof Error && err.message
+          ? err.message
+          : "That code did not work. Request a new one.",
+      );
+    }
+  };
+
+
+  /**
    * The outcome of a connect/disconnect action on the Linked Accounts card.
    *
    * The card owns the provider flows; the screen owns the two banners, so
@@ -301,13 +394,24 @@ export function SettingsWorkspace({
     setPasswordError(null);
     setPasswordSuccess(null);
 
-    if (!currentPassword) {
+    // Federated accounts own no password yet: there is no "current" one to
+    // ask for, and demanding it is what left them permanently unable to step
+    // up. The server call is the first-password path, gated on a recent
+    // session instead.
+    const hasPassword = identities ? identities.passwordSet : true;
+
+    if (hasPassword && !currentPassword) {
       setPasswordError("Please enter your current password");
       return;
     }
 
-    if (newPassword.length < 8) {
-      setPasswordError("New password must be at least 8 characters long");
+    if (!hasPassword && newPassword.length < 10) {
+      setPasswordError("Password must be at least 10 characters long");
+      return;
+    }
+
+    if (hasPassword && newPassword.length < 10) {
+      setPasswordError("New password must be at least 10 characters long");
       return;
     }
 
@@ -318,20 +422,30 @@ export function SettingsWorkspace({
 
     setPasswordLoading(true);
     try {
-      const res = await api.changePassword({
-        currentPassword,
-        newPassword,
-        revokeOtherSessions,
-      });
+      const res = hasPassword
+        ? await api.changePassword({
+            currentPassword,
+            newPassword,
+            revokeOtherSessions,
+          })
+        : await api.setInitialPassword(newPassword);
 
-      setPasswordSuccess(res.message || "Password updated successfully");
+      setPasswordSuccess(
+        res.message ||
+          (hasPassword ? "Password updated successfully" : "Password set successfully"),
+      );
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      await loadIdentities();
       if (onUserUpdated) await onUserUpdated();
     } catch (err: any) {
       setPasswordError(
-        err?.message || err?.error || "Could not change password. Please check current password.",
+        err?.message ||
+          err?.error ||
+          (hasPassword
+            ? "Could not change password. Please check current password."
+            : "Could not set password. Sign in again and try once more."),
       );
     } finally {
       setPasswordLoading(false);
@@ -507,7 +621,12 @@ export function SettingsWorkspace({
   };
 
   // Password Strength Indicators
-  const hasMinLength = newPassword.length >= 8;
+  // One rule for every password path: registration, reset, first password and
+  // change all require 10 characters. The first-password path does not ask for
+  // a "current" password the account has never had.
+  const hasPassword = identities ? identities.passwordSet : true;
+  const minimumPasswordLength = 10;
+  const hasMinLength = newPassword.length >= minimumPasswordLength;
   const hasNumberOrSymbol = /[\d!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(newPassword);
   const passwordsMatch = newPassword.length > 0 && newPassword === confirmPassword;
 
@@ -562,13 +681,17 @@ export function SettingsWorkspace({
           data-tour="settings-active-panel"
           className="settings-panel"
         >
-          {/* Change Password Card */}
+          {/* Password Card */}
           <GlassCard>
             <div className="sh-card-header">
               <div>
-                <h3 className="sh-card-title">Change Password</h3>
+                <h3 className="sh-card-title">
+                  {hasPassword ? "Change Password" : "Set a Password"}
+                </h3>
                 <p className="sh-card-desc">
-                  Update your authentication credentials. Choose a strong, unique password to secure your account and escrow funds.
+                  {hasPassword
+                    ? "Update your authentication credentials. Choose a strong, unique password to secure your account and escrow funds."
+                    : "This account signs in with Telegram or a social provider and has no password yet. Set one so you can step up for withdrawals and keep access if that provider is unavailable."}
                 </p>
               </div>
             </div>
@@ -606,44 +729,46 @@ export function SettingsWorkspace({
             )}
 
             <form onSubmit={handlePasswordSubmit} style={{ display: "grid", gap: 14, maxWidth: 540 }}>
-              <div>
-                <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 700, marginBottom: 6 }}>
-                  Current Password
-                </label>
-                <div style={{ position: "relative" }}>
-                  <input
-                    type={showCurrentPassword ? "text" : "password"}
-                    className="inp"
-                    style={{ width: "100%", paddingRight: 46 }}
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Enter existing password"
-                    required
-                  />
-                  <button
-                    type="button"
-                    style={{
-                      position: "absolute",
-                      right: 2,
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      color: "var(--color-text-secondary)",
-                      minWidth: 44,
-                      minHeight: 44,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                    onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                    aria-label="Toggle password visibility"
-                  >
-                    {showCurrentPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
+              {hasPassword && (
+                <div>
+                  <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 700, marginBottom: 6 }}>
+                    Current Password
+                  </label>
+                  <div style={{ position: "relative" }}>
+                    <input
+                      type={showCurrentPassword ? "text" : "password"}
+                      className="inp"
+                      style={{ width: "100%", paddingRight: 46 }}
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      placeholder="Enter existing password"
+                      required
+                    />
+                    <button
+                      type="button"
+                      style={{
+                        position: "absolute",
+                        right: 2,
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        background: "none",
+                        border: "none",
+                        cursor: "pointer",
+                        color: "var(--color-text-secondary)",
+                        minWidth: 44,
+                        minHeight: 44,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                      onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                      aria-label="Toggle password visibility"
+                    >
+                      {showCurrentPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div>
                 <label style={{ display: "block", fontSize: "0.85rem", fontWeight: 700, marginBottom: 6 }}>
@@ -656,7 +781,7 @@ export function SettingsWorkspace({
                     style={{ width: "100%", paddingRight: 46 }}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Minimum 8 characters"
+                    placeholder={`Minimum ${minimumPasswordLength} characters`}
                     required
                   />
                   <button
@@ -735,7 +860,7 @@ export function SettingsWorkspace({
                     gap: 4,
                   }}
                 >
-                  <Check size={13} /> At least 8 characters
+                  <Check size={13} /> At least {minimumPasswordLength} characters
                 </span>
                 <span
                   style={{
@@ -784,11 +909,13 @@ export function SettingsWorkspace({
                 >
                   {passwordLoading ? (
                     <>
-                      <RefreshCw size={14} className="animate-spin" /> Updating...
+                      <RefreshCw size={14} className="animate-spin" />{" "}
+                      {hasPassword ? "Updating..." : "Saving..."}
                     </>
                   ) : (
                     <>
-                      <KeyRound size={14} /> Update Password
+                      <KeyRound size={14} />{" "}
+                      {hasPassword ? "Update Password" : "Set Password"}
                     </>
                   )}
                 </button>
@@ -967,12 +1094,145 @@ export function SettingsWorkspace({
                 </div>
               </div>
               <div className="sh-kv-row">
-                <span>SMS Notification & Payout Phone</span>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <strong className="sh-mono">{user.phone}</strong>
-                  <span style={{ fontWeight: 800, color: "var(--color-primary)", fontSize: "0.8rem" }}>
-                    Verified
-                  </span>
+                <span>SMS Notification &amp; Payout Phone</span>
+                <div style={{ display: "grid", gap: 8, justifyItems: "end" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <strong className="sh-mono">{user.phone}</strong>
+                    {identities ? (
+                      identities.phoneVerified ? (
+                        <span style={{ fontWeight: 800, color: "var(--color-primary)", fontSize: "0.8rem" }}>
+                          Verified
+                        </span>
+                      ) : (
+                        <span style={{ fontWeight: 800, color: "var(--color-error-text, #dc2626)", fontSize: "0.8rem" }}>
+                          Not verified
+                        </span>
+                      )
+                    ) : null}
+                  </div>
+
+                  {identities && !identities.phoneVerified && (
+                    <>
+                      <p
+                        id="payout-phone-hint"
+                        style={{
+                          margin: 0,
+                          maxWidth: 320,
+                          fontSize: "0.8rem",
+                          color: "var(--color-text-secondary)",
+                        }}
+                      >
+                        Withdrawals are paid to this number, so we have to
+                        confirm it is yours. Verify it before requesting a
+                        payout.
+                      </p>
+
+                      {phoneVerificationPhase === "idle" ||
+                      phoneVerificationPhase === "sending" ? (
+                        <button
+                          type="button"
+                          className="sh-btn sh-btn-secondary"
+                          disabled={phoneVerificationPhase === "sending"}
+                          onClick={() => void handleRequestPhoneVerification()}
+                        >
+                          {phoneVerificationPhase === "sending" ? (
+                            <>
+                              <RefreshCw size={14} className="animate-spin" />{" "}
+                              Sending...
+                            </>
+                          ) : (
+                            <>
+                              <Send size={14} /> Verify phone
+                            </>
+                          )}
+                        </button>
+                      ) : (
+                        <form
+                          onSubmit={(e) => void handleVerifyPhone(e)}
+                          style={{ display: "grid", gap: 8, justifyItems: "end" }}
+                        >
+                          <label
+                            htmlFor="payout-phone-code"
+                            style={{ fontSize: "0.8rem", fontWeight: 700 }}
+                          >
+                            Enter the 6-digit code sent to {user.phone}
+                          </label>
+                          <input
+                            id="payout-phone-code"
+                            className="sh-input"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            pattern="\d{6}"
+                            maxLength={6}
+                            required
+                            aria-describedby="payout-phone-hint"
+                            value={phoneVerificationCode}
+                            onChange={(e) =>
+                              setPhoneVerificationCode(
+                                e.target.value.replace(/\D/g, "").slice(0, 6),
+                              )
+                            }
+                            style={{
+                              width: 180,
+                              fontFamily: "var(--font-mono)",
+                              letterSpacing: "0.3em",
+                              fontSize: "1rem",
+                            }}
+                          />
+                          {phoneVerificationDevCode && (
+                            <p
+                              style={{
+                                margin: 0,
+                                fontSize: "0.75rem",
+                                color: "var(--color-text-secondary)",
+                              }}
+                            >
+                              Development mode: your code is{" "}
+                              <strong className="sh-mono">
+                                {phoneVerificationDevCode}
+                              </strong>
+                            </p>
+                          )}
+                          {phoneVerificationError && (
+                            <p
+                              role="alert"
+                              style={{
+                                margin: 0,
+                                maxWidth: 320,
+                                fontSize: "0.8rem",
+                                color: "var(--color-error-text, #dc2626)",
+                              }}
+                            >
+                              {phoneVerificationError}
+                            </p>
+                          )}
+                          <div style={{ display: "flex", gap: 8 }}>
+                            <button
+                              type="button"
+                              className="sh-btn sh-btn-secondary"
+                              onClick={() => {
+                                setPhoneVerificationPhase("idle");
+                                setPhoneVerificationCode("");
+                                setPhoneVerificationError(null);
+                              }}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              className="sh-btn sh-btn-primary"
+                              disabled={phoneVerificationPhase === "verifying"}
+                            >
+                              {phoneVerificationPhase === "verifying"
+                                ? "Verifying..."
+                                : "Verify code"}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
               <div className="sh-kv-row">

@@ -12,6 +12,7 @@ import {
   liftComplianceHold,
   FlagNotFoundError,
   FlagAlreadyResolvedError,
+  SelfReviewForbiddenError,
 } from "./tms.service.js";
 
 export const tmsRouter = Router();
@@ -27,6 +28,10 @@ function handleKnownErrors(
   }
   if (err instanceof FlagAlreadyResolvedError) {
     res.status(409).json({ error: "ALREADY_RESOLVED" });
+    return true;
+  }
+  if (err instanceof SelfReviewForbiddenError) {
+    res.status(403).json({ error: "SELF_REVIEW_FORBIDDEN" });
     return true;
   }
   return false;

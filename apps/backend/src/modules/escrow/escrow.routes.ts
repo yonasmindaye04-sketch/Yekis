@@ -21,6 +21,7 @@ import {
   ContractNotFullyExecutedError,
   InsufficientBalanceError,
   ActiveContractWithdrawalBlockedError,
+  WithdrawalComplianceHoldError,
   EscrowAdminHoldError,
   PhoneNotVerifiedError,
   PayoutRailUnavailableError,
@@ -111,6 +112,13 @@ function handleKnownErrors(
     });
     return true;
   }
+  if (err instanceof WithdrawalComplianceHoldError) {
+    res.status(409).json({
+      error: "ACCOUNT_COMPLIANCE_HOLD",
+      message: err.message,
+    });
+    return true;
+  }
   if (err instanceof EscrowAdminHoldError) {
     res.status(423).json({ error: "ESCROW_ADMIN_HOLD", message: err.message });
     return true;
@@ -173,6 +181,7 @@ function handleKnownErrors(
 escrowRouter.post(
   "/fund",
   requireAuth,
+  requireFreshAuth(300),
   async (req: AuthedRequest, res) => {
     const parsed = z
       .object({
@@ -207,6 +216,7 @@ escrowRouter.post(
 escrowRouter.post(
   "/fund-from-wallet",
   requireAuth,
+  requireFreshAuth(300),
   async (req: AuthedRequest, res) => {
     const parsed = z
       .object({ milestoneId: z.string().min(1) })
@@ -234,6 +244,7 @@ escrowRouter.post(
 escrowRouter.post(
   "/milestones/:milestoneId/submit",
   requireAuth,
+  requireFreshAuth(300),
   async (req: AuthedRequest, res) => {
     try {
       const milestone = await submitMilestone({
@@ -253,6 +264,7 @@ escrowRouter.post(
 escrowRouter.post(
   "/milestones/:milestoneId/accept",
   requireAuth,
+  requireFreshAuth(300),
   async (req: AuthedRequest, res) => {
     try {
       const milestone = await acceptMilestone({

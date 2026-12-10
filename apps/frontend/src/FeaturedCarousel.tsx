@@ -494,7 +494,7 @@ export const FeaturedCarousel = ({
                     <Star size={12} aria-hidden="true" />
                     {hasRating
                       ? Number(talent.ratingAverage).toFixed(1)
-                      : copy.statNew}
+                      : copy.statNoReviews}
                   </span>
                   {talent.totalJobsCompleted > 0 && (
                     <span className="ft-meta-item sh-tabular">
@@ -682,8 +682,8 @@ export const FeaturedCarousel = ({
               {/* Stat Strip */}
               <div className="ft-statstrip">
                 <div className="ft-stat-box">
-                  <b>{selectedTalent.ratingAverage ? Number(selectedTalent.ratingAverage).toFixed(1) : copy.statNew}</b>
-                  <span>{copy.statRating}</span>
+                  <b>{selectedTalent.ratingAverage ? Number(selectedTalent.ratingAverage).toFixed(1) : "—"}</b>
+                  <span>{selectedTalent.ratingAverage ? copy.statRating : copy.statNoReviews}</span>
                 </div>
                 <div className="ft-stat-box">
                   <b>{selectedTalent.totalJobsCompleted || 0}</b>

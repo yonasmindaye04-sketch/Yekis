@@ -177,7 +177,14 @@ const PRODUCTION_CSP = [
   // host must use; it names the trusted embedders so the Mini App keeps
   // working while every other origin stays blocked.
   `frame-ancestors ${FRAME_ANCESTORS}`,
-  "script-src 'self' 'unsafe-inline' https://telegram.org https://www.googletagmanager.com https://*.gstatic.com https://*.google.com",
+  // No `'unsafe-inline'` for scripts. The built `index.html` contains only
+  // external module scripts (Vite emits `src="/assets/..."`), and every
+  // third-party integration is loaded by src as well (Telegram's SDK is a
+  // static tag; Google Analytics injects a `<script src=…>` and gtag.js itself
+  // is external). Allowing inline script would neuter the policy's main job:
+  // turning any HTML-injection bug into script execution. `style-src` still
+  // allows inline because React/Google Identity use inline `style` attributes.
+  "script-src 'self' https://telegram.org https://www.googletagmanager.com https://*.gstatic.com https://*.google.com",
   // Google Identity Services loads the button's own stylesheet from
   // `https://accounts.google.com/gsi/style`. Without this entry the browser
   // blocks it ("Loading the stylesheet 'https://accounts.google.com/gsi/style'

@@ -498,6 +498,59 @@ export async function sendPasswordResetEmail(
 }
 
 /**
+ * 1b. Security notice sent to the OLD address when the account address changes.
+ *
+ * Changing the recovery address is the first step of a takeover: whoever holds
+ * the session can point password reset at their own inbox. Requiring a recent
+ * session plus a code to the NEW address closes the main hole; telling the OLD
+ * address is how the real owner finds out and can act. It is fire-and-forget —
+ * a delivery failure must never undo a change the member already proved — so it
+ * returns the send result instead of throwing.
+ */
+export async function sendEmailAddressChangedNoticeEmail(options: {
+  email: string;
+  newEmail: string;
+  name?: string;
+}) {
+  const userName = options.name ? escapeHtml(options.name) : "Yekis Member";
+  const newEmail = escapeHtml(options.newEmail);
+
+  const bodyContent = `
+    <h2 style="margin: 0 0 14px; font-size: 20px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em;">Your sign-in email was changed</h2>
+    <p style="margin: 0 0 12px; font-size: 15px; line-height: 1.5; color: #334155;">Hello ${userName},</p>
+    <p style="margin: 0 0 20px; font-size: 15px; line-height: 1.5; color: #475569;">
+      The email address on your Yekis account was changed to
+      <strong>${newEmail}</strong>. This address is no longer the recovery
+      address for the account.
+    </p>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #fef2f2; border-left: 4px solid #dc2626; border-radius: 4px; padding: 12px 14px; margin-top: 12px;">
+      <tr>
+        <td style="font-size: 13px; line-height: 1.5; color: #991b1b;">
+          <strong>If you did not make this change</strong>, sign in immediately
+          and review Settings → Security, then change your password. Contact
+          support if you can no longer sign in.
+        </td>
+      </tr>
+    </table>
+  `;
+
+  const html = wrapCorporateEmail({
+    title: "Your Yekis sign-in email changed",
+    preheader: "The email address on your account was changed.",
+    categoryBadge: "Account Security",
+    bodyContent,
+  });
+
+  return sendEmail({
+    to: options.email,
+    subject: "Your Yekis sign-in email was changed",
+    html,
+    text: `Your Yekis sign-in email was changed\n\nHello ${userName},\n\nThe email address on your account was changed to ${options.newEmail}. This address is no longer the recovery address.\n\nIf you did not make this change, sign in immediately and review Settings -> Security, then change your password.`,
+  });
+}
+
+/**
  * 2. Milestone Escrow Invoice & Order Receipt Email
  */
 export async function sendInvoiceReceiptEmail(options: InvoiceEmailOptions) {

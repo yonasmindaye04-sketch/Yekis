@@ -212,6 +212,7 @@ const upload = multer({
 jobsRouter.post(
   "/:jobId/proposals/upload",
   requireAuth,
+  requireKycVerified("TIER_1"),
   upload.single("file"),
   async (req: AuthedRequest, res) => {
     try {
@@ -222,10 +223,28 @@ jobsRouter.post(
       const jobId = req.params.jobId as string;
       const job = await prisma.job.findUnique({
         where: { id: jobId },
-        select: { id: true, status: true },
+        select: { id: true, status: true, clientId: true },
       });
       if (!job || job.status !== "OPEN") {
         return res.status(404).json({ error: "JOB_NOT_FOUND" });
+      }
+
+      // The upload endpoint used to accept a file from any authenticated
+      // account — a client, a guest, a member who could never submit a
+      // proposal — and write it into the proposal prefix. That is storage
+      // abuse and lets an unverified account park bytes on the platform.
+      // Only a freelancer who could actually bid is allowed, and the job's
+      // own client cannot bid on it.
+      const role = await currentUserRole(req.user!.id);
+      if (role !== "FREELANCER" && role !== "BOTH") {
+        return res
+          .status(403)
+          .json({ error: "FORBIDDEN", message: "Only freelancer accounts can attach proposal files." });
+      }
+      if (job.clientId === req.user!.id) {
+        return res
+          .status(403)
+          .json({ error: "FORBIDDEN", message: "You cannot bid on your own job posting." });
       }
 
       // Only the file types the proposal form offers are accepted, and the

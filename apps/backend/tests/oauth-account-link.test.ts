@@ -87,6 +87,7 @@ function googleProfile(email: string, providerId: string): OAuthProfile {
     provider: "GOOGLE",
     providerId,
     email: email.trim().toLowerCase(),
+    emailVerified: true,
     name: "Test Member",
   };
 }

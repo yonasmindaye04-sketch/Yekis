@@ -46,6 +46,29 @@ import type { Escrow } from "../opsTypes";
 import { useOpsUi } from "../opsUiContext";
 import { toCsv, downloadCsv, dateOnly } from "../opsExport";
 
+/**
+ * How an escrow was funded, stated exactly. A milestone funded from the
+ * client's wallet has no provider rail, and one still awaiting funds has
+ * neither — both used to render the literal string "WALLET", which read as a
+ * recorded Telebirr/CBE-style rail. "Not funded" is the honest answer.
+ * (The console models the backend's PAYMENT_PENDING as `state: "PENDING"`.)
+ */
+export function railLabel(e: Pick<Escrow, "rail" | "fundedFromWallet" | "state">): string {
+  if (e.rail) return e.rail;
+  if (e.fundedFromWallet) return "Client wallet";
+  if (e.state === "PENDING") return "Not funded";
+  return "No rail on record";
+}
+
+/** Readiness check copy for the inbound-funding leg of the escrow. */
+export function fundingCheckLabel(
+  e: Pick<Escrow, "rail" | "txId" | "hasPaymentTx" | "fundedFromWallet">,
+): string {
+  if (e.hasPaymentTx || e.txId) return "Inbound Rail TX Recorded";
+  if (e.fundedFromWallet) return "Funded From Client Wallet";
+  return "No Linked Payment TX";
+}
+
 const ESCROW_REASON_TEMPLATES = [
   "Deliverable verified against milestone acceptance criteria; releasing full escrow to freelancer.",
   "Administrative hold placed pending dispute mediation and deliverable source-code audit.",
@@ -190,7 +213,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
           url: sel.deliverableUrl ?? undefined,
           name: `${sel.title} (${sel.id})`,
           doc: `${sel.job} · Freelancer: ${sel.fl}`,
-          tin: `Escrow Amount: ${fmt(sel.amt)} · Rail: ${sel.rail}`,
+          tin: `Escrow Amount: ${fmt(sel.amt)} · Rail: ${railLabel(sel)}`,
           contractId: sel.contractId ?? sel.id,
           status: sel.held ? "ADMIN_HOLD" : sel.state,
           createdAt: dt(sel.created),
@@ -198,7 +221,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
             { label: "Contract", value: sel.job },
             { label: "Milestone", value: sel.title },
             { label: "Freelancer", value: sel.fl },
-            { label: "Funding Rail", value: sel.rail },
+            { label: "Funding Rail", value: railLabel(sel) },
             { label: "Escrow Custody Amount", value: fmt(sel.amt) },
             { label: "Current State", value: (sel.held ? "ADMIN_HOLD" : sel.state).replace(/_/g, " ") },
           ],
@@ -237,7 +260,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                     e.title,
                     e.fl,
                     e.amt,
-                    e.rail,
+                    railLabel(e),
                     e.state,
                     e.held ? "YES" : "NO",
                     dateOnly(e.created),
@@ -352,7 +375,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                       {fmt(e.amt)}
                     </span>
                     <span>·</span>
-                    <span>{e.rail}</span>
+                    <span>{railLabel(e)}</span>
                   </div>
                 </button>
               );
@@ -375,7 +398,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <Pill s={sel.held ? "ADMIN_HOLD" : sel.state} />
                     <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--ops-text-2)" }}>
-                      {sel.rail}
+                      {railLabel(sel)}
                     </span>
                     <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
                       {sel.id}
@@ -393,7 +416,9 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                   </h3>
                   <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
                     Contract: <b>{sel.job}</b>
-                    {sel.contractId ? ` (${sel.contractId})` : ""} · Funded {dt(sel.created)}
+                    {sel.contractId ? ` (${sel.contractId})` : ""} ·{" "}
+                    {sel.fundedAt ? `Funded ${dt(sel.fundedAt)}` : "Not funded yet"} · Opened{" "}
+                    {dt(sel.created)}
                   </div>
                 </div>
 
@@ -451,7 +476,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                 </div>
                 <div className="info-cell">
                   <div className="k">Inbound Funding Rail</div>
-                  <div className="v">{sel.rail}</div>
+                  <div className="v">{railLabel(sel)}</div>
                 </div>
                 <div className="info-cell">
                   <div className="k">Funding TX Reference</div>
@@ -463,9 +488,10 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                 Escrow Custody &amp; Release Readiness Checks
               </div>
               <div className="checks-row">
-                <span className={`check ${sel.hasPaymentTx || sel.txId ? "pass" : "warn"}`}>
-                  <ShieldCheck size={13} />{" "}
-                  {sel.hasPaymentTx || sel.txId ? "Inbound Rail TX Recorded" : "No Linked Payment TX"}
+                <span
+                  className={`check ${sel.hasPaymentTx || sel.txId || sel.fundedFromWallet ? "pass" : "warn"}`}
+                >
+                  <ShieldCheck size={13} /> {fundingCheckLabel(sel)}
                 </span>
                 <span className={`check ${sel.held ? "warn" : "pass"}`}>
                   {sel.held ? <TriangleAlert size={13} /> : <CheckCircle2 size={13} />}

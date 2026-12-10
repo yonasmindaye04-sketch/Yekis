@@ -88,6 +88,7 @@ import {
   loadAvatarOverride,
 } from "./components/YekisAvatar";
 import { ProfileCompletionDialog } from "./components/ProfileCompletionDialog";
+import { ReauthGate } from "./components/ReauthGate";
 import { useLocation, useNavigate } from "./router/HashRouter";
 import { FAQPage } from "./FAQPage";
 import { FeesPage } from "./FeesPage";
@@ -619,6 +620,12 @@ export function FullPlatformApp() {
   return (
     <ShadcnLayoutProvider>
       <FullPlatformAppInner />
+      {/* The member app's answer to `401 REAUTH_REQUIRED` from the step-up
+          routes (funding, releasing, disputes, account type, Telegram link).
+          It sits above the shell so it stays armed across every view, and it
+          renders its own native <dialog>, so it costs nothing until the server
+          actually asks for a fresh password. */}
+      <ReauthGate />
     </ShadcnLayoutProvider>
   );
 }

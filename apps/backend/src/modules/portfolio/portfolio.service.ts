@@ -10,9 +10,61 @@ import type {
 const MAX_ITEMS_PER_USER = 20;
 
 // === MAIN FUNCTIONS ===
-export async function listPortfolioItems(userId: string) {
+export class PortfolioAccessError extends Error {}
+
+/**
+ * Lists a member's active portfolio, enforcing the same visibility rules as
+ * their profile.
+ *
+ * The route used to be unauthenticated and returned every item for any user
+ * id, so a `PRIVATE` profile's portfolio — project names, descriptions, and
+ * links to live work — was readable by anyone who knew the id, even though
+ * `GET /profiles/:id` correctly denied the profile itself. Portfolio is part
+ * of the profile's public surface, so it follows the profile.
+ *
+ * `PROPOSERS` means "members who have a contract with me": anonymous viewers
+ * and unrelated members get an empty list rather than the items.
+ */
+export async function listPortfolioItems(params: {
+  targetUserId: string;
+  viewerId?: string;
+}) {
+  const target = await prisma.user.findUnique({
+    where: { id: params.targetUserId },
+    select: { id: true, profileVisibility: true },
+  });
+  if (!target) return [];
+
+  const isOwner = params.viewerId === target.id;
+  let viewerIsStaff = false;
+  if (params.viewerId && !isOwner) {
+    const viewer = await prisma.user.findUnique({
+      where: { id: params.viewerId },
+      select: { staffRole: true },
+    });
+    viewerIsStaff = Boolean(viewer?.staffRole);
+  }
+
+  if (target.profileVisibility === "PRIVATE" && !isOwner && !viewerIsStaff) {
+    throw new PortfolioAccessError("This profile is private.");
+  }
+
+  if (target.profileVisibility === "PROPOSERS" && !isOwner && !viewerIsStaff) {
+    if (!params.viewerId) return [];
+    const hasContract = await prisma.contract.findFirst({
+      where: {
+        OR: [
+          { clientId: params.viewerId, freelancerId: target.id },
+          { clientId: target.id, freelancerId: params.viewerId },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!hasContract) return [];
+  }
+
   return prisma.portfolioItem.findMany({
-    where: { userId, isActive: true },
+    where: { userId: target.id, isActive: true },
     orderBy: { displayOrder: "asc" },
   });
 }

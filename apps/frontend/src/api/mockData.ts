@@ -1680,7 +1680,16 @@ class MockStore {
     },
   ];
 
-  reviews = [
+  reviews: Array<{
+    id: string;
+    rating: number;
+    comment: string;
+    createdAt: string;
+    reviewer: { displayName: string } | null;
+    /** Set for contract reviews (POST /reviews/contracts/:id/review). */
+    contractId?: string;
+    authorId?: string;
+  }> = [
     {
       id: "rev-1",
       rating: 5,
@@ -1831,11 +1840,28 @@ class MockStore {
           freelancerId = uid;
         }
       }
+      const milestones = this.milestones.filter((m) => m.contractId === c.id);
+      const contractReviews = this.reviews.filter(
+        (review) => review.contractId === c.id,
+      );
+      const mine = contractReviews.find((review) => review.authorId === uid);
+      const theirs = contractReviews.find((review) => review.authorId !== uid);
       return {
         ...c,
         clientId,
         freelancerId,
-        milestones: this.milestones.filter((m) => m.contractId === c.id),
+        milestones,
+        // Mirrors the server projection: own review always, counterparty's
+        // after the reveal. The demo never holds a blind pair, so a submitted
+        // review is shown back immediately as the counter-review.
+        reviewEligible: milestones.some((m) => m.escrowState === "RELEASED"),
+        myReview: mine
+          ? { id: mine.id, rating: mine.rating, comment: mine.comment, createdAt: mine.createdAt }
+          : null,
+        counterpartyReview: theirs
+          ? { id: theirs.id, rating: theirs.rating, comment: theirs.comment, createdAt: theirs.createdAt }
+          : null,
+        counterpartyReviewPending: false,
       };
     });
   }
@@ -2688,8 +2714,13 @@ class MockStore {
     }
     if (cleanPath.startsWith("/reviews/")) {
       if (method === "POST") {
+        // POST /reviews/contracts/:contractId/review — keep the review on the
+        // contract so the demo contract cards show it after a refetch.
+        const contractId = cleanPath.split("/")[2] ?? "";
         const added = {
           id: `rev-${Date.now()}`,
+          contractId,
+          authorId: this.getCurrentUser().id,
           rating: Number(parsedBody?.rating || 5),
           comment: String(parsedBody?.comment || "Great collaboration and timely delivery."),
           createdAt: new Date().toISOString(),
@@ -4336,6 +4367,7 @@ class MockStore {
       return {
         financial: {
           transactionVolumeMinor: 642800000,
+          approvedWalletTopUpsMinor: 187450000,
           releasedFundsMinor: 412000000,
           refundedFundsMinor: 14500000,
           payoutsMinor: 370800000,

@@ -17,6 +17,10 @@ apps/backend/src/**/*.js.map
 # User-uploaded runtime data (chat attachments, evidence files). Never commit.
 apps/backend/uploads/
 
+# Objects written by the local s3rver development store (`pnpm --filter backend
+# s3:dev`). Throwaway receipts and KYC documents from a dev machine.
+.s3-dev/
+
 backups/
 *.dump
 

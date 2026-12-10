@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { env } from "../config/env.js";
 import { logger } from "./logger.js";
 import { sanitiseAttachmentFileName } from "./attachmentFileNames.js";
+import { isChatAttachmentKey } from "./chatAttachmentKey.js";
 
 export const objectStoreClient = new S3Client({
   endpoint: env.OBJECT_STORE_ENDPOINT,
@@ -297,6 +298,13 @@ export async function uploadChatAttachment(params: {
 }
 
 export async function getChatAttachmentStream(storageKey: string) {
+  // Refuse anything that is not a key this platform produced. This runs before
+  // the bucket call and before the local-disk fallback, so a crafted key can
+  // never be resolved against the filesystem.
+  if (!isChatAttachmentKey(storageKey)) {
+    throw new Error("Invalid chat attachment key");
+  }
+
   try {
     const command = new GetObjectCommand({
       Bucket: env.OBJECT_STORE_BUCKET,
@@ -309,12 +317,23 @@ export async function getChatAttachmentStream(storageKey: string) {
       contentLength: response.ContentLength,
     };
   } catch (err) {
-    // Try local backup
+    // Try local backup.
     try {
       const fs = await import("node:fs");
       const path = await import("node:path");
-      const localFile = path.resolve(process.cwd(), "uploads", ...storageKey.split("/"));
-      if (fs.existsSync(localFile)) {
+      const uploadsRoot = path.resolve(process.cwd(), "uploads", "chat-attachments");
+      // `storageKey` is validated above, so this can only name a file inside
+      // uploads/chat-attachments. The containment check is kept as a second
+      // line of defence in case the key format ever widens.
+      const localFile = path.resolve(
+        uploadsRoot,
+        ...storageKey.split("/").slice(1),
+      );
+      if (
+        localFile !== uploadsRoot &&
+        localFile.startsWith(uploadsRoot + path.sep) &&
+        fs.existsSync(localFile)
+      ) {
         const stat = fs.statSync(localFile);
         return {
           stream: fs.createReadStream(localFile),

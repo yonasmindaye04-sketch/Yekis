@@ -171,6 +171,46 @@ export function requireFreshAuth(maxAgeSec = 300) {
     return next();
   };
 }
+
+/**
+ * Freshness WITHOUT the strong-factor requirement.
+ *
+ * `requireFreshAuth` answers "did the account holder just prove a STRONG
+ * factor?" — the gate for money movement. A passwordless account (Telegram or
+ * OAuth only) owns no strong factor at all, so that gate is a permanent
+ * deadlock for it: it can never set a password, attach an email, or unlink a
+ * provider, which is what leaves the account trapped in the weakest possible
+ * state.
+ *
+ * This gate answers the narrower question such an action actually needs: "is
+ * the person holding this session the one who just signed in?" — `auth_time`
+ * within `maxAgeSec`. The action itself still has to prove something the
+ * attacker does not have (a one-time code sent to the new address, or the
+ * provider credential that created the session), so this is not a weakening of
+ * the money gate; `requireFreshAuth` remains the only gate on money and on
+ * destructive credential changes.
+ *
+ * Mount AFTER requireAuth.
+ */
+export function requireRecentAuth(maxAgeSec = 300) {
+  return (req: AuthedRequest, res: Response, next: NextFunction) => {
+    const auth = req.auth;
+    if (!auth) {
+      return res
+        .status(401)
+        .json({ error: AUTH_ERROR_CODES.REAUTH_REQUIRED, code: AUTH_ERROR_CODES.REAUTH_REQUIRED });
+    }
+
+    const age = Math.floor(Date.now() / 1000) - (auth.auth_time ?? 0);
+    if (age > maxAgeSec) {
+      return res
+        .status(401)
+        .json({ error: AUTH_ERROR_CODES.REAUTH_REQUIRED, code: AUTH_ERROR_CODES.REAUTH_REQUIRED });
+    }
+
+    return next();
+  };
+}
 export async function requireAuth(
   req: AuthedRequest,
   res: Response,

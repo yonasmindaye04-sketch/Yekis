@@ -256,7 +256,8 @@ export default function Reports() {
                   toCsv(
                     ["Metric", "Value", "Notes"],
                     [
-                      ["Total Payment Volume", etb(fin.vol), `${bucketMonths} monthly buckets`],
+                      ["Provider Escrow Payment Volume", etb(fin.vol), `${bucketMonths} monthly buckets`],
+                      ["Approved Client Wallet Top-Ups", etb(fin.walletTopUps ?? 0), "Approved wallet deposits; shown separately from provider-funded escrow"],
                       ["Escrow Released", etb(fin.released), "Completed milestones settled to freelancers"],
                       ["Escrow Refunded", etb(fin.refunded), "Disputes & cancellations returned to clients"],
                       ["Confirmed Payouts", etb(fin.payouts), "Telebirr / CBE / M-Pesa disbursements"],
@@ -287,7 +288,8 @@ export default function Reports() {
 
       <SecTitle icon={CreditCard}>Financial Totals (All-Time Verified)</SecTitle>
       <div className="grid g3" style={{ marginBottom: 18 }}>
-        <Kv k="Settled Payment Volume" v={fmt(fin.vol)} title="Inspect inbound payments" onClick={() => ui.navigate("payments")} />
+        <Kv k="Provider Escrow Payment Volume" v={fmt(fin.vol)} title="Inspect inbound payments" onClick={() => ui.navigate("payments")} />
+        <Kv k="Approved Client Wallet Top-Ups" v={fmt(fin.walletTopUps ?? 0)} title="Review approved client wallet top-ups" onClick={() => ui.navigate("receipts")} />
         <Kv k="Escrow Released" v={fmt(fin.released)} title="Open escrow oversight" onClick={() => ui.navigate("escrow")} />
         <Kv k="Confirmed Payouts" v={fmt(fin.payouts)} title="Open payouts workbench" onClick={() => ui.navigate("payouts")} />
         <Kv k="Platform fees (4000)" v={fmt(fin.fees)} title="Inspect GL 4000 in ledger" onClick={() => ui.navigate("ledger")} />
@@ -308,7 +310,7 @@ export default function Reports() {
           <div className="ch-head">
             <div>
               <h2 className="ch-title">Monthly Payment Volume</h2>
-              <div className="ch-sub">Settled inbound payments across the trailing {bucketMonths} months</div>
+              <div className="ch-sub">Settled provider escrow payments across the trailing {bucketMonths} months</div>
             </div>
           </div>
           {hasMonthlyVolume ? (

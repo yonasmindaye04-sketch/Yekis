@@ -9,6 +9,11 @@ import { clearChatReminder } from "./chatReminder.service.js";
 import { supportSla } from "../sla/sla.service.js";
 import { logger } from "../../lib/logger.js";
 import {
+  canonicalChatAttachmentUrl,
+  chatAttachmentUrl,
+  isChatAttachmentKey,
+} from "../../lib/chatAttachmentKey.js";
+import {
   generateDealTerms,
   generateSuggestedReplies,
   generateThreadDigest,
@@ -39,9 +44,12 @@ async function tryAssistant<T>(
 }
 
 const STAFF_SELECT = { id: true, email: true, staffRole: true, role: true };
+// Deliberately no `email`. This card is returned to the other party in a
+// conversation and to anyone who starts a direct thread; a signed-in member
+// needs a display name and an avatar, not the counterparty's login identifier.
+// Staff responses that legitimately need an email add it explicitly.
 const USER_CARD_SELECT = {
   id: true,
-  email: true,
   role: true,
   displayName: true,
   firstName: true,
@@ -286,25 +294,16 @@ export async function createDirectConversation(params: {
 }) {
   const query = params.recipientId.trim();
 
-  // Normalize Ethiopian phone number format if applicable
-  const normalizedPhone = query.startsWith("0")
-    ? `+251${query.slice(1)}`
-    : query.startsWith("251")
-    ? `+${query}`
-    : query;
-
-  // Find recipient by id, email (case-insensitive), phone, or ucid
+  // Find recipient by id only.
+  //
+  // This used to accept email, phone and ucid as well. Each of those is an
+  // enumeration oracle: a signed-in member could submit addresses or numbers
+  // and learn which ones have accounts, and phone numbers are PII the platform
+  // must not confirm to a stranger. A user id is already the identifier the
+  // UI hands out when it opens a profile or a contract counterparty, so it is
+  // the only thing this endpoint needs.
   const recipient = await prisma.user.findFirst({
-    where: {
-      OR: [
-        { id: query },
-        { email: { equals: query, mode: "insensitive" } },
-        { phone: query },
-        { phone: normalizedPhone },
-        { ucid: query },
-      ],
-      isGuestContact: false,
-    },
+    where: { id: query, isGuestContact: false },
     select: USER_CARD_SELECT,
   });
 
@@ -490,7 +489,12 @@ export async function authorizeAttachmentAccess(params: {
   storageKey: string;
   userId: string;
 }): Promise<string | null> {
-  const url = `/api/v1/chat/attachments/${encodeURIComponent(params.storageKey)}`;
+  // Only keys this platform produced may be resolved. Without this the lookup
+  // below would happily match a message whose `attachmentUrl` was crafted to
+  // name an arbitrary file, and the serving route would read it from disk.
+  if (!isChatAttachmentKey(params.storageKey)) return null;
+
+  const url = chatAttachmentUrl(params.storageKey);
 
   const message = await prisma.chatMessage.findFirst({
     where: { attachmentUrl: url },
@@ -517,14 +521,13 @@ export async function listMessages(params: {
     include: {
       sender: {
         select: {
-          id: true,
-          email: true,
-          role: true,
+          ...USER_CARD_SELECT,
           staffRole: true,
-          displayName: true,
-          firstName: true,
-          lastName: true,
-          avatarUrl: true,
+          // Staff need the member's address to resolve a ticket (and the
+          // support console renders it). A member talking to another member
+          // does not: it is their login identifier, not a contact detail the
+          // counterparty is entitled to.
+          ...(isStaff ? { email: true } : {}),
         },
       },
     },
@@ -544,6 +547,20 @@ export async function sendMessage(params: {
     throw new InvalidMessageError(
       "Message must be between 1 and 5,000 characters.",
     );
+
+  // A client-supplied attachment reference is untrusted. Normalise it against
+  // the one URL shape the upload endpoint produces before it is persisted; the
+  // serving route re-checks the key as well, so a traversal payload cannot be
+  // stored by this path or any other.
+  let attachmentUrl: string | undefined;
+  if (params.attachmentUrl) {
+    const canonical = canonicalChatAttachmentUrl(params.attachmentUrl);
+    if (!canonical) {
+      throw new InvalidMessageError("Invalid attachment reference.");
+    }
+    attachmentUrl = canonical;
+  }
+
   const { conversation, isStaff } = await getConversationAccess(
     params.conversationId,
     params.userId,
@@ -590,8 +607,8 @@ export async function sendMessage(params: {
         conversationId: conversation.id,
         senderId: params.userId,
         body,
-        ...(params.attachmentUrl
-          ? { attachmentUrl: params.attachmentUrl }
+        ...(attachmentUrl
+          ? { attachmentUrl }
           : {}),
         origin,
       },

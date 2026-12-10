@@ -285,33 +285,27 @@ describe("LOCK (source text) — the wallet debit is guarded", () => {
   });
 });
 
-describe("LOCK (source text) — OAuth cannot claim a password account", () => {
-  it("the password-account guard is not nested inside the emailVerified branch", () => {
-    // Anchored on the guard's own log message, NOT on isPasswordOwnedAccount,
-    // whose first occurrence in the file is the helper's declaration rather
-    // than the call site. An earlier version of this test compared two
-    // character offsets and passed/failed for reasons unrelated to the bug.
-    //
-    // The message was reworded on 2026-11-26 when the guard's scope changed:
-    // it now refuses an *unverified* password-owned account and lets a
-    // Google-verified address sign in to a verified password account
-    // (see docs/CHANGELOG.md -> "Verified-Email Google Auto-Linking"). The
-    // structural invariants this test locks are unchanged by that decision,
-    // and the two added below lock the new escape hatch shut.
+describe("LOCK (source text) — OAuth cannot claim an account it did not earn", () => {
+  it("the merge guard runs before any provider id is written", () => {
+    // The merge-by-address path lives in its own helper so the concurrent
+    // first-login retry and the ordinary path cannot drift apart. The guard
+    // must run inside that helper, before the write that binds the provider id
+    // to the account: a guard after the write protects nothing.
+    const mergeAt = OAUTH_SRC.indexOf(
+      "async function mergeIntoExistingAccount",
+    );
     const guardAt = OAUTH_SRC.indexOf(
       "Refusing OAuth merge into an unverified password-owned account",
     );
-    const unverifiedBranch = OAUTH_SRC.indexOf(
-      "if (user && !user.emailVerified) {",
+    const bindAt = OAUTH_SRC.indexOf(
+      "data: { [providerField]: profile.providerId }",
     );
-    expect(guardAt, "guard log message not found").toBeGreaterThan(-1);
-    expect(unverifiedBranch, "emailVerified branch not found").toBeGreaterThan(-1);
+    expect(mergeAt, "merge helper not found").toBeGreaterThan(-1);
+    expect(guardAt, "guard log message not found").toBeGreaterThan(mergeAt);
+    expect(bindAt, "provider binding not found").toBeGreaterThan(guardAt);
 
-    // The guard must run BEFORE the branch that used to contain it.
-    expect(guardAt).toBeLessThan(unverifiedBranch);
-
-    // And there must be exactly one occurrence of the guard, so a future edit
-    // cannot reintroduce a second, narrower one.
+    // Exactly one occurrence, so a future edit cannot reintroduce a second,
+    // narrower guard elsewhere.
     expect(
       OAUTH_SRC.split(
         "Refusing OAuth merge into an unverified password-owned account",
@@ -320,21 +314,20 @@ describe("LOCK (source text) — OAuth cannot claim a password account", () => {
   });
 
   it("the only way past the guard needs BOTH sides to have verified the address", () => {
-    // The guard refuses a password-owned account unless the Yekis account's
-    // own address is verified AND the provider cryptographically verified the
-    // same address. Whitespace-tolerant so a reformat cannot break it, and
-    // written as a conjunction so a future edit that widens it to `||` — which
-    // would let a single proof of the address open the account — fails here.
+    // A password-owned account is refused unless the Yekis account's own
+    // address is verified AND the provider verified the same address. Written
+    // as a conjunction so a future edit that widens it to `||` — which would
+    // let a single proof of the address open the account — fails here.
     expect(OAUTH_SRC).toMatch(
-      /!\(\s*user\.emailVerified\s*&&\s*providerVerifiedEmail\s*\)/,
+      /isPasswordOwnedAccount\(user\)\s*&&\s*!\s*\(\s*user\.emailVerified\s*&&\s*profile\.emailVerified\s*\)/,
     );
 
-    // And the provider half of that proof is Google only: Google is the one
-    // provider whose credential verification refuses an unverified mailbox
-    // (`payload.email_verified !== true` throws in verifyGoogleIdToken).
-    // Apple and Facebook must stay on the refusal path.
+    // And no existing account may be reached on a provider assertion that the
+    // provider itself has not verified. This is the check that makes the Apple
+    // `email_verified` claim matter: before it, Apple's unverified address was
+    // treated exactly like Google's verified one.
     expect(OAUTH_SRC).toMatch(
-      /providerVerifiedEmail\s*=\s*profile\.provider\s*===\s*"GOOGLE"/,
+      /if \(!profile\.emailVerified\) \{[\s\S]{0,400}?throw new OAuthVerificationError/,
     );
   });
 });

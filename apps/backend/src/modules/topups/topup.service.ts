@@ -22,6 +22,130 @@ import type { PaymentProviderClient } from "../escrow/providers/paymentProvider.
 // === MAIN FUNCTIONS ===
 export class TopUpNotFoundError extends Error {}
 export class TopUpAlreadyResolvedError extends Error {}
+/**
+ * Raised when the staff member trying to clear or dismiss a top-up flag is the
+ * one who raised it. Two-person review is the point of the flag: a single
+ * officer deciding their own suspicion was unfounded turns the TMS queue into
+ * a formality, and the audit trail cannot tell the difference afterwards.
+ */
+export class SelfReviewForbiddenError extends Error {
+  constructor() {
+    super("The staff member who raised this flag cannot clear it.");
+  }
+}
+
+/** No open WALLET_MISMATCH flag is waiting on this top-up. */
+export class NoOpenMismatchFlagError extends Error {}
+
+/** The staff resolution request does not match the top-up's state. */
+export class TopUpStateConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+  }
+}
+
+export class TopUpDuplicateReferenceError extends Error {
+  constructor(referenceNumber: string) {
+    super(
+      `Reference ${referenceNumber} is already attached to a top-up that is awaiting review or was approved. Open Wallet -> Recent top-ups to check its status; attach the receipt there instead of creating a second request.`,
+    );
+  }
+}
+
+/**
+ * A REJECTED reference is deliberately reusable: a receipt can be rejected for
+ * a bad photograph while the transfer itself was real, and that user must be
+ * able to resubmit with a better image and the same provider reference.
+ */
+
+/**
+ * A provider reference identifies one real transfer. Admitting the same one
+ * twice creates two independently approvable rows, so two staff clicks can
+ * credit one bank transfer twice. The comparison trims and lowercases because
+ * users retype the reference from a receipt: "ft-123" and " FT-123 " are the
+ * same money.
+ *
+ * The lookup is platform-wide, not per account. Scoping it to the submitter
+ * would let two accounts each hold a row backed by the same deposit — the exact
+ * double credit this guard exists to prevent, only spread across two people.
+ * The rows come back with their owner so that a cross-account claim can be
+ * escalated to compliance instead of looking like a forgetful client.
+ *
+ * Raw SQL rather than the Prisma filter: `btrim` has to run on the column, not
+ * only on the incoming value, so a row written before this guard existed with
+ * trailing whitespace is still matched.
+ */
+async function findActiveTopUpByReference(
+  db: Pick<typeof prisma, "$queryRaw">,
+  params: { referenceNumber: string; exceptTopUpId?: string },
+) {
+  const rows = await db.$queryRaw<Array<{ id: string; userId: string }>>`
+    SELECT id, "userId" FROM "WalletTopUp"
+    WHERE lower(btrim("referenceNumber")) = lower(btrim(${params.referenceNumber}))
+      AND status::text IN ('PENDING', 'CHECKOUT_PENDING', 'APPROVED', 'FLAGGED')
+    LIMIT 3
+  `;
+  return rows.find((row) => row.id !== params.exceptTopUpId) ?? null;
+}
+
+/**
+ * Throws when the reference is already attached to a live top-up.
+ *
+ * Takes also the submitter's id only to decide whether the conflict is worth a
+ * compliance alert — the refusal itself is identical either way, so a stranger
+ * learns nothing beyond "this reference is in use".
+ */
+async function assertReferenceIsUnused(
+  db: Pick<typeof prisma, "$queryRaw">,
+  params: { userId: string; referenceNumber: string; exceptTopUpId?: string; alertOnForeignClaim?: boolean },
+) {
+  const conflict = await findActiveTopUpByReference(db, params);
+  if (!conflict) return;
+  if (params.alertOnForeignClaim && conflict.userId !== params.userId) {
+    // Two accounts presenting one deposit is a compliance signal, not a typo.
+    // Only raised from the pre-check, never from inside a transaction.
+    await notifyStaffOfEvent({
+      eventType: "topup-reference-preauthored",
+      message: `Reference ${params.referenceNumber} was submitted by a second account while already pending on another client.`,
+      metadata: { topUpId: conflict.id, targetUserId: params.userId },
+    });
+  }
+  throw new TopUpDuplicateReferenceError(params.referenceNumber);
+}
+
+/**
+ * Serialises submissions that carry the same reference for the same user.
+ * The pre-check and the insert are separate statements; without this lock two
+ * concurrent POSTs both see "no duplicate" and both insert.
+ */
+async function lockReference(
+  tx: Pick<typeof prisma, "$executeRaw">,
+  referenceNumber: string,
+) {
+  const key = `topup-ref:${referenceNumber.toLowerCase()}`;
+  // $executeRaw, not $queryRaw: pg_advisory_xact_lock returns void, which
+  // Prisma cannot deserialize as a column.
+  await tx.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtext(${key}), hashtext('wallet-topup'))
+  `;
+}
+
+/**
+ * The database's own answer to "is this reference taken?".
+ *
+ * `assertReferenceIsUnused` is a SELECT-then-INSERT check under an advisory
+ * lock, and the lock only serialises callers of THIS code path. The partial
+ * unique index (`WalletTopUp_live_reference_unique`) is what makes the rule
+ * true for every writer, so its violation is translated back into the same
+ * error the caller already knows how to explain to the user.
+ */
+function isLiveReferenceViolation(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const candidate = err as { code?: unknown; meta?: { target?: unknown } };
+  if (candidate.code !== "P2002") return false;
+  const target = String(candidate.meta?.target ?? "");
+  return target.includes("referenceNumber") || target.includes("WalletTopUp_live_reference_unique");
+}
 
 export async function submitTopUp(params: {
   userId: string;
@@ -31,8 +155,17 @@ export async function submitTopUp(params: {
   fileBuffer: Buffer;
   contentType: string;
 }) {
+  const referenceNumber = params.referenceNumber.trim();
+
   const wallet = await prisma.wallet.findUniqueOrThrow({
     where: { userId: params.userId },
+  });
+
+  // Before the upload: rejecting here leaves no orphaned receipt object.
+  await assertReferenceIsUnused(prisma, {
+    userId: params.userId,
+    referenceNumber,
+    alertOnForeignClaim: true,
   });
 
   const receiptPath = await uploadTopUpReceipt({
@@ -41,16 +174,32 @@ export async function submitTopUp(params: {
     contentType: params.contentType,
   });
 
-  const topUp = await prisma.walletTopUp.create({
-    data: {
-      userId: params.userId,
-      walletId: wallet.id,
-      provider: params.provider,
-      amountMinor: params.amountMinor,
-      referenceNumber: params.referenceNumber,
-      receiptImagePath: receiptPath,
-    },
-  });
+  let topUp;
+  try {
+    topUp = await prisma.$transaction(async (tx) => {
+      await lockReference(tx, referenceNumber);
+      // Re-check inside the lock: the pre-check above may have raced.
+      await assertReferenceIsUnused(tx, {
+        userId: params.userId,
+        referenceNumber,
+      });
+      return tx.walletTopUp.create({
+        data: {
+          userId: params.userId,
+          walletId: wallet.id,
+          provider: params.provider,
+          amountMinor: params.amountMinor,
+          referenceNumber,
+          receiptImagePath: receiptPath,
+        },
+      });
+    });
+  } catch (err) {
+    if (isLiveReferenceViolation(err)) {
+      throw new TopUpDuplicateReferenceError(referenceNumber);
+    }
+    throw err;
+  }
 
   await recordAuditEvent({
     userId: params.userId,
@@ -172,7 +321,17 @@ export async function approveTopUp(params: {
     where: { id: params.topUpId },
   });
   if (!topUp) throw new TopUpNotFoundError();
-  if (topUp.status !== "PENDING") throw new TopUpAlreadyResolvedError();
+  // FLAGGED is a hold, not a verdict: a compliance officer who clears a
+  // false-positive flag must be able to credit the transfer. Leaving the
+  // decision endpoints on PENDING made "flag" a permanent freeze with no way
+  // out, for a transfer that was never in doubt.
+  if (topUp.status !== "PENDING" && topUp.status !== "FLAGGED") {
+    throw new TopUpAlreadyResolvedError();
+  }
+
+  if (topUp.status === "FLAGGED") {
+    await assertFlagNotOwnedBy(params.topUpId, params.staffUserId);
+  }
 
   // Staff manual approval credits from an attached receipt rather than a
   // provider callback, so a mock id is legitimate for a locally-created row
@@ -187,7 +346,7 @@ export async function approveTopUp(params: {
   // balance â€” posted separately it can fail after the money is already spent.
   const claimed = await prisma.$transaction(async (tx) => {
     const claim = await tx.walletTopUp.updateMany({
-      where: { id: topUp.id, status: "PENDING" },
+      where: { id: topUp.id, status: { in: ["PENDING", "FLAGGED"] } },
       data: {
         status: "APPROVED",
         reviewedByStaffId: params.staffUserId,
@@ -217,7 +376,13 @@ export async function approveTopUp(params: {
     eventType: "TOPUP_APPROVED",
     entityType: "WalletTopUp",
     entityId: topUp.id,
-    metadata: { amountMinor: topUp.amountMinor, creditedTo: topUp.userId },
+    // previousStatus distinguishes a routine approval from a compliance
+    // clearance of a flag, which matters if the flag later becomes disputed.
+    metadata: {
+      amountMinor: topUp.amountMinor,
+      creditedTo: topUp.userId,
+      previousStatus: topUp.status,
+    },
   });
 
   await notificationQueue.add("topup-approved", {
@@ -240,10 +405,21 @@ export async function rejectTopUp(params: {
     where: { id: params.topUpId },
   });
   if (!topUp) throw new TopUpNotFoundError();
-  if (topUp.status !== "PENDING") throw new TopUpAlreadyResolvedError();
+  // A dismissed flag is a rejection (compliance dismissal); a cleared flag is
+  // an approval. Both directions have to be reachable from FLAGGED or the flag
+  // is a dead end.
+  if (topUp.status !== "PENDING" && topUp.status !== "FLAGGED") {
+    throw new TopUpAlreadyResolvedError();
+  }
 
-  const updated = await prisma.walletTopUp.update({
-    where: { id: topUp.id },
+  if (topUp.status === "FLAGGED") {
+    await assertFlagNotOwnedBy(params.topUpId, params.staffUserId);
+  }
+
+  // Claim on the status, so a flag raised or cleared between the read above and
+  // this write cannot be silently overwritten.
+  const claim = await prisma.walletTopUp.updateMany({
+    where: { id: topUp.id, status: { in: ["PENDING", "FLAGGED"] } },
     data: {
       status: "REJECTED",
       reviewedByStaffId: params.staffUserId,
@@ -251,13 +427,17 @@ export async function rejectTopUp(params: {
       rejectionReason: params.rejectionReason,
     },
   });
+  if (claim.count === 0) throw new TopUpAlreadyResolvedError();
+  const updated = await prisma.walletTopUp.findUniqueOrThrow({
+    where: { id: topUp.id },
+  });
 
   await recordAuditEvent({
     userId: params.staffUserId,
     eventType: "TOPUP_REJECTED",
     entityType: "WalletTopUp",
     entityId: topUp.id,
-    metadata: { reason: params.rejectionReason },
+    metadata: { reason: params.rejectionReason, previousStatus: topUp.status },
   });
 
   await notificationQueue.add("topup-rejected", {
@@ -276,6 +456,154 @@ export async function rejectTopUp(params: {
  * disappear from view as merely "handled") and creates a TransactionFlag
  * so it enters the same TMS compliance queue as automated AML rules.
  */
+/**
+ * Refuses to let the officer who raised a flag be the one who clears it.
+ *
+ * Two-person review is the whole reason a suspicious receipt is flagged instead
+ * of rejected: if the flagger can clear their own flag, the second pair of eyes
+ * never existed, and nothing in the row would show it. The lookup is by
+ * relatedEntityId because a top-up holds at most one live flag at a time.
+ */
+async function assertFlagNotOwnedBy(topUpId: string, staffUserId: string) {
+  const flag = await prisma.transactionFlag.findFirst({
+    where: {
+      relatedEntityId: topUpId,
+      status: { in: ["PENDING_REVIEW", "STR_FILED"] },
+    },
+    select: { id: true, flaggedByStaffId: true },
+  });
+  if (flag?.flaggedByStaffId && flag.flaggedByStaffId === staffUserId) {
+    throw new SelfReviewForbiddenError();
+  }
+}
+
+/**
+ * Resolves a provider payment that arrived after the top-up was rejected.
+ *
+ * This is the staff half of the late-callback path in
+ * `recordUncreditedProviderSuccess`: the provider says the client paid, the
+ * platform refused to credit automatically, and a human now decides. CREDIT
+ * moves the row REJECTED -> APPROVED, adds the balance and posts the same
+ * WALLET_TOPUP journal a normal approval posts (same idempotency key), in one
+ * transaction, so the ledger and the wallet can never disagree. DISMISS closes
+ * the flag without money.
+ *
+ * The flag is claimed by status before anything is written, so two officers
+ * clicking at once cannot both credit.
+ */
+export async function resolveUncreditedProviderPayment(params: {
+  staffUserId: string;
+  topUpId: string;
+  decision: "CREDIT" | "DISMISS";
+  note: string;
+}) {
+  const topUp = await prisma.walletTopUp.findUnique({
+    where: { id: params.topUpId },
+  });
+  if (!topUp) throw new TopUpNotFoundError();
+
+  const flag = await prisma.transactionFlag.findFirst({
+    where: {
+      relatedEntityId: topUp.id,
+      type: "WALLET_MISMATCH",
+      status: "PENDING_REVIEW",
+    },
+  });
+  if (!flag) throw new NoOpenMismatchFlagError();
+  if (flag.flaggedByStaffId && flag.flaggedByStaffId === params.staffUserId) {
+    throw new SelfReviewForbiddenError();
+  }
+  if (topUp.status !== "REJECTED" && topUp.status !== "FLAGGED") {
+    throw new TopUpStateConflictError(
+      "A late provider payment can only be resolved on a rejected or flagged top-up.",
+    );
+  }
+
+  if (params.decision === "CREDIT") {
+    // A simulated id must never be credited, exactly as on the normal approval
+    // path; the late callback is not an exemption from that rule.
+    assertTopUpIsCreditable({ providerTransactionId: topUp.providerTransactionId });
+  }
+
+  const resolved = await prisma.$transaction(async (tx) => {
+    const flagClaim = await tx.transactionFlag.updateMany({
+      where: { id: flag.id, status: "PENDING_REVIEW" },
+      data: {
+        status: "DISMISSED",
+        reviewedByStaffId: params.staffUserId,
+        reviewNotes: params.note,
+      },
+    });
+    if (flagClaim.count === 0) return false;
+
+    if (params.decision === "CREDIT") {
+      const topUpClaim = await tx.walletTopUp.updateMany({
+        where: { id: topUp.id, status: { in: ["REJECTED", "FLAGGED"] } },
+        data: {
+          status: "APPROVED",
+          reviewedByStaffId: params.staffUserId,
+          reviewedAt: new Date(),
+        },
+      });
+      if (topUpClaim.count === 0) return false;
+
+      await tx.wallet.update({
+        where: { id: topUp.walletId },
+        data: { balanceMinor: { increment: topUp.amountMinor } },
+      });
+
+      await recordWalletTopUpLedger(tx, {
+        userId: topUp.userId,
+        topUpId: topUp.id,
+        amountMinor: topUp.amountMinor,
+        provider: topUp.provider,
+      });
+    }
+    return true;
+  });
+
+  if (!resolved) throw new TopUpAlreadyResolvedError();
+
+  await recordAuditEvent({
+    userId: params.staffUserId,
+    eventType:
+      params.decision === "CREDIT"
+        ? "TOPUP_LATE_PAYMENT_CREDITED"
+        : "TOPUP_LATE_PAYMENT_DISMISSED",
+    entityType: "WalletTopUp",
+    entityId: topUp.id,
+    metadata: {
+      flagId: flag.id,
+      decision: params.decision,
+      amountMinor: topUp.amountMinor,
+      note: params.note,
+      previousStatus: topUp.status,
+    },
+  });
+
+  if (params.decision === "CREDIT") {
+    await notificationQueue.add("topup-approved", {
+      userId: topUp.userId,
+      topUpId: topUp.id,
+      message:
+        "A payment we had not been able to match has been verified and credited to your wallet.",
+    });
+    logger.info(
+      { topUpId: topUp.id, flagId: flag.id },
+      "Late provider payment credited after staff resolution",
+    );
+  }
+
+  return {
+    topUp: await prisma.walletTopUp.findUniqueOrThrow({
+      where: { id: topUp.id },
+    }),
+    flag: await prisma.transactionFlag.findUniqueOrThrow({
+      where: { id: flag.id },
+    }),
+  };
+}
+
 export async function flagTopUpSuspicious(params: {
   staffUserId: string;
   topUpId: string;
@@ -300,6 +628,11 @@ export async function flagTopUpSuspicious(params: {
       data: {
         userId: topUp.userId,
         type: "STAFF_FLAGGED",
+        // Who raised it is part of the flag, not of the audit log alone: the
+        // clearance guard has to answer "is this my own flag?" on every
+        // decision, without re-deriving it from a join.
+        flagActorKind: "STAFF",
+        flaggedByStaffId: params.staffUserId,
         details: {
           source: "wallet_topup",
           topUpId: topUp.id,
@@ -574,27 +907,54 @@ export async function attachReceiptToTopUp(params: {
     throw new TopUpAlreadyResolvedError();
   }
 
+  const referenceNumber = params.referenceNumber.trim();
+
+  // A checkout row starts with no reference. Attaching one that belongs to a
+  // different request would put the same bank transfer in the review queue
+  // twice, which is the same double-credit path as submitting it twice.
+  await assertReferenceIsUnused(prisma, {
+    userId: params.userId,
+    referenceNumber,
+    exceptTopUpId: topUp.id,
+  });
+
   const receiptPath = await uploadTopUpReceipt({
     userId: params.userId,
     fileBuffer: params.fileBuffer,
     contentType: params.contentType,
   });
 
-  const updated = await prisma.walletTopUp.update({
-    where: { id: topUp.id },
-    data: {
-      receiptImagePath: receiptPath,
-      referenceNumber: params.referenceNumber,
-      status: "PENDING",
-    },
-  });
+  let updated;
+  try {
+    updated = await prisma.$transaction(async (tx) => {
+      await lockReference(tx, referenceNumber);
+      await assertReferenceIsUnused(tx, {
+        userId: params.userId,
+        referenceNumber,
+        exceptTopUpId: topUp.id,
+      });
+      return tx.walletTopUp.update({
+        where: { id: topUp.id },
+        data: {
+          receiptImagePath: receiptPath,
+          referenceNumber,
+          status: "PENDING",
+        },
+      });
+    });
+  } catch (err) {
+    if (isLiveReferenceViolation(err)) {
+      throw new TopUpDuplicateReferenceError(referenceNumber);
+    }
+    throw err;
+  }
 
   await recordAuditEvent({
     userId: params.userId,
     eventType: "TOPUP_RECEIPT_ATTACHED",
     entityType: "WalletTopUp",
     entityId: topUp.id,
-    metadata: { referenceNumber: params.referenceNumber, provider: topUp.provider },
+    metadata: { referenceNumber, provider: topUp.provider },
   });
 
   await notifyStaffOfEvent({
@@ -609,6 +969,77 @@ export async function attachReceiptToTopUp(params: {
   );
 
   return updated;
+}
+
+/**
+ * Records a provider SUCCESS that arrived for a top-up which can no longer be
+ * credited.
+ *
+ * The money is real — the provider says so — but the platform has already
+ * written the row off as REJECTED. Neither crediting automatically (that is a
+ * second money path around staff review) nor ignoring it (that is how a client
+ * pays and gets nothing) is acceptable, so the transfer becomes a
+ * WALLET_MISMATCH flag in the compliance queue with the provider transaction
+ * id attached, plus an audit event. One flag per top-up: providers retry
+ * callbacks, and a queue of identical flags hides the ones that matter.
+ */
+async function recordUncreditedProviderSuccess(
+  topUp: { id: string; userId: string; amountMinor: number; provider: string },
+  providerTransactionId: string,
+) {
+  const existing = await prisma.transactionFlag.findFirst({
+    where: { relatedEntityId: topUp.id, type: "WALLET_MISMATCH" },
+    select: { id: true },
+  });
+  if (existing) {
+    logger.info(
+      { topUpId: topUp.id, flagId: existing.id },
+      "Late provider success already flagged — no duplicate created.",
+    );
+    return;
+  }
+
+  await prisma.transactionFlag.create({
+    data: {
+      userId: topUp.userId,
+      type: "WALLET_MISMATCH",
+      // No staff member raised this one; the provider callback did. The
+      // self-clearance guard keys off flaggedByStaffId, so null is meaningful.
+      flagActorKind: "SYSTEM",
+      details: {
+        source: "topup_late_success",
+        topUpId: topUp.id,
+        provider: topUp.provider,
+        providerTransactionId,
+        amountMinor: topUp.amountMinor,
+        note: "Provider confirmed payment after this top-up was rejected. The client paid and the wallet was not credited.",
+      },
+      relatedEntityId: topUp.id,
+    },
+  });
+
+  await recordAuditEvent({
+    actorRole: "SYSTEM",
+    eventType: "TOPUP_PAID_AFTER_REJECTION",
+    entityType: "WalletTopUp",
+    entityId: topUp.id,
+    metadata: {
+      targetUserId: topUp.userId,
+      amountMinor: topUp.amountMinor,
+      providerTransactionId,
+    },
+  });
+
+  await notifyStaffOfEvent({
+    eventType: "topup-paid-after-rejection",
+    message: `${topUp.provider} confirmed ETB ${(topUp.amountMinor / 100).toLocaleString()} for a top-up that was already rejected — reconcile by hand.`,
+    metadata: { topUpId: topUp.id, targetUserId: topUp.userId },
+  });
+
+  logger.error(
+    { topUpId: topUp.id, providerTransactionId },
+    "Provider confirmed a payment for a rejected top-up — flagged for compliance.",
+  );
 }
 
 /**
@@ -633,6 +1064,16 @@ export async function handleTopUpWebhook(params: {
   }
 
   if (topUp.status !== "CHECKOUT_PENDING") {
+    // A SUCCESS for a row that can no longer be credited is not noise: the
+    // provider is telling us it took the client's money. Crediting here would
+    // open a second money path around staff review, so the discrepancy is
+    // recorded for compliance instead of vanishing into a log line. REJECTED is
+    // the case that matters — a transient FAILED callback that the provider
+    // retried as success, or a rejection that landed before confirmation.
+    if (params.status === "SUCCESS" && topUp.status === "REJECTED") {
+      await recordUncreditedProviderSuccess(topUp, params.providerTransactionId);
+      return;
+    }
     logger.info(
       { topUpId: topUp.id, status: topUp.status },
       "Top-up webhook for already-settled top-up â€” ignoring.",

@@ -183,9 +183,17 @@ export interface Escrow {
   clientEmail?: string;
   fl: string;
   flEmail?: string;
-  rail: string;
+  /** Provider rail that funded this escrow. null when it was funded from the
+      client's wallet or has not been funded yet — never a placeholder. */
+  rail: string | null;
   txId?: string;
   hasPaymentTx?: boolean;
+  /** True when escrow was funded by a wallet debit rather than an inbound
+      provider payment. */
+  fundedFromWallet?: boolean;
+  /** When escrow was actually funded (provider success or escrow journal).
+      Distinct from `created`, which is when the milestone row was created. */
+  fundedAt?: string | null;
   deliverableUrl?: string | null;
   created: string;
   held: boolean;
@@ -321,6 +329,7 @@ export const RISK_LEVEL: Record<string, RiskLevel> = {
 export interface ReportsBundle {
   financial: {
     vol: number;
+    walletTopUps?: number;
     released: number;
     refunded: number;
     payouts: number;

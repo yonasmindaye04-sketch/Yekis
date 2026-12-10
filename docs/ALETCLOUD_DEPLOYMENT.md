@@ -1427,11 +1427,14 @@ just been proven never became an account, the sign-in that followed answered
 account. The signup could never complete, and there was nothing on screen
 that named the cause.
 
-The two collisions are separate now. An address that is already on file still
-answers `202` with the same body as a successful registration — nothing
-about the account is disclosed. A number that is already on file, with an
-address that is not, answers `409 {"error":"PHONE_IN_USE"}` and names the
-action: use a different number, or sign in to the account that has it.
+Both collisions now answer the same `202` body as a successful registration,
+so the endpoint cannot be used to ask which addresses or numbers have accounts.
+An address that is already on file, and a number that is already on file with
+an address that is not, are still different events internally — the request is
+logged for operators — but the caller is only told to sign in or continue.
+`POST /auth/email/code` follows the same rule during unauthenticated signup:
+it issues a code for a registered address exactly like a fresh one. Support
+handles the phone dead-end out of band.
 
 **What this means for the instance:** an account that was created against a
 number which has since been used elsewhere can only be recovered by using

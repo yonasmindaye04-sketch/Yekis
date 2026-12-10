@@ -42,6 +42,7 @@ const {
 
 const fixtures: FundedMilestoneFixture[] = [];
 const extraPaymentIds: string[] = [];
+const extraTopUpIds: string[] = [];
 const extraUserIds: string[] = [];
 
 async function cleanup() {
@@ -49,6 +50,11 @@ async function cleanup() {
   if (extraPaymentIds.length > 0) {
     await prisma.paymentTransaction.deleteMany({
       where: { id: { in: extraPaymentIds.splice(0, extraPaymentIds.length) } },
+    });
+  }
+  if (extraTopUpIds.length > 0) {
+    await prisma.walletTopUp.deleteMany({
+      where: { id: { in: extraTopUpIds.splice(0, extraTopUpIds.length) } },
     });
   }
   for (const fx of fixtures.splice(0, fixtures.length)) {
@@ -192,6 +198,21 @@ describe("Cross-page reconciliation, GL 4000/4010/2050 revenue, WHT, and legacy 
     });
     fixtures.push(fx);
 
+    // Wallet-funded client deposits do not create PaymentTransaction rows, so
+    // reports must include them as a separate funding source.
+    const wallet = await prisma.wallet.findUniqueOrThrow({ where: { userId: fx.clientId } });
+    const topUp = await prisma.walletTopUp.create({
+      data: {
+        userId: fx.clientId,
+        walletId: wallet.id,
+        provider: "CBE_BIRR",
+        amountMinor: 250_000,
+        referenceNumber: `XRECON-TOPUP-${Date.now()}`,
+        status: "APPROVED",
+      },
+    });
+    extraTopUpIds.push(topUp.id);
+
     await submitMilestone({
       freelancerId: fx.freelancerId,
       milestoneId: fx.milestoneId,
@@ -275,6 +296,7 @@ describe("Cross-page reconciliation, GL 4000/4010/2050 revenue, WHT, and legacy 
         `,
       ]);
 
+      expect(reportsRes.financial.approvedWalletTopUpsMinor).toBeGreaterThanOrEqual(250_000);
       expect(reportsRes.financial.platformFeesMinor).toBe(gl4000Row[0]!.net);
       expect(reportsRes.financial.disbursementFeesMinor).toBe(gl4010Row[0]!.net);
       expect(reportsRes.financial.disbursementFeesMinor).toBeGreaterThanOrEqual(1_500);

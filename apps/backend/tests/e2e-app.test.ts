@@ -332,6 +332,21 @@ describe("cross-cutting guarantees", () => {
     expect(res.body.status).toBe("ok");
   });
 
+  // A deploy that swapped the image but kept the old process looks identical
+  // from the outside unless the health answer names the build. `version` also
+  // comes from a file the image contains, so a missing/broken manifest is
+  // visible here rather than discovered by a client.
+  it("the health endpoint names the build it is running", async () => {
+    const res = await request(app).get("/health");
+    expect(res.status).toBe(200);
+    expect(typeof res.body.version).toBe("string");
+    expect(res.body.version).toMatch(/^\d+\.\d+\.\d+/);
+    expect(res.body).toHaveProperty("commit");
+    expect(res.body).toHaveProperty("builtAt");
+    expect(typeof res.body.uptimeSec).toBe("number");
+    expect(res.body.uptimeSec).toBeGreaterThanOrEqual(0);
+  });
+
   it("no frontend route leaks an internal error message in production shape", async () => {
     const res = await request(app).get("/api/v1/does-not-exist");
     expect(res.status).toBe(404);

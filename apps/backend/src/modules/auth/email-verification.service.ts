@@ -3,8 +3,11 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto
 import { prisma } from "../../lib/prisma.js";
 import { logger } from "../../lib/logger.js";
 import { env, isDevCodeDisclosureAllowed } from "../../config/env.js";
+import { recordAuditEvent } from "../../lib/audit.js";
+import { isUniqueConstraintViolation } from "./identity.js";
 import {
   isEmailTransportConfigured,
+  sendEmailAddressChangedNoticeEmail,
   sendEmailVerificationCodeEmail,
 } from "../../lib/email/email.service.js";
 
@@ -15,7 +18,10 @@ export class EmailCodeAttemptsExceededError extends Error {}
 export class EmailCodeRateLimitedError extends Error {}
 export class EmailCodeDeliveryFailedError extends Error {}
 export class EmailCodeInvalidError extends Error {}
-export class EmailAlreadyRegisteredError extends Error {}
+/** The address cannot be used (reserved, malformed, or already the account's). */
+export class EmailAddressUnusableError extends Error {}
+/** The address was proven, but another account already owns it. */
+export class EmailAddressInUseError extends Error {}
 
 /**
  * What an email code proves. Each purpose has its own outstanding code, so an
@@ -98,6 +104,30 @@ export function isDeliverableEmailShape(email: string): boolean {
   return true;
 }
 
+/**
+ * Addresses that can never receive mail, whatever their shape.
+ *
+ * `isDeliverableEmailShape` is a shape check, so `telegram+123@yekis.local`
+ * passes it — it has an `@`, a domain, and a two-character TLD. That made the
+ * "this account has no usable address" guard in the account-verification route
+ * unreachable: the platform tried to send a real message to its own internal
+ * namespace and answered a delivery failure instead of the truth.
+ *
+ * `.local` and `.invalid` are reserved by RFC 6761/6762 and never delegate, so
+ * anything ending in them is an internal label, not a mailbox.
+ */
+export function isReservedEmailAddress(email: string): boolean {
+  const at = email.lastIndexOf("@");
+  if (at < 0) return true;
+  const domain = email.slice(at + 1).trim().toLowerCase();
+  return (
+    domain === "local" ||
+    domain.endsWith(".local") ||
+    domain === "invalid" ||
+    domain.endsWith(".invalid")
+  );
+}
+
 // === MAIN FUNCTIONS ===
 
 /**
@@ -120,21 +150,14 @@ export async function requestEmailCode(params: {
     throw new EmailCodeInvalidError("Enter a valid email address.");
   }
 
-  // During unauthenticated signup (no userId), stop immediately if the email
-  // is already registered so we never send a verification code or continue
-  // the registration wizard for an existing account.
-  if (!params.userId) {
-    const existingAccount = await prisma.user.findFirst({
-      where: { email: { equals: email, mode: "insensitive" } },
-      select: { id: true },
-    });
-    if (existingAccount) {
-      throw new EmailAlreadyRegisteredError(
-        "An account with this email already exists. Please sign in instead.",
-      );
-    }
-  }
-
+  // An unauthenticated signup code is issued for a registered address exactly
+  // like any other address. Refusing it told an anonymous caller that the
+  // address already has an account, which is the same enumeration oracle the
+  // registration endpoint was changed to close. The code proves control of the
+  // inbox, not the existence of an account: `registerUser` still refuses the
+  // duplicate, so the caller learns nothing and cannot create a second account
+  // for the same address.
+  //
   // Throttle by address AND purpose. Without this, anyone can burn a target's
   // mail quota.
   const issuesSince = await prisma.emailVerificationCode.count({
@@ -339,6 +362,148 @@ export async function hasRecentVerifiedEmailCode(
     select: { verifiedAt: true },
   });
   return row !== null;
+}
+
+// ---------------------------------------------------------------------------
+// Attaching a real address to an account that does not have one.
+//
+// WHY THIS EXISTS
+// Federated accounts are created with a reserved internal address
+// (`telegram+<id>@yekis.local`). That address can never receive mail, so the
+// account can never use password reset, never verify an email, and — for the
+// Google link — can never match the Google address, because `linkGoogleToUser`
+// requires the provider address to equal the account address. The member is
+// permanently unreachable through every recovery channel the platform has.
+//
+// The flow is the same proof the platform already trusts: an OTP sent to the
+// address being claimed. The address is read from the REQUEST here (unlike the
+// account-verification pair, which verifies the stored address) because the
+// whole point is to replace a placeholder. The code is bound to the account, so
+// a code issued to one member cannot be redeemed by another.
+//
+// Nothing is merged. If the proven address already belongs to a different
+// account, the change is refused with `EMAIL_IN_USE` — the caller has just
+// proved control of the mailbox, so telling them an account exists there is not
+// an enumeration oracle, and silently merging two accounts is exactly what the
+// no-auto-merge rule forbids.
+// ---------------------------------------------------------------------------
+
+export async function startAccountEmailAddressChange(params: {
+  userId: string;
+  email: string;
+}): Promise<EmailChallenge & { email: string }> {
+  const email = normalizeEmail(params.email);
+  if (!isDeliverableEmailShape(email) || isReservedEmailAddress(email)) {
+    throw new EmailAddressUnusableError(
+      "Enter an email address that can receive mail.",
+    );
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: params.userId },
+    select: { id: true, email: true, emailVerified: true },
+  });
+  if (!user) throw new EmailAddressUnusableError("Account not found.");
+
+  if (normalizeEmail(user.email) === email && user.emailVerified) {
+    throw new EmailAddressUnusableError(
+      "This address is already verified on your account.",
+    );
+  }
+
+  const challenge = await requestEmailCode({
+    email,
+    userId: user.id,
+    purposeLabel: "Confirm your new Yekis email address",
+  });
+  return { ...challenge, email };
+}
+
+export async function confirmAccountEmailAddressChange(params: {
+  userId: string;
+  email: string;
+  code: string;
+}): Promise<{ email: string }> {
+  const email = normalizeEmail(params.email);
+  if (!isDeliverableEmailShape(email) || isReservedEmailAddress(email)) {
+    throw new EmailAddressUnusableError(
+      "Enter an email address that can receive mail.",
+    );
+  }
+
+  // Verifies the code, the purpose and the account binding in one call. A code
+  // issued to a different account (or never issued) is the same INVALID_CODE
+  // shape as a wrong digit.
+  await verifyEmailCode({
+    email,
+    code: params.code,
+    userId: params.userId,
+  });
+
+  const owner = await prisma.user.findFirst({
+    where: {
+      email: { equals: email, mode: "insensitive" },
+      id: { not: params.userId },
+    },
+    select: { id: true },
+  });
+  if (owner) {
+    throw new EmailAddressInUseError(
+      "An account already uses this address. Sign in to that account and link this one to it instead.",
+    );
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: params.userId },
+    select: { id: true, email: true },
+  });
+  if (!user) throw new EmailAddressUnusableError("Account not found.");
+
+  try {
+    await prisma.user.update({
+      where: { id: params.userId },
+      data: {
+        email,
+        emailVerified: true,
+        emailVerifiedAt: new Date(),
+      },
+    });
+  } catch (err) {
+    // Another account claimed the address between the check and the write.
+    if (isUniqueConstraintViolation(err)) {
+      throw new EmailAddressInUseError(
+        "An account already uses this address. Sign in to that account and link this one to it instead.",
+      );
+    }
+    throw err;
+  }
+
+  await recordAuditEvent({
+    userId: params.userId,
+    eventType: "ACCOUNT_EMAIL_CHANGED",
+    entityType: "User",
+    entityId: params.userId,
+    metadata: { addressChanged: normalizeEmail(user.email) !== email },
+  });
+
+  // Notify the OLD address. The notice is the only way the real owner learns
+  // that recovery was redirected; it must not fail the request (the member has
+  // already proved the new address), so it is fire-and-forget and logged.
+  const previousEmail = normalizeEmail(user.email);
+  if (
+    previousEmail !== email &&
+    isDeliverableEmailShape(previousEmail) &&
+    !isReservedEmailAddress(previousEmail)
+  ) {
+    void sendEmailAddressChangedNoticeEmail({
+      email: previousEmail,
+      newEmail: email,
+    }).catch((err) => {
+      logger.warn({ err }, "Could not send email-address-changed notice");
+    });
+  }
+
+  return { email };
 }
 
 /**

@@ -1580,15 +1580,15 @@ export function ChatWorkspace({
                   <div className="form-group">
                     <label>
                       {role === "CLIENT"
-                        ? "Freelancer Email or User ID"
-                        : "Client Email or User ID"}
+                        ? "Freelancer User ID"
+                        : "Client User ID"}
                     </label>
                     <input
                       type="text"
                       placeholder={
                         role === "CLIENT"
-                          ? "e.g. freelancer@domain.com or user ID"
-                          : "e.g. client@domain.com or user ID"
+                          ? "e.g. the user ID from their profile"
+                          : "e.g. the user ID from their profile"
                       }
                       value={newChatRecipientId}
                       onChange={(e) => setNewChatRecipientId(e.target.value)}

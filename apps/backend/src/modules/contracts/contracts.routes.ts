@@ -68,6 +68,50 @@ function handleKnownErrors(
   return false;
 }
 
+type ContractReviewRow = {
+  id: string;
+  authorId: string;
+  rating: number;
+  comment: string | null;
+  isBlind: boolean;
+  response: string | null;
+  createdAt: Date;
+};
+
+/**
+ * Blind contract reviews must not leak through the contract list. A member sees
+ * their own review in full and the counterparty's only after the reveal — which
+ * happens when both parties submit, or 14 days after the first review
+ * (reviewReveal.worker.ts). Until then the other side is reported as pending.
+ */
+function reviewStateFor(viewerId: string, reviews: ContractReviewRow[]) {
+  const mine = reviews.find((review) => review.authorId === viewerId) ?? null;
+  const theirs = reviews.find((review) => review.authorId !== viewerId) ?? null;
+  const counterpartyRevealed = Boolean(theirs && !theirs.isBlind);
+
+  return {
+    myReview: mine
+      ? {
+          id: mine.id,
+          rating: mine.rating,
+          comment: mine.comment,
+          createdAt: mine.createdAt,
+        }
+      : null,
+    counterpartyReview:
+      theirs && counterpartyRevealed
+        ? {
+            id: theirs.id,
+            rating: theirs.rating,
+            comment: theirs.comment,
+            response: theirs.response,
+            createdAt: theirs.createdAt,
+          }
+        : null,
+    counterpartyReviewPending: Boolean(theirs && theirs.isBlind),
+  };
+}
+
 contractsRouter.get("/", requireAuth, async (req: AuthedRequest, res) => {
   // Repair first: an accepted proposal whose contract was never written is
   // invisible on this page — the list is Contract rows. Awaiting it means the
@@ -106,14 +150,32 @@ contractsRouter.get("/", requireAuth, async (req: AuthedRequest, res) => {
           avatarUrl: true,
         },
       },
+      reviews: {
+        select: {
+          id: true,
+          authorId: true,
+          rating: true,
+          comment: true,
+          isBlind: true,
+          response: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: "asc" },
+      },
     },
     orderBy: { createdAt: "desc" },
   });
   return res.json(
-    contracts.map((contract) => ({
+    contracts.map(({ reviews, ...contract }) => ({
       ...contract,
       fullyExecuted:
         !!contract.clientAcceptedAt && !!contract.freelancerAcceptedAt,
+      // Reviews unlock once money has actually moved: a released milestone is
+      // the definition the review service enforces.
+      reviewEligible: contract.milestones.some(
+        (milestone) => milestone.escrowState === "RELEASED",
+      ),
+      ...reviewStateFor(req.user!.id, reviews),
     })),
   );
 });

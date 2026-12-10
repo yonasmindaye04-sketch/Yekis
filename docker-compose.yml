@@ -42,9 +42,16 @@ services:
       timeout: 5s
       retries: 5
 
+  # Legacy object store. The default dev stack no longer starts it:
+  # `pnpm --filter backend s3:dev` runs an S3-compatible store (s3rver) on the
+  # same port with the same bucket, as a dev dependency and with no image to
+  # pull. Kept behind a profile for anyone who wants the MinIO console:
+  #
+  #   docker compose --profile legacy-minio up -d minio
   minio:
     image: minio/minio:latest
     restart: unless-stopped
+    profiles: ["legacy-minio"]
     command: server /data --console-address ":9001"
     # Credentials come from the environment. Defaults such as minioadmin are
     # public knowledge and would be worse than a committed dev password.

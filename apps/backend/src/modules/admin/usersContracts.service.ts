@@ -291,7 +291,7 @@ export async function getContractDetail(contractId: string) {
       job: { select: { id: true, title: true, category: true, status: true, description: true } },
       milestones: true,
       disputes: { select: { id: true, stage: true, category: true } },
-      review: true,
+      reviews: true,
     },
   });
   if (!contract) return null;
@@ -346,7 +346,7 @@ export async function getContractDetail(contractId: string) {
     milestones: contract.milestones,
     payments,
     disputes: contract.disputes,
-    review: contract.review ?? null,
+    reviews: contract.reviews ?? [],
     audits,
     totals: {
       escrowHeldMinor: totalEscrowMinor,

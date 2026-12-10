@@ -124,7 +124,7 @@ The Phase 1 rule is "build only what is necessary for the trust loop": Register 
 | KYC document upload (National ID / Passport / Driver's Licence) to encrypted object storage | ✅ **Implemented** | 15 MB chat cap; KYC documents stored outside PostgreSQL. Object versioning / object lock / retention are production config tasks (`docs/COMPLIANCE_BLOCKERS.md` #7) |
 | Fayda ID integration + manual review fallback | 🔵 **Stub / Mock** | `fayda.client.ts` mock; dedup policy explicit (`kyc.service.ts:46-54`); staff review queue ships |
 | Tiered KYC model — Tier 1 / Tier 2 / Tier 3 | ✅ **Implemented** | `KycTier` enum + transitions. MVP runs **simplified single-tier** (see Phase 0) |
-| **Unique Customer ID (UCID)** assigned at KYC completion; all transactions linked to the UCID | 🟡 Partial | `User.ucid` exists (`schema.prisma:182`) and is resolvable (direct-chat lookup). **Transactions link to `User.id`, not the UCID** |
+| **Unique Customer ID (UCID)** assigned at KYC completion; all transactions linked to the UCID | 🟡 Partial | `User.ucid` exists (`schema.prisma:182`). **Transactions link to `User.id`, not the UCID**; the direct-chat lookup by UCID was removed on 2026-12-09 because it disclosed account existence |
 | Fayda-based biometric deduplication | 🔵 **Stub / Mock** | Dedup logic is implemented against the mock's deterministic biometric ID |
 | KYC state machine + notifications on each change | 🟡 Partial | `PENDING → UNDER_REVIEW → VERIFIED / REJECTED` implemented. `docs/hardening/UX-AUDIT.md` F-11 notes no user notification fires on VERIFIED/REJECTED |
 | PEP screening on KYC submission | 🔵 **Stub / Mock** | `pep.client.ts` + mock watchlist; server refuses production boot with a mock provider |

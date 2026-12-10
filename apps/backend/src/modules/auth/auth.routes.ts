@@ -15,10 +15,12 @@ import {
   refreshSession,
   logoutSession,
   changePassword,
+  setInitialPassword,
   revokeOtherSessionsAndRefresh,
   switchUserRole,
   createAuthTokens,
   PasswordMismatchError,
+  PasswordAlreadySetError,
   reauthenticateUser,
   NoPasswordSetError,
 } from "./auth.service.js";
@@ -26,7 +28,12 @@ import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import { resolveUserDisplayName } from "../../lib/userDisplayName.js";
 import { env } from "../../config/env.js";
-import { requireAuth, requireFreshAuth, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  requireAuth,
+  requireFreshAuth,
+  requireRecentAuth,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
 import {
   loginWithTelegram,
   resolveOrProvisionTelegramUser,
@@ -40,6 +47,11 @@ import {
 } from "./telegram.service.js";
 import type { AuthMethod } from "./auth-methods.js";
 import { AccountLinkRequiredError } from "./identity.js";
+import {
+  isDeliverableEmailShape,
+  isReservedEmailAddress,
+  normalizeEmail,
+} from "./email-verification.service.js";
 import {
   redeemTelegramLoginCode,
   startTelegramLink,
@@ -181,23 +193,19 @@ authRouter.post("/register", registrationLimiter, async (req, res) => {
         .json({ error: "AGE_RESTRICTED", message: err.message });
     }
     if (err instanceof DuplicateUserError) {
-      return res.status(409).json({
-        error: "EMAIL_IN_USE",
-        message:
-          "An account with this email already exists. Please sign in instead.",
-      });
+      // Deliberately indistinguishable from success. Returning 409 here told
+      // an anonymous caller that the address is registered, which turns
+      // signup into a bulk account-enumeration oracle. The duplicate is
+      // recorded for operators, never for the caller.
+      logger.info("Registration attempted with an existing email");
+      return res.status(202).json(accepted);
     }
     if (err instanceof PhoneInUseError) {
-      // The number is on file and the address is not, so no account can be
-      // created for this registration. Answering 202 here is what made the
-      // signup a dead end: the person was told to sign in with an address
-      // that had no account. This says what is true and names the action.
-      return res.status(409).json({
-        error: "PHONE_IN_USE",
-        message:
-          "That phone number is already registered to another account. " +
-          "Use a different number, or sign in to the account that has it.",
-      });
+      // Same answer for the same reason: confirming "this number is already
+      // registered" is a phone-number enumeration oracle (and phone numbers
+      // are PII). Support handles the dead-end case out of band.
+      logger.info("Registration attempted with an existing phone number");
+      return res.status(202).json(accepted);
     }
     logger.error({ err }, "Unexpected error during registration");
     return res.status(500).json({ error: "INTERNAL_ERROR" });
@@ -295,7 +303,14 @@ authRouter.post("/telegram/miniapp", telegramLoginLimiter, async (req, res) => {
   if (!env.TELEGRAM_BOT_TOKEN) return res.status(503).json({ error: "TELEGRAM_NOT_CONFIGURED" });
 
   try {
-    const telegram = verifyMiniAppInitData(initData, env.TELEGRAM_BOT_TOKEN);
+    const telegram = verifyMiniAppInitData(
+      initData,
+      env.TELEGRAM_BOT_TOKEN,
+      // The same window the legacy /telegram entry point and the linking
+      // routes use. The helper's own default is an hour, which is far too
+      // long for a credential that is replayed on every app open.
+      env.TELEGRAM_INIT_DATA_MAX_AGE_SECONDS,
+    );
     return res.json(await loginWithTelegram(telegram));
   } catch (err) {
     if (err instanceof NeedsOnboardingError) return res.status(409).json({ error: "NEEDS_ONBOARDING", message: err.message });
@@ -317,6 +332,9 @@ authRouter.post("/telegram/miniapp/register", telegramRegisterLimiter, async (re
     return res.json(await registerTelegramUser(telegram, role));
   } catch (err) {
     if (err instanceof AuthError) return res.status(401).json({ error: "TELEGRAM_AUTH_FAILED", message: err.message });
+    if (err instanceof TelegramAccountConflictError) {
+      return res.status(409).json({ error: "TELEGRAM_ALREADY_REGISTERED", message: err.message });
+    }
     logger.error({ err }, "Unexpected error during Mini App registration");
     return res.status(500).json({ error: "INTERNAL_ERROR" });
   }
@@ -468,14 +486,20 @@ authRouter.post("/telegram/web-login/redeem", telegramCodeLimiter, async (req, r
 // dashboard polls `/telegram/link/:sid/status` until the status flips.
 //
 // The endpoints here are guarded by requireAuth (the member IS already
-// signed in to the dashboard). requireFreshAuth is intentionally NOT mounted
-// because the user's existing session is sufficient — this is a "stub a
-// second way in" action, not a destructive state change.
+// signed in to the dashboard) plus requireRecentAuth on the START call.
+//
+// requireRecentAuth, not requireFreshAuth: the action only ADDS a way in to an
+// account the caller already holds, and a federated-only account owns no strong
+// factor, so requireFreshAuth would be a permanent deadlock. Freshness is still
+// required because binding an attacker's Telegram chat to a stolen long-lived
+// session would give that attacker a durable login — the bot confirmation only
+// proves control of the chat, not of the Yekis account.
 // ---------------------------------------------------------------------------
 
 authRouter.post(
   "/telegram/link/start",
   requireAuth,
+  requireRecentAuth(300),
   telegramCodeLimiter,
   async (req: AuthedRequest, res) => {
     try {
@@ -731,14 +755,19 @@ authRouter.post("/reset-password-request", passwordResetRequestLimiter, async (r
       .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
   }
 
-  try {
-    await requestPasswordReset(parsed.data.email);
-    // Always return success to prevent email enumeration
-    return res.json({ success: true });
-  } catch (err) {
+  // Delivery is deliberately OFF the response path.
+  //
+  // The body is generic either way, but awaiting the send made the LATENCY
+  // distinguish a registered address (token row + a real SMTP/API round trip)
+  // from an unknown one (an immediate return). That is an account-enumeration
+  // oracle that the generic body was supposed to close, and the per-IP limit
+  // only slows the sampling. Returning immediately makes both paths cost the
+  // same. Failures are logged exactly as before, and an undelivered token is
+  // still deleted by the service.
+  void requestPasswordReset(parsed.data.email).catch((err) => {
     logger.error({ err }, "Unexpected error during password reset request");
-    return res.status(500).json({ error: "INTERNAL_ERROR" });
-  }
+  });
+  return res.json({ success: true });
 });
 
 authRouter.post("/reset-password", passwordResetLimiter, async (req, res) => {
@@ -895,6 +924,14 @@ authRouter.get("/identities", requireAuth, async (req: AuthedRequest, res) => {
   return res.json({
     email: user.email,
     emailVerified: user.emailVerified,
+    // Whether `email` can receive mail at all. A federated account is created
+    // with an internal `@yekis.local` placeholder; the settings UI needs to
+    // know that "verify this address" is impossible and offer "add an address"
+    // instead. Computed here so the browser does not have to re-implement the
+    // reserved-namespace rules.
+    emailUsable:
+      isDeliverableEmailShape(normalizeEmail(user.email)) &&
+      !isReservedEmailAddress(normalizeEmail(user.email)),
     passwordSet: user.passwordSetAt !== null,
     google: user.googleId !== null,
     apple: user.appleId !== null,
@@ -914,7 +951,7 @@ const changePasswordLimiter = rateLimit({
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, "Current password is required"),
-  newPassword: z.string().min(8, "Password must be at least 8 characters long"),
+  newPassword: z.string().min(10, "Password must be at least 10 characters long"),
   revokeOtherSessions: z.boolean().optional().default(true),
 });
 
@@ -957,6 +994,70 @@ authRouter.post(
           .json({ error: "PASSWORD_CHANGE_FAILED", message: err.message });
       }
       logger.error({ err }, "Unexpected error in /change-password");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
+/**
+ * Gives a passwordless account its FIRST password.
+ *
+ * The counterpart to `/change-password`, which requires the current password.
+ * A Telegram- or OAuth-created account has no current password and (for
+ * Telegram) no deliverable address, so without this endpoint it could never
+ * acquire a strong factor — permanently excluded from every `requireFreshAuth`
+ * route, including withdrawals, and unable to unlink its only credential.
+ *
+ * `requireRecentAuth`, not `requireFreshAuth`: demanding a strong factor here
+ * is the deadlock itself. The session must still be recent, and the action only
+ * ADDS a credential to an account the caller already controls. Once it lands,
+ * the returned pair carries `["pwd"]` and every strong gate opens.
+ */
+const setPasswordSchema = z.object({
+  newPassword: z.string().min(10, "Password must be at least 10 characters long"),
+});
+
+authRouter.post(
+  "/password/set",
+  requireAuth,
+  requireRecentAuth(300),
+  changePasswordLimiter,
+  async (req: AuthedRequest, res) => {
+    const parsed = setPasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res
+        .status(400)
+        .json({ error: "VALIDATION_FAILED", details: parsed.error.issues });
+    }
+
+    try {
+      const result = await setInitialPassword(
+        req.user!.id,
+        parsed.data.newPassword,
+      );
+      return res.json({
+        ok: true,
+        message: "Password set successfully",
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+      });
+    } catch (err) {
+      if (err instanceof PasswordAlreadySetError) {
+        return res
+          .status(409)
+          .json({ error: "PASSWORD_ALREADY_SET", message: err.message });
+      }
+      if (err instanceof InvalidCredentialsError) {
+        return res
+          .status(401)
+          .json({ error: "INVALID_CREDENTIALS", message: err.message });
+      }
+      if (err instanceof Error) {
+        return res
+          .status(400)
+          .json({ error: "PASSWORD_SET_FAILED", message: err.message });
+      }
+      logger.error({ err }, "Unexpected error in /password/set");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
     }
   },

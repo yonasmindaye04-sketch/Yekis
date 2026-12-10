@@ -620,8 +620,16 @@ export async function requestGigRevision(params: {
   }
 
   // Return the order to in-progress so the freelancer can resubmit.
-  const updated = await prisma.gigOrder.update({
-    where: { id: order.id },
+  //
+  // Conditional on the order still being SUBMITTED_FOR_REVIEW. The previous
+  // unconditional update could rewrite a just-RELEASED order back to
+  // WORK_IN_PROGRESS and let it be accepted (and paid) a second time.
+  const claim = await prisma.gigOrder.updateMany({
+    where: {
+      id: order.id,
+      escrowState: "SUBMITTED_FOR_REVIEW",
+      revisionsUsed: { lt: order.gig.maxRevisions },
+    },
     data: {
       escrowState: "WORK_IN_PROGRESS",
       status: "WORK_IN_PROGRESS",
@@ -630,6 +638,14 @@ export async function requestGigRevision(params: {
       revisionsUsed: { increment: 1 },
       autoReleaseAt: null,
     },
+  });
+  if (claim.count === 0) {
+    throw new GigInvalidStateError(
+      "The order can no longer be revised: it was accepted, released or refunded.",
+    );
+  }
+  const updated = await prisma.gigOrder.findUniqueOrThrow({
+    where: { id: order.id },
   });
 
   await gigAutoReleaseQueue.remove(`release-${order.id}`);
