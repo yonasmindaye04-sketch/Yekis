@@ -86,6 +86,8 @@ export interface IndexSummary {
   embedded: number;
   skipped: number;
   deletedChunks: number;
+  /** Documents removed because the corpus no longer contains the article. */
+  deletedDocuments: number;
 }
 
 interface PlannedDocument {
@@ -189,6 +191,7 @@ export async function indexKnowledgeBase(
     embedded: 0,
     skipped: 0,
     deletedChunks: 0,
+    deletedDocuments: 0,
   };
 
   const planned = planDocuments().filter(
@@ -223,6 +226,39 @@ export async function indexKnowledgeBase(
   await ensureVectorStore();
 
   return withIndexLock(async () => {
+    // An article that was renamed or retired leaves its document, its chunks
+    // and its vectors behind. This loop used to only upsert, so a stale id
+    // stayed retrievable: "assistant-mini-me" was still a citation after the
+    // corpus renamed the article to "assistant-yekis-bot", and a vector hit
+    // could cite an article the code no longer had. Remove corpus documents
+    // this run did not plan, before writing, so a renamed article is replaced
+    // rather than doubled.
+    if (
+      planned.length > 0 &&
+      (options.sources === null || options.sources.includes("kb"))
+    ) {
+      const plannedIds = planned.map((document) => document.articleId);
+      const staleDocuments = await prisma.knowledgeDocument.findMany({
+        where: {
+          sourceType: "kb",
+          sourceRef: KB_SOURCE_REF,
+          articleId: { notIn: plannedIds },
+        },
+        select: { id: true, articleId: true },
+      });
+      if (staleDocuments.length > 0) {
+        await prisma.knowledgeDocument.deleteMany({
+          where: { id: { in: staleDocuments.map((document) => document.id) } },
+        });
+        summary.deletedDocuments = staleDocuments.length;
+        for (const document of staleDocuments) {
+          options.log(
+            `removed kb:${document.articleId} — no longer in the corpus`,
+          );
+        }
+      }
+    }
+
     for (const document of planned) {
       const row = await prisma.knowledgeDocument.upsert({
         where: {
@@ -336,7 +372,7 @@ export async function indexKnowledgeBase(
     }
 
     options.log(
-      `index complete: ${summary.documents} document(s), ${summary.chunks} chunk(s), ${summary.embedded} embedded, ${summary.skipped} unchanged, ${summary.deletedChunks} stale chunk(s) removed.`,
+      `index complete: ${summary.documents} document(s), ${summary.chunks} chunk(s), ${summary.embedded} embedded, ${summary.skipped} unchanged, ${summary.deletedChunks} stale chunk(s) removed, ${summary.deletedDocuments} retired document(s) removed.`,
     );
     return summary;
   });

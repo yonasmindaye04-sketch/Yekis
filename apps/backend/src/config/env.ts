@@ -584,7 +584,7 @@ const EnvSchema = z.object({
   // back to the existing Postgres queries; no dependency is required to boot.
 OPENSEARCH_URL: z.string().url().optional(),
 
-  // ── AI assistant (Mini-Me) ────────────────────────────────────────────
+  // ── AI assistant (YekisBot) ────────────────────────────────────────────
   //
   // Optional by design. `none` (the default) keeps the deterministic assistant
   // that has always answered these endpoints. Setting a provider turns on the

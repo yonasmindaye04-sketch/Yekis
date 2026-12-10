@@ -103,6 +103,22 @@ const INTENT_NEXT_STEPS: Record<AssistantIntent, string[]> = {
     "Ask the question again with the detail you have — the answer comes from Yekis's own policy articles.",
     "For anything that moves money or needs an approval, a human performs it.",
   ],
+  TAX: [
+    "Open Wallet to see the release line by line: platform fee, provider fee and any withholding.",
+    "Add your TIN in Settings so the statutory rate applies to your earnings.",
+  ],
+  SEARCH: [
+    "Use Quick jump (Ctrl+K) to go straight to a record by name.",
+    "Narrow the job feed or the marketplace with the category, budget and rating filters.",
+  ],
+  PROFILE: [
+    "Open your profile and fill the parts that are still empty — photo, summary, skills, portfolio.",
+    "Verification is the only gate; a complete profile ranks better in talent search.",
+  ],
+  STAFF: [
+    "Open the queue for the item you are deciding and read it before acting.",
+    "Every decision writes an audit entry with the actor, the previous state and the new one.",
+  ],
   GENERAL: [
     "Open Support and describe what you need — a human can confirm anything the articles do not cover.",
   ],
@@ -132,6 +148,14 @@ const INTENT_RELATED_QUESTIONS: Record<AssistantIntent, string[]> = {
   NOTIFICATIONS: ["How do I get email notifications?", "What does the Telegram bot send?"],
   ONBOARDING: ["What do I need to get verified?", "How do I make my profile stronger?"],
   ASSISTANT: ["What can you do?", "How do I get my money out?"],
+  TAX: ["What is the withholding rate?", "How do I add my TIN?", "Where is my receipt?"],
+  SEARCH: ["How do I filter jobs?", "How do I find a freelancer?", "What is Quick jump?"],
+  PROFILE: [
+    "How do I make my profile stronger?",
+    "Do portfolio items need verification?",
+    "Why is my profile completeness low?",
+  ],
+  STAFF: ["What are the queue targets?", "Who can release escrow?", "What does the audit log show?"],
   GENERAL: ["What are the platform fees?", "How do I get verified?"],
 };
 
@@ -156,6 +180,10 @@ const INTENT_ACTIONS: Record<AssistantIntent, AssistantActionType[]> = {
   NOTIFICATIONS: ["OPEN_NOTIFICATIONS", "OPEN_SETTINGS"],
   ONBOARDING: ["OPEN_PROFILE", "OPEN_VERIFICATION"],
   ASSISTANT: ["OPEN_SUPPORT"],
+  TAX: ["OPEN_WALLET", "OPEN_SETTINGS"],
+  SEARCH: ["OPEN_JOBS", "OPEN_GIGS"],
+  PROFILE: ["OPEN_PROFILE"],
+  STAFF: ["OPEN_SUPPORT"],
   GENERAL: ["OPEN_SUPPORT"],
 };
 

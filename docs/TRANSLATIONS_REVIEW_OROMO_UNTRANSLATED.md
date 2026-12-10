@@ -21,7 +21,7 @@ Generated on 2026-12-01 from `node scripts/check-untranslated-i18n.mjs` across a
 | `apps/frontend/src/browserWalletCopy.ts` | `BROWSER_WALLET_COPY.companyName` | `Yekis Technologies PLC` | Pending native review |
 | `apps/frontend/src/browserWalletCopy.ts` | `BROWSER_WALLET_COPY.idPrefix` | `ID:` | Pending native review |
 | `apps/frontend/src/caseStudiesData.ts` | `CASE_STUDIES_COPY.kpiVolumeSuffix` | `K ETB` | Pending native review |
-| `apps/frontend/src/chatWorkspaceCopy.ts` | `CHAT_WORKSPACE_COPY.miniMeLabel` | `Mini-Me` | Pending native review |
+| `apps/frontend/src/chatWorkspaceCopy.ts` | `CHAT_WORKSPACE_COPY.yekisBotLabel` | `YekisBot` | Pending native review |
 | `apps/frontend/src/components/dashboard/dashboardCopy.ts` | `DASHBOARD_COPY.table.thEscrowEtb` | `Escrow (ETB)` | Pending native review |
 | `apps/frontend/src/components/ProfileBanner.tsx` | `BANNER_PRESET_TEXT.emerald-canopy.label` | `Emerald Canopy` | Pending native review |
 | `apps/frontend/src/components/ProfileBanner.tsx` | `BANNER_PRESET_TEXT.abyssal-slate.label` | `Abyssal Slate` | Pending native review |

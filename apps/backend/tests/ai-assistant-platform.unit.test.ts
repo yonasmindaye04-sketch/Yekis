@@ -89,6 +89,16 @@ describe("intent routing", () => {
     expect(detectIntent("my payout is late").intent).toBe("ESCROW_RELEASE");
   });
 
+  it("routes a tax question to tax, not to the fee list", () => {
+    // "ታክስ" used to sit in FEES and TAX, and FEES comes first in the table, so
+    // the tie sent "why was tax deducted" to the commission article.
+    expect(detectIntent("ታክስ ለምን ተቀረጸ").intent).toBe("TAX");
+    expect(detectIntent("why was tax deducted from my payout").intent).toBe("TAX");
+    expect(
+      searchKnowledge("ታክስ ለምን ተቀረጸ", 4)[0]?.article.id,
+    ).toBe("withholding-tax");
+  });
+
   it("falls back to GENERAL for a question about nothing in the platform", () => {
     const detection = detectIntent(
       "what is the airspeed velocity of an unladen swallow",

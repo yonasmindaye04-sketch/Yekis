@@ -66,7 +66,7 @@ describe("Chat router surface", () => {
     expect(has("PATCH", "/admin/conversations/:conversationId/status")).toBe(true);
   });
 
-  it("exposes the Mini-Me assistant endpoints", () => {
+  it("exposes the YekisBot assistant endpoints", () => {
     expect(has("POST", "/conversations/:conversationId/assistant/suggest-replies")).toBe(true);
     expect(has("POST", "/conversations/:conversationId/assistant/summarize")).toBe(true);
     expect(has("POST", "/conversations/:conversationId/assistant/extract-deal")).toBe(true);

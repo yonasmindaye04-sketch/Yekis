@@ -42,7 +42,7 @@ const askLimiter = rateLimit({
   message: {
     error: "TOO_MANY_ASSISTANT_REQUESTS",
     message:
-      "You have asked Mini-Me a lot in the last fifteen minutes. Please try again shortly.",
+      "You have asked YekisBot a lot in the last fifteen minutes. Please try again shortly.",
   },
 });
 

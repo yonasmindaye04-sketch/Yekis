@@ -27,7 +27,7 @@ export type ActionChipType =
   | "SUMMARIZE"
   | "OPEN_CONTRACTS"
   | "INSERT_MILESTONE_UPDATE"
-  | "ASK_MINI_ME";
+  | "ASK_YEKIS_BOT";
 
 /** The screens the assistant can point a member at. */
 export type AssistantActionType =
@@ -147,7 +147,7 @@ export interface SmartReplyItem {
   category?: ReplyCategory;
 }
 
-export interface MiniMeContextBadge {
+export interface YekisBotContextBadge {
   stage: string;
   contractId?: string | null;
   contractTitle?: string | null;
@@ -158,7 +158,7 @@ export interface MiniMeContextBadge {
   gigTitle?: string | null;
 }
 
-export interface MiniMeActionChip {
+export interface YekisBotActionChip {
   id: string;
   label: string;
   actionType: ActionChipType;
@@ -168,8 +168,8 @@ export interface MiniMeActionChip {
 export interface SmartRepliesResponse {
   suggestions: string[];
   items: SmartReplyItem[];
-  context?: MiniMeContextBadge;
-  actionChips?: MiniMeActionChip[];
+  context?: YekisBotContextBadge;
+  actionChips?: YekisBotActionChip[];
   agentNote?: string;
   toneUsed: AssistantTone;
   sources: string[];

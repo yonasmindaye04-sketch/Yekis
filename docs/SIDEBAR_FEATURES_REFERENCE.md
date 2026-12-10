@@ -212,9 +212,9 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 - **What It Shows**:
   - **Left Thread Sidebar**: **New Chat** button, live search (by subject, participant name/email, or latest message), filter tabs (`All`, `Direct`, `Support`), and conversation list with avatars, role badges, timestamps, message previews, and unread indicators.
   - **Right Conversation Pane**:
-    - Header: Mobile back button, participant/Support avatar, typing indicator (`typing` socket event), and **Mini-Me Co-Pilot** buttons: **Thread Summary** (all threads) and **Extract Deal** (`!isSupport` direct threads only).
+    - Header: Mobile back button, participant/Support avatar, typing indicator (`typing` socket event), and **YekisBot Co-Pilot** buttons: **Thread Summary** (all threads) and **Extract Deal** (`!isSupport` direct threads only).
     - Messages Feed: Scroll-scoped message bubbles (`mine`/`theirs`), timestamps, read checks, and authenticated `<SecureAttachment>` previews.
-    - **Mini-Me Suggestion Bar**: Up to 3 context-aware reply chips (hoverable preview tooltip, click to insert into composer or click send icon to send immediately), **Tone & Custom Prompt** popover (`Professional`, `Friendly`, `Negotiation`, `Concise` + custom instruction input), and **Regenerate** button.
+    - **YekisBot Suggestion Bar**: Up to 3 context-aware reply chips (hoverable preview tooltip, click to insert into composer or click send icon to send immediately), **Tone & Custom Prompt** popover (`Professional`, `Friendly`, `Negotiation`, `Concise` + custom instruction input), and **Regenerate** button.
     - Anti-circumvention caution banner if triggered by off-platform contact detection.
     - Composer: Auto-resizing textarea (`Enter` to send, `Shift+Enter` for newline), file attachment picker (`Paperclip`), attachment preview tag, and **Send** button.
 - **What It Executes**:
@@ -222,7 +222,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
   - Real-time updates listen on `realtimeSocket` for new messages and typing indicators.
   - **New Conversation Modal**: Creates direct threads (`POST /api/v1/chat/conversations`) or official support tickets (`POST /api/v1/chat/support`).
   - **Send Message**: Uploads pending attachment (`POST /api/v1/chat/attachments`) if present, then sends message (`POST /api/v1/chat/conversations/:id/messages`) and plays chat audio feedback if enabled.
-  - **Mini-Me Actions**: Fetches replies (`POST /api/v1/chat/conversations/:id/smart-replies`), summarizes threads (`POST /api/v1/chat/conversations/:id/summarize`), and extracts structured milestone/budget terms (`POST /api/v1/chat/conversations/:id/extract-deal`) with quick handoff to **Contracts**.
+  - **YekisBot Actions**: Fetches replies (`POST /api/v1/chat/conversations/:id/smart-replies`), summarizes threads (`POST /api/v1/chat/conversations/:id/summarize`), and extracts structured milestone/budget terms (`POST /api/v1/chat/conversations/:id/extract-deal`) with quick handoff to **Contracts**.
 
 ---
 

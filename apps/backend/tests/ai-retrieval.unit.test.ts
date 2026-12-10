@@ -12,7 +12,7 @@ import {
   resolveEmbeddingConfigFrom,
 } from "../src/modules/ai/embeddings.js";
 import {
-  reciprocalRankFusion,
+  mergeRankings,
   retrievalMode,
 } from "../src/modules/ai/retrieval.js";
 import { searchKnowledgeForAssistant } from "../src/modules/ai/retrieval.js";
@@ -245,31 +245,37 @@ describe("retrieval mode", () => {
   });
 });
 
-describe("reciprocal rank fusion", () => {
-  it("ranks an article found by both signals above one found by either", () => {
-    const fused = reciprocalRankFusion(
-      [[hit("lexical-only"), hit("both")], [hit("vector-only"), hit("both")]],
+describe("hybrid merge", () => {
+  it("keeps the keyword order when the vectors agree", () => {
+    const merged = mergeRankings(
+      [hit("keyword-first"), hit("keyword-second")],
+      [hit("vector-first"), hit("keyword-second")],
       4,
     );
-    expect(fused[0]?.article.id).toBe("both");
+    expect(merged.map((entry) => entry.article.id)).toEqual([
+      "keyword-first",
+      "keyword-second",
+      "vector-first",
+    ]);
   });
 
-  it("dedupes an article that appears in both lists", () => {
-    const fused = reciprocalRankFusion([[hit("a"), hit("b")], [hit("a")]], 10);
-    expect(fused.map((entry) => entry.article.id).sort()).toEqual(["a", "b"]);
+  it("appends an article only the vectors found", () => {
+    const merged = mergeRankings([hit("a")], [hit("b"), hit("a")], 4);
+    expect(merged.map((entry) => entry.article.id)).toEqual(["a", "b"]);
   });
 
-  it("breaks ties deterministically by id", () => {
-    const first = reciprocalRankFusion([[hit("b")], [hit("a")]], 10);
-    expect(first.map((entry) => entry.article.id)).toEqual(["a", "b"]);
+  it("lets the vectors answer when the keywords match nothing", () => {
+    const merged = mergeRankings([], [hit("vector-only")], 4);
+    expect(merged.map((entry) => entry.article.id)).toEqual(["vector-only"]);
   });
 
   it("never returns more than the requested limit", () => {
-    const fused = reciprocalRankFusion(
-      [[hit("a"), hit("b"), hit("c")], [hit("d"), hit("e")]],
+    const merged = mergeRankings(
+      [hit("a"), hit("b")],
+      [hit("c"), hit("d")],
       2,
     );
-    expect(fused).toHaveLength(2);
+    expect(merged.map((entry) => entry.article.id)).toEqual(["a", "b"]);
   });
 });
 

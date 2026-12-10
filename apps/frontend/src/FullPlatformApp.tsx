@@ -133,7 +133,7 @@ import {
 } from "./components/guide/GuideContext";
 import type { GuideModuleId, GuideRole } from "./components/guide/guideTypes";
 import { ProductTourOverlay } from "./components/guide/ProductTourOverlay";
-import { MiniMeAssistant } from "./components/assistant/MiniMeAssistant";
+import { YekisBotAssistant } from "./components/assistant/YekisBotAssistant";
 import {
   FirstVisitWelcomeBar,
   GlobalHelpMenu,
@@ -4129,7 +4129,7 @@ const loadWorkspace = async () => {
         })}
       </nav>
       <ProductTourOverlay />
-      <MiniMeAssistant
+      <YekisBotAssistant
         currentView={view}
         audience={
           isStaff

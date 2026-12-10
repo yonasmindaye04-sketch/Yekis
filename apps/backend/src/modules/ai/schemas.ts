@@ -24,10 +24,10 @@ export const ActionChipTypeSchema = z.enum([
   "SUMMARIZE",
   "OPEN_CONTRACTS",
   "INSERT_MILESTONE_UPDATE",
-  "ASK_MINI_ME",
+  "ASK_YEKIS_BOT",
 ]);
 
-export const MiniMeContextSchema = z
+export const YekisBotContextSchema = z
   .object({
     stage: z.string().min(1).max(80),
     contractId: z.string().max(80).nullable().optional(),
@@ -50,7 +50,7 @@ export const SmartReplyItemSchema = z.object({
 
 export const SmartRepliesOutputSchema = z.object({
   agentNote: z.string().max(400).optional(),
-  context: MiniMeContextSchema,
+  context: YekisBotContextSchema,
   items: z.array(SmartReplyItemSchema).min(1).max(3),
   actionChips: z
     .array(

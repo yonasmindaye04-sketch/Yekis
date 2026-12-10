@@ -8,7 +8,6 @@ import {
   toVectorLiteral,
   type EmbeddingConfig,
 } from "./embeddings.js";
-import { detectActionRequest, detectIntent, intentArticles } from "./intent.js";
 import {
   KNOWLEDGE_BASE,
   applyIntentBoost,
@@ -23,8 +22,9 @@ import {
  * THREE MODES, ONE INTERFACE
  * - `lexical` (default) is the checked-in keyword scorer. It needs no database,
  *   no network and no extension, so it is the kill switch and the rollback.
- * - `hybrid` runs the keyword scorer and pgvector together and fuses the two
- *   rankings. This is the mode to run when the index is healthy.
+ * - `hybrid` runs the keyword scorer and pgvector together: the keyword
+ *   ranking is the spine and the vector ranking backfills it. This is the
+ *   mode to run when the index is healthy.
  * - `vector` uses pgvector alone, for measuring whether the index is actually
  *   better than keywords. If it returns nothing, lexical answers.
  *
@@ -51,10 +51,7 @@ export interface RetrievalOutcome {
   error?: string;
 }
 
-/** Fusion constant from the reciprocal-rank-fusion paper. */
-export const RRF_K = 60;
-
-/** Candidates pulled from each signal before fusion. */
+/** Candidates pulled from each signal before the merge. */
 const CANDIDATES_PER_SIGNAL = 20;
 
 interface VectorRow {
@@ -83,35 +80,34 @@ function articleFor(
 }
 
 /**
- * Fuse two ranked lists with reciprocal rank fusion.
+ * Merge the two rankings with the keyword ranking as the spine.
  *
- * RRF needs no score calibration between a keyword count and a cosine
- * similarity, which is exactly why it is used here: the two numbers are not
- * comparable, but their ranks are.
+ * The keyword scorer is the reviewed ranking: it reads the Amharic, Oromo and
+ * Tigrinya keywords this corpus is written with, and it is the one the golden
+ * set was tuned against. The vector ranking is a recall net, not a second
+ * opinion on order. Fusing by reciprocal rank gave the vector list equal say,
+ * and on the 74-article corpus that put an unrelated article ahead of the
+ * reviewed one often enough to drop MRR to 0.65 (keywords alone: 0.81,
+ * measured 2026-12-08). So keyword hits keep their order and
+ * vector-only hits fill the remaining slots: the fuse can add an article the
+ * keywords missed, but it cannot demote one they found.
  */
-export function reciprocalRankFusion(
-  lists: KnowledgeHit[][],
+export function mergeRankings(
+  lexicalHits: KnowledgeHit[],
+  vectorHits: KnowledgeHit[],
   limit: number,
-  k = RRF_K,
 ): KnowledgeHit[] {
-  const fused = new Map<string, KnowledgeHit>();
+  const merged = [...lexicalHits];
+  const seen = new Set(merged.map((hit) => hit.article.id));
 
-  for (const list of lists) {
-    list.forEach((hit, rank) => {
-      const contribution = 1 / (k + rank + 1);
-      const existing = fused.get(hit.article.id);
-      if (existing) existing.score += contribution;
-      else fused.set(hit.article.id, { article: hit.article, score: contribution });
-    });
+  for (const hit of vectorHits) {
+    if (merged.length >= Math.max(1, limit)) break;
+    if (seen.has(hit.article.id)) continue;
+    seen.add(hit.article.id);
+    merged.push(hit);
   }
 
-  return [...fused.values()]
-    .sort(
-      (left, right) =>
-        right.score - left.score ||
-        left.article.id.localeCompare(right.article.id),
-    )
-    .slice(0, Math.max(1, limit));
+  return merged.slice(0, Math.max(1, limit));
 }
 
 /**
@@ -169,18 +165,6 @@ async function searchVectors(
  * lexical scorer can find, which may be nothing — in that case the prompt tells
  * the model it has no article and it must not pretend otherwise.
  */
-/**
- * True when an article is one the detected intent points at.
- *
- * The lexical scorer boosts these articles, so they are the ones a described
- * situation is answered by. The fused ranking has to keep them.
- */
-function isIntentArticle(articleId: string, query: string): boolean {
-  const detection = detectIntent(query);
-  if (intentArticles(detection.intent).includes(articleId)) return true;
-  return detectActionRequest(query) && articleId === "limits";
-}
-
 export async function searchKnowledgeForAssistant(
   query: string,
   limit: number,
@@ -237,23 +221,14 @@ export async function searchKnowledgeForAssistant(
         : lexicalHits.slice(0, limit);
     hits = applyIntentBoost(hits, query).slice(0, limit);
   } else {
-    hits = reciprocalRankFusion(
-      [lexicalHits, vectorHits].filter((list) => list.length > 0),
+    // The keyword ranking already carries the intent boost and the diversity
+    // pass, so the merge must not re-sort it: a second boost can only disturb
+    // an order that was chosen deliberately. Vector-only hits arrive after it
+    // and are cut off by the limit.
+    hits = mergeRankings(lexicalHits, vectorHits, CANDIDATES_PER_SIGNAL).slice(
+      0,
       limit,
     );
-    // The fusion is built from ranks, so the intent boost that the keyword
-    // scorer applies is lost in it. Put it back, and keep the article that
-    // answers the described situation even when the fusion dropped it.
-    const merged = [...hits];
-    for (const hit of lexicalHits) {
-      const alreadyPresent = merged.some(
-        (item) => item.article.id === hit.article.id,
-      );
-      if (!alreadyPresent && isIntentArticle(hit.article.id, query)) {
-        merged.push(hit);
-      }
-    }
-    hits = applyIntentBoost(merged, query).slice(0, limit);
   }
 
   const outcome: RetrievalOutcome = {

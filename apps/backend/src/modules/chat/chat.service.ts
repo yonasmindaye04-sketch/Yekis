@@ -679,7 +679,7 @@ export async function sendMessage(params: {
   return createdMessage;
 }
 
-// === MINI-ME AI CO-PILOT FUNCTIONS ===
+// === YEKIS-BOT AI CO-PILOT FUNCTIONS ===
 
 export async function generateSmartReplies(params: {
   conversationId: string;

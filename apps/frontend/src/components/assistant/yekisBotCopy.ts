@@ -1,7 +1,7 @@
 import { type Language } from "../../i18n";
 
 /**
- * The copy for the platform-wide Mini-Me assistant.
+ * The copy for the platform-wide YekisBot assistant.
  *
  * The panel is one of the few surfaces a member meets before they have an
  * account, so it is written in the four platform languages from the start.
@@ -9,7 +9,7 @@ import { type Language } from "../../i18n";
  * would use — not the titles of the policy articles.
  */
 
-export type MiniMeAssistantCopy = {
+export type YekisBotCopy = {
   launcherLabel: string;
   panelTitle: string;
   panelSubtitle: string;
@@ -45,28 +45,28 @@ export type MiniMeAssistantCopy = {
   sourceTitles?: Record<string, string>;
 };
 
-export const MINI_ME_ASSISTANT_COPY: Record<Language, MiniMeAssistantCopy> = {
+export const YEKIS_BOT_ASSISTANT_COPY: Record<Language, YekisBotCopy> = {
   en: {
     relatedQuestions: "Related questions",
-    launcherLabel: "Ask Mini-Me",
-    panelTitle: "Mini-Me",
+    launcherLabel: "Ask YekisBot",
+    panelTitle: "YekisBot",
     panelSubtitle: "Answers from Yekis's own policy articles",
     inputLabel: "Ask about Yekis",
     inputPlaceholder: "e.g. how do I withdraw my money?",
     sendBtn: "Send",
     closeBtn: "Close",
-    thinking: "Mini-Me is reading Yekis's policy…",
+    thinking: "YekisBot is reading Yekis's policy…",
     groundedIn: "Grounded in",
     nextSteps: "Next steps",
     didThisHelp: "Did this help?",
     helpfulBtn: "Yes, thanks",
     notHelpfulBtn: "Not really",
-    feedbackThanks: "Thank you — that helps us make Mini-Me better.",
-    errorMessage: "Mini-Me could not answer just now. Please try again.",
+    feedbackThanks: "Thank you — that helps us make YekisBot better.",
+    errorMessage: "YekisBot could not answer just now. Please try again.",
     disclaimer:
-      "Mini-Me explains and drafts. It cannot move money, approve verification or rule on a dispute.",
+      "YekisBot explains and drafts. It cannot move money, approve verification or rule on a dispute.",
     knowledgeMode: "Answered from Yekis's policy articles.",
-    aiMode: "Answered by Mini-Me, grounded in Yekis's policy articles.",
+    aiMode: "Answered by YekisBot, grounded in Yekis's policy articles.",
     unverifiedClaims:
       "Some details are not in the policy articles — a human at support can confirm them.",
     confidenceHigh: "High confidence",
@@ -114,25 +114,25 @@ export const MINI_ME_ASSISTANT_COPY: Record<Language, MiniMeAssistantCopy> = {
   },
   am: {
     relatedQuestions: "ተያያዩ ጥያቄዎች",
-    launcherLabel: "ሚኒ-ሜን ጠይቅ",
-    panelTitle: "ሚኒ-ሜ",
+    launcherLabel: "YekisBotን ጠይቅ",
+    panelTitle: "YekisBot",
     panelSubtitle: "ከYekis የመድበት ፖሊሲ ጽሑፎች የተመለከተ መልስ",
     inputLabel: "ስለ Yekis ጠይቅ",
     inputPlaceholder: "ለምሳሌ ገንዘቤን እንዴት አውጣለሁ?",
     sendBtn: "ላክ",
     closeBtn: "ዝጋ",
-    thinking: "ሚኒ-ሜ Yekis ካብራዮ እየተከታተለ ነው…",
+    thinking: "YekisBot Yekis ካብራዮ እየተከታተለ ነው…",
     groundedIn: "የተመለከተበት",
     nextSteps: "ቀጣይ እርምጃዎች",
     didThisHelp: "አስራል?",
     helpfulBtn: "አዎ፣ አመሰግናለሁ",
     notHelpfulBtn: "በጣም አይደለም",
-    feedbackThanks: "አመሰግናለሁ — ሚኒ-ሜን ለማሻሻል ይረዳል።",
-    errorMessage: "ሚኒ-ሜ አሁን መልስ ስልጣ አልተቻለም። እንደግን ይሞክሩ።",
+    feedbackThanks: "አመሰግናለሁ — YekisBotን ለማሻሻል ይረዳል።",
+    errorMessage: "YekisBot አሁን መልስ ስልጣ አልተቻለም። እንደግን ይሞክሩ።",
     disclaimer:
-      "ሚኒ-ሜ ያስረዳልና ጽሑፍ ይጠቅማል። ገንዘብ ማዛዣት፣ ማረጋግጥ መቀበል ወይም ግጭት መፍታት አይችልም።",
+      "YekisBot ያስረዳልና ጽሑፍ ይጠቅማል። ገንዘብ ማዛዣት፣ ማረጋግጥ መቀበል ወይም ግጭት መፍታት አይችልም።",
     knowledgeMode: "ከYekis የመድበት ፖሊሲ ጽሑፎች ተመልሷል።",
-    aiMode: "በሚኒ-ሜ ተመልሷል — ከYekis የመድበት ፖሊሲ ጽሑፎች ጋር።",
+    aiMode: "በYekisBot ተመልሷል — ከYekis የመድበት ፖሊሲ ጽሑፎች ጋር።",
     unverifiedClaims:
       "ከፖሊሲ ጽሑፎች ውጭ ያሉ ዝርዝሮች አሉ — ድጋፍ ቢሆን በሰው ሰራሽ ይረጋገጣል።",
     confidenceHigh: "ከፍተኛ እርግጠኝነት",
@@ -190,7 +190,7 @@ export const MINI_ME_ASSISTANT_COPY: Record<Language, MiniMeAssistantCopy> = {
       "messaging": "መልዕክት፣ አቅራቢዎችና መዙርረት መከለከል",
       "support-sla": "የድጋፍ ምላሽ ጊዜዎች",
       "telegram": "ቴሌግራም ማጣሪያ",
-      "limits": "ሚኒ-ሜ ምን ሊደረግ አይችልም",
+      "limits": "YekisBot ምን ሊደረግ አይችልም",
       "jobs-proposals": "ስራ መለጠፍና እጅግ ምርጫ",
       "contracts-milestones": "ውሎችና ደረጃዎች",
       "gig-orders": "ጌግ ማዘዝና ሥራውን ማግኘት",
@@ -201,30 +201,30 @@ export const MINI_ME_ASSISTANT_COPY: Record<Language, MiniMeAssistantCopy> = {
       "data-privacy": "መረጃዎና ፈቃድዎ",
       "languages": "የYekis አገልግሎት ቋንቋዎች",
       "getting-started": "በYekis ላይ የመጀመሪያ ሥራ ማግኘት",
-      "assistant-mini-me": "ሚኒ-ሜን እንዴት ማጠቀም",
+      "assistant-yekis-bot": "YekisBotን እንዴት ማጠቀም",
     },
   },
   om: {
     relatedQuestions: "Gaaffilee walitti qabu",
-    launcherLabel: "Mini-Me gaafadhu",
-    panelTitle: "Mini-Me",
+    launcherLabel: "YekisBot gaafadhu",
+    panelTitle: "YekisBot",
     panelSubtitle: "Yekis manaa dhimmichaa barreeffamaa irraa deeraa",
     inputLabel: "Yekis ilallana gaafadhu",
     inputPlaceholder: "f.e. baajata koo akkooseen?",
     sendBtn: "Ergeessi",
     closeBtn: "Cufi",
-    thinking: "Mini-Me seeraan Yekisa barbaa jira…",
+    thinking: "YekisBot seeraan Yekisa barbaa jira…",
     groundedIn: "Kan hundaa'u",
     nextSteps: "Tarreeffama itti aanu",
     didThisHelp: "Tureessu dandeessuu?",
     helpfulBtn: "Eeyyee, galatame",
     notHelpfulBtn: "Lakki",
-    feedbackThanks: "Galatame — Mini-Me fooyya'aachuuf gargaa.",
-    errorMessage: "Mini-Me ammaa deebii hin deebifne. Irra deebi'i.",
+    feedbackThanks: "Galatame — YekisBot fooyya'aachuuf gargaa.",
+    errorMessage: "YekisBot ammaa deebii hin deebifne. Irra deebi'i.",
     disclaimer:
-      "Mini-Me ibsaa, barreeffama qophaa. Kaffaltii sochuu, mirgaa galmeessuu yookaan adal qofaa hin danda'u.",
+      "YekisBot ibsaa, barreeffama qophaa. Kaffaltii sochuu, mirgaa galmeessuu yookaan adal qofaa hin danda'u.",
     knowledgeMode: "Yekis manaa dhimmichaa barreeffamaa irraa deeraa.",
-    aiMode: "Mini-Me deebii deeraa — Yekis seeraa barreeffamaa waliin.",
+    aiMode: "YekisBot deebii deeraa — Yekis seeraa barreeffamaa waliin.",
     unverifiedClaims:
       "Barreeffamaan keessaa hin jirratan qabiyyee tokko jira — gargaa dhuguu namaa qofaaf.",
     confidenceHigh: "AamAnte dhaabbata",
@@ -282,7 +282,7 @@ export const MINI_ME_ASSISTANT_COPY: Record<Language, MiniMeAssistantCopy> = {
       "messaging": "Habbii, idaa man'saa'ee fi abaararraa itti fufu",
       "support-sla": "Gargaarsa deebiif yeroo murtii",
       "telegram": "Telegram irratti xuqqa",
-      "limits": "Mini-Me maal hojii hin danda'u",
+      "limits": "YekisBot maal hojii hin danda'u",
       "jobs-proposals": "Hojii erga fi murtii filanna",
       "contracts-milestones": "Hayyamaa fi milestoona",
       "gig-orders": "Gig injAAFACHuu fi hojii argachu",
@@ -293,30 +293,30 @@ export const MINI_ME_ASSISTANT_COPY: Record<Language, MiniMeAssistantCopy> = {
       "data-privacy": "Ragaa yoo'aa fi hayyamaa",
       "languages": "Afaanii Yekis",
       "getting-started": "Hojii dhuguu dhuguu Yekis irratti",
-      "assistant-mini-me": "Mini-Me itti fayyadama",
+      "assistant-yekis-bot": "YekisBot itti fayyadama",
     },
   },
   ti: {
     relatedQuestions: "ተያያይ ጥያቄዎች",
-    launcherLabel: "ንቢ-ሜ ጠይቅ",
-    panelTitle: "ንቢ-ሜ",
+    launcherLabel: "YekisBot ጠይቅ",
+    panelTitle: "YekisBot",
     panelSubtitle: "ከYekis የመድበት ፖሊሲ ጽሑፎች የተመለከተ መልስ",
     inputLabel: "ስለ Yekis ጠይቅ",
     inputPlaceholder: "ለምሳሌ ካሽክ በእንገት?",
     sendBtn: "ላክ",
     closeBtn: "ዝጋ",
-    thinking: "ንቢ-ሜ Yekis ፖሊሲ እየመነበረ ነው…",
+    thinking: "YekisBot Yekis ፖሊሲ እየመነበረ ነው…",
     groundedIn: "የተመለከተበት",
     nextSteps: "ቀጣይ እርምጃዎች",
     didThisHelp: "ተጠቅማል?",
     helpfulBtn: "አዎ፣ አመሰግናለሁ",
     notHelpfulBtn: "በጣም አይደለም",
-    feedbackThanks: "አመሰግናለሁ — ንቢ-ሜን ለማሻሻል ይረዳል።",
-    errorMessage: "ንቢ-ሜ አሁን መልስ ስልጣ አልተቻለም። እንደግን ይሞክሩ።",
+    feedbackThanks: "አመሰግናለሁ — YekisBotን ለማሻሻል ይረዳል።",
+    errorMessage: "YekisBot አሁን መልስ ስልጣ አልተቻለም። እንደግን ይሞክሩ።",
     disclaimer:
-      "ንቢ-ሜ ያስረዳልና ጽሑፍ ይጠቅማል። ካሽ ማዛዣት፣ ማረጋግጥ መቀበል ወይም ግጭት መፍታት አይችልም።",
+      "YekisBot ያስረዳልና ጽሑፍ ይጠቅማል። ካሽ ማዛዣት፣ ማረጋግጥ መቀበል ወይም ግጭት መፍታት አይችልም።",
     knowledgeMode: "ከYekis የመድበት ፖሊሲ ጽሑፎች ተመልሷል።",
-    aiMode: "በንቢ-ሜ ተመልሷል — ከYekis የመድበት ፖሊሲ ጽሑፎች ጋር።",
+    aiMode: "በYekisBot ተመልሷል — ከYekis የመድበት ፖሊሲ ጽሑፎች ጋር።",
     unverifiedClaims:
       "ከፖሊሲ ጽሑፎች ውጭ ያሉ ዝርዝሮች አሉ — ድጋፍ ቢሆን በሰው ሰራሽ ይረጋገጣል።",
     confidenceHigh: "ከፍተኛ እርግጠኝነት",
@@ -374,7 +374,7 @@ export const MINI_ME_ASSISTANT_COPY: Record<Language, MiniMeAssistantCopy> = {
       "messaging": "መልዕክት፣ አቅራቢዎችና መዙርረት መከለከል",
       "support-sla": "የድጋፍ ምላሽ ጊዜዎች",
       "telegram": "ቴሌግራም ማጣሪያ",
-      "limits": "ንቢ-ሜ ምን ሊደረግ አይችልም",
+      "limits": "YekisBot ምን ሊደረግ አይችልም",
       "jobs-proposals": "ስራ መለጠፍና እጅግ ምርጫ",
       "contracts-milestones": "ውሎችና ደረጃዎች",
       "gig-orders": "ጌግ ማዘዝና ሥራውን ማግኘት",
@@ -385,7 +385,7 @@ export const MINI_ME_ASSISTANT_COPY: Record<Language, MiniMeAssistantCopy> = {
       "data-privacy": "መረጃዎና ፈቃድዎ",
       "languages": "የYekis አገልግሎት ቋንቋዎች",
       "getting-started": "በYekis ለይ የመጀመሪያ ሥራ ማግኘት",
-      "assistant-mini-me": "ንቢ-ሜን እንዴት ማጠቀም",
+      "assistant-yekis-bot": "YekisBotን እንዴት ማጠቀም",
     },
   },
 };

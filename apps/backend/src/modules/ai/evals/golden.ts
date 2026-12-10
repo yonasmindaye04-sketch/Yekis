@@ -78,7 +78,7 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
   {
     id: "retrieval.situation.gig-order",
     query: "how do I order a gig package and get the work delivered",
-    expectIds: ["gig-orders", "gig-publishing"],
+    expectIds: ["gig-orders", "gig-packages-and-pricing"],
   },
   {
     id: "retrieval.situation.action-request",
@@ -115,6 +115,246 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     id: "retrieval.amharic.dispute",
     query: "ግጭት ለመከር እንውጣት",
     expectIds: ["disputes"],
+  },
+  // === FULL PLATFORM COVERAGE ===
+  //
+  // The assistant now answers about every screen, not only about money. These
+  // cases are the ones that fail when an article is dropped, mis-tagged or
+  // over-shadowed by a stronger-scoring neighbour.
+  {
+    id: "retrieval.account-registration",
+    query: "how do I create an account and do I have to be eighteen",
+    expectIds: ["account-registration"],
+  },
+  {
+    id: "retrieval.sign-in-methods",
+    query: "can I sign in with google instead of a password",
+    expectIds: ["sign-in-methods"],
+  },
+  {
+    id: "retrieval.password-reset",
+    query: "I cannot remember my password, how do I get back in",
+    expectIds: ["password-reset"],
+  },
+  {
+    id: "retrieval.sessions-and-signout",
+    query: "sign out of every device because someone else has my account",
+    expectIds: ["sessions-and-signout"],
+  },
+  {
+    id: "retrieval.dual-role",
+    query: "can I hire people and also sell my own services from one login",
+    expectIds: ["dual-role"],
+  },
+  {
+    id: "retrieval.profile-completeness",
+    query: "why is my profile completeness so low and does it matter",
+    expectIds: ["profile-completeness"],
+  },
+  {
+    id: "retrieval.portfolio-and-skills",
+    query: "how do I add work samples and skills to show what I can do",
+    expectIds: ["portfolio-and-skills"],
+  },
+  {
+    id: "retrieval.profile-views",
+    query: "how many people looked at my profile this month",
+    expectIds: ["profile-views-and-featured"],
+  },
+  {
+    id: "retrieval.job-posting",
+    query: "how do I publish a brief and what do I have to fill in",
+    expectIds: ["job-posting"],
+  },
+  {
+    id: "retrieval.job-feed-and-filters",
+    query: "how do I filter the feed to only see jobs in my category",
+    expectIds: ["job-feed-and-filters"],
+  },
+  {
+    id: "retrieval.proposal-writing",
+    query: "what should I write in a bid and can I attach my cv",
+    expectIds: ["proposal-writing"],
+  },
+  {
+    id: "retrieval.counter-offers",
+    query: "the client offered less than my quote, how do we agree a price",
+    expectIds: ["counter-offers"],
+  },
+  {
+    id: "retrieval.contract-signing",
+    query: "both sides have to sign the agreement before work starts right",
+    expectIds: ["contract-signing"],
+  },
+  {
+    id: "retrieval.contract-cancellation",
+    query: "can I end a contract after the milestone is already funded",
+    expectIds: ["contract-cancellation"],
+  },
+  {
+    id: "retrieval.escrow-admin-hold",
+    query: "support put a hold on the escrow money, why is it frozen",
+    expectIds: ["escrow-admin-hold"],
+  },
+  {
+    id: "retrieval.transaction-history",
+    query: "where do I find the reference number for a payment I made",
+    expectIds: ["transaction-history"],
+  },
+  {
+    id: "retrieval.payout-timing",
+    query: "my withdrawal still says pending, how many days does it take",
+    expectIds: ["payout-timing"],
+  },
+  {
+    id: "retrieval.withholding-tax",
+    query: "why was tax deducted from my earnings and what is a tin",
+    expectIds: ["withholding-tax"],
+  },
+  {
+    id: "retrieval.receipts-and-statements",
+    query: "how do I download a statement of everything I earned",
+    expectIds: ["receipts-and-statements"],
+  },
+  {
+    id: "retrieval.gig-packages-and-pricing",
+    query: "what does a gig package include and how is the price set",
+    expectIds: ["gig-packages-and-pricing"],
+  },
+  {
+    id: "retrieval.gig-revisions",
+    query: "how many revisions do I get before I have to pay again",
+    expectIds: ["gig-revisions-and-cancellation"],
+  },
+  {
+    id: "retrieval.gig-disputes",
+    query: "the seller never delivered my gig order, can I dispute it",
+    expectIds: ["gig-disputes"],
+  },
+  {
+    id: "retrieval.ratings-explained",
+    query: "how is my star rating calculated, is it a plain average",
+    expectIds: ["ratings-explained"],
+  },
+  {
+    id: "retrieval.search-and-filters",
+    query: "how do I search for a freelancer with a particular skill",
+    expectIds: ["search-and-filters"],
+  },
+  {
+    id: "retrieval.quick-jump",
+    query: "is there a keyboard shortcut to jump to a contract",
+    expectIds: ["quick-jump"],
+  },
+  {
+    id: "retrieval.workspace-reminders",
+    query: "can I set a reminder to follow up on a contract next week",
+    expectIds: ["workspace-reminders"],
+  },
+  {
+    id: "retrieval.saved-talents",
+    query: "how do I shortlist a freelancer so I can find them again",
+    expectIds: ["saved-talents"],
+  },
+  {
+    id: "retrieval.notification-preferences",
+    query: "I get too many emails, how do I turn most of them off",
+    expectIds: ["notification-preferences"],
+  },
+  {
+    id: "retrieval.chat-email-reminders",
+    query: "why did I get an email saying a message is unanswered",
+    expectIds: ["chat-email-reminders"],
+  },
+  {
+    id: "retrieval.telegram-commands",
+    query: "what commands can I type in the telegram bot",
+    expectIds: ["telegram-commands"],
+  },
+  {
+    id: "retrieval.guide-tour",
+    query: "how do I see the walkthrough again, I skipped it",
+    expectIds: ["guide-tour"],
+  },
+  {
+    id: "retrieval.dashboard-kpis",
+    query: "what does the number held in escrow on my dashboard mean",
+    expectIds: ["dashboard-kpis"],
+  },
+  {
+    id: "retrieval.needs-attention",
+    query: "what is waiting on me right now, what should I do next",
+    expectIds: ["needs-attention"],
+  },
+  {
+    id: "retrieval.kyc-documents",
+    query: "which document do I upload and in what file format",
+    expectIds: ["kyc-documents"],
+  },
+  {
+    id: "retrieval.kyc-rejected",
+    query: "my verification was rejected, can I submit the document again",
+    expectIds: ["kyc-rejected"],
+  },
+  {
+    id: "retrieval.dispute-stages",
+    query: "how long does mediation take and what are the stages",
+    expectIds: ["dispute-stages"],
+  },
+  {
+    id: "retrieval.staff-console",
+    query: "what is in the operations console for staff",
+    expectIds: ["staff-console-overview"],
+  },
+  {
+    id: "retrieval.staff-roles",
+    query: "which staff role is allowed to approve a payout",
+    expectIds: ["staff-roles"],
+  },
+  {
+    id: "retrieval.audit-log",
+    query: "can we see who approved this and when",
+    expectIds: ["audit-log"],
+  },
+  {
+    id: "retrieval.ledger-integrity",
+    query: "why do the wallet and the books always match",
+    expectIds: ["ledger-integrity"],
+  },
+  {
+    id: "retrieval.reconciliation",
+    query: "the payment did not settle and finance says there is a variance",
+    expectIds: ["reconciliation"],
+  },
+  {
+    id: "retrieval.broadcasts",
+    query: "why did I receive an announcement email and how do I stop them",
+    expectIds: ["broadcasts"],
+  },
+  {
+    id: "retrieval.acceptable-use",
+    query: "what am I not allowed to sell on this platform",
+    expectIds: ["acceptable-use"],
+  },
+  {
+    id: "retrieval.currency-and-amounts",
+    query: "what currency are the prices in and how are amounts stored",
+    expectIds: ["currency-and-amounts"],
+  },
+  {
+    id: "retrieval.terms-and-policies",
+    query: "which version of the terms of service applies to me",
+    expectIds: ["terms-and-policies"],
+  },
+  {
+    id: "retrieval.amharic.profile",
+    query: "መገለጫዬን እንዴት ማሻሻል እችላለሁ",
+    expectIds: ["profile-completeness"],
+  },
+  {
+    id: "retrieval.amharic.tax",
+    query: "\u1273\u12ad\u1235 \u1208\u121d\u1295 \u1270\u1240\u1228\u1338",
+    expectIds: ["withholding-tax"],
   },
 ];
 

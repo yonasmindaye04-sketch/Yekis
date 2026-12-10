@@ -825,7 +825,7 @@ the only conflict was in this runbook, where both sides had added a dated
 section under §11, and both were kept. Every gate below ran on the rebased
 tree, not on either side alone.
 
-**What changed:** Mini-Me is no longer scoped to one conversation.
+**What changed:** YekisBot is no longer scoped to one conversation.
 `POST /api/v1/ai/ask`, `POST /api/v1/ai/feedback` and `GET /api/v1/ai/status`
 expose one platform assistant over the checked-in knowledge base, with a panel
 in the member workspace and in the operations console and an
@@ -950,7 +950,7 @@ with no force-push. This push **did** start the build on its own;
 `lastDeployedAt` moved from `2026-12-05T18:00:43Z` to
 `2026-12-07T13:27:31Z`, so no `redeployApp` call was needed.
 
-**What changed:** Mini-Me's three endpoints now run on a real model when a
+**What changed:** YekisBot's three endpoints now run on a real model when a
 provider is configured (Gemini, OpenAI-compatible gateways and NVIDIA NIM)
 over a checked-in knowledge base with citation checks and a deterministic
 fallback; browser Web Push with a VAPID-gated service worker, per-device
@@ -1634,7 +1634,7 @@ commit range is `3c794d8..57dc847`:
 `@google/genai` to the root `package.json` without regenerating
 `pnpm-lock.yaml`, and the image runs `pnpm install --frozen-lockfile` — so
 **every build from that commit failed before it started**. The same commit's
-Mini-Me co-pilot code referenced schema fields that do not exist
+YekisBot co-pilot code referenced schema fields that do not exist
 (`Conversation.createdById`, `Milestone.sequenceNumber`, `GigStatus.PUBLISHED`,
 `EscrowState.DELIVERED`/`FUNDED`), which the backend `tsc` build in the image
 turned into thirteen type errors. Both are fixed in `4d9a825`. Without that

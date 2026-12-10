@@ -1781,7 +1781,7 @@ model KnowledgeChunk {
   @@index([documentId])
 }
 
-/// Feedback captured from the Mini-Me surfaces.
+/// Feedback captured from the YekisBot surfaces.
 ///
 /// The assistant has no other source of truth about whether it helped. Every
 /// thumbs-up, thumbs-down and comment is a question the corpus or the prompt

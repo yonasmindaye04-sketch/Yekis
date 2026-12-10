@@ -48,7 +48,7 @@ import { ToastContext } from "./components/ui";
 import CommandPalette from "./components/CommandPalette";
 import NotificationBell from "./components/NotificationBell";
 import { SoundToggle } from "../../components/SoundToggle";
-import { MiniMeAssistant } from "../../components/assistant/MiniMeAssistant";
+import { YekisBotAssistant } from "../../components/assistant/YekisBotAssistant";
 import { YekisAvatar } from "../../components/YekisAvatar";
 import { resolveMemberDisplayName } from "../../lib/memberDisplayName";
 import EvidenceViewer from "./components/EvidenceViewer";
@@ -859,11 +859,11 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
               {tip?.text ?? ""}
             </div>
 
-            {/* Mini-Me, the platform assistant. Staff ask it the same
+            {/* YekisBot, the platform assistant. Staff ask it the same
                 questions members ask — the SLA, the dispute flow, the
                 auto-release rule — and it answers from the same policy
                 corpus, so the two sides of the platform never disagree. */}
-            <MiniMeAssistant
+            <YekisBotAssistant
               currentView={activePage}
               audience="staff"
               onNavigate={(target) => navigate(target as OpsPageId)}

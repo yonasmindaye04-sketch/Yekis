@@ -4,7 +4,7 @@ Date: 2026-12-06
 Status: **Stages 1–3 implemented; Stage 4 (corpus expansion) and Stage 5
 (tickets) are not built.** See §0.1 for the exact split between what runs today
 and what is still a plan. Phase 2 of [AI_AGENTS_PLAN.md](./AI_AGENTS_PLAN.md).
-Scope: replace the in-memory keyword retriever behind the Mini-Me assistant with a
+Scope: replace the in-memory keyword retriever behind the YekisBot assistant with a
 Postgres/pgvector index, while keeping the citation contract and the deterministic
 fallback intact.
 
@@ -17,7 +17,7 @@ Related: [AI_AGENTS_PLAN.md](./AI_AGENTS_PLAN.md) §4 Phase 2, §6 and §7;
 
 ## 0. One-paragraph summary
 
-The assistant retrieves from 24 reviewed articles held in
+The assistant retrieves from 74 reviewed articles held in
 `apps/backend/src/modules/ai/knowledge.ts` with a field-weighted keyword scorer.
 That is enough to prove grounding and to gate it with tests, but it cannot hold
 the FAQ, the policy documents or resolved tickets, and it fails on paraphrase and
@@ -37,7 +37,7 @@ contract.
 | Chunking with title prefix, overlap and content hashes | **Built** | `src/modules/ai/chunking.ts` |
 | Embedding client (Gemini, OpenAI, NVIDIA; batching, 429/5xx retry, width check) | **Built** | `src/modules/ai/embeddings.ts` |
 | `ai:index` ingestion CLI (`--dry-run`, `--force`, `--source`) | **Built** | `scripts/index-knowledge.ts` |
-| Hybrid / vector retrieval behind `AI_RETRIEVAL_MODE`, RRF fusion, lexical fallback | **Built** | `src/modules/ai/retrieval.ts` |
+| Hybrid / vector retrieval behind `AI_RETRIEVAL_MODE`, keyword-spine merge with vector backfill, lexical fallback | **Built** | `src/modules/ai/retrieval.ts` |
 | Recall@4 / MRR metrics and `eval:assistant --retrieval-only` | **Built** | `evals/harness.ts`, `scripts/eval-assistant.ts` |
 | FAQ / policy corpus, `faq.*` and `policy.*` ids | **Not built** (Stage 4) | — |
 | Ticket and dispute ingestion, redaction pipeline | **Not built** (Stage 5, gated on a written PII decision) | — |
@@ -46,13 +46,14 @@ contract.
 The default remains `AI_RETRIEVAL_MODE=lexical`. Hybrid retrieval is opt-in, and
 an environment without pgvector keeps working exactly as before.
 
-**Verified live on 2026-12-06** against a `pgvector/pgvector:pg16` database and
-NVIDIA NIM: `ai:index` embedded 13 documents / 13 chunks, a second run embedded 0
-and skipped 13, `--retrieval-only` reported recall@4 **1.00** / MRR **1.00** in
-hybrid mode and **1.00 / 0.94** in vector-only mode, and the full `eval:assistant`
-passed all three operations with hybrid retrieval enabled. Stage 3's exit
-criterion is met on this corpus; it still needs a run on the deployment's managed
-Postgres before production enablement.
+**Verified live on 2026-12-08** against a `pgvector/pgvector:pg16` database and
+NVIDIA NIM: `ai:index` holds **74 documents / 74 chunks** (51 embedded, 23
+unchanged on the run before this one); a run after an article was renamed removed
+**1 retired document** and reported `0 stale chunk(s)`; `--retrieval-only`
+reported recall@4 **1.00** / MRR **0.81** in both lexical and hybrid mode over the
+**67-case** golden set. Stage 3's exit criterion (recall@4 ≥ 0.90) is met on this
+corpus; it still needs a run on the deployment's managed Postgres before
+production enablement.
 
 ---
 
@@ -69,9 +70,9 @@ Postgres before production enablement.
 
 The articles remain the **seed corpus**. They are not deleted when the index
 lands; they are the source of truth that is embedded, and the lexical scorer stays
-as the always-available fallback. The index was last built against thirteen of
-them; `ai:index` has since been re-run over the whole corpus and now holds
-**24 documents / 24 chunks** (11 embedded, 13 unchanged).
+as the always-available fallback. `ai:index` is built from all of them and now
+holds **74 documents / 74 chunks** (51 embedded, 23 unchanged, 1 retired document
+removed) after the corpus grew for full platform coverage.
 
 ---
 
@@ -130,7 +131,7 @@ ingestion (offline CLI)                     request (chat.service.ts)
    (Markdown,    (content, hash, ids,       (knowledge.ts)  ($queryRaw)
     KB articles)  embedding, model)                 \        /
                                                      v      v
-                                                reciprocal rank fusion
+                                            keyword spine + vector backfill
                                                        |
                                                        v
                                                  KnowledgeHit[]
@@ -206,8 +207,8 @@ Notes:
 
 - **`halfvec`, not `vector`.** pgvector's HNSW index rejects a full-precision
   vector wider than 2000 dimensions, and the chosen embedder returns 2048. Half
-  precision keeps the index usable; on this corpus it measured recall@4 1.00 in
-  both modes and MRR 1.00 (hybrid) / 0.94 (vector-only). This needs pgvector ≥ 0.7
+  precision keeps the index usable; on the 67-case golden set it measured
+  recall@4 1.00 in both lexical and hybrid mode and MRR 0.81 in both. This needs pgvector ≥ 0.7
   (the image ships 0.8.7).
 - **Dimensions are pinned per index.** The column is `halfvec(2048)` because the
   chosen NVIDIA embedder returns 2048 dimensions. A model with a different width
@@ -300,14 +301,21 @@ while claiming hybrid.
 ```
 lexical = searchKnowledge(query, k = 20)            // the keyword scorer
 vector  = topKByCosine(embed(query), k = 20)        // $queryRaw
-fused   = reciprocalRankFusion(lexical, vector, k = 60)
-return best topK articles by fused score            // dedupe by articleId
+merged  = mergeRankings(lexical, vector, k = 20)    // keyword order, vector tail
+return merged.slice(0, topK)                        // dedupe by articleId
 ```
 
 - **Why both.** Vector search handles paraphrase and cross-language wording; the
   lexical scorer handles exact policy names, ids, numbers ("7 days", "7%") and
-  rare tokens that embeddings blur. RRF needs no score calibration between the two
-  signals.
+  rare tokens that embeddings blur.
+- **Why the keyword ranking is the spine, not an equal vote.** Reciprocal rank
+  fusion gave the vector list equal weight, and on the 74-article corpus an
+  English-first embedder put unrelated articles ahead of the article the member
+  needed: hybrid MRR fell to **0.65** and the first quoted article was often the wrong
+  one. The merge now keeps the keyword order and appends
+  vector-only hits, so the vectors can add an article the keywords missed but
+  cannot demote one they found. Measured MRR returned to **0.81**, matching
+  lexical, with recall@4 still **1.00**.
 - **Empty query.** `service.ts` substitutes the thread subject; retrieval itself
   returns lexical results without calling an embedder.
 - **Embedding failure.** Log `ai.retrieval.completed` with the error and use
@@ -369,10 +377,9 @@ Each stage ships on its own and leaves the system working. Stages 1–3 are buil
   the default.
 - Logs `mode`, `used`, `latencyMs`, `lexicalHits`, `vectorHits`, `topScore` and any
   error as `ai.retrieval.completed`.
-- Exit criterion met locally on 2026-12-06: the golden set passes in lexical,
-  hybrid and vector modes (recall@4 1.00; MRR 1.00 hybrid / 0.94 vector-only).
-  It still has to pass on the deployment's managed Postgres before hybrid is
-  enabled there.
+- Exit criterion met locally on 2026-12-08 over the 67-case golden set: recall@4
+  1.00 in lexical and hybrid mode, MRR 0.81 in both. It still has to pass on the
+  deployment's managed Postgres before hybrid is enabled there.
 
 ### Stage 4 — Corpus expansion — **not built**
 - `docs/USER_FAQ.md`, the policy documents and the public guide copy.
@@ -393,7 +400,7 @@ Each stage ships on its own and leaves the system working. Stages 1–3 are buil
   identifiers, reviewed before ingest".
 
 ### Stage 6 — Tuning (only with data) — **not built**
-- HNSW `m`/`ef_construction`, `ef_search`, RRF weight, chunk size.
+- HNSW `m`/`ef_construction`, `ef_search`, merge policy, chunk size.
 - Only with a corpus large enough for the numbers to mean something and a live
   eval run to compare against. Do not tune on a corpus this small.
 
@@ -489,7 +496,8 @@ compiled in; the flag picks the strategy. This is what makes the change reversib
 cites `auto-release`, not `auto-release#3`, so `sanitiseSources` is unchanged.
 
 **D4 — Hybrid before pure vector.** Exact policy numbers and ids matter more than
-paraphrase tolerance in a marketplace; RRF gives both without score calibration.
+paraphrase tolerance in a marketplace; the keyword spine with a vector tail keeps
+both without letting an English-first embedder outvote the reviewed keywords.
 
 **D5 — Tickets last and gated.** The corpus that makes retrieval best is also the
 one that carries the most PII. It waits for a written decision and a redaction
