@@ -14,11 +14,11 @@ Last validated: 2026-12-10
 > - **What it means for the journey**: Google first creates one account; Telegram creates a second, explicitly; the Telegram account can now set a password and add a real address; linking Google to it answers `EMAIL_MISMATCH` (add the address) or `EMAIL_IN_USE` (that address belongs to the Google account) — never a silent merge. Settings shows "Add email" for a placeholder address and "Set a Password" without a current-password field.
 > - **Not built**: a refresh-token reuse registry (`AuthSession` in `docs/auth/PHASE0_AUTH_AUDIT.md` §7.7); `sessionVersion` still revokes on password change, reset and staff action. Details: `docs/auth/AUTH_HARDENING_2026-12-10.md`.
 
-> **Grounded Mini-Me Answers from a pgvector Index (`modules/ai/{chunking,embeddings,retrieval,indexer,service}.ts`, `prisma/schema.prisma`, migration `20261206140000_pgvector_knowledge_index`, `infra/postgres/Dockerfile`, `config/env.ts`, `scripts/index-knowledge.ts`, `scripts/eval-assistant.ts`, `.env.example`) (2026-12-06)**:
+> **Grounded YekisBot Answers from a pgvector Index (`modules/ai/{chunking,embeddings,retrieval,indexer,service}.ts`, `prisma/schema.prisma`, migration `20261206140000_pgvector_knowledge_index`, `infra/postgres/Dockerfile`, `config/env.ts`, `scripts/index-knowledge.ts`, `scripts/eval-assistant.ts`, `.env.example`) (2026-12-06)**:
 > - **Why**: the assistant's three endpoints answered from hand-written templates and regexes, and its "retrieval" was a keyword scorer over 13 in-memory articles. It could not handle paraphrase or an Amharic/Oromo/Tigrinya question that shares no tokens with the article, and there was no way to measure whether retrieval was improving.
-> - **What changed**: `ai:index` chunks the reviewed articles (title-prefixed, 64-token overlap, SHA-256 content hash), embeds them through the configured provider (Gemini, OpenAI or NVIDIA NIM) and upserts them into `KnowledgeDocument` / `KnowledgeChunk` plus a `KnowledgeChunkEmbedding` table with a `halfvec(2048)` column and an HNSW cosine index. The table is created by the indexer, not the migration, so a plain `postgres:16` still builds the whole schema and runs lexical retrieval. `searchKnowledgeForAssistant()` reads `AI_RETRIEVAL_MODE` (`lexical` default, `hybrid`, `vector`), fuses keyword and vector rankings with reciprocal rank fusion, dedupes to one hit per article, and falls back to lexical on any error. The `halfvec` width is deliberate: pgvector's HNSW index rejects a full-precision `vector` above 2000 dimensions and the NVIDIA embedder returns 2048.
+> - **What changed**: `ai:index` chunks the reviewed articles (title-prefixed, 64-token overlap, SHA-256 content hash), embeds them through the configured provider (Gemini, OpenAI or NVIDIA NIM) and upserts them into `KnowledgeDocument` / `KnowledgeChunk` plus a `KnowledgeChunkEmbedding` table with a `halfvec(2048)` column and an HNSW cosine index. The table is created by the indexer, not the migration, so a plain `postgres:16` still builds the whole schema and runs lexical retrieval. `searchKnowledgeForAssistant()` reads `AI_RETRIEVAL_MODE` (`lexical` default, `hybrid`, `vector`), keeps the keyword ranking as the spine and backfills it with vector-only hits (`mergeRankings`; equal-weight reciprocal rank fusion was measured at MRR 0.65 and rejected), dedupes to one hit per article, and falls back to lexical on any error. The `halfvec` width is deliberate: pgvector's HNSW index rejects a full-precision `vector` above 2000 dimensions and the NVIDIA embedder returns 2048.
 > - **What it means**: with `AI_RETRIEVAL_MODE=lexical` nothing changes and no extension, key or index is needed. An operator who builds an index and sets `hybrid` gets paraphrased and cross-language matches, while an empty index, a down embedder or a missing extension degrades to the keyword path instead of failing the chat. A chunk can be traced to its article id, and the citation validator still strips any id that was not retrieved.
-> - **Verified**: `ai:index` embedded 13 documents / 13 chunks and a second run embedded 0 and skipped 13; `eval:assistant --retrieval-only` scored recall@4 **1.00** / MRR **1.00** in hybrid mode and **1.00 / 0.94** in vector-only mode; the full `eval:assistant` passed all three operations against NVIDIA NIM with hybrid retrieval enabled. `pnpm --filter backend type-check`, `test:unit` (294 tests), `tests/config-fail-closed.test.ts` (21), `db:check-fresh`, `route-audit:check`, frontend build, doc-parity, lockfile-parity and the secret scan pass. It still needs a run on the deployment's managed Postgres before production enablement.
+> - **Verified**: `ai:index` holds 74 documents / 74 chunks (51 embedded, 23 unchanged), and a run after an article was renamed removed 1 retired document; `eval:assistant --retrieval-only` scored recall@4 **1.00** / MRR **0.81** over 67 cases in both lexical and hybrid mode; the full `eval:assistant` passed all three operations against NVIDIA NIM with hybrid retrieval enabled. `pnpm --filter backend type-check`, `test:unit` (411 tests), `tests/config-fail-closed.test.ts` (21), `db:check-fresh`, `route-audit:check`, frontend build, doc-parity, lockfile-parity and the secret scan pass. It still needs a run on the deployment's managed Postgres before production enablement.
 
 > **Proposal Attachments, Gigs That Reach the Marketplace, and the Next Step After an Acceptance (`lib/attachmentFileNames.ts`, `lib/objectStore.ts`, `modules/jobs/proposals.service.ts`, `modules/jobs/jobs.routes.ts`, `modules/gigs/gig.service.ts`, `prisma/schema.prisma`, `WorkflowWorkspace.tsx`, `FullPlatformApp.tsx`, `GigSellerDashboard.tsx`, `api/client.ts`, `queue/notification.worker.ts`) (2026-12-05)**:
 > - **Why**: three defects a member would describe as one. (1) A freelancer could drop a CV onto the proposal form, see "Proposal submitted.", and the file would still be nowhere: the original name was never stored (the key ended in a uuid), no route served the bytes (the bucket is private), and when the object store was down the frontend answered the upload with a **fabricated path**, so the proposal was submitted against a file that did not exist. (2) A published gig stayed `DRAFT` until staff moderated it, and the dashboard's promise — "You'll be notified once a decision is made" — was backed by **no notification at all**; a gig that was not approved gave the seller no reason, and editing it left it `REJECTED` forever. (3) Accepting a proposal created the contract and left both sides looking at a green "Accepted" badge with no next step and no link to the contract — and the workspace helper reported a **rejected request as a success**.
@@ -925,10 +925,10 @@ otificationQueue.
 > - **Support Desk Reply Attachments**: Support agents can upload and attach files in their replies with live removal badges and progress spinners (`Loader2`).
 > - **Client Workspace Bubble Enhancements (`ChatWorkspace.tsx`)**: Replaced raw links with containerized image previews and responsive download chips, auto-defaulting body text to `📎 <filename>` when files are sent without draft text.
 >
-> **Real-Time WebSocket Messenger & "Mini-Me" AI Negotiation Co-Pilot (2026-09-04):**
+> **Real-Time WebSocket Messenger & "YekisBot" AI Negotiation Co-Pilot (2026-09-04):**
 > - **Full Bidirectional WebSocket Engine (`/api/v1/ws`)**: Upgraded chat from 5-second polling to instant event-driven WebSockets. Handshakes authenticate JWT access tokens with ping/pong heartbeats and automatically route `chat:message`, typing states (`chat:typing`), read notifications (`chat:read`), and new-thread unread badges (`chat:new_message`).
 > - **Direct Client ↔ Freelancer Messaging Channels**: Added `POST /api/v1/chat/direct` allowing direct 2-party contract negotiations with participant role badges, online presence indicators, and unread counters alongside support tickets.
-> - **"Mini-Me" AI Co-Pilot Suite**:
+> - **"YekisBot" AI Co-Pilot Suite**:
 >   - **Smart Reply Suggestions**: Real-time contextual response suggestions displayed as 1-tap interactive pills directly above the composer (`/assistant/suggest-replies`).
 >   - **Thread Digest & Summarizer**: Analyzes negotiation history into structured deliverables, timeline, agreed budget in ETB, and recommended next steps (`/assistant/summarize`).
 >   - **1-Click Deal Terms Extractor**: Synthesizes unstructured conversational agreement into escrow-ready milestone proposal cards with confidence scoring and direct contract creation links (`/assistant/extract-deal`).
@@ -1090,7 +1090,7 @@ Important controls:
 | Wallet | Balance, manual top-up, top-up history, Tier 2 withdrawal |
 | Notifications | List unread/all notifications and mark read; a dot on each sidebar tab that has something waiting in it |
 | Support chat | Guest or authenticated conversations and messages |
-| Mini-Me (Ask Mini-Me) | A panel in the corner of every member screen and every console screen: ask a question about Yekis in English, Amharic, Oromo or Tigrinya and get an answer that cites the policy articles it used, lists the next steps, offers the follow-up questions as one-click chips, names the screen to go to next, and records a thumbs-up / thumbs-down. It explains and drafts; it cannot move money, approve a verification or rule on a dispute |
+| YekisBot (Ask YekisBot) | A panel in the corner of every member screen and every console screen: ask a question about Yekis in English, Amharic, Oromo or Tigrinya and get an answer that cites the policy articles it used, lists the next steps, offers the follow-up questions as one-click chips, names the screen to go to next, and records a thumbs-up / thumbs-down. It explains and drafts; it cannot move money, approve a verification or rule on a dispute |
 | Phone layout (≤640px) | Every client and freelancer view is audited at 390×844: two-column 44px settings tabs, reserved KPI label lines, short bottom-nav wallet label, one-row smart replies, a scrim over gig covers, full-width filter selects, and no hanging "·" separators or horizontal overflow. See `docs/CHANGELOG.md` (2026-12-03) and `docs/SYSTEM_DESIGN.md` "Phone Layout Rules". |
 | Staff dashboard | KYC/top-up queues, dispute resolution, TMS filing and dismissal |
 
@@ -1295,7 +1295,7 @@ When implementation changes, update this walkthrough if the user journey, state 
     - Added role-tailored empty states for threads and no-active-chat screen.
     - Updated New Chat Modal: Clients see "Freelancer Email or User ID" with project brief placeholders, while Freelancers see "Client Email or User ID" with proposal placeholders.
     - Applied distinct color-coded badges to conversation threads: Blue for `CLIENT`, Emerald for `FREELANCER`, Purple for `SUPPORT`.
-  - **Context-Aware Mini-Me AI Co-Pilot & Smart Replies**:
+  - **Context-Aware YekisBot AI Co-Pilot & Smart Replies**:
     - Overhauled backend `generateSmartReplies` in `chat.service.ts`:
       - For Support tickets: Suggests support-focused questions (wallet/payout help, contract queries, identity verification) for users, and staff greetings/escalation responses for staff. Completely eliminated out-of-place freelancer responses ("How can I help with your project?") when users contact Support.
       - For Direct conversations: Role-tailored replies for Clients (asking availability, requesting scope review, approving milestones) versus Freelancers (sharing availability, proposing timeline, confirming deliverables).
@@ -1505,9 +1505,9 @@ The **Common messages** picker groups eight prepared announcements: a new releas
 ### In the bot
 `/broadcast` and the staff **Broadcasts** button previously opened a stub. They now check `bot.manage` and reply with a pointer to the console, because composing a long message, previewing it and reading the delivery log needs the web editor. The member-facing bot is unchanged.
 
-## Mini-Me: The Platform-Wide Assistant (added 2026-12-07)
+## YekisBot: The Platform-Wide Assistant (added 2026-12-07)
 
-Mini-Me used to live only inside a support conversation. It is now a helper on
+YekisBot used to live only inside a support conversation. It is now a helper on
 every screen, in the member workspace and in the operations console.
 
 1. **Asking.** The launcher sits in the corner of every screen. Press it and the
@@ -1515,7 +1515,7 @@ every screen, in the member workspace and in the operations console.
    question, or press one of the starter questions, which are written in the
    member's language and in the words a member uses ("How do I get my money
    out?", "እንዴት እውጣለሁ?"). The question goes to `POST /api/v1/ai/ask`.
-2. **The answer.** Mini-Me answers from Yekis's own policy articles and says so:
+2. **The answer.** YekisBot answers from Yekis's own policy articles and says so:
    the answer names the articles it used, gives the next steps in order, offers
    two follow-up questions as chips that ask the next question when pressed, and
    offers the screen to go to next ("Open Wallet", "Open Verification"). With no

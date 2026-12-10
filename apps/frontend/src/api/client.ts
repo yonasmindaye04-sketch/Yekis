@@ -457,7 +457,7 @@ export interface ChatMessage {
   };
 }
 
-export type MiniMeTone = "PROFESSIONAL" | "FRIENDLY" | "NEGOTIATION" | "CONCISE";
+export type YekisBotTone = "PROFESSIONAL" | "FRIENDLY" | "NEGOTIATION" | "CONCISE";
 
 export interface SmartReplyItem {
   id: string;
@@ -467,14 +467,14 @@ export interface SmartReplyItem {
   category?: "APPROVAL" | "NEGOTIATION" | "DELIVERY" | "CLARIFICATION" | "FOLLOW_UP";
 }
 
-export interface MiniMeActionChip {
+export interface YekisBotActionChip {
   id: string;
   label: string;
   actionType: "EXTRACT_DEAL" | "SUMMARIZE" | "OPEN_CONTRACTS" | "INSERT_MILESTONE_UPDATE";
   payload?: string;
 }
 
-export interface MiniMeContextBadge {
+export interface YekisBotContextBadge {
   stage: string;
   contractId?: string | null;
   contractTitle?: string | null;
@@ -486,7 +486,7 @@ export interface MiniMeContextBadge {
 }
 
 export interface SmartReplyOptions {
-  tone?: MiniMeTone;
+  tone?: YekisBotTone;
   customPrompt?: string;
   currentDraft?: string;
   activeRole?: string;
@@ -521,10 +521,10 @@ export interface SmartReplyOptions {
 export interface SmartRepliesResponse {
   suggestions: string[];
   items?: SmartReplyItem[];
-  context?: MiniMeContextBadge;
-  actionChips?: MiniMeActionChip[];
+  context?: YekisBotContextBadge;
+  actionChips?: YekisBotActionChip[];
   agentNote?: string;
-  toneUsed?: MiniMeTone;
+  toneUsed?: YekisBotTone;
   /** Knowledge-base article ids the answer was grounded in. */
   sources?: string[];
 }
@@ -568,7 +568,7 @@ export interface AssistantCitation {
   title: string;
 }
 
-/** The platform-wide answer from Mini-Me. */
+/** The platform-wide answer from YekisBot. */
 export interface AssistantAnswerResponse {
   answer: string;
   steps: string[];
@@ -2038,7 +2038,7 @@ export class ApiClient {
   }
 
   /**
-   * Ask Mini-Me a question about Yekis from anywhere in the app.
+   * Ask YekisBot a question about Yekis from anywhere in the app.
    *
    * The answer is always present: the platform quotes its own policy articles
    * when no model is configured, so this never fails for lack of a key.

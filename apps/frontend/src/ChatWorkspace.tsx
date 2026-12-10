@@ -32,8 +32,8 @@ import {
   type DealTermsResponse,
   type Gig,
   type MeResponse,
-  type MiniMeContextBadge,
-  type MiniMeTone,
+  type YekisBotContextBadge,
+  type YekisBotTone,
   type SmartReplyItem,
 } from "./api/client";
 import { realtimeSocket } from "./api/socket";
@@ -91,11 +91,11 @@ export function ChatWorkspace({
   const [isRemoteTyping, setIsRemoteTyping] = useState(false);
   const typingTimerRef = useRef<number | null>(null);
 
-  // Mini-Me AI Co-Pilot state
+  // YekisBot AI Co-Pilot state
   const [smartReplyItems, setSmartReplyItems] = useState<SmartReplyItem[]>([]);
-  const [miniMeContext, setMiniMeContext] = useState<MiniMeContextBadge | null>(null);
-  const [miniMeNote, setMiniMeNote] = useState<string>("");
-  const [miniMeTone, setMiniMeTone] = useState<MiniMeTone>("PROFESSIONAL");
+  const [yekisBotContext, setYekisBotContext] = useState<YekisBotContextBadge | null>(null);
+  const [yekisBotNote, setYekisBotNote] = useState<string>("");
+  const [yekisBotTone, setYekisBotTone] = useState<YekisBotTone>("PROFESSIONAL");
   const [customPrompt, setCustomPrompt] = useState("");
   const [showCustomPromptInput, setShowCustomPromptInput] = useState(false);
   const [platformContracts, setPlatformContracts] = useState<Contract[]>([]);
@@ -127,14 +127,14 @@ export function ChatWorkspace({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const composerTextareaRef = useRef<HTMLTextAreaElement>(null);
-  const miniMeMenuRef = useRef<HTMLDivElement>(null);
+  const yekisBotMenuRef = useRef<HTMLDivElement>(null);
   const typingDispatchTimeout = useRef<number | null>(null);
 
-  // Close Mini-Me popover on outside click
+  // Close YekisBot popover on outside click
   useEffect(() => {
     if (!showCustomPromptInput) return;
     const handleClickOutside = (ev: MouseEvent) => {
-      if (miniMeMenuRef.current && !miniMeMenuRef.current.contains(ev.target as Node)) {
+      if (yekisBotMenuRef.current && !yekisBotMenuRef.current.contains(ev.target as Node)) {
         setShowCustomPromptInput(false);
       }
     };
@@ -304,7 +304,7 @@ export function ChatWorkspace({
       prev.map((c) => (c.id === activeConversationId ? { ...c, unread: false } : c))
     );
 
-    // Fetch messages & initial Mini-Me suggestions grounded in thread history
+    // Fetch messages & initial YekisBot suggestions grounded in thread history
     const fetchThread = async () => {
       try {
         const msgs = await api.getChatMessages(activeConversationId);
@@ -371,11 +371,11 @@ export function ChatWorkspace({
     }
   }, [messages.length, isRemoteTyping]);
 
-  // --- Fetch Mini-Me Smart Replies ---
+  // --- Fetch YekisBot Smart Replies ---
   const fetchSmartReplies = async (
     convId: string,
     overrideOptions?: {
-      tone?: MiniMeTone;
+      tone?: YekisBotTone;
       customPrompt?: string;
       currentDraft?: string;
       threadMessages?: ChatMessage[];
@@ -383,7 +383,7 @@ export function ChatWorkspace({
   ) => {
     setIsLoadingReplies(true);
     try {
-      const targetTone = overrideOptions?.tone ?? miniMeTone;
+      const targetTone = overrideOptions?.tone ?? yekisBotTone;
       const targetPrompt = overrideOptions?.customPrompt ?? customPrompt;
       const targetDraft = overrideOptions?.currentDraft ?? draft;
       const threadMsgs = overrideOptions?.threadMessages ?? messages;
@@ -441,8 +441,8 @@ export function ChatWorkspace({
         );
       }
 
-      setMiniMeContext(res.context || null);
-      setMiniMeNote(res.agentNote || "");
+      setYekisBotContext(res.context || null);
+      setYekisBotNote(res.agentNote || "");
     } catch {
       setSmartReplyItems([]);
     } finally {
@@ -462,8 +462,8 @@ export function ChatWorkspace({
     });
   };
 
-  const handleToneChange = (newTone: MiniMeTone) => {
-    setMiniMeTone(newTone);
+  const handleToneChange = (newTone: YekisBotTone) => {
+    setYekisBotTone(newTone);
     if (activeConversationId) {
       void fetchSmartReplies(activeConversationId, { tone: newTone });
     }
@@ -474,13 +474,13 @@ export function ChatWorkspace({
     if (!activeConversationId) return;
     setShowCustomPromptInput(false);
     void fetchSmartReplies(activeConversationId, {
-      tone: miniMeTone,
+      tone: yekisBotTone,
       customPrompt,
       currentDraft: draft,
     });
   };
 
-  // --- Mini-Me Summarize Thread ---
+  // --- YekisBot Summarize Thread ---
   const handleSummarize = async () => {
     if (!activeConversationId) return;
     setIsLoadingSummary(true);
@@ -495,7 +495,7 @@ export function ChatWorkspace({
     }
   };
 
-  // --- Mini-Me Extract Deal Terms ---
+  // --- YekisBot Extract Deal Terms ---
   const handleExtractDeal = async () => {
     if (!activeConversationId) return;
     setIsLoadingDeal(true);
@@ -909,7 +909,7 @@ export function ChatWorkspace({
                 </div>
               </div>
 
-              {/* Header Mini-Me Co-Pilot Actions */}
+              {/* Header YekisBot Co-Pilot Actions */}
               <div className="chat-header-actions">
                 <button
                   className="chat-copilot-btn"
@@ -1022,27 +1022,27 @@ export function ChatWorkspace({
               <div ref={messagesEndRef} />
             </div>
 
-            {/* ── MINI-ME MINIMAL SUGGESTION BAR ── */}
-            <div className="mini-me-agent-dock">
-              <div className="mini-me-minimal-row">
+            {/* ── YEKIS-BOT MINIMAL SUGGESTION BAR ── */}
+            <div className="yekis-bot-agent-dock">
+              <div className="yekis-bot-minimal-row">
                 <div
                   className="smart-replies-label"
                   title={
-                    miniMeContext?.milestoneTitle
-                      ? `Grounded in ${miniMeContext.milestoneTitle}${
-                          miniMeContext.milestoneAmountETB ? ` · ${miniMeContext.milestoneAmountETB}` : ""
-                        }${miniMeContext.escrowState ? ` (${miniMeContext.escrowState})` : ""}`
-                      : miniMeNote || "Mini-Me context-aware reply suggestions"
+                    yekisBotContext?.milestoneTitle
+                      ? `Grounded in ${yekisBotContext.milestoneTitle}${
+                          yekisBotContext.milestoneAmountETB ? ` · ${yekisBotContext.milestoneAmountETB}` : ""
+                        }${yekisBotContext.escrowState ? ` (${yekisBotContext.escrowState})` : ""}`
+                      : yekisBotNote || "YekisBot context-aware reply suggestions"
                   }
                 >
                   <Sparkles size={13} />
-                  <span>Mini-Me</span>
-                  {miniMeContext?.milestoneTitle && <span className="mini-me-context-dot" />}
+                  <span>YekisBot</span>
+                  {yekisBotContext?.milestoneTitle && <span className="yekis-bot-context-dot" />}
                 </div>
 
                 <div className="smart-replies-pills-strip">
                   {isLoadingReplies ? (
-                    <div className="mini-me-loading-row">
+                    <div className="yekis-bot-loading-row">
                       <Loader2 size={12} className="spin" />
                       <span>Drafting replies...</span>
                     </div>
@@ -1092,86 +1092,86 @@ export function ChatWorkspace({
                   )}
                 </div>
 
-                <div className="mini-me-minimal-actions" ref={miniMeMenuRef}>
+                <div className="yekis-bot-minimal-actions" ref={yekisBotMenuRef}>
                   <button
                     type="button"
-                    className={`mini-me-prompt-toggle ${
-                      showCustomPromptInput || customPrompt || miniMeTone !== "PROFESSIONAL"
+                    className={`yekis-bot-prompt-toggle ${
+                      showCustomPromptInput || customPrompt || yekisBotTone !== "PROFESSIONAL"
                         ? "active"
                         : ""
                     }`}
                     onClick={() => setShowCustomPromptInput((v) => !v)}
-                    title="Adjust reply tone or guide Mini-Me with a custom instruction"
+                    title="Adjust reply tone or guide YekisBot with a custom instruction"
                   >
                     <Wand2 size={12} />
                     <span>
                       {customPrompt
                         ? "Custom"
-                        : miniMeTone !== "PROFESSIONAL"
-                        ? miniMeTone.charAt(0) + miniMeTone.slice(1).toLowerCase()
+                        : yekisBotTone !== "PROFESSIONAL"
+                        ? yekisBotTone.charAt(0) + yekisBotTone.slice(1).toLowerCase()
                         : "Tune"}
                     </span>
                   </button>
 
                   <button
                     type="button"
-                    className="mini-me-refresh-btn"
+                    className="yekis-bot-refresh-btn"
                     onClick={() =>
                       activeConversationId &&
                       void fetchSmartReplies(activeConversationId, {
-                        tone: miniMeTone,
+                        tone: yekisBotTone,
                         customPrompt,
                         currentDraft: draft,
                       })
                     }
                     disabled={isLoadingReplies}
-                    title="Regenerate Mini-Me suggestions"
+                    title="Regenerate YekisBot suggestions"
                   >
                     <RefreshCw size={12} className={isLoadingReplies ? "spin" : ""} />
                   </button>
 
                   {showCustomPromptInput && (
-                    <div className="mini-me-tune-popover">
-                      <div className="mini-me-popover-header">
-                        <div className="mini-me-popover-title">
+                    <div className="yekis-bot-tune-popover">
+                      <div className="yekis-bot-popover-header">
+                        <div className="yekis-bot-popover-title">
                           <Sparkles size={12} />
-                          <span>Mini-Me Tone & Prompt</span>
+                          <span>YekisBot Tone & Prompt</span>
                         </div>
                         <button
                           type="button"
-                          className="mini-me-popover-close"
+                          className="yekis-bot-popover-close"
                           onClick={() => setShowCustomPromptInput(false)}
-                          aria-label="Close Mini-Me menu"
+                          aria-label="Close YekisBot menu"
                         >
                           <X size={13} />
                         </button>
                       </div>
 
-                      {miniMeContext?.milestoneTitle && (
-                        <div className="mini-me-popover-context">
+                      {yekisBotContext?.milestoneTitle && (
+                        <div className="yekis-bot-popover-context">
                           <Briefcase size={11} />
                           <span>
-                            {miniMeContext.milestoneTitle}
-                            {miniMeContext.milestoneAmountETB
-                              ? ` · ${miniMeContext.milestoneAmountETB}`
+                            {yekisBotContext.milestoneTitle}
+                            {yekisBotContext.milestoneAmountETB
+                              ? ` · ${yekisBotContext.milestoneAmountETB}`
                               : ""}
                           </span>
                         </div>
                       )}
 
-                      <div className="mini-me-tone-switcher" role="group" aria-label="Reply tone">
+                      <div className="yekis-bot-tone-switcher" role="group" aria-label="Reply tone">
                         {(
                           [
                             { id: "PROFESSIONAL", label: "Professional" },
                             { id: "FRIENDLY", label: "Friendly" },
                             { id: "NEGOTIATION", label: "Negotiation" },
                             { id: "CONCISE", label: "Concise" },
-                          ] as { id: MiniMeTone; label: string }[]
+                          ] as { id: YekisBotTone; label: string }[]
                         ).map((t) => (
                           <button
                             key={t.id}
                             type="button"
-                            className={`mini-me-tone-btn ${miniMeTone === t.id ? "active" : ""}`}
+                            className={`yekis-bot-tone-btn ${yekisBotTone === t.id ? "active" : ""}`}
                             onClick={() => handleToneChange(t.id)}
                             disabled={isLoadingReplies}
                           >
@@ -1180,8 +1180,8 @@ export function ChatWorkspace({
                         ))}
                       </div>
 
-                      <form className="mini-me-custom-prompt-bar" onSubmit={handleApplyCustomPrompt}>
-                        <PenLine size={12} className="mini-me-prompt-icon" />
+                      <form className="yekis-bot-custom-prompt-bar" onSubmit={handleApplyCustomPrompt}>
+                        <PenLine size={12} className="yekis-bot-prompt-icon" />
                         <input
                           type="text"
                           value={customPrompt}
@@ -1195,12 +1195,12 @@ export function ChatWorkspace({
                         {customPrompt && (
                           <button
                             type="button"
-                            className="mini-me-prompt-clear"
+                            className="yekis-bot-prompt-clear"
                             onClick={() => {
                               setCustomPrompt("");
                               if (activeConversationId) {
                                 void fetchSmartReplies(activeConversationId, {
-                                  tone: miniMeTone,
+                                  tone: yekisBotTone,
                                   customPrompt: "",
                                 });
                               }
@@ -1212,7 +1212,7 @@ export function ChatWorkspace({
                         )}
                         <button
                           type="submit"
-                          className="mini-me-prompt-apply"
+                          className="yekis-bot-prompt-apply"
                           disabled={isLoadingReplies}
                         >
                           Apply
@@ -1260,8 +1260,8 @@ export function ChatWorkspace({
                     activeConversation.isSupport
                       ? "Describe your question or issue... (Enter to send)"
                       : role === "CLIENT"
-                      ? "Type a message or click a Mini-Me suggestion above to edit... (Enter to send)"
-                      : "Type a message or click a Mini-Me suggestion above to edit... (Enter to send)"
+                      ? "Type a message or click a YekisBot suggestion above to edit... (Enter to send)"
+                      : "Type a message or click a YekisBot suggestion above to edit... (Enter to send)"
                   }
                   minHeight={24}
                 />
@@ -1352,7 +1352,7 @@ export function ChatWorkspace({
         )}
       </main>
 
-      {/* ── MODAL: THREAD SUMMARY (MINI-ME DIGEST) ── */}
+      {/* ── MODAL: THREAD SUMMARY (YEKIS-BOT DIGEST) ── */}
       {showSummaryModal && (
         <div
           className="chat-modal-overlay"
@@ -1365,7 +1365,7 @@ export function ChatWorkspace({
             <div className="chat-modal-header">
               <div className="modal-title-with-icon">
                 <Bot size={20} className="modal-bot-icon" />
-                <h3>Mini-Me Thread Digest</h3>
+                <h3>YekisBot Thread Digest</h3>
               </div>
               <button
                 className="chat-modal-close"
@@ -1447,7 +1447,7 @@ export function ChatWorkspace({
             <div className="chat-modal-header">
               <div className="modal-title-with-icon">
                 <Sparkles size={20} className="modal-sparkle-icon" />
-                <h3>Mini-Me Deal Terms Extractor</h3>
+                <h3>YekisBot Deal Terms Extractor</h3>
               </div>
               <button
                 className="chat-modal-close"

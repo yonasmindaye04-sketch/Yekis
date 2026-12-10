@@ -55,6 +55,10 @@ export type AssistantIntent =
   | "NOTIFICATIONS"
   | "ONBOARDING"
   | "ASSISTANT"
+  | "TAX"
+  | "SEARCH"
+  | "PROFILE"
+  | "STAFF"
   | "GENERAL";
 
 /**
@@ -103,6 +107,16 @@ const INTENT_TERMS: Record<AssistantIntent, string[]> = {
     "no response",
     "not respond",
     "never respond",
+    "payout late",
+    "payout is late",
+    "payment is late",
+    "late payout",
+    "payment late",
+    "late payment",
+    "not paid yet",
+    "has not paid",
+    "did not pay",
+    "ክፍያ አልደረሰም",
     "ማስተቀምጥ",
     "መጨረሻ",
     "ደረጃ",
@@ -130,21 +144,23 @@ const INTENT_TERMS: Record<AssistantIntent, string[]> = {
     "ማስገባት",
     "ብር",
   ],
+  // Tax vocabulary deliberately lives only in TAX. It used to also sit in
+  // FEES, and because FEES comes first in this table the tie went to the fee
+  // answer: "ታክስ ለምን ተቀረጸ" ("why was tax deducted") was answered with the
+  // commission article. A term that names one intent must not appear in the
+  // list of another.
   FEES: [
     "fee",
     "commission",
     "percentage",
     "percent",
     "charge",
-    "tax",
-    "vat",
     "rate",
     "cost",
     "deduct",
     "take",
     "expensive",
     "ጊዜ",
-    "ታክስ",
     "kireessa",
     "ክፍያ",
     "መጠበቂያ",
@@ -341,7 +357,9 @@ const INTENT_TERMS: Record<AssistantIntent, string[]> = {
     "ibsaa",
   ],
   NOTIFICATIONS: [
+    "notified",
     "notification",
+    "notify",
     "alert",
     "email",
     "sms",
@@ -353,20 +371,20 @@ const INTENT_TERMS: Record<AssistantIntent, string[]> = {
     "beekisa",
   ],
   ONBOARDING: [
-    "profile",
-    "portfolio",
-    "skills",
     "get started",
+    "getting started",
     "first job",
     "onboarding",
-    "መገለጫ",
-    "ፖርትፎሊዮ",
-    "ክህሎት",
-    "gabaa",
+    "new here",
+    "start selling",
+    "ጀመር",
+    "መጀመሪያ",
+    "jalqaba",
+    "ምጀር",
   ],
   ASSISTANT: [
-    "mini-me",
-    "minime",
+    "yekis-bot",
+    "yekisbot",
     "assistant",
     "ai",
     "can you",
@@ -380,6 +398,63 @@ const INTENT_TERMS: Record<AssistantIntent, string[]> = {
     "አገልጋይ",
     "ሃይ",
     "dandeessaa",
+  ],
+  TAX: [
+    "tax",
+    "tin",
+    "withholding",
+    "wht",
+    "statutory",
+    "tax number",
+    "ታክስ",
+    "ቲን",
+    "ግብር",
+    "qaraxa",
+    "taxii",
+  ],
+  SEARCH: [
+    "search",
+    "find",
+    "filter",
+    "browse",
+    "discover",
+    "quick jump",
+    "command palette",
+    "ፍለጋ",
+    "ማጣሪያ",
+    "barbaacha",
+    "ድህሪት",
+  ],
+  PROFILE: [
+    "profile",
+    "portfolio",
+    "skills",
+    "avatar",
+    "photo",
+    "completeness",
+    "featured",
+    "መገለጫ",
+    "ክህሎት",
+    "ጶርፎሊዮ",
+    "profaayilii",
+    "dandeettii",
+  ],
+  STAFF: [
+    "staff",
+    "admin",
+    "console",
+    "queue",
+    "audit",
+    "ledger",
+    "reconciliation",
+    "moderation",
+    "permission",
+    "ሰራተኛ",
+    "ኮንሶል",
+    "ወረፋ",
+    "ኦዲት",
+    "bulchiinsa",
+    "gahee",
   ],
   GENERAL: [],
 };
@@ -410,7 +485,11 @@ const INTENT_ARTICLES: Record<AssistantIntent, string[]> = {
   ACCOUNT: ["account-security", "kyc-tiers"],
   NOTIFICATIONS: ["notifications", "telegram"],
   ONBOARDING: ["getting-started", "kyc-tiers"],
-  ASSISTANT: ["limits", "assistant-mini-me"],
+  ASSISTANT: ["limits", "assistant-yekis-bot"],
+  TAX: ["withholding-tax", "receipts-and-statements"],
+  SEARCH: ["search-and-filters", "quick-jump"],
+  PROFILE: ["profile-completeness", "portfolio-and-skills"],
+  STAFF: ["staff-console-overview", "staff-roles"],
   GENERAL: [],
 };
 
@@ -502,6 +581,7 @@ export function detectIntent(query: string): IntentDetection {
     score: 0,
     fallback: true,
   };
+  let bestPosition = Number.MAX_SAFE_INTEGER;
 
   for (const [intent, terms] of Object.entries(INTENT_TERMS) as Array<
     [AssistantIntent, string[]]
@@ -509,6 +589,7 @@ export function detectIntent(query: string): IntentDetection {
     if (terms.length === 0) continue;
 
     let score = 0;
+    let position = Number.MAX_SAFE_INTEGER;
     const matched: string[] = [];
     terms.forEach((term, index) => {
       const hit = matchTerm(term, phrase, words);
@@ -517,6 +598,7 @@ export function detectIntent(query: string): IntentDetection {
       // on it outranks a scatter of weaker ones.
       score += hit.score + (index === 0 ? 2 : 0);
       matched.push(term);
+      if (hit.position < position) position = hit.position;
     });
 
     if (score === 0) continue;
@@ -525,8 +607,9 @@ export function detectIntent(query: string): IntentDetection {
     // well, their term lists have to break it with one more term — "ግጭት
     // ለመከር እንውጣት" is a dispute because it matches both dispute terms
     // and only one withdrawal term.
-    if (score > best.score) {
+    if (score > best.score || (score === best.score && position < bestPosition)) {
       best = { intent, matched, score, fallback: false };
+      bestPosition = position;
     }
   }
 

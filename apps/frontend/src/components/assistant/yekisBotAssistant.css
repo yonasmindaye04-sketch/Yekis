@@ -1,4 +1,4 @@
-/* === Mini-Me, the platform-wide assistant ================================
+/* === YekisBot, the platform-wide assistant ================================
  *
  * THEME PARITY
  * Every colour here comes from a theme variable, and the light and dark
@@ -13,7 +13,7 @@
  * text reads as a statement.
  */
 
-.mini-me-launcher {
+.yekis-bot-launcher {
   position: fixed;
   right: 20px;
   bottom: 20px;
@@ -35,16 +35,16 @@
   transition: background var(--transition-fast);
 }
 
-.mini-me-launcher:hover {
+.yekis-bot-launcher:hover {
   background: var(--color-primary-hover);
 }
 
-.mini-me-launcher:focus-visible {
+.yekis-bot-launcher:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
 }
 
-.mini-me-panel {
+.yekis-bot-panel {
   position: fixed;
   inset: auto;
   right: 20px;
@@ -64,12 +64,12 @@
 
 /* The closed state must stay closed, so the display rule is scoped to the
  * open attribute rather than set on the element. */
-.mini-me-panel[open] {
+.yekis-bot-panel[open] {
   display: flex;
   flex-direction: column;
 }
 
-.mini-me-panel-header {
+.yekis-bot-panel-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -78,7 +78,7 @@
   border-bottom: 1px solid var(--color-border);
 }
 
-.mini-me-panel-title {
+.yekis-bot-panel-title {
   margin: 0;
   font-family: var(--font-heading);
   font-size: 1rem;
@@ -86,13 +86,13 @@
   color: var(--color-text);
 }
 
-.mini-me-panel-subtitle {
+.yekis-bot-panel-subtitle {
   margin: 2px 0 0;
   font-size: 0.75rem;
   color: var(--color-text-secondary);
 }
 
-.mini-me-panel-close {
+.yekis-bot-panel-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -106,17 +106,17 @@
   cursor: pointer;
 }
 
-.mini-me-panel-close:hover {
+.yekis-bot-panel-close:hover {
   background: var(--color-bg-hover);
   color: var(--color-text);
 }
 
-.mini-me-panel-close:focus-visible {
+.yekis-bot-panel-close:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
 }
 
-.mini-me-panel-body {
+.yekis-bot-panel-body {
   flex: 1 1 auto;
   min-height: 0;
   padding: 14px 16px;
@@ -124,30 +124,30 @@
   overscroll-behavior: contain;
 }
 
-.mini-me-status {
+.yekis-bot-status {
   margin: 0 0 10px;
   font-size: 0.8125rem;
   color: var(--color-text-secondary);
 }
 
-.mini-me-status-error {
+.yekis-bot-status-error {
   color: var(--color-error-text);
   font-weight: 600;
 }
 
-.mini-me-status-warning {
+.yekis-bot-status-warning {
   color: var(--color-warning-text);
   font-weight: 600;
 }
 
-.mini-me-answer-text p {
+.yekis-bot-answer-text p {
   margin: 0 0 10px;
   font-size: 0.875rem;
   line-height: 1.55;
   color: var(--color-text);
 }
 
-.mini-me-meta {
+.yekis-bot-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -155,33 +155,33 @@
   margin: 0 0 12px;
 }
 
-.mini-me-confidence {
+.yekis-bot-confidence {
   font-size: 0.75rem;
   font-weight: 700;
 }
 
-.mini-me-confidence-high {
+.yekis-bot-confidence-high {
   color: var(--color-success-text);
 }
 
-.mini-me-confidence-medium {
+.yekis-bot-confidence-medium {
   color: var(--color-warning-text);
 }
 
-.mini-me-confidence-low {
+.yekis-bot-confidence-low {
   color: var(--color-error-text);
 }
 
-.mini-me-meta-source {
+.yekis-bot-meta-source {
   font-size: 0.75rem;
   color: var(--color-text-secondary);
 }
 
-.mini-me-section {
+.yekis-bot-section {
   margin: 0 0 14px;
 }
 
-.mini-me-section-title {
+.yekis-bot-section-title {
   margin: 0 0 6px;
   font-size: 0.75rem;
   font-weight: 700;
@@ -190,44 +190,44 @@
   color: var(--color-text-tertiary);
 }
 
-.mini-me-steps {
+.yekis-bot-steps {
   margin: 0;
   padding-left: 18px;
 }
 
-.mini-me-steps li {
+.yekis-bot-steps li {
   margin-bottom: 4px;
   font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--color-text-secondary);
 }
 
-.mini-me-citations {
+.yekis-bot-citations {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.mini-me-citations li {
+.yekis-bot-citations li {
   padding: 3px 0;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--color-text-link);
 }
 
-.mini-me-actions {
+.yekis-bot-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.mini-me-related {
+.yekis-bot-related {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.mini-me-related-chip {
+.yekis-bot-related-chip {
   padding: 7px 12px;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
@@ -241,16 +241,16 @@
   cursor: pointer;
 }
 
-.mini-me-related-chip:hover {
+.yekis-bot-related-chip:hover {
   background: var(--color-bg-hover);
 }
 
-.mini-me-related-chip:focus-visible {
+.yekis-bot-related-chip:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
 }
 
-.mini-me-action {
+.yekis-bot-action {
   padding: 7px 12px;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
@@ -262,21 +262,21 @@
   cursor: pointer;
 }
 
-.mini-me-action:hover {
+.yekis-bot-action:hover {
   background: var(--color-bg-hover);
 }
 
-.mini-me-action:focus-visible {
+.yekis-bot-action:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
 }
 
-.mini-me-feedback-buttons {
+.yekis-bot-feedback-buttons {
   display: flex;
   gap: 8px;
 }
 
-.mini-me-feedback-btn {
+.yekis-bot-feedback-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -291,23 +291,23 @@
   cursor: pointer;
 }
 
-.mini-me-feedback-btn:hover {
+.yekis-bot-feedback-btn:hover {
   background: var(--color-bg-hover);
   color: var(--color-text);
 }
 
-.mini-me-feedback-btn:focus-visible {
+.yekis-bot-feedback-btn:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
 }
 
-.mini-me-suggestions {
+.yekis-bot-suggestions {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.mini-me-suggestion {
+.yekis-bot-suggestion {
   padding: 9px 12px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
@@ -319,17 +319,17 @@
   cursor: pointer;
 }
 
-.mini-me-suggestion:hover {
+.yekis-bot-suggestion:hover {
   background: var(--color-bg-hover);
   border-color: var(--color-border-strong);
 }
 
-.mini-me-suggestion:focus-visible {
+.yekis-bot-suggestion:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
 }
 
-.mini-me-form {
+.yekis-bot-form {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -337,7 +337,7 @@
   border-top: 1px solid var(--color-border);
 }
 
-.mini-me-input {
+.yekis-bot-input {
   flex: 1 1 auto;
   min-width: 0;
   padding: 9px 12px;
@@ -349,16 +349,16 @@
   font-size: 0.875rem;
 }
 
-.mini-me-input::placeholder {
+.yekis-bot-input::placeholder {
   color: var(--color-text-tertiary);
 }
 
-.mini-me-input:focus-visible {
+.yekis-bot-input:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 1px;
 }
 
-.mini-me-send {
+.yekis-bot-send {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -372,23 +372,23 @@
   cursor: pointer;
 }
 
-.mini-me-send:hover:not(:disabled) {
+.yekis-bot-send:hover:not(:disabled) {
   background: var(--color-primary-hover);
 }
 
-.mini-me-send:disabled {
+.yekis-bot-send:disabled {
   background: var(--color-bg-subtle);
   border-color: var(--color-border);
   color: var(--color-text-tertiary);
   cursor: not-allowed;
 }
 
-.mini-me-send:focus-visible {
+.yekis-bot-send:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
 }
 
-.mini-me-disclaimer {
+.yekis-bot-disclaimer {
   margin: 0;
   padding: 0 16px 12px;
   font-size: 0.6875rem;
@@ -396,7 +396,7 @@
   color: var(--color-text-tertiary);
 }
 
-.mini-me-visually-hidden {
+.yekis-bot-visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -409,14 +409,14 @@
 }
 
 @media (max-width: 480px) {
-  .mini-me-panel {
+  .yekis-bot-panel {
     right: 12px;
     left: 12px;
     width: auto;
     bottom: 68px;
   }
 
-  .mini-me-launcher {
+  .yekis-bot-launcher {
     right: 12px;
     bottom: 12px;
   }

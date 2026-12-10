@@ -643,7 +643,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `cc6f4f8`, aligned 2026-12-08) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `b305775`, aligned 2026-12-08) |
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -750,6 +750,66 @@ What was verified against the live instance:
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
 
+### Batched chat reminders and the collapsed console sidebar went live (2026-12-08, afternoon)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `cc6f4f8`
+to `b305775` (four commits, no force-push): the queued chat-reminder work with
+its migration reorder, the ops-console sidebar redesign, and the runbook
+record of the morning deploy. **The push did not start a build** —
+`lastDeployedAt` stayed at `2026-12-08T08:33:23Z` — so `redeployApp` was called
+explicitly, exactly the case §3 warns about. The host went `LIVE` at
+`2026-12-08T13:48:21Z`.
+
+**What changed:** chat no longer mails one message at a time. Every
+`new-message` notification still writes its row, emits its socket event and
+pushes to a device, but the email leg is exempt; a five-minute `chat-reminders`
+queue finds conversations left unanswered past
+`CHAT_EMAIL_REMINDER_AFTER_MINUTES` (30) and sends **one** email listing up to
+three of them, with sender, a 140-character preview and how long each has
+waited. `ChatEmailReminder` (unique per conversation/member) records the
+newest message that email covered, so the same message is never mailed twice;
+`CHAT_EMAIL_REMINDER_MAX_COUNT` (1) and
+`CHAT_EMAIL_REMINDER_COOLDOWN_MINUTES` (180) bound follow-ups, and reading or
+replying to the thread clears the row. The ops console's 23 pages in 6 groups
+became count-aware disclosures: the active section opens itself after any
+navigation, the open/closed choice is remembered per browser, a closed header
+carries its pending total (capped at `99+`), and the phone bar is pinned to
+Overview, Support, Dispute queue and KYC instead of the first four flattened
+items.
+
+**Database work:** one additive migration,
+`20261208100000_add_chat_email_reminders` (the `ChatEmailReminder` table). Its
+timestamp was moved in `25b66f8` so it applies *after* the assistant-feedback
+migration rather than before it. The container found **54** migrations and
+applied it.
+
+**Gates before the push** (on `b305775`): doc-parity, lockfile parity and
+secret scan clean (1,248 tracked files); backend `tsc --noEmit`; route audit;
+unit suite **363/363** across 43 files; the DB-backed suite **1072/1072**
+across 108 files with `--no-file-parallelism`; `db:check-fresh` reports
+**"Schema matches: no difference"**; `pnpm --filter frontend build`; and
+`docker build -t yekis:check .` succeeds. `prisma generate` answered `EPERM`
+locally because the workstation's running `tsx watch` held the query-engine
+DLL; the client types were already current (the new model is present) and the
+image regenerates in a clean layer, so no gate depended on that rename.
+
+**Verified against the live host** on `2026-12-08`:
+
+- `scripts/check-deployment.mjs` passes **11/11**.
+- The served CSS is `/assets/index-b5yE_lUZ.css`, **byte-identical** to the
+  local build; the JavaScript is `/assets/index-BdfV63MG.js` and contains
+  `yekis-ops-nav-groups`, `nav-group-head` and `Console pages`.
+- The runtime log shows **54** migrations with
+  `Applying migration '20261208100000_add_chat_email_reminders'` and
+  `All migrations have been successfully applied.`, then
+  `🚀 API listening on port 8080 (staging)`, the database, the object-store
+  bucket and `🤖 Telegram bot started`, with no `level` 50 or 60 entries.
+
+**Not verified here:** a reminder email actually leaving, and the sidebar
+walked in a browser. The first needs an unanswered conversation, a 30-minute
+wait and a working transport on the host (Brevo is configured); the second
+needs a staff session. Neither has been walked on this deployment.
+
 ### The platform-wide assistant went live (2026-12-08)
 
 `main` and `fix/code-only-compliance-gaps` were fast-forwarded from `37672ca`
@@ -765,7 +825,7 @@ the only conflict was in this runbook, where both sides had added a dated
 section under §11, and both were kept. Every gate below ran on the rebased
 tree, not on either side alone.
 
-**What changed:** Mini-Me is no longer scoped to one conversation.
+**What changed:** YekisBot is no longer scoped to one conversation.
 `POST /api/v1/ai/ask`, `POST /api/v1/ai/feedback` and `GET /api/v1/ai/status`
 expose one platform assistant over the checked-in knowledge base, with a panel
 in the member workspace and in the operations console and an
@@ -890,7 +950,7 @@ with no force-push. This push **did** start the build on its own;
 `lastDeployedAt` moved from `2026-12-05T18:00:43Z` to
 `2026-12-07T13:27:31Z`, so no `redeployApp` call was needed.
 
-**What changed:** Mini-Me's three endpoints now run on a real model when a
+**What changed:** YekisBot's three endpoints now run on a real model when a
 provider is configured (Gemini, OpenAI-compatible gateways and NVIDIA NIM)
 over a checked-in knowledge base with citation checks and a deterministic
 fallback; browser Web Push with a VAPID-gated service worker, per-device
@@ -1577,7 +1637,7 @@ commit range is `3c794d8..57dc847`:
 `@google/genai` to the root `package.json` without regenerating
 `pnpm-lock.yaml`, and the image runs `pnpm install --frozen-lockfile` — so
 **every build from that commit failed before it started**. The same commit's
-Mini-Me co-pilot code referenced schema fields that do not exist
+YekisBot co-pilot code referenced schema fields that do not exist
 (`Conversation.createdById`, `Milestone.sequenceNumber`, `GigStatus.PUBLISHED`,
 `EscrowState.DELIVERED`/`FUNDED`), which the backend `tsc` build in the image
 turned into thirteen type errors. Both are fixed in `4d9a825`. Without that

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   ChatWorkspace.css — Modern Real-time Messenger with Mini-Me Co-Pilot
+   ChatWorkspace.css — Modern Real-time Messenger with YekisBot Co-Pilot
    ========================================================================== */
 
 .chat-workspace {
@@ -676,16 +676,16 @@
   animation: typingDot 1s infinite ease-in-out;
 }
 
-/* ── MINI-ME MINIMAL SUGGESTION BAR ── */
+/* ── YEKIS-BOT MINIMAL SUGGESTION BAR ── */
 
-.mini-me-agent-dock {
+.yekis-bot-agent-dock {
   position: relative;
   padding: 6px 14px;
   background: var(--color-bg-subtle);
   border-top: 1px solid var(--color-border);
 }
 
-.mini-me-minimal-row {
+.yekis-bot-minimal-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -704,7 +704,7 @@
   cursor: default;
 }
 
-.mini-me-context-dot {
+.yekis-bot-context-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -722,7 +722,7 @@
   overflow: visible;
 }
 
-.mini-me-loading-row {
+.yekis-bot-loading-row {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -865,7 +865,7 @@
 }
 
 /* Minimal Right Actions & Popover */
-.mini-me-minimal-actions {
+.yekis-bot-minimal-actions {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -873,8 +873,8 @@
   flex-shrink: 0;
 }
 
-.mini-me-prompt-toggle,
-.mini-me-refresh-btn {
+.yekis-bot-prompt-toggle,
+.yekis-bot-refresh-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -889,23 +889,23 @@
   transition: all 0.15s ease;
 }
 
-.mini-me-refresh-btn {
+.yekis-bot-refresh-btn {
   padding: 4px 7px;
 }
 
-.mini-me-prompt-toggle:hover,
-.mini-me-refresh-btn:hover:not(:disabled) {
+.yekis-bot-prompt-toggle:hover,
+.yekis-bot-refresh-btn:hover:not(:disabled) {
   border-color: var(--color-primary);
   color: var(--color-primary);
 }
 
-.mini-me-prompt-toggle.active {
+.yekis-bot-prompt-toggle.active {
   background: rgba(16, 185, 129, 0.12);
   border-color: var(--color-primary);
   color: var(--color-primary);
 }
 
-.mini-me-tune-popover {
+.yekis-bot-tune-popover {
   position: absolute;
   bottom: calc(100% + 8px);
   right: 0;
@@ -922,13 +922,13 @@
   z-index: 50;
 }
 
-.mini-me-popover-header {
+.yekis-bot-popover-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.mini-me-popover-title {
+.yekis-bot-popover-title {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -937,7 +937,7 @@
   color: var(--color-text);
 }
 
-.mini-me-popover-close {
+.yekis-bot-popover-close {
   background: none;
   border: none;
   color: var(--color-text-tertiary);
@@ -947,7 +947,7 @@
   align-items: center;
 }
 
-.mini-me-popover-context {
+.yekis-bot-popover-context {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -961,7 +961,7 @@
   white-space: nowrap;
 }
 
-.mini-me-tone-switcher {
+.yekis-bot-tone-switcher {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   background: var(--color-bg-subtle);
@@ -971,7 +971,7 @@
   gap: 2px;
 }
 
-.mini-me-tone-btn {
+.yekis-bot-tone-btn {
   border: none;
   background: transparent;
   color: var(--color-text-secondary);
@@ -985,16 +985,16 @@
   white-space: nowrap;
 }
 
-.mini-me-tone-btn:hover:not(:disabled) {
+.yekis-bot-tone-btn:hover:not(:disabled) {
   color: var(--color-text);
 }
 
-.mini-me-tone-btn.active {
+.yekis-bot-tone-btn.active {
   background: var(--color-primary);
   color: #ffffff;
 }
 
-.mini-me-custom-prompt-bar {
+.yekis-bot-custom-prompt-bar {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1004,14 +1004,14 @@
   padding: 4px 6px 4px 8px;
 }
 
-.mini-me-prompt-icon {
+.yekis-bot-prompt-icon {
   color: var(--color-primary);
   flex-shrink: 0;
 }
 
-.mini-me-custom-prompt-bar input,
-.mini-me-custom-prompt-bar input:focus,
-.mini-me-custom-prompt-bar input:focus-visible {
+.yekis-bot-custom-prompt-bar input,
+.yekis-bot-custom-prompt-bar input:focus,
+.yekis-bot-custom-prompt-bar input:focus-visible {
   flex: 1;
   border: none !important;
   background: transparent !important;
@@ -1024,7 +1024,7 @@
   min-width: 0;
 }
 
-.mini-me-prompt-clear {
+.yekis-bot-prompt-clear {
   background: none;
   border: none;
   color: var(--color-text-tertiary);
@@ -1034,7 +1034,7 @@
   align-items: center;
 }
 
-.mini-me-prompt-apply {
+.yekis-bot-prompt-apply {
   background: var(--color-primary);
   color: #ffffff;
   border: none;
@@ -1608,12 +1608,12 @@
     min-height: 44px;
   }
 
-  /* The suggestion strip only gets the leftover width next to the "Mini-Me"
+  /* The suggestion strip only gets the leftover width next to the "YekisBot"
      label and the Tune / refresh actions — about 150px at 390px. A pill is a
      nowrap ~185px button, wider than that strip, so it spilled underneath the
      actions and its label was cut. Give the strip its own full-width line and
      let the pills wrap there. */
-  .mini-me-minimal-row {
+  .yekis-bot-minimal-row {
     flex-wrap: wrap;
     align-items: flex-start;
     row-gap: 6px;
@@ -1624,7 +1624,7 @@
     order: 3;
   }
 
-  .mini-me-minimal-actions {
+  .yekis-bot-minimal-actions {
     margin-left: auto;
   }
 
@@ -1655,7 +1655,7 @@
 
 /* Capsule controls, matching the shared --sh-radius-control token. These four
    surfaces predate it and were the rounded rectangles visible next to the
-   already-pill Mini-Me actions. Shape is theme-invariant. */
+   already-pill YekisBot actions. Shape is theme-invariant. */
 .chat-search-box,
 .chat-filter-tabs,
 .filter-tab,

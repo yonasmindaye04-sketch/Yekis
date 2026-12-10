@@ -184,7 +184,7 @@ export const KNOWLEDGE_BASE: KnowledgeArticle[] = [
   {
     id: "limits",
     title: "What the assistant cannot do",
-    tags: ["assistant", "ai", "mini-me", "cannot", "refund", "approve", "move", "money"],
+    tags: ["assistant", "ai", "yekis-bot", "cannot", "refund", "approve", "move", "money"],
     keywords: [
       "አገልጋይ", "ሃይ", "dandeessaa", "መችር አይችልም", "አይደርግም",
       "ሃይ አይደርግም",
@@ -320,16 +320,576 @@ export const KNOWLEDGE_BASE: KnowledgeArticle[] = [
       "Fill in your profile, add skills and put two or three pieces of real work in your portfolio — a profile with evidence gets more replies than a complete one without. Then get verified: Fayda verification is what unlocks posting jobs, sending proposals, ordering gigs, funding escrow and withdrawing. A client starts by posting a job; a freelancer starts by sending a proposal.",
   },
   {
-    id: "assistant-mini-me",
-    title: "Using Mini-Me, the assistant",
-    tags: ["assistant", "mini-me", "ask", "answer", "help", "grounded", "source"],
+    id: "assistant-yekis-bot",
+    title: "Using YekisBot, the assistant",
+    tags: ["assistant", "yekis-bot", "ask", "answer", "help", "grounded", "source"],
     keywords: [
       "ask", "question", "answer", "citations", "source", "grounded",
       "አገልጋይ", "ጥያቄ", "መልስ", "dandeessaa", "gaaffii",
       "አገልጋይ", "ጥያቄ",
     ],
     body:
-      "Mini-Me is the assistant in the corner of the app. Ask it a question about Yekis from any screen, and it answers from the platform's own policy articles and shows which ones it used. Inside a chat it also drafts replies, summarises a thread and drafts milestone terms. The assistant cannot move money, approve verification or rule on a dispute; when a question needs one of those it says so and points at the screen or the support desk.",
+      "YekisBot is the assistant in the corner of the app. Ask it a question about Yekis from any screen, and it answers from the platform's own policy articles and shows which ones it used. Inside a chat it also drafts replies, summarises a thread and drafts milestone terms. The assistant cannot move money, approve verification or rule on a dispute; when a question needs one of those it says so and points at the screen or the support desk.",
+  },
+  // === ARTICLES ADDED FOR FULL PLATFORM COVERAGE ===
+  //
+  // YekisBot is asked about every screen, not only about money. These articles
+  // cover the rest of the product: the account, the profile, the job and
+  // proposal flow, the contract, the wallet statement, tax, gigs, search,
+  // notifications, verification, disputes, the staff console and the legal
+  // terms. Same rules as above: the body is quotable policy, the keywords are
+  // the words a member types in any of the four languages.
+  {
+    id: "account-registration",
+    title: "Creating a Yekis account",
+    tags: ["register", "signup", "account", "create", "email", "code", "age"],
+    keywords: [
+      "መዝገብ", "መግቢያ", "galmee", "ምዝገባ", "አካውንት", "ተጠቃሚ",
+      "sign up", "signup", "new account", "verify email",
+    ],
+    body:
+      "An account is created with an email address and a password, and the address is proved with a one-time code before the account exists. You must be at least 18 years old to contract on the platform. One person may hold one account, and the address is stored lower-cased, so a second sign-up with the same mailbox in different capitals is refused rather than creating a duplicate.",
+  },
+  {
+    id: "sign-in-methods",
+    title: "Ways to sign in",
+    tags: ["signin", "login", "google", "apple", "facebook", "telegram", "oauth", "password"],
+    keywords: [
+      "ግባ", "መግቢያ", "seenuu", "ጉግል", "ቴሌግራም ግባ", "ይለፍ ቃል ረሳሁ",
+      "log in", "google sign in", "telegram login", "sign me in",
+    ],
+    body:
+      "Yekis accepts an email and password, Google, Apple, Facebook and Telegram. A federated sign-in never takes over an existing password account: if the address already has a password, the provider must be linked from Settings by someone already signed in. The Telegram Mini App signs a member in from inside the bot without retyping a password.",
+  },
+  {
+    id: "password-reset",
+    title: "Resetting a forgotten password",
+    tags: ["password", "reset", "forgot", "locked", "otp", "email"],
+    keywords: [
+      "የይለፍ ቃል", "መርሳት", "faayidaa", "ይለፍ", "ቃል ረሳሁ", "አልገባም",
+      "forgot password", "cannot sign in", "reset link", "locked out",
+    ],
+    body:
+      "A forgotten password is reset from the sign-in screen: the platform sends a one-time code to the verified address, and the code sets a new password. Resetting a password revokes every existing session, so any device that was signed in has to sign in again. Support never asks for a password and never resets one by hand.",
+  },
+  {
+    id: "sessions-and-signout",
+    title: "Sessions, devices and signing out everywhere",
+    tags: ["session", "device", "signout", "revoke", "logout", "security"],
+    keywords: [
+      "ክፍለ ጊዜ", "ውጣ", "baheera", "መውጣት", "መሣሪያ", "ሌላ መሣሪያ",
+      "sign out everywhere", "log out", "another device", "hacked",
+    ],
+    body:
+      "Signing in creates a session with a short-lived access token and a refresh token. Settings shows the active sessions and can sign out of all of them at once, which invalidates every token issued before that moment. If an account is compromised, changing the password and signing out everywhere ends the intruder's access.",
+  },
+  {
+    id: "dual-role",
+    title: "Hiring and working from one account",
+    tags: ["dual", "role", "client", "freelancer", "switch", "both"],
+    keywords: [
+      "ደንበኛ", "ሰራተኛ", "hojjedhaa", "ጎንደኝነት", "ሁለቱም", "ፍሪላንስ",
+      "both roles", "switch role", "buy and sell", "hire and work",
+    ],
+    body:
+      "One account can hire and work. The workspace shows the hiring side and the work side of the same account, so a member does not need two logins to buy a gig and sell one. Money, verification and reviews belong to the account, not to the role.",
+  },
+  {
+    id: "profile-completeness",
+    title: "Profile completeness",
+    tags: ["profile", "completeness", "percent", "photo", "bio", "improve"],
+    keywords: [
+      "መገለጫ", "ሙሉነት", "profaayilii", "ፕሮፋይል", "ፐርሰንት", "ምስል",
+      "complete profile", "profile score", "better profile",
+    ],
+    body:
+      "The profile completeness figure counts the parts of a profile that are filled in: a photo, a display name, a summary, a location, work experience, skills and portfolio items. It is guidance rather than a gate: only verification blocks work. A complete profile ranks better in talent search, so it is worth filling in before applying.",
+  },
+  {
+    id: "portfolio-and-skills",
+    title: "Portfolio items and skills",
+    tags: ["portfolio", "skills", "work", "samples", "experience", "showcase"],
+    keywords: [
+      "ስራ ማሳያ", "ክህሎት", "dandeettii", "ክእለት", "ፖርትፎሊዮ", "ስራዎቼ",
+      "add skills", "samples", "work samples", "showcase",
+    ],
+    body:
+      "Portfolio items and skills can be added without verification, so a new account can show work before it is verified. Portfolio items carry a title, a description and an optional link and image; skills are chosen from a fixed list so the same skill is spelled the same way across the platform.",
+  },
+  {
+    id: "profile-views-and-featured",
+    title: "Profile views, featured talent and reports",
+    tags: ["views", "featured", "report", "moderation", "spotlight", "seen"],
+    keywords: [
+      "እይታ", "ተመልካች", "ilaalcha", "ርእይቶ", "ሪፖርት", "ዝነኛ", "መድረክ",
+      "who viewed", "featured", "report a profile", "talent carousel",
+    ],
+    body:
+      "A freelancer can see how many times their profile was opened in the last thirty days. Staff can feature a verified freelancer in the marketplace carousel, which is a moderation decision recorded on the platform. Anyone can report a profile that breaks the acceptable-use rules, and staff review every report.",
+  },
+  {
+    id: "job-posting",
+    title: "Posting a job",
+    tags: ["job", "post", "brief", "budget", "deadline", "category", "hire"],
+    keywords: [
+      "ስራ መለጠፍ", "ሥራ", "hojii", "በጀት", "ቀነ ገደብ", "ቅጥር",
+      "post a job", "publish a job", "new brief", "hire someone",
+    ],
+    body:
+      "Posting a job requires a verified identity. A brief carries a title, a description, a category, a budget in ETB and a deadline; the clearer the deliverable, the fewer proposals need a follow-up question. A published brief appears in the freelancer job feed immediately and can be edited or closed by the client who posted it.",
+  },
+  {
+    id: "job-feed-and-filters",
+    title: "Finding work in the job feed",
+    tags: ["feed", "search", "filter", "browse", "find", "jobs", "category"],
+    keywords: [
+      "ስራ ፍለጋ", "ፍለጋ", "barbaacha", "ድሕሪት", "ስራዎችን", "ስራ ማግኘት",
+      "find jobs", "job search", "filter jobs", "browse jobs",
+    ],
+    body:
+      "The job feed lists open briefs newest first, and can be filtered by category, budget and deadline, and searched by keyword. Only open briefs appear; a closed or awarded brief leaves the feed. A freelancer who has already proposed still sees that brief, marked with the status of their proposal.",
+  },
+  {
+    id: "proposal-writing",
+    title: "Writing a proposal",
+    tags: ["proposal", "bid", "apply", "quote", "attachment", "cover letter"],
+    keywords: [
+      "ማመልከቻ", "ጥቅስ", "gaaffii", "ሕቶ", "ዋጋ ማቅረብ", "CV", "ሲቪ",
+      "apply for a job", "send a bid", "quote", "submit proposal",
+    ],
+    body:
+      "A proposal carries a cover message, a quote in ETB and an optional attachment such as a CV. Submitting a proposal requires a verified identity. A proposal can be withdrawn while it is still pending, and the client can shortlist, accept or reject it; accepting a proposal creates the contract.",
+  },
+  {
+    id: "counter-offers",
+    title: "Negotiating a price",
+    tags: ["counter", "offer", "negotiate", "price", "quote", "haggle"],
+    keywords: [
+      "መወያየት", "መገዛ", "walii galtee", "ምክር", "ዋጋ መቀነስ", "ስምምነት",
+      "negotiate", "counter offer", "lower the price", "bargain",
+    ],
+    body:
+      "Price is negotiated in the thread before or after a proposal, using counter offers that record the amount and who proposed it. Agreeing in chat does not move money: the contract, the milestone and the escrow funding are what bind the deal. Keeping the negotiation inside Yekis keeps the evidence in one place if a dispute follows.",
+  },
+  {
+    id: "contract-signing",
+    title: "Signing the contract",
+    tags: ["contract", "sign", "agreement", "pdf", "signature"],
+    keywords: [
+      "ውል", "ፈርማ", "waliigaltee", "ስምምነት", "መፈራረም", "ኮንትራት",
+      "sign the contract", "agreement pdf", "service agreement",
+    ],
+    body:
+      "Accepting a proposal creates a contract and both parties sign the agreement, which is generated as a PDF and stored against the contract. Signing records who signed and when. Work should not start, and escrow should not be funded, before both sides have signed the agreement.",
+  },
+  {
+    id: "contract-cancellation",
+    title: "Cancelling or ending a contract",
+    tags: ["cancel", "end", "terminate", "contract", "stop", "refund"],
+    keywords: [
+      "ረድ", "መሰረዝ", "haquu", "ቅርጥ", "መቋረጥ", "ውል ማቋረጥ",
+      "cancel contract", "end the contract", "terminate", "stop the job",
+    ],
+    body:
+      "A contract is ended by mutual agreement, or by a staff decision after a dispute. Money still in escrow is refunded to the client, released to the freelancer, or split, according to what both parties agree or what the mediator decides. A contract cannot be cancelled unilaterally once a milestone has been funded.",
+  },
+  {
+    id: "escrow-admin-hold",
+    title: "When staff put a hold on escrow",
+    tags: ["hold", "admin", "escrow", "freeze", "blocked", "review"],
+    keywords: [
+      "መያዝ", "መቆጣጠር", "qabuu", "መከልከል", "ብር ተይዟል", "እስክሮ ተቆልፏል",
+      "money on hold", "escrow frozen", "why is my money held", "blocked release",
+    ],
+    body:
+      "Staff can place an administrative hold on a milestone's escrow while a risk or compliance question is open. A hold stops the release but does not take the money: it stays in escrow until the hold is lifted or a dispute decides the outcome. The hold and its removal are both recorded in the audit trail.",
+  },
+  {
+    id: "transaction-history",
+    title: "Reading your wallet history",
+    tags: ["history", "statement", "transaction", "movement", "reference", "list"],
+    keywords: [
+      "ቅሪ ሂሳብ", "መንቀሳቀስ", "seenoo", "ጉግራ", "ታሪክ", "ሂሳብ መግለጫ",
+      "transaction history", "where is the money", "reference number",
+    ],
+    body:
+      "Every wallet movement is recorded with its type, amount, status and a reference number: top-ups, escrow funding, milestone releases, payouts and refunds. The history is the source of truth for a question about a payment, so a support ticket that quotes the reference number is resolved faster. A movement that is pending is not yet money in the wallet.",
+  },
+  {
+    id: "payout-timing",
+    title: "How long a withdrawal takes",
+    tags: ["payout", "timing", "days", "pending", "failed", "rail", "wait"],
+    keywords: [
+      "መውጣት ጊዜ", "ቀን", "yeroo", "ቀይ", "ባንክ ስንት ቀን", "አልደረሰም",
+      "how long", "payout pending", "still waiting", "failed payout",
+    ],
+    body:
+      "A withdrawal is created as a payout record and settles through the chosen rail; it is not an instant bank transfer. The status in the wallet is authoritative: PENDING means it has not settled, CONFIRMED means the rail accepted it, and FAILED means it did not go out and the money is back in the wallet. A failed payout is retried from the wallet rather than by creating a second withdrawal.",
+  },
+  {
+    id: "withholding-tax",
+    title: "Withholding tax and the TIN",
+    tags: ["tax", "tin", "withholding", "wht", "deduction", "statutory"],
+    keywords: [
+      "ታክስ", "ቲን", "qaraxa", "ታክሲ", "ቅርጥ ታክስ", "ግብር",
+      "withholding", "tax number", "TIN", "tax on earnings",
+    ],
+    body:
+      "Ethiopian law requires the platform to withhold tax on freelancer earnings. The statutory rate is 3% when the freelancer's TIN is on file and 30% when it is not, and the deduction is shown separately on the release. TIN collection is a configuration flag: where the platform has not enabled it, no withholding is taken and the freelancer sees the full release less the platform fee.",
+  },
+  {
+    id: "receipts-and-statements",
+    title: "Receipts and earnings statements",
+    tags: ["receipt", "statement", "invoice", "download", "report", "earnings"],
+    keywords: [
+      "ደረሰኝ", "መግለጫ", "ragaa", "ምስከር", "ገቢ", "ሪፖርት አውርድ",
+      "download statement", "my earnings", "invoice", "proof of payment",
+    ],
+    body:
+      "Every top-up, release and payout carries a receipt that can be opened from the transaction history. A freelancer can export their earnings for a period, and a client can export what they have spent, both as a statement that lists each movement. These are platform records, not a tax invoice issued by a third party.",
+  },
+  {
+    id: "gig-packages-and-pricing",
+    title: "Gig packages and pricing",
+    tags: ["gig", "package", "pricing", "tier", "delivery", "revision", "buy"],
+    keywords: [
+      "ግል", "ጥቅል", "ዋጋ", "gigaa", "kaffaltii", "ግዢ", "አገልግሎት ግዛ",
+      "gig price", "package tiers", "delivery days", "revisions included",
+    ],
+    body:
+      "A gig is sold as one to three packages, and each package states a price in ETB, a delivery time and how many revisions are included. The buyer chooses the package before ordering, and the price shown on the order is the price that is charged. A gig that is edited after an order does not change that order.",
+  },
+  {
+    id: "gig-revisions-and-cancellation",
+    title: "Gig revisions and cancellations",
+    tags: ["revision", "cancel", "gig", "order", "rework", "change"],
+    keywords: [
+      "ማሻሻያ", "መለወጥ", "jijjiirama", "ምርመራ", "ስለማድረግ", "ትዕዛዝ ሰርዝ",
+      "ask for changes", "revision request", "cancel gig order",
+    ],
+    body:
+      "A buyer may request a revision while the number of revisions included in the package has not been used up. Cancelling an order before the seller starts returns the money; after work has started, a cancellation is a dispute and a mediator decides what is fair. Every revision request is kept on the order so both sides can see what was asked.",
+  },
+  {
+    id: "gig-disputes",
+    title: "Disputing a gig order",
+    tags: ["gig", "dispute", "order", "seller", "rework", "refund"],
+    keywords: [
+      "ግል ግጭት", "ትዕዛዝ", "adal", "ማስረጃ", "አልተሰራም", "ተመላሽ",
+      "gig dispute", "seller did not deliver", "refund a gig",
+    ],
+    body:
+      "A gig order can be disputed the same way a contract milestone can: either side raises it, both submit evidence, and a staff mediator decides. The money stays in escrow until the dispute is decided. A dispute on a gig is recorded against the order, not against the contract.",
+  },
+  {
+    id: "ratings-explained",
+    title: "How ratings are calculated",
+    tags: ["rating", "score", "bayesian", "stars", "reputation", "average"],
+    keywords: [
+      "ደረጃ", "ውጤት", "hanga", "ቁጥር", "ኮከብ", "ግምገማ ውጤት",
+      "how is my rating", "star average", "score dropped", "bayesian",
+    ],
+    body:
+      "A profile's rating is a weighted average rather than a plain mean, so a new profile with one five-star review does not outrank an established one with a hundred. The weight comes from the number of completed contracts and gig orders behind the reviews. Cancelled contracts and orders with no delivery do not produce a rating.",
+  },
+  {
+    id: "search-and-filters",
+    title: "Searching jobs, gigs and talent",
+    tags: ["search", "filter", "find", "talent", "category", "sort"],
+    keywords: [
+      "ፍለጋ", "ማጣሪያ", "barbaacha", "ክፍል", "ደረጃ ቅደም ተከተል",
+      "search", "filter", "find a freelancer", "browse gigs",
+    ],
+    body:
+      "Search covers open jobs, published gigs and freelancer profiles. Results can be narrowed by category, budget, deadline and rating, and sorted by newest, price or rating. Only published gigs and verified-visible profiles appear in public search; a draft gig or a suspended account does not.",
+  },
+  {
+    id: "quick-jump",
+    title: "Quick jump and the command palette",
+    tags: ["quick", "jump", "palette", "shortcut", "ctrl", "navigate", "search"],
+    keywords: [
+      "ፈጣን ፍለጋ", "አቋራጭ", "saffisa", "ቅልጡፍ", "መግቢያ ፍለጋ",
+      "ctrl k", "command palette", "jump to",
+    ],
+    body:
+      "Quick jump opens from the workspace header with Ctrl+K or Cmd+K, and it navigates by name instead of by clicking: a contract, a job, a proposal, a conversation or a settings page. It searches only records the signed-in member is allowed to see.",
+  },
+  {
+    id: "workspace-reminders",
+    title: "Reminders in the workspace",
+    tags: ["reminder", "due", "calendar", "follow", "task", "note"],
+    keywords: [
+      "አስታዋሽ", "ቀነ ገደብ", "yaadachiisa", "ኣዘኻኻሪ", "ቀን",
+      "set a reminder", "follow up", "due date",
+    ],
+    body:
+      "A member can attach a reminder to a follow-up with a date and time, and the reminder appears in the workspace when it falls due. A reminder is personal: it is not shown to the other party and it does not change any deadline on the platform. Contract and milestone deadlines are separate and are enforced by the platform, not by a reminder.",
+  },
+  {
+    id: "saved-talents",
+    title: "Saving a freelancer",
+    tags: ["save", "talent", "shortlist", "favourite", "bookmark", "freelancer"],
+    keywords: [
+      "ማስቀመጥ", "ተወዳጅ", "kuusuu", "ምርጥ", "ሰራተኛ አስቀምጥ",
+      "save a freelancer", "shortlist talent", "bookmark a profile",
+    ],
+    body:
+      "A client can save a freelancer to a shortlist from the profile, so the same person can be found again without searching. Saving someone is private: the freelancer is not told, and saving does not send them anything. A saved freelancer who becomes suspended disappears from the shortlist.",
+  },
+  {
+    id: "notification-preferences",
+    title: "Choosing how you are notified",
+    tags: ["notification", "settings", "email", "push", "telegram", "mute", "preferences"],
+    keywords: [
+      "ማሳወቂያ", "ቅንብር", "beekisa", "መራኸቢ", "መቀየር", "ዝም ማድረግ",
+      "turn off notifications", "notification settings", "too many emails",
+    ],
+    body:
+      "Notifications arrive in four channels: the bell in the app, email, browser push and Telegram. The bell always carries everything, and each other channel can be switched off on its own from Settings, so a member can keep the in-app record while silencing email or push. Broadcast announcements are the one email with its own one-click unsubscribe link.",
+  },
+  {
+    id: "email-notifications",
+    title: "What Yekis emails you",
+    tags: ["email", "notification", "digest", "unsubscribe", "inbox", "receipt"],
+    keywords: [
+      "ኢሜይል", "መልእክት", "imeelii", "ኢመይል", "ጥሪ", "ደረሰኝ ኢሜይል",
+      "do you send emails", "email address", "unsubscribe",
+    ],
+    body:
+      "Account email covers sign-in codes, password changes, receipts and security notices, and it cannot be unsubscribed from while the account exists. Notification email covers proposals, contract and milestone changes, messages and reviews, and it can be switched off in Settings. Announcement email is a separate broadcast that carries its own unsubscribe link and never includes account-critical notices.",
+  },
+  {
+    id: "push-notifications",
+    title: "Browser push notifications",
+    tags: ["push", "browser", "notification", "desktop", "vapid", "permission", "reminder"],
+    keywords: [
+      "ግፋ", "ማሳወቂያ", "beekisa", "ብራውዘር", "ፍቃድ", "ዴስክቶፕ",
+      "push notifications", "allow notifications", "not getting notifications",
+    ],
+    body:
+      "Browser push delivers a notification to a device even when the Yekis tab is closed. It is opt-in per browser, needs HTTPS (localhost during development) and a configured key pair on the server; where either is missing the setting says push is unavailable instead of pretending it works. An unread notification is retried as a single digest after the configured cooldown, at most a capped number of times, so reminders are bounded rather than endless.",
+  },
+  {
+    id: "chat-email-reminders",
+    title: "Reminders about unanswered messages",
+    tags: ["chat", "message", "reminder", "unanswered", "email", "nudge"],
+    keywords: [
+      "መልእክት", "ማስታወሻ", "yaadachiisa", "ኣዘኻኻሪ", "መልስ አልተሰጠም",
+      "unanswered message", "did not reply", "message reminder",
+    ],
+    body:
+      "When a conversation is unanswered, the platform can send one reminder email to the person who has not replied, after the configured delay and only once per conversation. The reminder quotes the thread so it is clear what is waiting. It is a nudge, not a second copy of every message, and it can be switched off with notification email in Settings.",
+  },
+  {
+    id: "telegram-commands",
+    title: "Commands in the Telegram bot",
+    tags: ["telegram", "bot", "command", "menu", "help", "jobs", "wallet"],
+    keywords: [
+      "ቴሌግራም", "ትዕዛዝ", "botaa", "መራኸቢ", "/start", "/menu", "/wallet",
+      "bot commands", "what can the bot do", "telegram menu",
+    ],
+    body:
+      "The bot answers /start, /login, /link, /menu, /help, /language, /jobs, /wallet, /kyc, /contracts, /proposals, /disputes, /notifications, /account and /settings, and each reply links back into the web app at the right screen. /login and /link produce a one-time code that connects the Telegram account to a Yekis account. Staff-only commands such as /staff and /broadcast check the staff permission before answering.",
+  },
+  {
+    id: "telegram-mini-app",
+    title: "The Telegram Mini App",
+    tags: ["telegram", "mini", "app", "mobile", "webapp"],
+    keywords: [
+      "ቴሌግራም አፕ", "ሚኒ አፕ", "mini app", "telegram web app", "ቴሌግራም መተግበሪያ",
+      "open in telegram", "mini app not loading",
+    ],
+    body:
+      "The bot opens the Yekis workspace as a Telegram Mini App, which signs the member in from inside Telegram without a password. It is the same web app with a phone-sized layout, so a member can check a contract or a notification without leaving the chat. If the Mini App is opened outside Telegram it behaves like an ordinary browser session and asks for a sign-in.",
+  },
+  {
+    id: "guide-tour",
+    title: "The Yekis Guide tour",
+    tags: ["guide", "tour", "onboarding", "walkthrough", "help", "tooltip", "replay"],
+    keywords: [
+      "መመሪያ", "ጉዞ", "qajeelfama", "መምርሒ", "አሳይ", "መርሃ ግብር",
+      "how do I start", "show me around", "replay the tour", "reset onboarding",
+    ],
+    body:
+      "Each workspace screen has a short guided tour that points at the part of the page that matters, and the help menu in the header can start the tour for the current screen or replay the whole onboarding. Completing or skipping a tour is remembered per account, so it does not reappear on every visit; resetting the onboarding progress brings it back.",
+  },
+  {
+    id: "dashboard-kpis",
+    title: "What the dashboard numbers mean",
+    tags: ["dashboard", "overview", "kpi", "balance", "escrow", "contracts", "stats"],
+    keywords: [
+      "ዳሽቦርድ", "ቁጥር", "agarsiisa", "ማእከል", "ሂሳብ", "አጠቃላይ እይታ",
+      "dashboard numbers", "wallet balance meaning", "in escrow total",
+    ],
+    body:
+      "The dashboard shows four figures: the wallet balance that is available to spend or withdraw, the total held in escrow across active milestones, the number of active contracts with how many of their milestones are complete, and the open jobs posted by this account. The figures refresh from the server, and an incoming message or a milestone change updates them without a page reload.",
+  },
+  {
+    id: "needs-attention",
+    title: "The needs-attention feed",
+    tags: ["attention", "todo", "priority", "tasks", "dashboard", "urgent"],
+    keywords: [
+      "ትኩረት", "ተግባር", "xiiqii", "ቀዳሚ", "ስራ ዝርዝር",
+      "what should I do", "pending actions", "needs my attention",
+      "next step", "what next", "todo", "to-do", "waiting on me",
+      "ምን ላድርግ", "ቀጣይ እርምጃ",
+    ],
+    body:
+      "The needs-attention feed lists the things that are waiting on the signed-in member, in priority order: proposals to review, contracts to sign, milestones to fund or release, reviews to write and messages to answer. Each row links straight to the record. It is a view over the platform's own state, not a separate todo list a member has to maintain.",
+  },
+  {
+    id: "kyc-documents",
+    title: "Documents for verification",
+    tags: ["kyc", "document", "upload", "fayda", "id", "photo", "pdf"],
+    keywords: [
+      "ሰነድ", "ፋይዳ", "ragaa", "መታወቂያ", "ፎቶ", "ማረጋገጫ ሰነድ",
+      "what documents", "upload id", "accepted format",
+    ],
+    body:
+      "Tier 1 verification uses Fayda eSignet where it is available; otherwise an identity document is uploaded and reviewed by a staff member. Accepted files are PDF, JPG, PNG and WEBP, and the document must be readable, unexpired and match the name on the account. Documents are visible only to the compliance queue and are never shared with the other party on a contract.",
+  },
+  {
+    id: "kyc-rejected",
+    title: "When verification is rejected",
+    tags: ["kyc", "rejected", "failed", "resubmit", "declined", "reason"],
+    keywords: [
+      "ተቀባይነት", "አልተሳካም", "didde", "ተመላሽ", "እንደገና ሞክር",
+      "verification failed", "rejected", "resubmit documents",
+    ],
+    body:
+      "A rejection carries the reason the reviewer recorded, such as an unreadable document, an expired identity or a name that does not match the account. The member can correct the problem and submit again; a resubmission goes back into the same queue. A rejected verification does not delete the account, and nothing is charged for a review.",
+  },
+  {
+    id: "kyc-periodic-review",
+    title: "Periodic re-verification",
+    tags: ["kyc", "periodic", "review", "reverify", "expire"],
+    keywords: [
+      "ወቅታዊ ግምገማ", "እንደገና", "yeroo", "ዝቅራት", "ማረጋገጫ ተደጋግሞ",
+      "re-verify", "verify again", "why verify again",
+    ],
+    body:
+      "A verified account can be selected for periodic review, which asks for the identity document again. The review is flagged on the account while it is open, and the account keeps working while it is pending unless the review finds a problem. Reviews are triggered by risk rules, not by anything the member did wrong.",
+  },
+  {
+    id: "dispute-stages",
+    title: "How a dispute moves through stages",
+    tags: ["dispute", "stage", "timeline", "mediation", "escalate", "resolution"],
+    keywords: [
+      "ደረጃ", "ጊዜ", "adeemsa", "መስተናኈ", "ክርክር ሂደት", "መፍትሔ",
+      "dispute timeline", "how long does a dispute take", "escalate",
+    ],
+    body:
+      "A dispute opens as negotiation between the two parties, is picked up by a staff mediator if it does not settle, and ends with a recorded resolution. Staff commit to a first response within 3 business days and a resolution within 7 business days, counted on business days from Monday to Saturday. Either party can add evidence at any stage, and staff internal notes are not shown to the parties.",
+  },
+  {
+    id: "staff-console-overview",
+    title: "The operations console",
+    tags: ["staff", "console", "ops", "admin", "queue", "dashboard"],
+    keywords: [
+      "የሰራተኛ ኮንሶል", "አስተዳደር", "bulchiinsa", "ኣማሓዳሪ", "ወረፋ",
+      "ops console", "staff dashboard", "admin panel",
+    ],
+    body:
+      "Staff work in the operations console rather than in the member workspace. It carries the review queues (identity verification, top-up receipts, disputes, gig moderation, profile reports), the money screens (payments, payouts, escrow, reconciliation, tax reports, ledger), the member and staff administration, the broadcast center, the audit log and system health. Everyone else never sees it.",
+  },
+  {
+    id: "staff-roles",
+    title: "Staff roles and permissions",
+    tags: ["staff", "role", "permission", "admin", "finance", "compliance", "mediator"],
+    keywords: [
+      "ሚና", "ፈቃድ", "gahee", "መፍቀድ", "ኃላፊነት", "ሰራተኛ ዓይነት",
+      "who can approve", "permissions", "staff role",
+    ],
+    body:
+      "Staff permissions are granted by role: super administration, operations, finance, dispute mediation and compliance, plus a support role limited to the support desk and a legacy administrator role. A role grants a named permission such as releasing escrow, deciding a verification or moderating a gig, and the console hides a screen the role cannot open. Staff accounts are created by the start-up bootstrap, never through a public route.",
+  },
+  {
+    id: "staff-queues-and-sla",
+    title: "Staff queues and their clocks",
+    tags: ["queue", "sla", "staff", "review", "deadline", "breach", "timer"],
+    keywords: [
+      "ወረፋ", "የጊዜ ገደብ", "yeroo", "ግዜ", "ክትትል", "መጨናነቅ",
+      "queue timer", "sla breach", "overdue tickets",
+    ],
+    body:
+      "Each queue item shows how long it has been waiting and whether it is inside the target. The targets are a 24-hour first response and a 72-hour resolution for support, 3 business days for a first dispute response and 7 business days for a dispute resolution, and a 24-hour filing window for transaction monitoring. The deadlines are computed from the creation time and the configured target, so changing the target applies at once.",
+  },
+  {
+    id: "audit-log",
+    title: "The audit trail",
+    tags: ["audit", "log", "trail", "history", "who did", "retention"],
+    keywords: [
+      "ኦዲት", "መዝገብ", "galmee", "መዝገብ ታሪክ", "ማን አደረገ",
+      "audit log", "who approved", "action history",
+    ],
+    body:
+      "Every staff decision and every money movement writes an audit entry that records the actor, the action, the previous and new state, the amount where there is one, the request id and the address it came from. Audit rows are retained for ten years and are purged only by a controlled routine, so an approval can still be explained years later.",
+  },
+  {
+    id: "ledger-integrity",
+    title: "The ledger and why balances match",
+    tags: ["ledger", "double", "entry", "journal", "balance", "integrity", "account"],
+    keywords: [
+      "ሌጀር", "ደብል ኢንትሪ", "herrega", "ሂሳብ መዝገብ", "ሚዛን",
+      "double entry", "ledger", "why balance changed", "reconcile the books",
+    ],
+    body:
+      "Money is posted as double-entry journals: a wallet credit has a matching debit, and every journal must balance before it is accepted. Wallet balances, escrow balances and the platform's revenue are therefore derived from the same records rather than kept in separate counters. A movement that would unbalance a journal is refused rather than recorded.",
+  },
+  {
+    id: "reconciliation",
+    title: "Reconciliation exceptions",
+    tags: ["reconciliation", "exception", "variance", "mismatch", "overdue", "finance"],
+    keywords: [
+      "ማስታረቅ", "ልዩነት", "walitti araara", "ምዕራብ", "ያልተመሳሰለ",
+      "money does not match", "variance", "reconciliation failed",
+    ],
+    body:
+      "Reconciliation compares what the platform recorded with what the rail or the ledger says, and raises an exception when the two disagree: a payment that never settled is overdue, and an amount that differs is a variance. Each exception is reviewed and resolved by finance, and resolving one writes an audit entry. A member sees the outcome as a corrected status, never as a silent change.",
+  },
+  {
+    id: "broadcasts",
+    title: "Announcements and broadcasts",
+    tags: ["broadcast", "announcement", "email", "telegram", "notice", "news"],
+    keywords: [
+      "ማስታወቂያ", "ስርጭት", "beeksisa", "ሓበሬታ", "ዜና",
+      "announcement", "newsletter", "why did I get this email",
+    ],
+    body:
+      "Staff can send an announcement to a chosen audience through Telegram, email, a channel, or a combination of them. Every broadcast is previewed and confirmed before it is sent, and an email announcement always carries a one-click unsubscribe link that does not affect account email such as sign-in codes and receipts. A broadcast run that reaches only some recipients is reported as partial rather than sent.",
+  },
+  {
+    id: "acceptable-use",
+    title: "What may not be sold or done on Yekis",
+    tags: ["prohibited", "policy", "rules", "banned", "illegal", "conduct", "terms"],
+    keywords: [
+      "የተከለከለ", "ደንብ", "seera", "ክልከላ", "ሕገ ወጥ", "ስርዓት",
+      "not allowed", "prohibited", "against the rules", "banned work",
+    ],
+    body:
+      "The Terms of Service list the conduct and the work that are not permitted, including counterfeit goods, weapons, adult content, academic fraud and anything unlawful in Ethiopia. Attempting to take a deal off the platform, to buy or sell an account, or to manipulate reviews is also prohibited. A listing or account that breaks these rules is moderated, and a decision records the reason for the owner.",
+  },
+  {
+    id: "currency-and-amounts",
+    title: "Currency and how amounts are stored",
+    tags: ["currency", "etb", "birr", "amount", "cents", "rounding", "money"],
+    keywords: [
+      "ብር", "ገንዘብ", "ETB", "qiibaa", "ሳንቲም", "ዋጋ ስንት",
+      "what currency", "birr", "how is money stored", "rounding",
+    ],
+    body:
+      "All prices and balances are in Ethiopian Birr (ETB). Amounts are stored in the smallest unit so that no fraction is lost to rounding, and what a member sees is the amount formatted for ETB. A quote, a milestone and a release must agree to the cent, which is why the platform never lets one be edited after money has moved against it.",
+  },
+  {
+    id: "terms-and-policies",
+    title: "Terms of Service and Privacy Policy",
+    tags: ["terms", "privacy", "policy", "legal", "version", "agreement", "law"],
+    keywords: [
+      "ውል", "ግላዊነት", "seera", "ሕጊ", "ፖሊሲ", "ስምምነት ሰነድ",
+      "terms of service", "privacy policy", "legal documents", "which version",
+    ],
+    body:
+      "The published Terms of Service (version 1.1, effective 13 November 2026) and Privacy Policy (version 1.1) are the binding documents, and both are available from the footer of the public site and from Settings. Registering records consent to the version in force at that moment, and a later version is announced before it takes effect. Where this assistant and a published document disagree, the published document governs.",
   },
 ];
 
@@ -412,11 +972,18 @@ function fieldMatchesToken(field: string, token: string): boolean {
   if (hasWord(field, token)) return true;
   const words = field.split(/[^a-z0-9\u1200-\u137f]+/);
   if (isEthiopic(token)) {
-    // An Ethiopic word carries its affixes, so "ክፍያ" is found inside
-    // "ክፍያዬ" and "መጠበቂያ" inside "መጠበቂያው".
-    return (
-      token.length >= 3 &&
-      words.some((word) => word.length > token.length && word.includes(token))
+    // An Ethiopic word carries its affixes in both directions. The keyword
+    // may be shorter than what the member typed ("መገለጫ" in
+    // "መገለጫዬን", with the possessive and the accusative), and it may be
+    // longer ("ክፍያዬ" for the keyword "ክፍያ"). Both readings are accepted;
+    // the suffix is bounded so a short keyword cannot match any long word.
+    return words.some(
+      (word) =>
+        word.length >= 3 &&
+        (word.includes(token) ||
+          (token.length > word.length &&
+            token.startsWith(word) &&
+            token.length - word.length <= 4)),
     );
   }
   if (token.length < 4) return false;

@@ -148,7 +148,7 @@ Rationale: each needs real ticket data to calibrate, and a KB with no content is
 burden with no return. Reassess once FRT/CSAT show actual traffic.
 
 > **Update 2026-12-06:** a reviewed, checked-in starter knowledge base now exists in
-> `apps/backend/src/modules/ai/knowledge.ts`, used to ground Mini-Me answers and scored by
+> `apps/backend/src/modules/ai/knowledge.ts`, used to ground YekisBot answers and scored by
 > the eval harness. It is not an ingested ticket corpus and does not power a staff macro
 > library; ingestion and macros remain deferred. See `docs/AI_AGENTS_PLAN.md`.
 

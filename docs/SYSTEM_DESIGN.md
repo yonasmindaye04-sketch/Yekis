@@ -1701,9 +1701,9 @@ but no `email`; staff message lists add the sender's email only for support work
 | `GET` | `/api/v1/chat/admin/conversations` | Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | List all support conversations with load-balancing views |
 | `PATCH` | `/api/v1/chat/admin/conversations/:id/status` | Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | Close or reopen support ticket |
 | `POST` | `/api/v1/chat/guest/conversations` | Public (Guest Session) | Allow unauthenticated users to open support tickets |
-| `POST` | `/api/v1/chat/conversations/:id/assistant/suggest-replies` | Participant / Staff | Mini-Me reply suggestions — grounded via §3.22 when `AI_PROVIDER` is configured, deterministic otherwise |
-| `POST` | `/api/v1/chat/conversations/:id/assistant/summarize` | Participant / Staff | Mini-Me thread digest, same fallback rule |
-| `POST` | `/api/v1/chat/conversations/:id/assistant/extract-deal` | Participant / Staff | Mini-Me draft milestone terms, same fallback rule |
+| `POST` | `/api/v1/chat/conversations/:id/assistant/suggest-replies` | Participant / Staff | YekisBot reply suggestions — grounded via §3.22 when `AI_PROVIDER` is configured, deterministic otherwise |
+| `POST` | `/api/v1/chat/conversations/:id/assistant/summarize` | Participant / Staff | YekisBot thread digest, same fallback rule |
+| `POST` | `/api/v1/chat/conversations/:id/assistant/extract-deal` | Participant / Staff | YekisBot draft milestone terms, same fallback rule |
 
 #### Email reminders (`chatReminder.service.ts`)
 
@@ -2259,18 +2259,18 @@ Email clients open a URL, not a React route. The link points at `/#/unsubscribe?
 
 ### 3.22 Module: AI Assistant (`apps/backend/src/modules/ai/`)
 
-* **Purpose:** grounds the Mini-Me assistant in reviewed platform knowledge and measures it, without giving any model the ability to move money, approve KYC or decide a dispute. It is an enhancement to chat, not a dependency of it. It answers from **any** screen in the product, not only from inside a conversation.
-* **Owns:** the `KnowledgeDocument` and `KnowledgeChunk` Prisma models (the retrieval corpus) and the `AiAssistantFeedback` table, plus the pgvector table the indexer provisions by raw SQL. It owns the platform-wide routes `/api/v1/ai/ask`, `/api/v1/ai/feedback` and `/api/v1/ai/status` (`ai.routes.ts`); the three thread-scoped Mini-Me routes stay owned by §3.10 and stay pinned by `tests/chat-routes.test.ts`.
+* **Purpose:** grounds the YekisBot assistant in reviewed platform knowledge and measures it, without giving any model the ability to move money, approve KYC or decide a dispute. It is an enhancement to chat, not a dependency of it. It answers from **any** screen in the product, not only from inside a conversation.
+* **Owns:** the `KnowledgeDocument` and `KnowledgeChunk` Prisma models (the retrieval corpus) and the `AiAssistantFeedback` table, plus the pgvector table the indexer provisions by raw SQL. It owns the platform-wide routes `/api/v1/ai/ask`, `/api/v1/ai/feedback` and `/api/v1/ai/status` (`ai.routes.ts`); the three thread-scoped YekisBot routes stay owned by §3.10 and stay pinned by `tests/chat-routes.test.ts`.
 * **Files:**
   * `provider.ts` — provider abstraction over plain `fetch`. Gemini (`generateContent`), OpenAI-compatible (`/chat/completions`, optional strict JSON mode) and NVIDIA NIM (`integrate.api.nvidia.com/v1`, JSON mode omitted because the rotating catalogue does not accept it uniformly) shapes, a per-call `AbortController` timeout, and `resolveAiConfigFrom()` as a pure, unit-tested resolver.
-  * `knowledge.ts` — 24 reviewed articles with stable citation ids, an Ethiopic-aware tokeniser, multilingual keywords (the words a member uses in Amharic, Oromo and Tigrinya) and field-weighted keyword retrieval (`searchKnowledge`) with an intent boost and a diversity pass. Always compiled in; the lexical path is the fallback and the rollback.
+  * `knowledge.ts` — 74 reviewed articles with stable citation ids, an Ethiopic-aware tokeniser, multilingual keywords (the words a member uses in Amharic, Oromo and Tigrinya) and field-weighted keyword retrieval (`searchKnowledge`) with an intent boost and a diversity pass. Always compiled in; the lexical path is the fallback and the rollback.
   * `intent.ts` — the situation router. Maps a member's description ("my payout is late", "እንዴት ማውጣት ነው") onto one of twenty intents, each of which names the articles that answer it, the next step, the follow-up questions and the screen the answer ends on. It also recognises a request for the assistant to *act*, which turns into a refusal.
   * `grounding.ts` — the two checks that make a generated answer safe to send: every concrete number in an answer must be traceable to a retrieved article or to the member's own question, and an answer that claims a money movement or an approval is discarded rather than repaired.
   * `answer.ts` — the answer the platform can always give: the policy article quoted verbatim, the reviewed next steps, the follow-up questions and the next screen. This is what is returned when no provider is configured or when the provider fails, so the assistant is useful with `AI_PROVIDER=none` instead of silent.
-  * `retrieval.ts` — `searchKnowledgeForAssistant()`, which picks lexical, hybrid or vector from `AI_RETRIEVAL_MODE`, runs pgvector cosine search through `$queryRaw`, fuses both rankings with reciprocal rank fusion (`RRF_K = 60`), dedupes to one hit per `articleId` and never throws.
+  * `retrieval.ts` — `searchKnowledgeForAssistant()`, which picks lexical, hybrid or vector from `AI_RETRIEVAL_MODE`, runs pgvector cosine search through `$queryRaw`, and merges the two listings with the keyword ranking as the spine (`mergeRankings`): keyword hits keep their order and vector-only hits backfill the remaining slots, so the vector signal can add an article but never demote one the reviewed scorer found. Dedupes to one hit per `articleId` and never throws.
   * `embeddings.ts` — `embedTexts()` for Gemini, OpenAI and NVIDIA over plain `fetch`, batching, `429`/`5xx` retry, a width check against `AI_EMBEDDING_DIM`, and a pure `resolveEmbeddingConfigFrom()`.
   * `chunking.ts` — deterministic paragraph/sentence chunking with title prefix, 64-token overlap, Ethiopic-aware token estimate and SHA-256 content hashes.
-  * `indexer.ts` — `indexKnowledgeBase()` and `ensureVectorStore()`. Creates the extension and a `halfvec(2048)` `KnowledgeChunkEmbedding` table with an HNSW cosine index where an index is built (half precision because pgvector's HNSW index rejects full-precision vectors above 2000 dimensions), upserts documents/chunks, removes stale chunks, and re-embeds only when the content hash or model changes.
+  * `indexer.ts` — `indexKnowledgeBase()` and `ensureVectorStore()`. Creates the extension and a `halfvec(2048)` `KnowledgeChunkEmbedding` table with an HNSW cosine index where an index is built (half precision because pgvector's HNSW index rejects full-precision vectors above 2000 dimensions), upserts documents/chunks, removes stale chunks and documents the corpus no longer contains (a renamed article must not stay citable), and re-embeds only when the content hash or model changes.
   * `prompts.ts` — the system prompt holding the guardrails, and one builder per operation.
   * `schemas.ts` — Zod contracts for each reply plus `invalidCitations()` / `sanitiseSources()`.
   * `service.ts` — orchestration, structured logs and the `null`-on-failure contract.
@@ -2284,7 +2284,7 @@ chat.service.ts (access already proven)
   -> build AssistantContext from authorised rows only
   -> searchKnowledgeForAssistant(query)          // lexical | hybrid | vector
        lexical  -> keyword scorer
-       hybrid   -> lexical + pgvector, RRF-fused
+       hybrid   -> lexical spine + pgvector backfill
        failure  -> lexical (logged, never thrown)
   -> generateJson(system + prompt)               // provider, timeout
   -> Zod schema                                  // contract
@@ -2349,11 +2349,11 @@ Two more rules make the answer hold up in the languages the platform serves:
    quotes the English policy text verbatim — that is the honest answer when
    no model is configured, and the panel says which of the two produced it.
 
-The corpus is server-side and contains no member data: the index holds only the 24 reviewed KB articles. Ticket, dispute and KYC material is explicitly not ingested (see §3.22's "Not built" and `docs/AI_RETRIEVAL_PLAN.md` §7). The embedding key never reaches the SPA build.
+The corpus is server-side and contains no member data: the index holds only the 74 reviewed KB articles. Ticket, dispute and KYC material is explicitly not ingested (see §3.22's "Not built" and `docs/AI_RETRIEVAL_PLAN.md` §7). The embedding key never reaches the SPA build.
 
 #### The assistant in the interface
 
-The member workspace and the operations console both mount the same panel (`apps/frontend/src/components/assistant/MiniMeAssistant.tsx`): a launcher in the corner of every screen, a `<dialog popover>` panel that keeps the page interactive, starter questions per audience in the four platform languages, the answer with its citations, the next steps, the follow-up questions (which ask the next question when clicked), the next screen, and a thumbs-up / thumbs-down that records feedback. The citation titles are localised in the client, so a member reading in Amharic does not get an English policy title under an Amharic answer. The panel is the only surface that writes to `AiAssistantFeedback`, and it writes nothing else.
+The member workspace and the operations console both mount the same panel (`apps/frontend/src/components/assistant/YekisBotAssistant.tsx`): a launcher in the corner of every screen, a `<dialog popover>` panel that keeps the page interactive, starter questions per audience in the four platform languages, the answer with its citations, the next steps, the follow-up questions (which ask the next question when clicked), the next screen, and a thumbs-up / thumbs-down that records feedback. The citation titles are localised in the client, so a member reading in Amharic does not get an English policy title under an Amharic answer. The panel is the only surface that writes to `AiAssistantFeedback`, and it writes nothing else.
 
 #### Evaluation
 

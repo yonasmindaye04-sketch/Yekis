@@ -360,7 +360,7 @@ chatRouter.post(
   },
 );
 
-// â”€â”€ Mini-Me AI Co-Pilot / Assistant Endpoints â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â”€â”€ YekisBot AI Co-Pilot / Assistant Endpoints â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 chatRouter.post(
   "/conversations/:conversationId/assistant/suggest-replies",
   requireAuth,

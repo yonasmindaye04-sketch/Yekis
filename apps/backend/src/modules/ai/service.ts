@@ -49,7 +49,7 @@ import type {
 } from "./types.js";
 
 /**
- * Orchestration for the three Mini-Me endpoints.
+ * Orchestration for the three YekisBot endpoints.
  *
  * CONTRACT WITH THE CALLER
  * - The caller has already authorised access to the conversation and has

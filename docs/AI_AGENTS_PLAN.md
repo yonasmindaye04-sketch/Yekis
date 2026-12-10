@@ -5,7 +5,7 @@ Status: **Phase 1 (grounded assistant core) implemented. Phase 2's pgvector inde
 and hybrid retrieval path are implemented and verified live on a local pgvector
 host, but hybrid remains off by default; corpus expansion, tickets, tools and
 everything later are not built.**
-Scope: the AI-assisted surfaces of Yekis — the member-facing Mini-Me co-pilot, a
+Scope: the AI-assisted surfaces of Yekis — the member-facing YekisBot co-pilot, a
 support-desk assistant, and the staff/ops agents that may follow. This document is
 the reference for what is live, what is deliberately deferred, and why.
 
@@ -32,11 +32,11 @@ harness. It does **not** give the assistant the ability to act.
 |---|---|---|
 | Provider abstraction (Gemini, OpenAI-compatible, NVIDIA NIM) over plain `fetch` | `apps/backend/src/modules/ai/provider.ts` | config resolver + request shape in `tests/ai-assistant.unit.test.ts`; NVIDIA transport exercised live via `eval:assistant` (2026-12-06) |
 | Optional configuration; `AI_PROVIDER=none` is the default | `apps/backend/src/config/env.ts` | unit tests |
-| Grounded knowledge base (24 reviewed articles) with stable citation ids | `apps/backend/src/modules/ai/knowledge.ts` | retrieval golden set |
+| Grounded knowledge base (74 reviewed articles) with stable citation ids | `apps/backend/src/modules/ai/knowledge.ts` | retrieval golden set |
 | Deterministic keyword retrieval with field weighting, an intent boost and a diversity pass | `knowledge.ts` `searchKnowledge()` | retrieval golden set |
 | Multilingual corpus: Amharic, Oromo and Tigrinya keywords per article | `knowledge.ts` `keywords` | Amharic retrieval cases |
 | Ethiopic affixes read the way the question is written ("የክፍያ" is "the fee") | `knowledge.ts` `tokenize()`, `intent.ts` | Amharic intent cases |
-| Localised citation titles, so an Amharic answer carries no English policy title | `miniMeAssistantCopy.ts` `sourceTitles` | browser check in four languages |
+| Localised citation titles, so an Amharic answer carries no English policy title | `yekisBotAssistantCopy.ts` `sourceTitles` | browser check in four languages |
 | Intent routing: a described situation maps to the article, the step and the screen | `apps/backend/src/modules/ai/intent.ts` | intent unit tests |
 | Grounding checks: every number traceable, no promised money movement | `apps/backend/src/modules/ai/grounding.ts` | grounding unit tests |
 | The answer the platform can always give (quoted policy, no provider needed) | `apps/backend/src/modules/ai/answer.ts` | answer unit tests |
@@ -44,29 +44,30 @@ harness. It does **not** give the assistant the ability to act.
 | Feedback capture (`AiAssistantFeedback`) and its audit trail | `apps/backend/src/modules/ai/ai.routes.ts`, `prisma/schema.prisma` | migration + `db:check-fresh` |
 | The assistant panel in the member workspace and the operations console | `apps/frontend/src/components/assistant/` | browser check in four languages |
 | Retrieval index: `KnowledgeDocument`/`KnowledgeChunk`, chunking, embedding client, `ai:index` | `chunking.ts`, `embeddings.ts`, `indexer.ts`, `scripts/index-knowledge.ts` | unit tests; `db:check-fresh`; `ai:index --dry-run` |
-| Hybrid/vector retrieval behind `AI_RETRIEVAL_MODE`, RRF fusion, lexical fallback | `retrieval.ts` | unit tests (mode fallback, fusion, metrics); live index run **not** exercised in this workspace |
+| Hybrid/vector retrieval behind `AI_RETRIEVAL_MODE`, keyword-spine merge with vector backfill, lexical fallback | `retrieval.ts` | unit tests (mode fallback, merge, metrics); live index run verified against local pgvector |
 | Three prompt builders carrying the guardrails | `apps/backend/src/modules/ai/prompts.ts` | prompt assertions |
 | Zod output schemas + anti-hallucination citation validator | `apps/backend/src/modules/ai/schemas.ts` | output golden set |
 | Orchestration with structured logging and deterministic fallback | `apps/backend/src/modules/ai/service.ts` | `type-check`; exercised only with a key |
 | Replay eval harness (no key, no network) | `apps/backend/src/modules/ai/evals/` | `test:unit` |
 | Live eval runner against the configured provider | `apps/backend/scripts/eval-assistant.ts` | `pnpm --filter backend eval:assistant` |
-| The three existing Mini-Me endpoints now use the grounded path | `apps/backend/src/modules/chat/chat.service.ts` | route surface unchanged (pinned by `tests/chat-routes.test.ts`); AI branch covered by `type-check` |
+| The three existing YekisBot endpoints now use the grounded path | `apps/backend/src/modules/chat/chat.service.ts` | route surface unchanged (pinned by `tests/chat-routes.test.ts`); AI branch covered by `type-check` |
 
 **Behaviour when `AI_PROVIDER=none`:** identical to before Phase 1. The three
 endpoints run their deterministic implementations (templates and regex). No key is
 required, no outbound call is made, and CI is unaffected.
 
-**Verified live on 2026-12-06:** `pnpm --filter backend eval:assistant` ran all
+**Verified live on 2026-12-08:** `pnpm --filter backend eval:assistant` ran all
 three operations against NVIDIA NIM (`nvidia/nemotron-3.5-bolt-e4b`) and every case
 produced a valid, grounded response; the embedding endpoint returned 2048-wide
 vectors for `nvidia/nemotron-3.5-embed-1b`. The pgvector path was then exercised
-end to end on a local pgvector-enabled Postgres: `ai:index` embedded 13 documents /
-13 chunks, a second run embedded 0 and skipped 13, and
-`eval:assistant --retrieval-only` scored recall@4 **1.00** / MRR **1.00** in hybrid
-mode and **1.00 / 0.94** in vector-only mode. The index uses a `halfvec(2048)`
-column because pgvector's HNSW index rejects full-precision vectors above 2000
-dimensions. It still has to be exercised against the deployment's managed Postgres
-before production enablement; until then `AI_RETRIEVAL_MODE` stays `lexical` by
+end to end on a local pgvector-enabled Postgres: `ai:index` holds 74 documents /
+74 chunks (51 embedded, 23 unchanged), a run after an article rename removed 1
+retired document, and `eval:assistant --retrieval-only` scored recall@4 **1.00** /
+MRR **0.81** over 67 cases in both lexical and hybrid mode. The index uses a
+`halfvec(2048)` column because pgvector's HNSW index rejects full-precision
+vectors above 2000 dimensions. It still has to be exercised against the
+deployment's managed Postgres before production enablement; until then
+`AI_RETRIEVAL_MODE` stays `lexical` by
 default.
 
 **Behaviour when a provider is configured:** the chat service builds a bounded
@@ -150,7 +151,7 @@ the ingestion work in §5.
 ## 4. Pipeline phases
 
 ### Phase 0 — Instrumentation *(capture built; the eval set is not)*
-`AiAssistantFeedback` records every rating a member gives a Mini-Me answer:
+`AiAssistantFeedback` records every rating a member gives a YekisBot answer:
 helpful or not, an optional comment, the question, the answer excerpt and the
 citations. The thumbs-up / thumbs-down in the assistant panel writes it, and the
 write is audited as `AI_ASSISTANT_FEEDBACK`.
@@ -172,8 +173,8 @@ yet.
 1. **Built:** pgvector in `infra/postgres/Dockerfile`, `KnowledgeDocument` /
    `KnowledgeChunk` tables, an embedding client, `ai:index`, and hybrid retrieval
    behind `AI_RETRIEVAL_MODE` (default `lexical`). Verified end to end on
-   2026-12-06: 13 documents / 13 chunks indexed, recall@4 1.00 and MRR 1.00 in
-   hybrid mode.
+   2026-12-08: 74 documents / 74 chunks indexed, recall@4 1.00 and MRR 0.81 in
+   lexical and hybrid mode over 67 cases.
 2. **Not built:** ingesting `USER_FAQ.md`, the policy documents or resolved support
    threads.
 3. Every chunk keeps a stable citation id; the validator is unchanged.
@@ -218,7 +219,7 @@ Autonomy tiers:
 
 | Agent | Job | Phase | Max tier |
 |---|---|---|---|
-| Mini-Me deal co-pilot | Suggest replies, digest threads, draft milestone terms | **1 (live)** | L2 |
+| YekisBot deal co-pilot | Suggest replies, digest threads, draft milestone terms | **1 (live)** | L2 |
 | Guide / onboarding | "How do I get verified? Why is my proposal hidden?" | 2 | L0 |
 | Support T1 | Classify intent, answer from KB, collect references, hand off with a summary | 2 | L1 |
 | Money explainer | "Where is my escrow/top-up?" | 2 | L0 |
@@ -360,7 +361,7 @@ turn the assistant on — `AI_PROVIDER` must say `nvidia`.
 
 - Ingesting support threads, disputes, KYC decisions or the audit log into
   retrieval. (The pgvector index itself is built and verified on a local pgvector
-  host, but it holds only the 24 reviewed KB articles; `AI_RETRIEVAL_MODE` defaults
+  host, but it holds only the 74 reviewed KB articles; `AI_RETRIEVAL_MODE` defaults
   to `lexical` and hybrid has not been cleared for production use.)
 - Ingestion of the FAQ and policy documents (Stage 4).
 - Any assistant **tool** or write action.
@@ -402,7 +403,7 @@ gate and the image small, and matches the OpenSearch client decision.
 rather than copied. There is no configuration in which the SPA holds a provider
 key.
 
-**D7 — The assistant answers from every screen.** Mini-Me was a chat feature
+**D7 — The assistant answers from every screen.** YekisBot was a chat feature
 with three conversation-scoped routes, which meant it could only help a member
 who was already inside a thread. A member meets their question at the wallet
 screen or the verification screen, so the assistant got its own router
@@ -452,7 +453,7 @@ says what it cannot do, ahead of the article that explains the rule.
    now; the script that mines them for "not helpful" questions and the review
    queue that turns each one into a corpus or prompt fix are not built. This is
    what closes the loop the capture opened.
-2. **pgvector + document ingestion** — turns 24 articles into the whole FAQ and
+2. **pgvector + document ingestion** — turns 74 articles into the whole FAQ and
    the resolved-ticket corpus, behind the same interface.
 3. **Read-only ops copilot** — the first console-specific staff agent, L0, over
    3–4 console pages, with the same eval gate. The assistant panel already

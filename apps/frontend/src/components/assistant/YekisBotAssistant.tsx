@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sparkles, Send, X, ThumbsUp, ThumbsDown } from "lucide-react";
 import { api } from "../../api/client";
 import { useI18n } from "../../i18n";
-import { MINI_ME_ASSISTANT_COPY } from "./miniMeAssistantCopy";
-import "./miniMeAssistant.css";
+import { YEKIS_BOT_ASSISTANT_COPY } from "./yekisBotCopy";
+import "./yekisBotAssistant.css";
 
 /**
- * Mini-Me, the platform-wide assistant.
+ * YekisBot, the platform-wide assistant.
  *
  * WHY A LAUNCHER RATHER THAN ANOTHER PAGE
  * A member meets a question at the moment they are looking at the thing the
@@ -27,13 +27,13 @@ import "./miniMeAssistant.css";
  * verification or rule on a dispute, and the copy on the panel says so.
  */
 
-export type MiniMeAudience = "client" | "freelancer" | "staff" | "guest";
+export type YekisBotAudience = "client" | "freelancer" | "staff" | "guest";
 
-export interface MiniMeAssistantProps {
+export interface YekisBotAssistantProps {
   /** The screen the member is on, so the answer can name it. */
   currentView?: string;
   /** Which set of starter questions to offer. */
-  audience?: MiniMeAudience;
+  audience?: YekisBotAudience;
   /** Called when the member picks a next screen from an answer. */
   onNavigate?: (view: string) => void;
   /**
@@ -61,14 +61,14 @@ const ACTION_VIEWS: Record<string, string> = {
 
 type Answer = Awaited<ReturnType<typeof api.askAssistant>>;
 
-export function MiniMeAssistant({
+export function YekisBotAssistant({
   currentView,
   audience = "client",
   onNavigate,
   actionViews,
-}: MiniMeAssistantProps) {
+}: YekisBotAssistantProps) {
   const { language } = useI18n();
-  const copy = MINI_ME_ASSISTANT_COPY[language] ?? MINI_ME_ASSISTANT_COPY.en;
+  const copy = YEKIS_BOT_ASSISTANT_COPY[language] ?? YEKIS_BOT_ASSISTANT_COPY.en;
 
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState("");
@@ -212,9 +212,9 @@ export function MiniMeAssistant({
     <>
       <button
         type="button"
-        className="mini-me-launcher"
+        className="yekis-bot-launcher"
         aria-expanded={open}
-        aria-controls="mini-me-panel"
+        aria-controls="yekis-bot-panel"
         onClick={() => setOpen((value) => !value)}
       >
         <Sparkles size={16} aria-hidden="true" />
@@ -222,23 +222,23 @@ export function MiniMeAssistant({
       </button>
 
       <dialog
-        id="mini-me-panel"
+        id="yekis-bot-panel"
         ref={panelRef}
-        className="mini-me-panel"
+        className="yekis-bot-panel"
         open={open}
-        aria-labelledby="mini-me-panel-title"
+        aria-labelledby="yekis-bot-panel-title"
         onClose={() => setOpen(false)}
       >
-        <header className="mini-me-panel-header">
+        <header className="yekis-bot-panel-header">
           <div>
-            <h2 id="mini-me-panel-title" className="mini-me-panel-title">
+            <h2 id="yekis-bot-panel-title" className="yekis-bot-panel-title">
               {copy.panelTitle}
             </h2>
-            <p className="mini-me-panel-subtitle">{copy.panelSubtitle}</p>
+            <p className="yekis-bot-panel-subtitle">{copy.panelSubtitle}</p>
           </div>
           <button
             type="button"
-            className="mini-me-panel-close"
+            className="yekis-bot-panel-close"
             onClick={() => setOpen(false)}
             aria-label={copy.closeBtn}
           >
@@ -246,48 +246,48 @@ export function MiniMeAssistant({
           </button>
         </header>
 
-        <div className="mini-me-panel-body" aria-busy={loading}>
+        <div className="yekis-bot-panel-body" aria-busy={loading}>
           {loading && (
-            <p className="mini-me-status" role="status">
+            <p className="yekis-bot-status" role="status">
               {copy.thinking}
             </p>
           )}
 
           {error && (
-            <p className="mini-me-status mini-me-status-error" role="alert">
+            <p className="yekis-bot-status yekis-bot-status-error" role="alert">
               {error}
             </p>
           )}
 
           {answer && !loading && (
-            <article className="mini-me-answer">
-              <div className="mini-me-answer-text">
+            <article className="yekis-bot-answer">
+              <div className="yekis-bot-answer-text">
                 {answer.answer.split(/\n{2,}/).map((paragraph, index) => (
                   <p key={index}>{paragraph}</p>
                 ))}
               </div>
 
-              <p className="mini-me-meta">
+              <p className="yekis-bot-meta">
                 <span
-                  className={`mini-me-confidence mini-me-confidence-${answer.confidence.toLowerCase()}`}
+                  className={`yekis-bot-confidence yekis-bot-confidence-${answer.confidence.toLowerCase()}`}
                 >
                   {confidenceLabel}
                 </span>
-                <span className="mini-me-meta-source">
+                <span className="yekis-bot-meta-source">
                   {answer.answeredBy === "ai" ? copy.aiMode : copy.knowledgeMode}
                 </span>
               </p>
 
               {!answer.grounded && answer.unsupportedClaims.length > 0 && (
-                <p className="mini-me-status mini-me-status-warning">
+                <p className="yekis-bot-status yekis-bot-status-warning">
                   {copy.unverifiedClaims}
                 </p>
               )}
 
               {answer.steps.length > 0 && (
-                <section className="mini-me-section">
-                  <h3 className="mini-me-section-title">{copy.nextSteps}</h3>
-                  <ol className="mini-me-steps">
+                <section className="yekis-bot-section">
+                  <h3 className="yekis-bot-section-title">{copy.nextSteps}</h3>
+                  <ol className="yekis-bot-steps">
                     {answer.steps.map((step, index) => (
                       <li key={index}>{step}</li>
                     ))}
@@ -296,14 +296,14 @@ export function MiniMeAssistant({
               )}
 
               {answer.answeredBy === "ai" && answer.relatedQuestions.length > 0 && (
-                <section className="mini-me-section">
-                  <h3 className="mini-me-section-title">{copy.relatedQuestions}</h3>
-                  <div className="mini-me-related">
+                <section className="yekis-bot-section">
+                  <h3 className="yekis-bot-section-title">{copy.relatedQuestions}</h3>
+                  <div className="yekis-bot-related">
                     {answer.relatedQuestions.map((question) => (
                       <button
                         key={question}
                         type="button"
-                        className="mini-me-related-chip"
+                        className="yekis-bot-related-chip"
                         onClick={() => {
                           setQuestion(question);
                           void ask(question);
@@ -317,9 +317,9 @@ export function MiniMeAssistant({
               )}
 
               {answer.citations.length > 0 && (
-                <section className="mini-me-section">
-                  <h3 className="mini-me-section-title">{copy.groundedIn}</h3>
-                  <ul className="mini-me-citations">
+                <section className="yekis-bot-section">
+                  <h3 className="yekis-bot-section-title">{copy.groundedIn}</h3>
+                  <ul className="yekis-bot-citations">
                     {answer.citations.map((citation) => (
                       <li key={citation.id}>
                         {copy.sourceTitles?.[citation.id] ?? citation.title}
@@ -330,13 +330,13 @@ export function MiniMeAssistant({
               )}
 
               {answer.actionTypes.length > 0 && onNavigate && (
-                <section className="mini-me-section">
-                  <div className="mini-me-actions">
+                <section className="yekis-bot-section">
+                  <div className="yekis-bot-actions">
                     {answer.actionTypes.map((action) => (
                       <button
                         key={action}
                         type="button"
-                        className="mini-me-action"
+                        className="yekis-bot-action"
                         onClick={() => {
                           const target =
                             actionViews?.[action] ?? ACTION_VIEWS[action];
@@ -351,15 +351,15 @@ export function MiniMeAssistant({
                 </section>
               )}
 
-              <section className="mini-me-section mini-me-feedback">
-                <h3 className="mini-me-section-title">{copy.didThisHelp}</h3>
+              <section className="yekis-bot-section yekis-bot-feedback">
+                <h3 className="yekis-bot-section-title">{copy.didThisHelp}</h3>
                 {feedbackState ? (
-                  <p className="mini-me-status">{copy.feedbackThanks}</p>
+                  <p className="yekis-bot-status">{copy.feedbackThanks}</p>
                 ) : (
-                  <div className="mini-me-feedback-buttons">
+                  <div className="yekis-bot-feedback-buttons">
                     <button
                       type="button"
-                      className="mini-me-feedback-btn"
+                      className="yekis-bot-feedback-btn"
                       onClick={() => void sendFeedback(true)}
                     >
                       <ThumbsUp size={14} aria-hidden="true" />
@@ -367,7 +367,7 @@ export function MiniMeAssistant({
                     </button>
                     <button
                       type="button"
-                      className="mini-me-feedback-btn"
+                      className="yekis-bot-feedback-btn"
                       onClick={() => void sendFeedback(false)}
                     >
                       <ThumbsDown size={14} aria-hidden="true" />
@@ -380,12 +380,12 @@ export function MiniMeAssistant({
           )}
 
           {!answer && !loading && !error && (
-            <div className="mini-me-suggestions">
+            <div className="yekis-bot-suggestions">
               {suggestions.map((suggestion) => (
                 <button
                   key={suggestion}
                   type="button"
-                  className="mini-me-suggestion"
+                  className="yekis-bot-suggestion"
                   onClick={() => void ask(suggestion)}
                 >
                   {suggestion}
@@ -396,19 +396,19 @@ export function MiniMeAssistant({
         </div>
 
         <form
-          className="mini-me-form"
+          className="yekis-bot-form"
           onSubmit={(event) => {
             event.preventDefault();
             void ask(question);
           }}
         >
-          <label className="mini-me-visually-hidden" htmlFor="mini-me-question">
+          <label className="yekis-bot-visually-hidden" htmlFor="yekis-bot-question">
             {copy.inputLabel}
           </label>
           <input
-            id="mini-me-question"
+            id="yekis-bot-question"
             ref={inputRef}
-            className="mini-me-input"
+            className="yekis-bot-input"
             type="text"
             value={question}
             placeholder={copy.inputPlaceholder}
@@ -417,7 +417,7 @@ export function MiniMeAssistant({
           />
           <button
             type="submit"
-            className="mini-me-send"
+            className="yekis-bot-send"
             disabled={loading || question.trim().length < 3}
             aria-label={copy.sendBtn}
           >
@@ -425,10 +425,10 @@ export function MiniMeAssistant({
           </button>
         </form>
 
-        <p className="mini-me-disclaimer">{copy.disclaimer}</p>
+        <p className="yekis-bot-disclaimer">{copy.disclaimer}</p>
       </dialog>
     </>
   );
 }
 
-export default MiniMeAssistant;
+export default YekisBotAssistant;

@@ -405,13 +405,13 @@ export const MODULE_TOURS: Record<GuideModuleId, ModuleTourConfig> = {
     title: "Messages & Collaboration",
     shortLabel: "Messages",
     summary:
-      "Communicate directly with contract counterparties or Yekis Support inside protected threads with Mini-Me AI co-pilot assistance.",
+      "Communicate directly with contract counterparties or Yekis Support inside protected threads with YekisBot AI co-pilot assistance.",
     whenToUse:
       "Use Messages to coordinate deliverables, share files securely, request support from staff, or draft contract-grounded replies.",
     keyActions: [
       "Filter conversations by All, Direct, or Support threads",
       "Start a new direct discussion or open a Support ticket",
-      "Use Mini-Me smart replies, thread summaries, and deal-term extraction",
+      "Use YekisBot smart replies, thread summaries, and deal-term extraction",
     ],
     steps: [
       {
@@ -436,7 +436,7 @@ export const MODULE_TOURS: Record<GuideModuleId, ModuleTourConfig> = {
       {
         id: "chat-main",
         target: '[data-tour="chat-main-pane"]',
-        title: "Protected Thread & Mini-Me Co-Pilot",
+        title: "Protected Thread & YekisBot Co-Pilot",
         description:
           "Exchange messages and attachments inside an anti-circumvention protected thread. Off-platform phone/email sharing is flagged to keep your escrow valid.",
         whyItMatters:
@@ -870,14 +870,14 @@ export const HELP_DOC_TOPICS: HelpDocTopic[] = [
   {
     id: "doc-chat",
     module: "chat",
-    title: "Protected Messaging & Mini-Me Co-Pilot",
+    title: "Protected Messaging & YekisBot Co-Pilot",
     category: "Collaboration",
     summary:
       "Message counterparties or Yekis Support with real-time updates, attachments, and context-aware AI reply drafting.",
     howItWorks: [
       "Switch between All, Direct (project threads), and Support (staff help desk) conversations.",
       "Anti-circumvention filters detect and warn against off-platform phone numbers, emails, or external payment requests.",
-      "Use Mini-Me Co-Pilot inside a thread to generate tone-matched smart replies, summarize long threads, or extract deal terms.",
+      "Use YekisBot Co-Pilot inside a thread to generate tone-matched smart replies, summarize long threads, or extract deal terms.",
     ],
     tips: [
       "Need platform help? Click New Chat and choose Support to reach an assigned Yekis support specialist.",

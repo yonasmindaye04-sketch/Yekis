@@ -1,5 +1,5 @@
 import { type Language } from "./i18n";
-import type { MiniMeTone } from "./api/client";
+import type { YekisBotTone } from "./api/client";
 
 export type ChatWorkspaceCopy = {
   failedLoadMessages: string;
@@ -48,9 +48,9 @@ export type ChatWorkspaceCopy = {
   directWorkspaceClientDesc: string;
   directWorkspaceFreelancerDesc: string;
   youLabel: string;
-  miniMeLabel: string;
-  miniMeGroundedPrefix: (title: string) => string;
-  miniMeDefaultNote: string;
+  yekisBotLabel: string;
+  yekisBotGroundedPrefix: (title: string) => string;
+  yekisBotDefaultNote: string;
   draftingReplies: string;
   sendImmediatelyTitle: string;
   quickSendAria: (label: string) => string;
@@ -58,10 +58,10 @@ export type ChatWorkspaceCopy = {
   adjustToneTitle: string;
   tuneCustom: string;
   tuneDefault: string;
-  tones: Record<MiniMeTone, string>;
+  tones: Record<YekisBotTone, string>;
   regenerateTitle: string;
-  miniMeMenuTitle: string;
-  closeMiniMeAria: string;
+  yekisBotMenuTitle: string;
+  closeYekisBotAria: string;
   replyToneAria: string;
   refineDraftPlaceholder: string;
   customPromptPlaceholder: string;
@@ -161,10 +161,10 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     typingWord: "typing",
     officialSupportSub: "Official Support",
     onlineSuffix: "Online",
-    summarizeTitle: "Mini-Me: Summarize Thread",
+    summarizeTitle: "YekisBot: Summarize Thread",
     threadSummaryBtn: "Thread Summary",
-    extractDealClientTitle: "Mini-Me: Extract milestone terms & create contract",
-    extractDealDefaultTitle: "Mini-Me: Extract Deal Terms",
+    extractDealClientTitle: "YekisBot: Extract milestone terms & create contract",
+    extractDealDefaultTitle: "YekisBot: Extract Deal Terms",
     extractDealBtn: "Extract Deal",
     supportDeskTitle: "Yekis Support Desk",
     directWorkspaceTitle: "Direct Workspace",
@@ -175,15 +175,15 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     directWorkspaceFreelancerDesc:
       "Discuss project details, propose milestones, and align with your client. Payment is released when you approve the work, or after the review window if you do not respond.",
     youLabel: "You",
-    miniMeLabel: "Mini-Me",
-    miniMeGroundedPrefix: (title) => `Grounded in ${title}`,
-    miniMeDefaultNote: "Mini-Me context-aware reply suggestions",
+    yekisBotLabel: "YekisBot",
+    yekisBotGroundedPrefix: (title) => `Grounded in ${title}`,
+    yekisBotDefaultNote: "YekisBot context-aware reply suggestions",
     draftingReplies: "Drafting replies...",
     sendImmediatelyTitle: "Send immediately",
     quickSendAria: (label) => `Quick send: ${label}`,
     hoverPreviewHint: "Click to edit · Send icon to send",
     adjustToneTitle:
-      "Adjust reply tone or guide Mini-Me with a custom instruction",
+      "Adjust reply tone or guide YekisBot with a custom instruction",
     tuneCustom: "Custom",
     tuneDefault: "Tune",
     tones: {
@@ -192,9 +192,9 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
       NEGOTIATION: "Negotiation",
       CONCISE: "Concise",
     },
-    regenerateTitle: "Regenerate Mini-Me suggestions",
-    miniMeMenuTitle: "Mini-Me Tone & Prompt",
-    closeMiniMeAria: "Close Mini-Me menu",
+    regenerateTitle: "Regenerate YekisBot suggestions",
+    yekisBotMenuTitle: "YekisBot Tone & Prompt",
+    closeYekisBotAria: "Close YekisBot menu",
     replyToneAria: "Reply tone",
     refineDraftPlaceholder: "Refine current draft (e.g., 'Make firmer')...",
     customPromptPlaceholder:
@@ -205,7 +205,7 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     composerSupportPlaceholder:
       "Describe your question or issue... (Enter to send)",
     composerDefaultPlaceholder:
-      "Type a message or click a Mini-Me suggestion above to edit... (Enter to send)",
+      "Type a message or click a YekisBot suggestion above to edit... (Enter to send)",
     attachTitle: "Attach document or image",
     sendMessageTitle: "Send message",
     fileReadyFallback: "File attached ready to send",
@@ -217,7 +217,7 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     noActiveClientDesc:
       "Select a conversation from the left to discuss project terms with freelancers, or start a new support inquiry.",
     startNewConvBtn: "Start New Conversation",
-    summaryModalTitle: "Mini-Me Thread Digest",
+    summaryModalTitle: "YekisBot Thread Digest",
     analyzingContext:
       "Analyzing conversation context & extracting key terms...",
     topicLabel: "Topic",
@@ -228,7 +228,7 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     recommendedActionLabel: "Recommended Next Action",
     noSummaryYet: "No summary could be generated yet.",
     closeBtn: "Close",
-    dealModalTitle: "Mini-Me Deal Terms Extractor",
+    dealModalTitle: "YekisBot Deal Terms Extractor",
     extractingDeal: "Extracting contract deliverables & pricing...",
     confidenceLabel: (conf) => `Confidence: ${conf}`,
     escrowReady: "Escrow Ready",
@@ -299,10 +299,10 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     typingWord: "በመጻፍ ላይ",
     officialSupportSub: "ይፋዊ ድጋፍ",
     onlineSuffix: "መስመር ላይ",
-    summarizeTitle: "Mini-Me፡ ውይይቱን አጠቃልል",
+    summarizeTitle: "YekisBot፡ ውይይቱን አጠቃልል",
     threadSummaryBtn: "የውይይት ማጠቃለያ",
-    extractDealClientTitle: "Mini-Me፡ የምዕራፍ ቃሎችን አውጣ እና ውል ፍጠር",
-    extractDealDefaultTitle: "Mini-Me፡ የስምምነት ቃሎችን አውጣ",
+    extractDealClientTitle: "YekisBot፡ የምዕራፍ ቃሎችን አውጣ እና ውል ፍጠር",
+    extractDealDefaultTitle: "YekisBot፡ የስምምነት ቃሎችን አውጣ",
     extractDealBtn: "ስምምነት አውጣ",
     supportDeskTitle: "የYekis ድጋፍ ማዕከል",
     directWorkspaceTitle: "ቀጥታ የሥራ ቦታ",
@@ -313,14 +313,14 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     directWorkspaceFreelancerDesc:
       "የፕሮጀክት ዝርዝሮችን ይወያዩ፣ ምዕራፎችን ያቅርቡ እና ከደንበኛዎ ጋር ይስማሙ። ሥራው ሲጸድቅ ክፍያው ይለቀቃል።",
     youLabel: "እርስዎ",
-    miniMeLabel: "Mini-Me",
-    miniMeGroundedPrefix: (title) => `በ${title} ላይ የተመሠረተ`,
-    miniMeDefaultNote: "Mini-Me አውድ-ተኮር የምላሽ ጥቆማዎች",
+    yekisBotLabel: "YekisBot",
+    yekisBotGroundedPrefix: (title) => `በ${title} ላይ የተመሠረተ`,
+    yekisBotDefaultNote: "YekisBot አውድ-ተኮር የምላሽ ጥቆማዎች",
     draftingReplies: "ምላሾችን በማዘጋጀት ላይ...",
     sendImmediatelyTitle: "ወዲያውኑ ላክ",
     quickSendAria: (label) => `ፈጣን መላክ፡ ${label}`,
     hoverPreviewHint: "ለማስተካከል ጠቅ ያድርጉ · ለመላክ የመላኪያ አዶውን ይጫኑ",
-    adjustToneTitle: "የምላሽ ቃና ያስተካክሉ ወይም ለMini-Me ብጁ መመሪያ ይስጡ",
+    adjustToneTitle: "የምላሽ ቃና ያስተካክሉ ወይም ለYekisBot ብጁ መመሪያ ይስጡ",
     tuneCustom: "ብጁ",
     tuneDefault: "አስተካክል",
     tones: {
@@ -329,9 +329,9 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
       NEGOTIATION: "ድርድር",
       CONCISE: "አጭር",
     },
-    regenerateTitle: "የMini-Me ጥቆማዎችን እንደገና አመንጭ",
-    miniMeMenuTitle: "የMini-Me ቃና እና መመሪያ",
-    closeMiniMeAria: "የMini-Me ሜኑ ዝጋ",
+    regenerateTitle: "የYekisBot ጥቆማዎችን እንደገና አመንጭ",
+    yekisBotMenuTitle: "የYekisBot ቃና እና መመሪያ",
+    closeYekisBotAria: "የYekisBot ሜኑ ዝጋ",
     replyToneAria: "የምላሽ ቃና",
     refineDraftPlaceholder: "ረቂቁን ያሻሽሉ (ለምሳሌ 'የበለጠ ጠንካራ አድርገው')...",
     customPromptPlaceholder: "ብጁ መመሪያ (ለምሳሌ 'የCBE ደረሰኝ ጠይቅ')...",
@@ -340,7 +340,7 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     safetyNoticeTitle: "የመድረክ ደህንነት ማስታወቂያ",
     composerSupportPlaceholder: "ጥያቄዎን ወይም ችግርዎን ይግለጹ... (ለመላክ Enter ይጫኑ)",
     composerDefaultPlaceholder:
-      "መልዕክት ይጻፉ ወይም ከላይ ያለውን የMini-Me ጥቆማ ይምረጡ... (ለመላክ Enter)",
+      "መልዕክት ይጻፉ ወይም ከላይ ያለውን የYekisBot ጥቆማ ይምረጡ... (ለመላክ Enter)",
     attachTitle: "ሰነድ ወይም ምስል አያይዝ",
     sendMessageTitle: "መልዕክት ላክ",
     fileReadyFallback: "ፋይል ለመላክ ተያይዟል",
@@ -352,7 +352,7 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     noActiveClientDesc:
       "ከባለሙያዎች ጋር የፕሮጀክት ውሎችን ለመወያየት ወይም የድጋፍ ጥያቄ ለመጀመር ከግራ በኩል ውይይት ይምረጡ።",
     startNewConvBtn: "አዲስ ውይይት ጀምር",
-    summaryModalTitle: "የMini-Me ውይይት ማጠቃለያ",
+    summaryModalTitle: "የYekisBot ውይይት ማጠቃለያ",
     analyzingContext: "የውይይቱን አውድ በመተንተን እና ዋና ቃሎችን በማውጣት ላይ...",
     topicLabel: "ርዕስ",
     keyRequirementsLabel: "ዋና መስፈርቶች",
@@ -362,7 +362,7 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     recommendedActionLabel: "የሚመከር ቀጣይ እርምጃ",
     noSummaryYet: "ገና ማጠቃለያ መፍጠር አልተቻለም።",
     closeBtn: "ዝጋ",
-    dealModalTitle: "የMini-Me ስምምነት አውጪ",
+    dealModalTitle: "የYekisBot ስምምነት አውጪ",
     extractingDeal: "የውል ውጤቶችን እና ዋጋን በማውጣት ላይ...",
     confidenceLabel: (conf) => `እርግጠኝነት፡ ${conf}`,
     escrowReady: "ለኤስክሮ ዝግጁ",
@@ -433,10 +433,10 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     typingWord: "barreessaa jira",
     officialSupportSub: "Deeggarsa Idilee",
     onlineSuffix: "Toora irra",
-    summarizeTitle: "Mini-Me: Haasaa Cuunfi",
+    summarizeTitle: "YekisBot: Haasaa Cuunfi",
     threadSummaryBtn: "Cuunfaa Haasaa",
-    extractDealClientTitle: "Mini-Me: Haala boqonnaa baasiifi waliigaltee uumi",
-    extractDealDefaultTitle: "Mini-Me: Haala Waliigaltee Baasi",
+    extractDealClientTitle: "YekisBot: Haala boqonnaa baasiifi waliigaltee uumi",
+    extractDealDefaultTitle: "YekisBot: Haala Waliigaltee Baasi",
     extractDealBtn: "Waliigaltee Baasi",
     supportDeskTitle: "Giddugala Deeggarsa Yekis",
     directWorkspaceTitle: "Bakka Hojii Kallattii",
@@ -447,14 +447,14 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     directWorkspaceFreelancerDesc:
       "Bal'ina pirojektii irratti mari'adhaa, boqonnaalee hojii dhiyeessaa. Hojichi yoo mirkaneeffame kaffaltiin ni gadhiifama.",
     youLabel: "Isin",
-    miniMeLabel: "Mini-Me",
-    miniMeGroundedPrefix: (title) => `${title} irratti hundaa'e`,
-    miniMeDefaultNote: "Yaada deebii Mini-Me haala irratti hundaa'e",
+    yekisBotLabel: "YekisBot",
+    yekisBotGroundedPrefix: (title) => `${title} irratti hundaa'e`,
+    yekisBotDefaultNote: "Yaada deebii YekisBot haala irratti hundaa'e",
     draftingReplies: "Deebii qopheessaa jira...",
     sendImmediatelyTitle: "Battalumatti ergi",
     quickSendAria: (label) => `Ariitiin ergi: ${label}`,
     hoverPreviewHint: "Gulaaluuf cuqaasi · Erguuf mallattoo ergii tuqi",
-    adjustToneTitle: "Haala deebii sirreessi ykn qajeelfama dhuunfaa Mini-Me kenni",
+    adjustToneTitle: "Haala deebii sirreessi ykn qajeelfama dhuunfaa YekisBot kenni",
     tuneCustom: "Dhuunfaa",
     tuneDefault: "Sirreessi",
     tones: {
@@ -463,9 +463,9 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
       NEGOTIATION: "Marii",
       CONCISE: "Gabaabaa",
     },
-    regenerateTitle: "Yaadota Mini-Me irra deebi'ii uumi",
-    miniMeMenuTitle: "Haalaafi Qajeelfama Mini-Me",
-    closeMiniMeAria: "Menyuu Mini-Me cufi",
+    regenerateTitle: "Yaadota YekisBot irra deebi'ii uumi",
+    yekisBotMenuTitle: "Haalaafi Qajeelfama YekisBot",
+    closeYekisBotAria: "Menyuu YekisBot cufi",
     replyToneAria: "Haala deebii",
     refineDraftPlaceholder: "Wixinee fooyyessi (fkn. 'Cimsi')...",
     customPromptPlaceholder: "Qajeelfama dhuunfaa (fkn. 'Nagahee CBE gaafadhu')...",
@@ -474,7 +474,7 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     safetyNoticeTitle: "Hubachiisa Nageenya Waltajjii",
     composerSupportPlaceholder: "Gaaffii ykn rakkoo keessan ibsaa... (Erguuf Enter)",
     composerDefaultPlaceholder:
-      "Ergaa barreessaa ykn yaada Mini-Me olii cuqaasaa... (Erguuf Enter)",
+      "Ergaa barreessaa ykn yaada YekisBot olii cuqaasaa... (Erguuf Enter)",
     attachTitle: "Sanada ykn suuraa qabsiisi",
     sendMessageTitle: "Ergaa ergi",
     fileReadyFallback: "Faayiliin ergamuuf qophaa'eera",
@@ -486,7 +486,7 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     noActiveClientDesc:
       "Ogeeyyii waliin haala pirojektii mari'achuuf ykn gaaffii deeggarsaa jalqabuuf bitaa irraa haasaa filadhaa.",
     startNewConvBtn: "Haasaa Haaraa Jalqabi",
-    summaryModalTitle: "Cuunfaa Haasaa Mini-Me",
+    summaryModalTitle: "Cuunfaa Haasaa YekisBot",
     analyzingContext: "Haala haasaa xiinxalaafi jechoota ijoo baasaa jira...",
     topicLabel: "Mata duree",
     keyRequirementsLabel: "Ulaagaalee Ijoo",
@@ -496,7 +496,7 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     recommendedActionLabel: "Tarkaanfii Itti Aanu Gorfame",
     noSummaryYet: "Ammatti cuunfaan uumamuu hin dandeenye.",
     closeBtn: "Cufi",
-    dealModalTitle: "Baastuu Haala Waliigaltee Mini-Me",
+    dealModalTitle: "Baastuu Haala Waliigaltee YekisBot",
     extractingDeal: "Bu'aa hojiifi gatii waliigaltee baasaa jira...",
     confidenceLabel: (conf) => `Amantummaa: ${conf}`,
     escrowReady: "Escrowf Qophaa'aa",
@@ -566,10 +566,10 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     typingWord: "ይጽሕፍ ኣሎ",
     officialSupportSub: "ወግዓዊ ደገፍ",
     onlineSuffix: "ኣብ መስመር",
-    summarizeTitle: "Mini-Me፡ ዕላል ጽመቕ",
+    summarizeTitle: "YekisBot፡ ዕላል ጽመቕ",
     threadSummaryBtn: "ጽሟቕ ዕላል",
-    extractDealClientTitle: "Mini-Me፡ ቃላት ምዕራፍ ኣውጽእን ውዕል ፍጠርን",
-    extractDealDefaultTitle: "Mini-Me፡ ቃላት ውዕል ኣውጽእ",
+    extractDealClientTitle: "YekisBot፡ ቃላት ምዕራፍ ኣውጽእን ውዕል ፍጠርን",
+    extractDealDefaultTitle: "YekisBot፡ ቃላት ውዕል ኣውጽእ",
     extractDealBtn: "ውዕል ኣውጽእ",
     supportDeskTitle: "ማእከል ደገፍ Yekis",
     directWorkspaceTitle: "ቀጥታዊ ቦታ ስራሕ",
@@ -580,14 +580,14 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     directWorkspaceFreelancerDesc:
       "ዝርዝራት ፕሮጀክት ተመያየጡ፣ ምዕራፋት ኣቅርቡን ምስ ዓሚልኩም ተሰማምዑን። ስራሕ ምስ ጸደቐ ክፍሊት ይልቀቕ።",
     youLabel: "ንስኹም",
-    miniMeLabel: "Mini-Me",
-    miniMeGroundedPrefix: (title) => `ኣብ ${title} ዝተመስረተ`,
-    miniMeDefaultNote: "Mini-Me ብዓውዲ ዝተደገፉ ሓሳባት መልሲ",
+    yekisBotLabel: "YekisBot",
+    yekisBotGroundedPrefix: (title) => `ኣብ ${title} ዝተመስረተ`,
+    yekisBotDefaultNote: "YekisBot ብዓውዲ ዝተደገፉ ሓሳባት መልሲ",
     draftingReplies: "መልስታት ይዳለዉ ኣለዉ...",
     sendImmediatelyTitle: "ብቅጽበት ልኣኽ",
     quickSendAria: (label) => `ቅልጡፍ ምልኣኽ፡ ${label}`,
     hoverPreviewHint: "ንምስትኽኻል ጠውቑ · ንምልኣኽ ምልክት ምልኣኽ ጸቅጡ",
-    adjustToneTitle: "ቃና መልሲ ኣስተኻኽል ወይ ንMini-Me ብጁ መምርሒ ሃብ",
+    adjustToneTitle: "ቃና መልሲ ኣስተኻኽል ወይ ንYekisBot ብጁ መምርሒ ሃብ",
     tuneCustom: "ብጁ",
     tuneDefault: "ኣስተኻኽል",
     tones: {
@@ -596,9 +596,9 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
       NEGOTIATION: "ድርድር",
       CONCISE: "ሓጺር",
     },
-    regenerateTitle: "ሓሳባት Mini-Me እንደገና ፍጠር",
-    miniMeMenuTitle: "ቃናን መምርሕን Mini-Me",
-    closeMiniMeAria: "ሜኑ Mini-Me ዕጸው",
+    regenerateTitle: "ሓሳባት YekisBot እንደገና ፍጠር",
+    yekisBotMenuTitle: "ቃናን መምርሕን YekisBot",
+    closeYekisBotAria: "ሜኑ YekisBot ዕጸው",
     replyToneAria: "ቃና መልሲ",
     refineDraftPlaceholder: "ረቂቕ ኣመሓይሽ (ንኣብነት 'ዝያዳ ጽኑዕ ግበሮ')...",
     customPromptPlaceholder: "ብጁ መምርሒ (ንኣብነት 'ቅብሊት CBE ሕተት')...",
@@ -607,7 +607,7 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     safetyNoticeTitle: "መጠንቀቕታ ድሕነት መድረኽ",
     composerSupportPlaceholder: "ሕቶኹም ወይ ጸገምኩም ግለጹ... (ንምልኣኽ Enter)",
     composerDefaultPlaceholder:
-      "መልእኽቲ ጽሓፉ ወይ ኣብ ላዕሊ ዘሎ ሓሳብ Mini-Me ምረጹ... (ንምልኣኽ Enter)",
+      "መልእኽቲ ጽሓፉ ወይ ኣብ ላዕሊ ዘሎ ሓሳብ YekisBot ምረጹ... (ንምልኣኽ Enter)",
     attachTitle: "ሰነድ ወይ ስእሊ ኣተሓሕዝ",
     sendMessageTitle: "መልእኽቲ ልኣኽ",
     fileReadyFallback: "ፋይል ንምልኣኽ ተዳልዩ",
@@ -619,7 +619,7 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     noActiveClientDesc:
       "ምስ ክኢላታት ቃላት ፕሮጀክት ንምምይያጥ ወይ ሓድሽ ሕቶ ደገፍ ንምጅማር ካብ ጸጋም ዕላል ምረጹ።",
     startNewConvBtn: "ሓድሽ ዕላል ጀምር",
-    summaryModalTitle: "ጽሟቕ ዕላል Mini-Me",
+    summaryModalTitle: "ጽሟቕ ዕላል YekisBot",
     analyzingContext: "ዓውዲ ዕላል ይትንትንን ቀንዲ ቃላት የውጽእን ኣሎ...",
     topicLabel: "ኣርእስቲ",
     keyRequirementsLabel: "ቀንዲ መስፈርትታት",
@@ -629,7 +629,7 @@ export const CHAT_WORKSPACE_COPY: Record<Language, ChatWorkspaceCopy> = {
     recommendedActionLabel: "ዝምከር ቀጻሊ ስጉምቲ",
     noSummaryYet: "ገና ጽሟቕ ክፍጠር ኣይከኣለን።",
     closeBtn: "ዕጸው",
-    dealModalTitle: "መውጽኢ ቃላት ውዕል Mini-Me",
+    dealModalTitle: "መውጽኢ ቃላት ውዕል YekisBot",
     extractingDeal: "ውጽኢታት ውዕልን ዋጋን የውጽእ ኣሎ...",
     confidenceLabel: (conf) => `እምነት፡ ${conf}`,
     escrowReady: "ንኤስክሮ ድሉው",

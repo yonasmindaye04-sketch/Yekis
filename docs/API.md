@@ -573,9 +573,9 @@ The API records a filing performed by a human; it does not submit to the FIC. A 
 | `GET` | `/api/v1/chat/conversations/:conversationId/messages` | Participant | List messages in thread |
 | `POST` | `/api/v1/chat/conversations/:conversationId/messages` | Participant | Send message (broadcasts real-time to channel & recipient) |
 | `POST` | `/api/v1/chat/conversations/:conversationId/read` | Participant | Update read marker. Also ends the conversation's "waiting for your reply" email streak |
-| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/suggest-replies` | Participant / Staff | Mini-Me reply suggestions. Grounded in the knowledge base when `AI_PROVIDER` is configured; deterministic otherwise. Responses may carry `sources` |
-| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/summarize` | Participant / Staff | Mini-Me thread digest (topic, key points, budget, timeline, next step). Same fallback rule |
-| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/extract-deal` | Participant / Staff | Mini-Me draft milestone terms (title, budget ETB, days, confidence). Same fallback rule |
+| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/suggest-replies` | Participant / Staff | YekisBot reply suggestions. Grounded in the knowledge base when `AI_PROVIDER` is configured; deterministic otherwise. Responses may carry `sources` |
+| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/summarize` | Participant / Staff | YekisBot thread digest (topic, key points, budget, timeline, next step). Same fallback rule |
+| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/extract-deal` | Participant / Staff | YekisBot draft milestone terms (title, budget ETB, days, confidence). Same fallback rule |
 | `GET` | `/api/v1/chat/admin/conversations` | Staff | List `type: "SUPPORT"` queue (excludes private `DIRECT` member chats; scoped by `assignedStaffId` for non-admins). Each row carries a server-computed `sla` object |
 | `POST` | `/api/v1/chat/admin/conversations/:id/claim` | Staff | Claim an unassigned `SUPPORT` conversation (`403 FORBIDDEN` on `DIRECT` chats) |
 | `POST` | `/api/v1/chat/support` | Authenticated | Open a support ticket and notify the support desk immediately |
@@ -597,7 +597,7 @@ for any other `conversationId` returns `403 TOKEN_SCOPE_MISMATCH` rather than
 falling through to a weaker check. The WebSocket handshake accepts it too (forced
 to non-staff), so replies arrive live.
 
-### Mini-Me assistant behaviour
+### YekisBot assistant behaviour
 
 The three `assistant/*` routes are participant-scoped (staff may use them on a
 `SUPPORT` thread they are allowed to see). With `AI_PROVIDER=none` — the default —
@@ -615,7 +615,7 @@ escrow, approve KYC or resolve a dispute. See `docs/AI_AGENTS_PLAN.md` and
 
 ## The platform-wide assistant (`/api/v1/ai`)
 
-Mini-Me is not only a chat feature. It is also a helper that answers a member's
+YekisBot is not only a chat feature. It is also a helper that answers a member's
 question about the platform **from any screen**, which is why it has its own
 router rather than living under `/chat`: it is not scoped to a conversation,
 it reads no conversation and no personal record.
@@ -791,7 +791,7 @@ Validation responses use `{ "error": "VALIDATION_ERROR", "details": ... }`. Doma
 | `POST` | `/api/v1/chat/direct` | Authenticated | Start or retrieve a 1-on-1 direct negotiation conversation by `recipientId` (user id only; no email/phone/UCID enumeration) |
 | `POST` | `/api/v1/chat/support` | Authenticated | Open a support ticket and notify the support desk |
 | `POST` | `/api/v1/chat/conversations/:id/read` | Authenticated participant | Mark conversation messages as read |
-| `POST` | `/api/v1/chat/conversations/:id/assistant/suggest-replies` | Authenticated participant | Generate AI Mini-Me quick reply suggestions |
+| `POST` | `/api/v1/chat/conversations/:id/assistant/suggest-replies` | Authenticated participant | Generate AI YekisBot quick reply suggestions |
 | `POST` | `/api/v1/chat/conversations/:id/assistant/summarize` | Authenticated participant | Summarize contract negotiation topics and milestones |
 | `POST` | `/api/v1/chat/conversations/:id/assistant/extract-deal` | Authenticated participant | Extract milestone deliverables, price, and deadline |
 

@@ -22,6 +22,7 @@ import type { ComponentType } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronRight,
   LogOut,
   Menu,
   Moon,
@@ -47,7 +48,7 @@ import { ToastContext } from "./components/ui";
 import CommandPalette from "./components/CommandPalette";
 import NotificationBell from "./components/NotificationBell";
 import { SoundToggle } from "../../components/SoundToggle";
-import { MiniMeAssistant } from "../../components/assistant/MiniMeAssistant";
+import { YekisBotAssistant } from "../../components/assistant/YekisBotAssistant";
 import { YekisAvatar } from "../../components/YekisAvatar";
 import { resolveMemberDisplayName } from "../../lib/memberDisplayName";
 import EvidenceViewer from "./components/EvidenceViewer";
@@ -106,6 +107,45 @@ const PAGE_MAP: Record<OpsPageId, ComponentType<{ focusId?: string }>> = {
   monitoring: Monitoring,
   profile: ProfilePage,
 };
+
+/* ── Sidebar sections ────────────────────────────────────────────────────
+   The console has 23 pages in 6 groups — more than one screen of links. The
+   sidebar used to stack every item, so the sections below the fold (Users,
+   Staff, Audit Logs, System Health, the account) were only reachable by a
+   scroll with no visible hint, and the list looked packed on any laptop.
+
+   Each group is now a disclosure: the section that holds the current page is
+   open, the others stay closed until asked for, and the choice is remembered
+   per browser. The count of pending items moves onto a closed group's header
+   so nothing that needed attention becomes invisible. */
+const NAV_GROUPS_KEY = "yekis-ops-nav-groups";
+
+function readNavGroups(): Record<string, boolean> {
+  try {
+    const raw = window.localStorage.getItem(NAV_GROUPS_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeNavGroups(next: Record<string, boolean>) {
+  try {
+    window.localStorage.setItem(NAV_GROUPS_KEY, JSON.stringify(next));
+  } catch {
+    /* Private mode or a full quota: the sidebar still works, it just forgets. */
+  }
+}
+
+const navGroupId = (label: string) =>
+  `ops-nav-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
+/** Badges are counts of work waiting; past 99 the exact figure stops mattering. */
+const formatBadge = (count: number) => (count > 99 ? "99+" : String(count));
+
+/** The four destinations the phone bar keeps outside the drawer. */
+const PRIMARY_MOBILE_PAGES: OpsPageId[] = ["overview", "support", "dispute-queue", "kyc"];
 
 export interface OpsConsoleProps {
   /** Signed-in staff account — drives the sidebar identity and role gating. */
@@ -210,6 +250,42 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
   const activePage: OpsPageId = perms.can(page)
     ? page
     : groups[0]?.items[0]?.id ?? "overview";
+
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(readNavGroups);
+  const navRef = useRef<HTMLElement>(null);
+
+  const toggleGroup = useCallback((label: string, open: boolean) => {
+    setOpenGroups((prev) => {
+      const next = { ...prev, [label]: !open };
+      writeNavGroups(next);
+      return next;
+    });
+  }, []);
+
+  /* A page opened from the palette, a queue link or a deep link may live in a
+     closed section — open that section rather than showing no active row. */
+  useEffect(() => {
+    const group = groups.find((g) => g.items.some((i) => i.id === activePage));
+    if (!group) return;
+    setOpenGroups((prev) => {
+      if (prev[group.label] !== false) return prev;
+      const next = { ...prev, [group.label]: true };
+      writeNavGroups(next);
+      return next;
+    });
+  }, [activePage, groups]);
+
+  /* Keep the current row visible inside the sidebar's own scrollport, without
+     moving the document. */
+  useEffect(() => {
+    const nav = navRef.current;
+    const item = nav?.querySelector<HTMLElement>(".nav-item.active");
+    if (!nav || !item) return;
+    const navBox = nav.getBoundingClientRect();
+    const itemBox = item.getBoundingClientRect();
+    if (itemBox.top < navBox.top + 8) nav.scrollTop -= navBox.top - itemBox.top + 8;
+    else if (itemBox.bottom > navBox.bottom - 8) nav.scrollTop += itemBox.bottom - navBox.bottom + 8;
+  }, [activePage, openGroups]);
 
   const navigate = useCallback(
     (p: OpsPageId, focus?: string) => {
@@ -321,6 +397,9 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
   const b = badges.data;
   const activeGroup = groups.find((g) => g.items.some((i) => i.id === activePage));
   const canGoBack = history.length > 0 || activePage !== "overview";
+  const mobileNavItems = PRIMARY_MOBILE_PAGES.map((id) =>
+    groups.flatMap((g) => g.items).find((i) => i.id === id),
+  ).filter((i): i is NonNullable<typeof i> => Boolean(i));
 
   return (
     <OpsUiContext.Provider value={ui}>
@@ -393,27 +472,57 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
                   </button>
                 </div>
 
-                <nav className="nav">
-                  {groups.map((g) => (
-                    <div className="nav-group" key={g.label}>
-                      <div className="nav-label">{g.label}</div>
-                      {g.items.map((i) => {
-                        const count = b && i.badge ? i.badge(b) : 0;
-                        return (
-                          <button
-                            key={i.id}
-                            type="button"
-                            className={`nav-item ${activePage === i.id ? "active" : ""}`}
-                            onClick={() => navigate(i.id)}
-                          >
-                            <i.icon size={16} />
-                            <span>{i.name}</span>
-                            {count ? <span className="nav-badge sh-mono">{count}</span> : null}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ))}
+                <nav className="nav" ref={navRef} aria-label="Console pages">
+                  {groups.map((g) => {
+                    const open = openGroups[g.label] ?? g.items.some((i) => i.id === activePage);
+                    const groupBadge = g.items.reduce(
+                      (sum, i) => sum + (b && i.badge ? i.badge(b) : 0),
+                      0,
+                    );
+                    const hasActive = g.items.some((i) => i.id === activePage);
+                    return (
+                      <div className={`nav-group ${open ? "open" : ""}`} key={g.label}>
+                        <button
+                          type="button"
+                          className={`nav-group-head ${hasActive ? "has-active" : ""}`}
+                          onClick={() => toggleGroup(g.label, open)}
+                          aria-expanded={open}
+                          aria-controls={navGroupId(g.label)}
+                        >
+                          <ChevronRight className="nav-group-caret" size={12} aria-hidden="true" />
+                          <span className="nav-group-name">{g.label}</span>
+                          {!open && groupBadge ? (
+                            <span className="nav-group-count sh-mono">{formatBadge(groupBadge)}</span>
+                          ) : null}
+                        </button>
+                        <div
+                          className="nav-group-items"
+                          id={navGroupId(g.label)}
+                          hidden={!open}
+                        >
+                          {g.items.map((i) => {
+                            const count = b && i.badge ? i.badge(b) : 0;
+                            return (
+                              <button
+                                key={i.id}
+                                type="button"
+                                className={`nav-item ${activePage === i.id ? "active" : ""}`}
+                                onClick={() => navigate(i.id)}
+                                aria-current={activePage === i.id ? "page" : undefined}
+                                title={i.name}
+                              >
+                                <i.icon size={16} />
+                                <span className="nav-item-label">{i.name}</span>
+                                {count ? (
+                                  <span className="nav-badge sh-mono">{formatBadge(count)}</span>
+                                ) : null}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </nav>
 
                 <div className="sidebar-foot">
@@ -604,22 +713,20 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
             </div>
 
             <nav className="ops-bottom-nav" aria-label="Operations mobile navigation">
-              {groups
-                .flatMap((g) => g.items)
-                .slice(0, 4)
-                .map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`ops-bottom-nav-item ${
-                      activePage === item.id && !sidebarOpen ? "active" : ""
-                    }`}
-                    onClick={() => navigate(item.id)}
-                  >
-                    <item.icon size={18} />
-                    <span>{item.name}</span>
-                  </button>
-                ))}
+              {mobileNavItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`ops-bottom-nav-item ${
+                    activePage === item.id ? "active" : ""
+                  }`}
+                  onClick={() => navigate(item.id)}
+                  aria-current={activePage === item.id ? "page" : undefined}
+                >
+                  <item.icon size={18} />
+                  <span>{item.name}</span>
+                </button>
+              ))}
               <button
                 type="button"
                 className={`ops-bottom-nav-item ${sidebarOpen ? "active" : ""}`}
@@ -752,11 +859,11 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
               {tip?.text ?? ""}
             </div>
 
-            {/* Mini-Me, the platform assistant. Staff ask it the same
+            {/* YekisBot, the platform assistant. Staff ask it the same
                 questions members ask — the SLA, the dispute flow, the
                 auto-release rule — and it answers from the same policy
                 corpus, so the two sides of the platform never disagree. */}
-            <MiniMeAssistant
+            <YekisBotAssistant
               currentView={activePage}
               audience="staff"
               onNavigate={(target) => navigate(target as OpsPageId)}
