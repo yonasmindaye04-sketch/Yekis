@@ -1,6 +1,6 @@
 # Deploying Yekis to AletCloud
 
-Last updated: 2026-12-07
+Last updated: 2026-12-11
 
 A runbook for hosting the platform on **AletCloud** — Ethiopia's first
 self-service sovereign cloud — for **testing purposes**. It describes what
@@ -643,7 +643,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `b305775`, aligned 2026-12-08) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at the deployed commit `ee890e5`, aligned 2026-12-11; `main` also carries this record) |
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -749,6 +749,72 @@ What was verified against the live instance:
 - A termination signal stops the API gracefully
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
+
+### The auth and payments hardening release went live (2026-12-11)
+
+`fix/code-only-compliance-gaps` was fast-forwarded from `de3cecb` to
+`ee890e5` (three commits, no force-push): the auth and payments hardening
+with its security remediations (`81d45fd`), the motion-design skill files
+(`5ff8e01`), and the merge that put the YekisBot rename (`de3cecb`) and the
+hardening into one history. The YekisBot release had gone live a day earlier,
+at `2026-12-10T13:30:53Z`, with the assistant renamed and its answer corpus
+grown to 74 articles; this deployment put the branch and `main` back on one
+commit.
+
+**This push did start the build.** `getApp` reported `BUILDING` with
+`lastDeployedAt` still at `2026-12-10T13:30:53Z`, then `LIVE` at
+`2026-12-11T07:52:18Z` - so no `redeployApp` was needed, unlike the morning
+before. The cold build took about fifty minutes against the twenty-odd
+minutes the previous release took. The repository is 152 MB and
+`.dockerignore` excludes `docs/` but not `.agents/`, so the skill media
+travels in the build context; expect the repository size to set a floor on
+build time.
+
+**The container applied 56 migrations** - including
+`20261209120000_wallet_mismatch_resolution_and_reference_uniqueness` and
+`20261209140000_reciprocal_contract_reviews` - then started the API, found the
+bucket `t1370-yekis-test-media`, connected to PostgreSQL and started the bot.
+No migration failed.
+
+**Gates before the push**, all run in a clean worktree detached at `ee890e5`
+so the uncommitted work in the main checkout was never involved:
+
+- doc parity, lockfile parity, and the secret scan (1,284 tracked text files,
+  no findings).
+- backend `tsc --noEmit` and the route audit.
+- unit suite **439/439** across 49 files.
+- DB-backed suite **1,199/1,199** across 121 files, and `db:check-fresh` with
+  no difference.
+- frontend `tsc -b && vite build`, and `docker build` of the deployment image.
+
+One environment trap is worth recording: the DB-backed suite has to run in
+the shape CI runs it - with **no Telebirr credentials** in
+`apps/backend/.env`. With the sandbox credentials set, `initiateDisbursement`
+takes the real gateway path and three cases in
+`tests/withdrawal-preconditions.test.ts` see `PROCESSING` where the simulated
+rail returns `CONFIRMED`. The same three pass with the variables absent, which
+is exactly what `.github/workflows/ci.yml` provides. It is an environment
+difference, not a defect: do not weaken the test for a credentialed local
+environment.
+
+**Verified against the live host** on `2026-12-11`:
+
+- `node scripts/check-deployment.mjs` passes **12/12**.
+- The host serves `/assets/index-Br2ftHXB.css`, byte-identical to what
+  `pnpm --filter frontend build` produces for `ee890e5`. The served bundle is
+  `/assets/index-DQ3u_Hzo.js`; diffed against the local build, the only
+  differing bytes are CRLF in the Windows build against LF in the Linux image,
+  inside one embedded SVG path - the same source, a different build host.
+- The bundle carries the copy only the hardening release introduces -
+  `contract-review-stars-static`, `Enter your password to continue.`,
+  `linked-accounts-code-input`, `Provider Escrow Payment Volume` - and still
+  carries `YekisBot` and `/api/v1/ai/ask` from the previous release.
+- `scripts/e2e-onboarding.mjs` discovers the delivery channels (`email`, and
+  Telegram as `phone`) and issues a code. The host is in production mode, so
+  the response carries no `devCode`: the code goes by mail and the walk stops
+  there, by design.
+- `GET /api/v1/auth/me` and `GET /api/v1/escrow/wallet` answer **401** without
+  a session.
 
 ### Batched chat reminders and the collapsed console sidebar went live (2026-12-08, afternoon)
 
