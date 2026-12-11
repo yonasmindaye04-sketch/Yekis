@@ -663,6 +663,33 @@ Recorded so the next person does not have to rediscover it.
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
 | Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at the deployed commit `ee890e5`, aligned 2026-12-11; `main` also carries this record) |
+
+> **Reedepoy state as of 2026-12-11 16:20 (EAT): `main` and the connected branch are at `7307ffc`, the host is still serving an older build.**
+>
+> `7307ffc` (gig orders) was pushed to `main` and fast-forwarded onto
+> `fix/code-only-compliance-gaps`, and the container did restart afterwards —
+> `/health` `uptimeSec` went from 3161 to 135 — but the restart served the
+> **previous** bundle, not the pushed commit:
+>
+> - The served `index.html` names `assets/index-QQUvHx80.js`, and that file is
+>   still 2939 KB. The bundle this commit builds locally is
+>   `index-BV0iDWXi.js`, and requesting it from the host returns the SPA's
+>   HTML 404 fallback (3 KB), so it is not in the image.
+> - The build is reproducible here, and neither `5f459c3` (`index-Cat17lKb.js`)
+>   nor `03aec5c` / `ee890e5` (`index-CiU-WiIa.js`) produces
+>   `index-QQUvHx80.js` either. So the running image predates all of them, and
+>   the restart did **not** rebuild it.
+> - The gig order list routes are therefore **not live yet**: `GET
+>   /api/v1/gigs/orders` answers `404 {"error":"NOT_FOUND"}` while every
+>   sibling (`/gigs/mine`, `/gigs/mine/orders`, `/escrow/fee-config`) answers
+>   `401`, which is what a missing route looks like rather than a guarded one.
+>
+> This is the case §3 warns about — "a push is *meant* to redeploy, and it
+> usually does — but it is not a guarantee" — and it needs an explicit
+> `redeployApp` from an AletCloud MCP session. The MCP tools were **not
+> available in the agent session that pushed this commit**, so it was not
+> called. Nothing else is outstanding: both branches are pushed and the tree
+> is clean.
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
