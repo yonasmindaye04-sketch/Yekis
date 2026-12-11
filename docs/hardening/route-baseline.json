@@ -1,7 +1,7 @@
 {
   "$comment": "Committed route inventory. Regenerate with: npx tsx scripts/route-audit.ts --write-baseline",
-  "generatedAt": "2026-12-11T06:53:34.990Z",
-  "count": 250,
+  "generatedAt": "2026-12-11T12:12:19.825Z",
+  "count": 252,
   "routes": [
     "DELETE /api/v1/auth/oauth/google/link",
     "DELETE /api/v1/auth/telegram/link",
@@ -66,6 +66,8 @@
     "GET /api/v1/finance/withholding",
     "GET /api/v1/gigs/:gigId",
     "GET /api/v1/gigs/mine",
+    "GET /api/v1/gigs/mine/orders",
+    "GET /api/v1/gigs/orders",
     "GET /api/v1/gigs/orders/:orderId",
     "GET /api/v1/gigs/search",
     "GET /api/v1/jobs",

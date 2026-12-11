@@ -3,6 +3,7 @@ import type {
   CreateGigInput,
   CreateGigOrderInput,
   CreateGigReviewInput,
+  GigOrderStatus,
   GigSearchQuery,
   UpdateGigInput,
 } from "../../schemas";
@@ -789,4 +790,76 @@ export async function createGigReview(params: {
   });
 
   return review;
+}
+
+// === GIG ORDER LISTS ===
+/**
+ * The order list is the only way a client or a seller finds an order again
+ * without keeping the id from the POST that created it - there is no orders
+ * inbox on either side otherwise (UX-AUDIT section B, row 4: "No list endpoint
+ * for buyer or seller"). Both lists return the same shape as
+ * `GET /gigs/orders/:orderId`, so one receipt component renders any row.
+ */
+const GIG_ORDER_LIST_INCLUDE = {
+  package: true,
+  gig: {
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      category: true,
+      thumbnailUrl: true,
+      status: true,
+      freelancerId: true,
+      freelancer: {
+        select: { id: true, displayName: true, avatarUrl: true },
+      },
+    },
+  },
+  review: { select: { id: true, rating: true, isBlind: true, createdAt: true } },
+} as const;
+
+/** Orders the signed-in member placed, newest first. */
+export async function listClientGigOrders(params: {
+  clientId: string;
+  status?: string;
+  /** Optional: the route schema defaults to 50, a direct caller need not pass it. */
+  limit?: number;
+}) {
+  const where = {
+    clientId: params.clientId,
+    ...(params.status ? { status: params.status as GigOrderStatus } : {}),
+  };
+  const [items, total] = await Promise.all([
+    prisma.gigOrder.findMany({
+      where,
+      include: GIG_ORDER_LIST_INCLUDE,
+      orderBy: { createdAt: "desc" },
+      take: params.limit ?? 50,
+    }),
+    prisma.gigOrder.count({ where }),
+  ]);
+  return { items, total };
+}
+
+/** Orders on the signed-in member's own gigs, newest first. */
+export async function listFreelancerGigOrders(params: {
+  freelancerId: string;
+  status?: string;
+  limit?: number;
+}) {
+  const where = {
+    gig: { freelancerId: params.freelancerId },
+    ...(params.status ? { status: params.status as GigOrderStatus } : {}),
+  };
+  const [items, total] = await Promise.all([
+    prisma.gigOrder.findMany({
+      where,
+      include: GIG_ORDER_LIST_INCLUDE,
+      orderBy: { createdAt: "desc" },
+      take: params.limit ?? 50,
+    }),
+    prisma.gigOrder.count({ where }),
+  ]);
+  return { items, total };
 }

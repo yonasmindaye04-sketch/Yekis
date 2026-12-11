@@ -64,10 +64,10 @@ const TARGET_VIEW: Record<string, string> = {
   "dispute-resolved": "cases",
   "dispute-mutual-withdrawal-proposed": "cases",
   "dispute-mutual-withdrawal-confirmed": "cases",
-  "gig-order-funded": "gigs",
-  "gig-delivery-submitted": "gigs",
-  "gig-revision-requested": "gigs",
-  "gig-order-completed": "gigs",
+  "gig-order-funded": "gig-orders",
+  "gig-delivery-submitted": "gig-orders",
+  "gig-revision-requested": "gig-orders",
+  "gig-order-completed": "gig-orders",
   "gig-approved": "my-gigs",
   "gig-rejected": "my-gigs",
   "kyc-periodic-review-due": "verification",
@@ -75,15 +75,33 @@ const TARGET_VIEW: Record<string, string> = {
   "job-alert": "jobs",
 };
 
+/**
+ * The metadata key that carries the record id for each view. These are the keys
+ * the producing services actually put on `notificationQueue.add(...)`.
+ */
 const TARGET_QUERY: Record<string, string> = {
   chat: "conversationId",
   proposals: "proposalId",
   contracts: "contractId",
   cases: "disputeId",
-  gigs: "gigOrderId",
+  "gig-orders": "gigOrderId",
   "my-gigs": "gigId",
   jobs: "jobId",
   wallet: "topUpId",
+};
+
+/**
+ * Workspace views that are hashed routes of their own rather than a single
+ * segment under `/app/`. A notification for a gig order opens the order
+ * receipt (`#/app/gigs/orders?orderId=...`); pointing it at `#/gigs` would
+ * only open the marketplace, where the order cannot be seen at all.
+ *
+ * `param` renames the metadata key on the way out when the client route reads
+ * a different name than the producer writes: the frontend orders view reads
+ * `orderId` (see `currentHashParam("orderId")` in workspaceRoutes.ts).
+ */
+const TARGET_PATH: Record<string, { path: string; param?: string }> = {
+  "gig-orders": { path: "app/gigs/orders", param: "orderId" },
 };
 
 function frontendOrigin(): string {
@@ -96,14 +114,15 @@ export function pushUrlFor(
 ): string {
   const view = TARGET_VIEW[type] ?? "overview";
   const param = TARGET_QUERY[view];
+  const route = TARGET_PATH[view];
   const value =
     param && metadata && typeof metadata[param] === "string"
       ? (metadata[param] as string)
       : null;
   const query = value
-    ? `?${new URLSearchParams({ [param!]: value }).toString()}`
+    ? `?${new URLSearchParams({ [route?.param ?? param!]: value }).toString()}`
     : "";
-  return `${frontendOrigin()}/#/${view}${query}`;
+  return `${frontendOrigin()}/#/${route?.path ?? view}${query}`;
 }
 
 const TITLES: Record<string, string> = {

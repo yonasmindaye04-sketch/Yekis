@@ -536,6 +536,8 @@ See `GIG_MODEL_PLAN.md` for the full design. Amounts are integer minor units (ET
 | `PATCH` | `/api/v1/gigs/:gigId` | Owner, Tier 1 verified | Update a gig |
 | `POST` | `/api/v1/gigs/:gigId/status` | Owner | Set `ACTIVE` / `PAUSED` / `ARCHIVED` / `REJECTED` |
 | `POST` | `/api/v1/gigs/orders` | Client, Tier 1 verified | Order a package |
+| `GET` | `/api/v1/gigs/orders` | Authenticated | **List the caller's own gig orders** — `?status=<GigOrderStatus>&limit=1..100` (default 50); returns `{ items, total }`, newest first |
+| `GET` | `/api/v1/gigs/mine/orders` | Authenticated | **List orders placed on the caller's own gigs** — same query and response shape; scoped through `gig.freelancerId` |
 | `POST` | `/api/v1/gigs/orders/:orderId/fund` | Client, Tier 1 verified | Fund order from wallet (escrow held) |
 | `POST` | `/api/v1/gigs/orders/:orderId/submit` | Freelancer | Submit delivery (schedules auto-release) |
 | `POST` | `/api/v1/gigs/orders/:orderId/revision` | Client | Request a revision |
@@ -544,6 +546,8 @@ See `GIG_MODEL_PLAN.md` for the full design. Amounts are integer minor units (ET
 | `GET` | `/api/v1/gigs/orders/:orderId` | Party | Get order status/history |
 
 Gig orders reuse the existing `EscrowState` machine, `calculateFees`, `PlatformFeeCredit`, and a dedicated BullMQ auto-release worker (`gig-auto-release`).
+
+Both order lists include the same relations as `GET /api/v1/gigs/orders/:orderId` (`gig` with its freelancer, `package`, `review`), so a client can render a receipt straight from a list row. `total` is the count before `limit` is applied. Each list is scoped server-side to the caller — the client list by `clientId`, the seller list by `gig.freelancerId` — and neither accepts a caller-supplied owner id. An unknown `status` value is rejected with `400 VALIDATION_ERROR`.
 
 ### Gig order disputes
 

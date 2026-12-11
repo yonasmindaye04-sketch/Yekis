@@ -32,6 +32,7 @@ import {
   type JobsTabKey,
 } from "./navigation/workspaceNavigation";
 import {
+  currentHashParam,
   currentHashPathname,
   isPasswordResetLocation,
   readPasswordResetToken,
@@ -113,6 +114,8 @@ import { initAnalytics, events } from "./analytics";
 import { SocialSignInButtons } from "./components/SocialSignInButtons";
 import { resolveMemberDisplayName } from "./lib/memberDisplayName";
 import { GigMarketplace } from "./GigMarketplace";
+import { GigOrdersPage } from "./GigOrders";
+import { GIG_MARKETPLACE_COPY } from "./gigMarketplaceCopy";
 import { GigSellerDashboard } from "./GigSellerDashboard";
 import { TelegramAuthPage } from "./pages/TelegramAuthPage";
 import { useI18n, isLanguage, type Language } from "./i18n";
@@ -191,6 +194,7 @@ type View =
   | "jobs"
   | "proposals"
   | "gigs"
+  | "gig-orders"
   | "my-gigs"
   | "contracts"
   | "escrow"
@@ -844,6 +848,11 @@ function FullPlatformAppInner() {
     if (route.contractsTab && route.contractsTab !== contractsTab) {
       setContractsTab(route.contractsTab);
     }
+    // A deep link can name an order; a plain route change clears the focus so
+    // Back out of a receipt shows the list.
+    if (route.view === "gig-orders") {
+      setGigOrdersFocusId(currentHashParam("orderId"));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hashLocation.pathname, hashLocation.key, user?.id]);
 
@@ -858,6 +867,16 @@ function FullPlatformAppInner() {
     hashNavigate(-1);
   }, [hashNavigate, workspacePath]);
   const [focusContractId, setFocusContractId] = useState<string | null>(null);
+  /**
+   * The order the gig-orders view opens on.
+   *
+   * Set by the order confirmation ("View my orders") and read from the
+   * `?orderId=` deep link, so a notification or a pasted receipt URL lands on
+   * the receipt itself rather than the top of the list.
+   */
+  const [gigOrdersFocusId, setGigOrdersFocusId] = useState<string | null>(
+    () => currentHashParam("orderId"),
+  );
   const [focusChatConversationId, setFocusChatConversationId] = useState<string | null>(null);
   const [marketingPage, setMarketingPage] = useState<MarketingPage>(
     () => resolveMarketingPageFromLocation() ?? "home",
@@ -3273,7 +3292,9 @@ const loadWorkspace = async () => {
                               : viewedProfileName || t.workspace.profile.memberProfileLabel
                             : view === "profile-edit"
                               ? t.workspace.profile.editHeading
-                              : navItems.find((item) => item.view === view)?.label ||
+                              : view === "gig-orders"
+                                ? GIG_MARKETPLACE_COPY[language].viewOrdersBtn
+                                : navItems.find((item) => item.view === view)?.label ||
                                 t.nav.settings}
               </strong>
             </div>
@@ -3314,7 +3335,12 @@ const loadWorkspace = async () => {
             >
               {theme === "light" ? <Moon size={16} /> : <Sun size={16} />}
             </button>
-            <NotificationCenter onNavigate={(v) => navigateToView(v as View)} />
+            <NotificationCenter
+              onNavigate={(v, focusId) => {
+                if (v === "gig-orders") setGigOrdersFocusId(focusId ?? null);
+                navigateToView(v as View);
+              }}
+            />
             <GlobalHelpMenu />
             <span
               className={`sh-kyc-header-link sh-kyc-plain-status ${
@@ -4020,6 +4046,18 @@ const loadWorkspace = async () => {
         {view === "gigs" && (
           <section className="sh-dashboard-wrap">
             <GigMarketplace
+              onOpenChat={(id, name) => void openChatWithUser(id, name)}
+              onOpenOrders={(orderId) => {
+                setGigOrdersFocusId(orderId ?? null);
+                navigateToView("gig-orders");
+              }}
+            />
+          </section>
+        )}
+        {view === "gig-orders" && (
+          <section className="sh-dashboard-wrap">
+            <GigOrdersPage
+              initialOrderId={gigOrdersFocusId}
               onOpenChat={(id, name) => void openChatWithUser(id, name)}
             />
           </section>

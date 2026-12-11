@@ -16,6 +16,7 @@ const ROUTABLE = new Set([
   "jobs",
   "proposals",
   "gigs",
+  "gig-orders",
   "contracts",
   "escrow",
   "wallet",
@@ -25,7 +26,11 @@ const ROUTABLE = new Set([
 ]);
 
 // === MAIN COMPONENT ===
-export function NotificationCenter({ onNavigate }: { onNavigate?: (view: string) => void }) {
+export function NotificationCenter({
+  onNavigate,
+}: {
+  onNavigate?: (view: string, focusId?: string) => void;
+}) {
   const { t } = useI18n();
   const items = useNotifications();
   const [open, setOpen] = useState(false);
@@ -35,7 +40,9 @@ export function NotificationCenter({ onNavigate }: { onNavigate?: (view: string)
   const read = async (item: NotificationItem) => {
     const dest = appTargetFor(item);
     if (dest && onNavigate && ROUTABLE.has(dest.page)) {
-      onNavigate(dest.page);
+      // The focus id travels with the navigation, so a gig order notification
+      // opens that order's receipt instead of the top of the list.
+      onNavigate(dest.page, dest.focusId);
       setOpen(false);
     }
     if (item.isRead) return;

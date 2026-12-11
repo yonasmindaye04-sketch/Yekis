@@ -21,6 +21,7 @@ const ROUTE_MAP: Record<string, WorkspaceRouteState> = {
   "/app/jobs": { view: "jobs", jobsTab: "jobs" },
   "/app/jobs/proposals": { view: "jobs", jobsTab: "proposals" },
   "/app/gigs": { view: "gigs" },
+  "/app/gigs/orders": { view: "gig-orders" },
   "/app/my-gigs": { view: "my-gigs" },
   "/app/contracts": { view: "contracts", contractsTab: "overview" },
   "/app/contracts/payments": { view: "contracts", contractsTab: "payments" },
@@ -80,6 +81,23 @@ export function currentHashPathname(): string {
   const query = raw.indexOf("?");
   const path = query === -1 ? raw : raw.slice(0, query);
   return path.startsWith("/") ? path : `/${path}`;
+}
+
+/**
+ * Reads one query parameter from the current hash route.
+ *
+ * Order receipts are deep-linked as `#/app/gigs/orders?orderId=...`, so the
+ * query half of the hash - not `window.location.search`, which belongs to the
+ * document - is where that id lives.
+ */
+export function currentHashParam(name: string): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = window.location.hash.startsWith("#")
+    ? window.location.hash.slice(1)
+    : window.location.hash;
+  const query = raw.indexOf("?");
+  if (query === -1) return null;
+  return new URLSearchParams(raw.slice(query)).get(name);
 }
 
 /** True when the page is the password-reset form, path- or hash-based. */

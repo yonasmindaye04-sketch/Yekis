@@ -1872,6 +1872,46 @@ Packages are **immutable after creation** (`UpdateGigInput` omits `packages`), a
 | `DISPUTED` | `raiseGigDispute()` — `gigDispute.service.ts` | Conditional claim on the three disputable states inside the same transaction as the dispute row; cancels the auto-release job so a disputed order cannot auto-release |
 | `COMPLETED` → review | `createGigReview()` — `gig.service.ts:646` | One review per order (`GigReview.orderId @unique`), created blind |
 
+#### Reading an order back: the two order lists
+
+An order used to be readable only by whoever kept the id from the `POST` that
+created it — there was no screen that listed orders on either side of the
+marketplace (UX-AUDIT section B, row 4: "No list endpoint for buyer or seller").
+Two authenticated routes close that:
+
+| Route | Service | Scope |
+|---|---|---|
+| `GET /api/v1/gigs/orders` | `listClientGigOrders()` | `where: { clientId: req.user.id }` — the caller's own purchases |
+| `GET /api/v1/gigs/mine/orders` | `listFreelancerGigOrders()` | `where: { gig: { freelancerId: req.user.id } }` — orders on the caller's own gigs |
+
+Both accept `status` (a `GigOrderStatus`) and `limit` (1–100, default 50), order
+by `createdAt desc`, and return `{ items, total }` where `total` is the count
+before `limit` is applied. Both include the same relations as
+`GET /gigs/orders/:orderId` (`gig` with its freelancer, `package`, `review`), so
+one receipt component renders a row from either list without a second request.
+The scope is the whole security property here: a seller's list is filtered
+through the gig's `freelancerId`, never through a caller-supplied id, so one
+seller can never read another's order book.
+
+On the frontend, `GigOrdersPage` (`GigOrders.tsx`, view `"gig-orders"`, route
+`#/app/gigs/orders`) renders the client list and, when an order is selected, the
+receipt: the amount actually charged (`totalChargeMinor`, not the package
+price), the package, the escrow state, the auto-release date, and — for a
+`COMPLETED` order with no review — the review form that posts to
+`POST /gigs/orders/:orderId/review`. `?orderId=` in the hash opens one receipt
+directly, which is what the `gig-order-*` notifications link to
+(`pushUrlFor()` maps them to `#/app/gigs/orders?orderId=...`). The seller side
+is the **Orders** tab of `GigSellerDashboard`, backed by `GET /gigs/mine/orders`.
+
+**Ordering is confirmed before it costs anything.** The marketplace's order
+button used to call `createGigOrder` and then `fundGigOrder` on a single click,
+debiting the wallet with nothing said first. It now opens a native `<dialog>`
+(`BuyConfirmDialog`) that states the amount, the package, the seller, the
+delivery window and the escrow behaviour, requires an explicit acknowledgement,
+and — when `GET /wallet` shows the balance cannot cover the charge — names the
+shortfall and disables the confirm button instead of letting the funding call
+fail.
+
 #### How Gigs Differ From Milestone Contracts — the important part
 
 A gig order **reuses the escrow module's fee engine** (`calculateFees` from
@@ -1926,7 +1966,7 @@ client is refunded the **full** charge including the client fee.
 - **The gig dispute settlement is not transactional.** `resolveGigDispute()` commits the escrow claim before the wallet credit, unlike `acceptGigOrder()` which wraps both (finding **H2**).
 - **Gig reviews are never revealed.** `reviewReveal.worker.ts` queries `prisma.review` only, never `prisma.gigReview`, so `GigReview.revealedAt` is never written and `Gig.ratingAverage` / `ratingCount` stay at 0 — while `ratingAverage` is the primary sort key of `searchGigs`.
 - `Gig.viewCount`, `Gig.autoAcceptOrders`, `GigOrder.deliverableHash` are stored and never read.
-- Two tiers of gig dispute (`STAGE_3`, `STAGE_4`) and the `GET /gigs/orders/mine` route exist in the plan but not in the code.
+- Two tiers of gig dispute (`STAGE_3`, `STAGE_4`) exist in the plan but not in the code. (The order lists that were once listed here as missing — `GET /gigs/orders` and `GET /gigs/mine/orders` — are implemented; see "Reading an order back" above.)
 - **No client-side gig dispute UI** — the endpoints exist, nothing calls them.
 
 ---
@@ -2895,6 +2935,7 @@ FullPlatformApp.tsx
         ├── "jobs"            → Tabbed Jobs shell: My jobs / Find work + Proposals tab
         ├── "proposals"       → Alias -> resolves to "jobs" + Proposals tab
         ├── "gigs"            → GigMarketplace (browse gigs / Services)
+        ├── "gig-orders"      → GigOrdersPage (the client's own gig orders + order receipt, `GET /gigs/orders`)
         ├── "my-gigs"         → MyGigsWorkspace (a freelancer's own listings)
         ├── "contracts"       → Tabbed Contracts shell: Overview (`ContractsWorkspace`) + Payments (`EscrowWorkspace`) + Disputes (`DisputesWorkspace`)
         ├── "escrow"          → Alias -> resolves to "contracts" + Payments tab (`EscrowWorkspace`)

@@ -672,8 +672,24 @@ export interface GigOrder {
   revisionsUsed: number;
   totalChargeMinor: number;
   createdAt: string;
-  gig?: { id: string; title: string; freelancerId: string };
+  gig?: {
+    id: string;
+    title: string;
+    freelancerId: string;
+    slug?: string;
+    category?: string;
+    thumbnailUrl?: string | null;
+    status?: string;
+    freelancer?: { id: string; displayName: string | null; avatarUrl: string | null };
+  };
   package?: GigPackage;
+  /** Present once the client has reviewed the order. */
+  review?: { id: string; rating: number; isBlind: boolean; createdAt: string } | null;
+}
+
+export interface GigOrderList {
+  items: GigOrder[];
+  total: number;
 }
 
 export interface CreateGigPayload {
@@ -2494,6 +2510,7 @@ export class ApiClient {
     return this.request("/api/v1/escrow/wallet");
   }
 
+
   async getTransactionMovements(): Promise<{ movements: TransactionMovement[]; total: number }> {
     return this.request("/api/v1/escrow/wallet/transactions");
   }
@@ -2950,6 +2967,8 @@ export class ApiClient {
   }
 
   async getEscrowFeeConfig(): Promise<EscrowFeeConfig> {
+    // The gig order confirmation reads `clientPlatformFeeRate` from this so the
+    // amount it shows is the amount `fund` will charge, not a client-side guess.
     return this.request("/api/v1/escrow/fee-config");
   }
 
@@ -3562,6 +3581,28 @@ export class ApiClient {
 
   async createGigOrder(packageId: string, requirementsAnswer?: Record<string, unknown>): Promise<GigOrder> {
     return this.request("/api/v1/gigs/orders", { method: "POST", body: JSON.stringify({ packageId, requirementsAnswer }) });
+  }
+
+  /** Orders this member placed, newest first. */
+  async listMyGigOrders(params: { status?: string; limit?: number } = {}): Promise<GigOrderList> {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set("status", params.status);
+    if (params.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request(`/api/v1/gigs/orders${suffix}`);
+  }
+
+  /** Orders placed on this member's own gigs, newest first. */
+  async listGigOrdersForSeller(params: { status?: string; limit?: number } = {}): Promise<GigOrderList> {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set("status", params.status);
+    if (params.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request(`/api/v1/gigs/mine/orders${suffix}`);
+  }
+
+  async getGigOrder(orderId: string): Promise<GigOrder> {
+    return this.request(`/api/v1/gigs/orders/${orderId}`);
   }
 
   async fundGigOrder(orderId: string): Promise<GigOrder> {

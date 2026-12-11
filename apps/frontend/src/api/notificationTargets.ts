@@ -36,6 +36,7 @@ type AppView =
   | "jobs"
   | "proposals"
   | "gigs"
+  | "gig-orders"
   | "my-gigs"
   | "contracts"
   | "escrow"
@@ -97,10 +98,13 @@ const APP_TARGETS: Record<string, AppView> = {
   // A brief the freelancer already bid on was edited. It belongs on the Jobs
   // board, where the current scope lives, not in the bid pipeline.
   "job-updated": "jobs",
-  "gig-order-funded": "gigs",
-  "gig-delivery-submitted": "gigs",
-  "gig-revision-requested": "gigs",
-  "gig-order-completed": "gigs",
+  // A gig order event belongs on the order itself, not on the marketplace the
+  // client browsed: the receipt is where the amount, the status and the
+  // delivery live. `focusId` is the order id, which the orders view opens on.
+  "gig-order-funded": "gig-orders",
+  "gig-delivery-submitted": "gig-orders",
+  "gig-revision-requested": "gig-orders",
+  "gig-order-completed": "gig-orders",
   // The moderation decision on a seller's own gig lands in their seller
   // dashboard, where the listing and its status live.
   "gig-approved": "my-gigs",
@@ -176,8 +180,8 @@ export function appTargetFor(n: NotificationItem): NotificationTarget | null {
               ? ["conversationId"]
               : page === "my-gigs"
                 ? ["gigId"]
-                : page === "gigs"
-                  ? ["gigOrderId"]
+                : page === "gig-orders"
+                  ? ["gigOrderId", "orderId"]
                   : undefined;
   return target(page, keys, n.metadata);
 }

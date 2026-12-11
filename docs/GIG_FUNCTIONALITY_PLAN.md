@@ -198,6 +198,23 @@ order detail most likely wants to be a route segment rather than a new top-level
 *Ship condition:* a client can buy, a freelancer can deliver, a client can accept or request a
 revision, and both can review — with no console or curl involvement.
 
+#### Phase 1 progress (2026-12-10)
+
+| Item | State |
+|---|---|
+| 1. Client SDK gaps | **Done** — `listMyGigs`, `updateGig`, `setGigStatus`, `getGigOrder`, `createGigOrder`, `fundGigOrder`, `submitGigDelivery`, `requestGigRevision`, `acceptGigOrder`, `reviewGigOrder`, and now `listMyGigOrders` / `listGigOrdersForSeller`. **Still missing**: the two dispute calls (`raiseGigDispute`, `submitGigDisputeEvidence`). |
+| 2. Publish flow | **Done** — `GigSellerDashboard` create → edit → status, package tier editor validated by the shared `CreateGigInput`. |
+| 3. "My gigs" surface | **Done** — plus a new **Orders** tab backed by `GET /gigs/mine/orders`, so the seller sees orders in flight rather than a `-` where the KPI should be. |
+| 4. Order workspace | **Partly done** — the client side exists (`GigOrdersPage`, `#/app/gigs/orders`, list + receipt). **Still missing**: deliver/submit, accept, request-revision and dispute *buttons*. The SDK methods for submit, revision and accept already exist and nothing calls them, so this is wiring, not new API work. The revision counter against `gig.maxRevisions` is not surfaced. |
+| 5. Post-completion review form | **Done** for the writing half — the receipt offers the form on a `COMPLETED`, unreviewed order. The reveal half is **still open** (`reviewReveal.worker.ts` never reads `prisma.gigReview`, see Known Gaps in `SYSTEM_DESIGN.md` §3.13). |
+| 6. Deep links | **Done** — `notificationTargets.ts` routes all four `gig-*` types to `gig-orders` with the `gigOrderId` as `focusId`, and `pushUrlFor()` emits `#/app/gigs/orders?orderId=...`. |
+
+Ordering is now confirmed before it costs anything: the marketplace button opens
+`BuyConfirmDialog`, which shows the amount the funding call will charge (read from
+`GET /escrow/fee-config`), requires acknowledgement, and names a wallet shortfall instead
+of letting the debit fail. The *ship condition* above is **not yet met** — item 4's
+deliver/accept/revision/dispute buttons still need a screen.
+
 ### Phase 2 — Double-entry ledger for gig escrow (1 day)
 
 1. `recordGigEscrowFundingLedger(tx, …)` — debit client wallet liability, credit escrow pool

@@ -8,6 +8,7 @@ import {
 } from "./api/client";
 import { useI18n } from "./i18n";
 import { GIG_SELLER_DASHBOARD_COPY } from "./gigSellerDashboardCopy";
+import { SellerGigOrders } from "./SellerGigOrders";
 import {
   ConfirmActionModal,
   EscrowFeeBreakdown,
@@ -172,6 +173,11 @@ export function GigSellerDashboard() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<Gig | null>(null);
+  /**
+   * Gigs vs Orders. The Orders tab reads `/gigs/mine/orders`, which is what
+   * turns the "Active Orders" KPI from a dash into a number.
+   */
+  const [tab, setTab] = useState<"gigs" | "orders">("gigs");
 
   /** Refresh after a mutation. Callers are event handlers, not effects. */
   const load = useCallback(async () => {
@@ -596,6 +602,42 @@ export function GigSellerDashboard() {
       {error ? <div className="form-error">{error}</div> : null}
       {loadError ? <div className="form-error">{loadError}</div> : null}
 
+      <div className="gi-seller-tabs" role="tablist" aria-label={gf.myGigsTitle}>
+        <button
+          type="button"
+          role="tab"
+          id="gi-seller-tab-gigs"
+          aria-selected={tab === "gigs"}
+          aria-controls="gi-seller-panel-gigs"
+          className={`gi-seller-tab ${tab === "gigs" ? "is-active" : ""}`}
+          onClick={() => setTab("gigs")}
+        >
+          {copy.tabGigs}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="gi-seller-tab-orders"
+          aria-selected={tab === "orders"}
+          aria-controls="gi-seller-panel-orders"
+          className={`gi-seller-tab ${tab === "orders" ? "is-active" : ""}`}
+          onClick={() => setTab("orders")}
+        >
+          {copy.tabOrders}
+        </button>
+      </div>
+
+      {tab === "orders" ? (
+        <div
+          role="tabpanel"
+          id="gi-seller-panel-orders"
+          aria-labelledby="gi-seller-tab-orders"
+          tabIndex={0}
+        >
+          <SellerGigOrders onOpenGig={() => setTab("gigs")} />
+        </div>
+      ) : (
+      <div role="tabpanel" id="gi-seller-panel-gigs" aria-labelledby="gi-seller-tab-gigs" tabIndex={0}>
       {loading ? (
         <div style={{ display: "grid", gap: 12 }}>
           {[1, 2].map((idx) => (
@@ -733,6 +775,8 @@ export function GigSellerDashboard() {
             })}
           </div>
         </>
+      )}
+      </div>
       )}
 
       {/* Archive Gig Confirmation Modal (FR-04) */}

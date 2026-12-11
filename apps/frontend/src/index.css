@@ -3969,6 +3969,38 @@ dialog.yk-confirm-native-dialog::backdrop {
   font-variant-numeric: tabular-nums;
 }
 
+/* The order acknowledgement inside the gig buy-confirmation dialog. */
+.afro-buy-ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.afro-buy-ack input {
+  margin: 2px 0 0;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--color-primary);
+}
+
+/* Wallet shortfall: stated before the member acknowledges, never after a
+   failed funding call. Bold text on a full-strength border, no pale pill. */
+.afro-buy-shortfall {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-error);
+  border-radius: 8px;
+  color: var(--color-error);
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
 .yk-confirm-actions {
   display: flex;
   align-items: center;

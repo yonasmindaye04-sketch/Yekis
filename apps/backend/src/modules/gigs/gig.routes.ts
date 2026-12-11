@@ -5,6 +5,7 @@ import {
   UpdateGigInput,
   GigSearchQuery,
   CreateGigOrderInput,
+  GigOrderListQuery,
   SubmitGigDeliveryInput,
   RequestGigRevisionInput,
   CreateGigReviewInput,
@@ -27,6 +28,8 @@ import {
   setGigStatus,
   moderateGigStatus,
   listMyGigs,
+  listClientGigOrders,
+  listFreelancerGigOrders,
   createGigOrder,
   fundGigOrderFromWallet,
   submitGigDelivery,
@@ -246,6 +249,54 @@ gigsRouter.post(
 );
 
 // ---------- Gig orders ----------
+// Both list routes are registered before POST /orders and GET /orders/:id so
+// neither can ever be read as an order id.
+gigsRouter.get(
+  "/orders",
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    const parsed = GigOrderListQuery.safeParse(req.query);
+    if (!parsed.success)
+      return res
+        .status(400)
+        .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+    try {
+      const result = await listClientGigOrders({
+        clientId: req.user!.id,
+        status: parsed.data.status,
+        limit: parsed.data.limit,
+      });
+      return res.json(result);
+    } catch (err) {
+      logger.error({ err }, "Gig order list failed");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
+gigsRouter.get(
+  "/mine/orders",
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    const parsed = GigOrderListQuery.safeParse(req.query);
+    if (!parsed.success)
+      return res
+        .status(400)
+        .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+    try {
+      const result = await listFreelancerGigOrders({
+        freelancerId: req.user!.id,
+        status: parsed.data.status,
+        limit: parsed.data.limit,
+      });
+      return res.json(result);
+    } catch (err) {
+      logger.error({ err }, "Gig seller order list failed");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
 gigsRouter.post(
   "/orders",
   requireAuth,

@@ -644,6 +644,25 @@ export const CreateGigOrderInput = z.object({
 });
 export type CreateGigOrderInput = z.infer<typeof CreateGigOrderInput>;
 
+// Mirrors the Prisma `GigOrderStatus` enum. Kept here so the list endpoints'
+// filters and the frontend share one vocabulary.
+export const GigOrderStatus = z.enum([
+  "PENDING_PAYMENT",
+  "ESCROW_HELD",
+  "WORK_IN_PROGRESS",
+  "SUBMITTED_FOR_REVIEW",
+  "COMPLETED",
+  "CANCELLED",
+  "DISPUTED",
+]);
+export type GigOrderStatus = z.infer<typeof GigOrderStatus>;
+
+export const GigOrderListQuery = z.object({
+  status: GigOrderStatus.optional(),
+  limit: z.coerce.number().int().positive().max(100).default(50),
+});
+export type GigOrderListQuery = z.infer<typeof GigOrderListQuery>;
+
 export const SubmitGigDeliveryInput = z.object({
   deliverableUrl: z.string().max(2000).optional(),
 });

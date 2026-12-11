@@ -30,6 +30,18 @@ describe("pushUrlFor", () => {
   it("falls back to the overview for a type it does not know", () => {
     expect(pushUrlFor("something-new").endsWith("/#/overview")).toBe(true);
   });
+
+  it("deep-links a gig order to its receipt under the orders route", () => {
+    // The marketplace (`#/gigs`) cannot show an order; the receipt is the only
+    // screen that states what was charged and where the order stands.
+    // gig.service.ts queues gig order events with `gigOrderId` (the id of the
+    // GigOrder row); the receipt route reads it back as `orderId`.
+    const [path, query] = pushUrlFor("gig-order-funded", {
+      gigOrderId: "ord_7",
+    }).split("?");
+    expect(path.endsWith("/#/app/gigs/orders")).toBe(true);
+    expect(new URLSearchParams(query).get("orderId")).toBe("ord_7");
+  });
 });
 
 describe("pushAllowed", () => {
