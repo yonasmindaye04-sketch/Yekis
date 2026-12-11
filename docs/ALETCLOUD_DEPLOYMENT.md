@@ -780,6 +780,44 @@ What was verified against the live instance:
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
 
+### SMS delivery configured on the host with TextBee (2026-12-11, evening)
+
+The host had no SMS provider, so `GET /auth/verification/channels` reported
+`phone.label: "Telegram"` and a member with no linked Telegram chat had no way
+to receive a phone code. TextBee is now configured.
+
+**Environment** (merged into the existing 62 variables with `getAppEnv` →
+`setAppEnv`; 66 total afterwards, none lost, then `redeployApp` because a
+restart reuses the environment snapshot):
+
+| Variable | Value |
+|---|---|
+| `SMS_PROVIDER` | `textbee` |
+| `TEXTBEE_API_KEY` | set on the host only — never written to the repo |
+| `TEXTBEE_GATEWAY_ID` | the account's gateway id |
+| `TEXTBEE_BASE_URL` | `https://api.textbee.dev` (pinned so the host does not depend on a code default) |
+
+**Verified against the live host** at `2026-12-11T17:03:36Z` (uptime reset
+after the rebuild):
+
+- `GET /api/v1/auth/verification/channels` now answers
+  `{"email":{"available":true,"label":"Email"},"phone":{"available":true,"label":"SMS via textbee"}}`
+  — the label is derived from the configured provider, so this is a direct
+  read of the host's environment, not of the repository.
+- `/health` 200; `/` serves the SPA; the API answers with the strict
+  JSON-only CSP; `/api/v1/gigs/orders` still answers 401; an unknown API path
+  answers 404 JSON. (`scripts/check-deployment.mjs` reported `fetch failed`
+  from the operator machine while `execute`'s fetch reached the same host
+  successfully in the same minute — the failures were local, so the contract
+  was re-checked directly.)
+- The runtime log shows 56 migrations, the API on 8080, the database, the
+  bucket and the Telegram bot, with **no** `level:50`/`level:60` entries.
+
+**Not claimed:** an actual SMS delivery. No send was made — that needs a real
+handset number and consumes a TextBee credit. Delivery also depends on the
+TextBee Android gateway device being online and signed in; the API reports
+success only when the gateway accepts the message.
+
 ### The gig-order list route was shadowed, not undeployed (2026-12-11, evening)
 
 `main` and `fix/code-only-compliance-gaps` were fast-forwarded from `dd80ba5`
