@@ -1559,3 +1559,11 @@ every screen, in the member workspace and in the operations console.
 5. **Settings → Browser & Device Alerts** (and the bell's compact toggle) shows one of: unsupported browser, push not configured on the server, permission blocked, ready to enable, or enabled with a **Send test** button. Enabling calls `GET /notifications/push/config`, asks the browser for permission, subscribes through the root-scoped `/sw.js`, and posts the endpoint and keys to the server. Disabling removes the server row and the browser subscription.
 6. A push click opens `${FRONTEND_URL}/#/<view>?</entityId>=…`. The shell parses that fragment after authentication and focuses the conversation, contract, job or proposal it names. Without VAPID keys the toggle explicitly says alerts are unavailable; it never claims they are on.
 
+## Contract Review Rating Stars (added 2026-12-11)
+
+1. A finished contract shows **Rate this contract** to a party who has not reviewed yet. The row is five native radio buttons named after the contract, each wrapped in a `<label>` with the clickable star, and each carrying an `sr-only` label ("1 star" through "5 stars"). The group is `required`, exactly one radio is checked at a time, and a submit with nothing chosen fails the browser check and shows the inline "choose a rating" message instead of calling the API.
+2. Choosing a rating fills every star up to and including it: pick the fourth star and four stars turn solid amber, not one. `RatingStars` computes this from the whole value and puts `is-filled` on those stars, rather than leaving it to a CSS rule that could only see the checked input of a single star.
+3. Moving the pointer across the row previews what a click would give. Leaving the row, tabbing away, or committing the choice clears the preview, so the row always settles on the real rating instead of whatever was under the cursor last.
+4. After submission the review card shows **You rated N of 5** with `N` filled stars and the remaining outlines, in the same amber; the counterparty's review, once the blind lifts, is drawn the same way. The fill is `fill`, not just an outline colour, so the count is readable at a glance.
+5. The fill transition is behind `prefers-reduced-motion: no-preference`, so a device that asks for reduced motion gets the stars switching instantly with no fade.
+

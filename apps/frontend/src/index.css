@@ -2141,16 +2141,26 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
 .contract-review-comment { margin: 0; max-width: 720px; color: var(--color-text); font-size: 0.86rem; line-height: 1.45; white-space: pre-wrap; }
 .contract-review-note { margin: 0; padding: 8px 11px; border-left: 3px solid var(--color-primary); background: var(--color-bg-subtle); color: var(--color-text-secondary); font-size: 0.80rem; line-height: 1.45; }
 .contract-review-stars-static { display: inline-flex; align-items: center; gap: 2px; color: var(--color-border-strong); }
-.contract-review-stars-static .is-filled { color: var(--color-warning); }
+.contract-review-stars-static .is-filled { color: var(--color-warning); fill: var(--color-warning); }
 .contract-review-form { display: grid; gap: 10px; }
 .contract-review-fieldset { margin: 0; padding: 0; border: 0; }
 .contract-review-fieldset legend { display: flex; align-items: baseline; gap: 4px; margin: 0 0 6px; color: var(--color-text); font-size: 0.82rem; font-weight: 600; }
 .contract-review-required { color: var(--color-error-text); font-weight: 700; }
 .contract-review-stars { display: flex; gap: 2px; }
 .contract-review-star { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid transparent; border-radius: 8px; color: var(--color-border-strong); cursor: pointer; transition: color 0.12s ease, border-color 0.12s ease; }
+.contract-review-star svg { transition: none; }
 .contract-review-star input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; clip-path: inset(50%); overflow: hidden; }
-.contract-review-star:hover { color: var(--color-warning); }
-.contract-review-star input:checked ~ svg, .contract-review-star:has(input:checked) svg { color: var(--color-warning); fill: var(--color-warning); }
+/*
+  `is-filled` is applied by RatingStars to every star at or below the chosen
+  (or hovered) value. The previous rule was `.contract-review-star
+  input:checked ~ svg`, which can only reach the one star whose own <label>
+  holds the checked input -- picking 3 filled only the third star. The fill
+  belongs on the row's value, not on the input, so it is computed in JSX.
+*/
+.contract-review-star.is-filled svg { color: var(--color-warning); fill: var(--color-warning); }
+@media (prefers-reduced-motion: no-preference) {
+  .contract-review-star svg { transition: fill 0.12s ease; }
+}
 .contract-review-star:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 .contract-review-fieldset[data-invalid="true"] .contract-review-stars { padding: 4px; border: 1px solid var(--color-error); border-radius: 10px; }
 .contract-review-error { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--color-error-text); font-size: 0.80rem; font-weight: 600; }
