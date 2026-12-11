@@ -662,34 +662,18 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at the deployed commit `ee890e5`, aligned 2026-12-11; `main` also carries this record) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at the deployed commit `2528991`, aligned 2026-12-11; `main` also carries this record) |
 
-> **Reedepoy state as of 2026-12-11 16:20 (EAT): `main` and the connected branch are at `7307ffc`, the host is still serving an older build.**
->
-> `7307ffc` (gig orders) was pushed to `main` and fast-forwarded onto
-> `fix/code-only-compliance-gaps`, and the container did restart afterwards —
-> `/health` `uptimeSec` went from 3161 to 135 — but the restart served the
-> **previous** bundle, not the pushed commit:
->
-> - The served `index.html` names `assets/index-QQUvHx80.js`, and that file is
->   still 2939 KB. The bundle this commit builds locally is
->   `index-BV0iDWXi.js`, and requesting it from the host returns the SPA's
->   HTML 404 fallback (3 KB), so it is not in the image.
-> - The build is reproducible here, and neither `5f459c3` (`index-Cat17lKb.js`)
->   nor `03aec5c` / `ee890e5` (`index-CiU-WiIa.js`) produces
->   `index-QQUvHx80.js` either. So the running image predates all of them, and
->   the restart did **not** rebuild it.
-> - The gig order list routes are therefore **not live yet**: `GET
->   /api/v1/gigs/orders` answers `404 {"error":"NOT_FOUND"}` while every
->   sibling (`/gigs/mine`, `/gigs/mine/orders`, `/escrow/fee-config`) answers
->   `401`, which is what a missing route looks like rather than a guarded one.
->
-> This is the case §3 warns about — "a push is *meant* to redeploy, and it
-> usually does — but it is not a guarantee" — and it needs an explicit
-> `redeployApp` from an AletCloud MCP session. The MCP tools were **not
-> available in the agent session that pushed this commit**, so it was not
-> called. Nothing else is outstanding: both branches are pushed and the tree
-> is clean.
+> **Redeploy state corrected (2026-12-11, evening).** An earlier note here said
+> the host was serving a build older than `7307ffc` because
+> `/api/v1/gigs/orders` answered 404 and the served bundle
+> (`index-QQUvHx80.js`) matched no locally built commit. Both signals were
+> read the wrong way round; the host was already current, and the 404 was a
+> route-ordering bug in `7307ffc` itself, fixed in `2528991` and deployed at
+> `2026-12-11T14:19:26Z`. The reasoning is kept in the §11 entry for that fix
+> because the same trap can recur: the **JavaScript** hash varies with the
+> build environment, so "the served JS matches no commit" proves nothing,
+> while the **CSS** hash is deterministic and matched `dd80ba5` byte for byte.
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -795,6 +779,64 @@ What was verified against the live instance:
 - A termination signal stops the API gracefully
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
+
+### The gig-order list route was shadowed, not undeployed (2026-12-11, evening)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `dd80ba5`
+to `2528991` and the host rebuilt; live at `2026-12-11T14:19:26Z`.
+
+**What it looked like:** `GET /api/v1/gigs/orders` answered
+`404 {"error":"NOT_FOUND","message":""}` while `/gigs/mine/orders`, `/gigs/mine`
+and `/escrow/fee-config` all answered `401`. Combined with a served JavaScript
+bundle (`index-QQUvHx80.js`) that matched no locally built commit, that read as
+a host stuck on an older image.
+
+**What it was:** both signals were misleading.
+
+- `GET /:gigId` was registered above `GET /orders`. Express matches in
+  registration order, so `/orders` arrived at the gig handler as a gig id,
+  `getGigById("orders")` threw `GigNotFoundError`, and `handleKnownErrors`
+  rendered it as `404 NOT_FOUND` with an empty `message` because that error
+  class carries none. `/mine/orders` has two segments, so `/:gigId` never
+  matched it — which is why one route of the pair looked deployed and the other
+  did not.
+- The JavaScript hash is **not** a build fingerprint on this host: the same
+  tree has produced `index-BQLhUeC1.js`, `index-BUrVqELk.js` and
+  `index-BV0iDWXi.js` locally against `index-WHhbZf3I.js`,
+  `index-xUBRp-JQ.js` and `index-QQUvHx80.js` on the host. The **CSS** hash is
+  deterministic and every recorded deploy has matched it byte for byte, which
+  is what settled the question here: the build of `dd80ba5` produced
+  `index-CYqEZUi3.css`, exactly the stylesheet the host was serving. The served
+  bundle also contains the string `gigs/orders`, which only exists from
+  `7307ffc` onward.
+
+**What changed:** `GET /orders` and `GET /mine/orders` moved above
+`GET /:gigId`, with a comment recording why the order matters. No path,
+response or permission changed. A new `tests/gig-route-order.unit.test.ts`
+asserts the registration order and fails on the old arrangement.
+
+**Gates:** doc-parity, lockfile parity and secret scan clean (1,291 tracked
+files); backend `tsc --noEmit`; route audit; unit suite **482/482** across 54
+files. The new test was checked in both directions — it fails on the previous
+order (`expected 7 to be less than 2`) and passes on the fix.
+
+**Verified against the live host:**
+
+- `GET /api/v1/gigs/orders` → **401** `Missing or malformed Authorization
+  header` (was 404), and `/api/v1/gigs/mine/orders` → **401**.
+- `scripts/check-deployment.mjs` passes **12/12**.
+- **56** migrations found, then `API listening on port 8080 (staging)`, the
+  bucket, the database and the Telegram bot, with **no** `level:50`/`level:60`
+  entries.
+- The served assets are unchanged (`index-QQUvHx80.js`,
+  `index-CYqEZUi3.css`) because the fix is backend-only — a reminder that an
+  unchanged bundle hash across a deploy is not itself evidence of a stale
+  image.
+
+**Method note for the next run:** treat the CSS hash, not the JS hash, as the
+build fingerprint, and check whether a 404 body carries a handler's shape
+before concluding a route is missing. `{"error":"NOT_FOUND","message":""}` is
+`handleKnownErrors`, not the app's `{ error: "NOT_FOUND", path }` fallback.
 
 ### The auth and payments hardening release went live (2026-12-11)
 
