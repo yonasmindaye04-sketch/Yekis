@@ -181,12 +181,20 @@ async function sendViaSmsEthiopia(params: {
 
 // ── textbee ────────────────────────────────────────────────────────────────
 //
-// POST {TEXTBEE_BASE_URL}/api/v1/gateway/{gatewayId}/send-sms
+// POST {TEXTBEE_BASE_URL}/api/v1/gateway/send-sms
 // Headers: x-api-key, Content-Type: application/json
-// Body:    { "recipients": ["+251911234567"], "message": "..." }
+// Body:    { "recipients": ["+251911234567"], "message": "...", "deviceId": "..." }
 //
 // The hosted service is https://api.textbee.dev and has a free plan; a
 // self-hosted instance sets TEXTBEE_BASE_URL to its own origin.
+//
+// The device id used to sit in the path:
+//   POST /api/v1/gateway/{gatewayId}/send-sms       (removed)
+// TextBee renamed gateways to devices and moved the id into the body, so the
+// old path now answers `404 Cannot POST /api/v1/gateway/<id>/send-sms`.
+// That 404 reached members as `503 SMS_UNAVAILABLE` on the host on
+// 2026-12-11. `deviceId` is optional on their side (the default device is
+// used without it), so it is sent only when configured.
 
 async function sendViaTextbee(params: {
   phone: string;
@@ -197,20 +205,22 @@ async function sendViaTextbee(params: {
     return { sent: false, reason: "invalid_msisdn", provider: "textbee" };
   }
   const base = (env.TEXTBEE_BASE_URL ?? "https://api.textbee.dev").replace(/\/+$/, "");
+  const deviceId = env.TEXTBEE_GATEWAY_ID;
 
   try {
-    const response = await fetch(
-      `${base}/api/v1/gateway/${encodeURIComponent(env.TEXTBEE_GATEWAY_ID ?? "")}/send-sms`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": env.TEXTBEE_API_KEY ?? "",
-        },
-        body: JSON.stringify({ recipients: [e164], message: params.message }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    const response = await fetch(`${base}/api/v1/gateway/send-sms`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": env.TEXTBEE_API_KEY ?? "",
       },
-    );
+      body: JSON.stringify({
+        recipients: [e164],
+        message: params.message,
+        ...(deviceId ? { deviceId } : {}),
+      }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
 
     if (!response.ok) {
       const detail = await truncatedBody(response);
@@ -223,12 +233,17 @@ async function sendViaTextbee(params: {
 
     // The gateway accepts the message and the phone sends it afterwards, so
     // "accepted" is the strongest claim available at request time. An error
-    // object in the body is still a rejection.
+    // object, or a `data.success: false`, is still a rejection.
     const body = (await response.json().catch(() => null)) as {
       error?: unknown;
       message?: unknown;
+      data?: { success?: unknown; message?: unknown };
     } | null;
     if (body && typeof body === "object" && body.error) {
+      logger.error({ provider: "textbee" }, "textbee rejected the message");
+      return { sent: false, reason: "not_confirmed", provider: "textbee" };
+    }
+    if (body?.data && body.data.success === false) {
       logger.error({ provider: "textbee" }, "textbee rejected the message");
       return { sent: false, reason: "not_confirmed", provider: "textbee" };
     }

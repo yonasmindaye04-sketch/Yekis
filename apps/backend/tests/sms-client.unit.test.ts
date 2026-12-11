@@ -230,19 +230,25 @@ describe("provider selection", () => {
 });
 
 describe("textbee", () => {
-  it("posts recipients and message to the gateway path with the x-api-key header", async () => {
+  it("posts recipients and message to the send endpoint with the device id and x-api-key", async () => {
     setEnv({ TEXTBEE_API_KEY: "tb-key", TEXTBEE_GATEWAY_ID: "gw123" });
-    const calls = stubFetch(() => jsonResponse({ id: "m1", status: "pending" }));
+    const calls = stubFetch(() =>
+      jsonResponse({ data: { success: true, smsBatchId: "b1" } }),
+    );
 
     const result = await sendSms({ phone: PHONE, message: "Your code is 654321" });
 
     expect(result.sent).toBe(true);
     expect(result.provider).toBe("textbee");
-    expect(calls[0].url).toBe("https://api.textbee.dev/api/v1/gateway/gw123/send-sms");
+    expect(calls[0].url).toBe("https://api.textbee.dev/api/v1/gateway/send-sms");
     const headers = calls[0].init?.headers as Record<string, string>;
     expect(headers["x-api-key"]).toBe("tb-key");
     const body = JSON.parse(calls[0].init?.body as string);
-    expect(body).toEqual({ recipients: [PHONE], message: "Your code is 654321" });
+    expect(body).toEqual({
+      recipients: [PHONE],
+      message: "Your code is 654321",
+      deviceId: "gw123",
+    });
   });
 
   it("uses TEXTBEE_BASE_URL for a self-hosted instance and trims a trailing slash", async () => {
@@ -251,14 +257,24 @@ describe("textbee", () => {
       TEXTBEE_GATEWAY_ID: "gw123",
       TEXTBEE_BASE_URL: "https://sms.example.et/",
     });
-    const calls = stubFetch(() => jsonResponse({}));
+    const calls = stubFetch(() => jsonResponse({ data: { success: true } }));
     await sendSms({ phone: PHONE, message: "hi" });
-    expect(calls[0].url).toBe("https://sms.example.et/api/v1/gateway/gw123/send-sms");
+    expect(calls[0].url).toBe("https://sms.example.et/api/v1/gateway/send-sms");
   });
 
   it("treats an error body as a failure", async () => {
     setEnv({ TEXTBEE_API_KEY: "tb-key", TEXTBEE_GATEWAY_ID: "gw123" });
     stubFetch(() => jsonResponse({ error: "device offline" }));
+    const result = await sendSms({ phone: PHONE, message: "hi" });
+    expect(result.sent).toBe(false);
+    expect(result.reason).toBe("not_confirmed");
+  });
+
+  it("treats data.success:false as a failure even on a 200", async () => {
+    setEnv({ TEXTBEE_API_KEY: "tb-key", TEXTBEE_GATEWAY_ID: "gw123" });
+    stubFetch(() =>
+      jsonResponse({ data: { success: false, message: "device offline" } }),
+    );
     const result = await sendSms({ phone: PHONE, message: "hi" });
     expect(result.sent).toBe(false);
     expect(result.reason).toBe("not_confirmed");

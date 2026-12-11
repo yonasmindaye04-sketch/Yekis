@@ -1662,7 +1662,7 @@ one settlement can take effect even if both parties confirm at once.
 | Provider | Variables | Endpoint | Confirmation rule |
 |---|---|---|---|
 | SMSEthiopia | `SMS_ETHIOPIA_API_KEY` | `POST https://smsethiopia.com/api/sms/send`, `KEY` header, body `{msisdn, text}` | body `sent === true` |
-| textbee | `TEXTBEE_API_KEY`, `TEXTBEE_GATEWAY_ID`, optional `TEXTBEE_BASE_URL` | `POST {base}/api/v1/gateway/{id}/send-sms`, `x-api-key`, body `{recipients, message}` | 2xx with no `error` member |
+| textbee | `TEXTBEE_API_KEY`, `TEXTBEE_GATEWAY_ID`, optional `TEXTBEE_BASE_URL` | `POST {base}/api/v1/gateway/send-sms`, `x-api-key`, body `{recipients, message, deviceId}` | 2xx with no `error` member and `data.success !== false` |
 | SMS Gate | `SMSGATE_USERNAME`, `SMSGATE_PASSWORD`, optional `SMSGATE_BASE_URL` | `POST {base}/messages`, Basic auth, body `{textMessage:{text}, phoneNumbers, ttl, priority:100}` | no `state: Failed` in the response |
 | httpSMS | `HTTPSMS_API_KEY`, `HTTPSMS_FROM` | `POST https://api.httpsms.com/v1/messages/send`, `x-api-key`, body `{content, from, to}` | `status !== "error"` |
 
