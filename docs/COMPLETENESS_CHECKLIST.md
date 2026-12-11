@@ -1,12 +1,19 @@
 # Yekis_jobs Completeness Checklist
 
-Last reviewed: 2026-12-06
+Last reviewed: 2026-12-11
 
 > **2026-12-01 Phase B Operations Console Hardening:** `Overview`, `Reports`, `Reconciliation`, and Action Center now share `getReconciliationSummary()` + `classifyPaymentTransaction()` and live GL `4000` / `4010` / `2050` `LedgerEntry` totals; legacy `CHAPA` rolls into `"CHAPA (legacy)"` while `demoActivity.ts` uses active rails only; `WithholdingReports` binds `res.items` & `withholdingEnabled` (`Account 2050`); `ledgerIntegrity` is scoped to `ledger.view || monitoring.view` without changing `ROLE_PERMISSIONS`; `Users` KYC/suspension detail hydration and `Payouts` terminal button locks are fixed; `/telegram/health` & `/telegram/info` return non-500 5-state diagnostics; and `notifyStaffOfEvent()` routes alerts strictly by queue permission.
 
 > **2026-11-27 Operations Console Real-Data & Workspace Parity:** Replaced mock fallbacks and synthetic fee/tax/evidence placeholders across `OpsConsole`, `Overview`, `Reports`, `Ledger`, `Contracts`, `Escrow`, `Payments`, `Payouts`, `Reconciliation`, `DisputeQueue`, `ReportsQueue`, `WithholdingReports`, and `EvidenceViewer` with real API/DB aggregates (`feeConfiguration`, real GL `entries`, trailing-6-month DB report series, server-side `recStatus` filtering, and real KYC/reporter/exposure metadata); aligned `tms`, `topups`, `finance`, `featured`, `bot`, and `staff/reports` onto `requirePermission(...)`; and unified `OpsConsole` / `Overview` / chart styling and tokens with the Client & Freelancer workspace UI.
 
 `[x]` means implemented and verified locally. `[ ]` means production work, broader test coverage, or external validation is still required. This is the authoritative project checklist; `EXTENDED_COMPLETENESS_CHECKLIST.md` points here to prevent status drift.
+
+## Job Editing & Milestone Plans (2026-12-10)
+
+- [x] **Published briefs are editable while `OPEN`**: `PATCH /api/v1/jobs/:jobId` (`jobs.routes.ts`, `jobs.service.ts`) accepts any subset of the create body, checks the merged budget range, milestone plan and deadline, records `JOB_UPDATED`, reindexes the brief, broadcasts `jobs:updated`, and notifies freelancers with a `SUBMITTED`/`SHORTLISTED` proposal. Owner-only; `409 CONFLICT` once the job is `IN_PROGRESS` or `CANCELLED`.
+- [x] **Multi-row milestone builders**: the client publish form and the freelancer proposal form add/remove rows with title, amount and due date. Job plans must add up inside `[budgetMin, budgetMax]` and be due on or before the deadline; proposal breakdowns must add up to the quote exactly. Both rules are enforced client-side for feedback and again by Zod/the service.
+- [x] **The agreed breakdown is visible before signing**: the client sees the proposal's milestones on the proposal row and in the Accept confirmation dialog. `createContractFromProposal()` copies the accepted proposal breakdown, not the job's suggestion.
+- [x] Copy and validation strings in English, Amharic, Afaan Oromoo and Tigrinya; locale key parity checked by `check-doc-parity`.
 
 ## Documentation Alignment (2026-11-09)
 
@@ -107,7 +114,7 @@ Re-verified every documented count, constant, queue, port, and enum against the 
 - [x] Staff KYC, top-up, dispute, TMS, and Finance queues
 - [x] Finance reconciliation read models and fee credit ledger
 - [x] Monthly withholding tax remittance reporting job
-- [x] 7-day contract cooling-off **mechanism** (`cancelDuringCoolingOff`) — ⚠️ **not armed in production**: `createContractFromProposal()` never sets `Contract.cancellableUntil`, so the endpoint always rejects with `CoolingOffExpiredError`. See *Verified Gaps Recorded* above
+- [x] 7-day contract cooling-off **mechanism** (`cancelDuringCoolingOff`) —  **not armed in production**: `createContractFromProposal()` never sets `Contract.cancellableUntil`, so the endpoint always rejects with `CoolingOffExpiredError`. See *Verified Gaps Recorded* above
 
 ## Backend And Data Integrity
 
@@ -253,8 +260,8 @@ Re-verified every documented count, constant, queue, port, and enum against the 
 - [ ] Production PEP/sanctions screening source
 - [x] Telebirr C2B Web Checkout integration (fabric token caching, RSA-PSS signing, preOrder creation, web checkout redirect, body-embedded webhook verification, mock fallback)
 - [ ] Live Telebirr production credentials verification and settlement reconciliation
-- [ ] CBE Birr collection sandbox verification and reconciliation — ⚠️ the CBE client is a **stub** that throws `PaymentProviderUnavailableError`; the integration path (Star Pay vs. classic CBE Birr merchant flow) is still pending CBE confirmation (PAY-004)
-- [ ] M-Pesa collection sandbox verification and reconciliation — ⚠️ the M-Pesa client is a **stub** that throws `PaymentProviderUnavailableError`; Master Design `PAY-003` marks M-Pesa **REMOVED**, so this needs a product decision before any work
+- [ ] CBE Birr collection sandbox verification and reconciliation —  the CBE client is a **stub** that throws `PaymentProviderUnavailableError`; the integration path (Star Pay vs. classic CBE Birr merchant flow) is still pending CBE confirmation (PAY-004)
+- [ ] M-Pesa collection sandbox verification and reconciliation —  the M-Pesa client is a **stub** that throws `PaymentProviderUnavailableError`; Master Design `PAY-003` marks M-Pesa **REMOVED**, so this needs a product decision before any work
 - [x] Real payout/disbursement API with pending, success, failure, reversal, and reconciliation states (Telebirr B2C disbursement with `PayoutTransaction` lifecycle)
 - [ ] Production SMS credentials/templates/delivery monitoring
 - [x] **Onboarding OTP over email** — the signup flow proves control of the signup address with a 6-digit code before the account is created. `POST /api/v1/auth/email/code` and `POST /api/v1/auth/email/verify` are unauthenticated (the code is proven before the account exists), the code is stored only as a salted SHA-256, and registration adopts the proof onto `User.emailVerified` / `User.emailVerifiedAt`. `GET /api/v1/auth/verification/channels` tells the client which channels the host can actually deliver. Covered by `apps/backend/tests/email-verification.test.ts`. **Still open:** production SMTP credentials and delivery monitoring — without them the code goes to the server log, which is a testing affordance, not a production one
@@ -308,10 +315,10 @@ Re-verified every documented count, constant, queue, port, and enum against the 
 
 **Completed since the alignment report was generated (2026-11-09):**
 
-- ✅ **Fee copy cleanup** — `FeesPage.tsx` no longer says "2% WITHHOLDING"; the row reads "WITHHOLDING TAX / DEFERRED" (`docs/COMPLETENESS_CHECKLIST.md` → *MVP Scope Adjustments* → *Platform-Wide 7% Only General Fee*).
-- ✅ **Stale "default (5)" comment** — `autoRelease.worker.ts` was split; the job body moved to `autoRelease.handler.ts` and the comment went with it.
-- ✅ **Payment-provider fee moved out of `withdrawFromWallet`** — the hardcoded `0.005` literal at cash-out is now a configurable, fee-engine-routed component collected at release. The platform's overall take is **7.5%** (7% commission + 0.5% provider fee) and the freelancer nets **92.5%** (`docs/DECISIONS.md` → *Unified 7.5% Fee Engine*).
-- ✅ **Escrow auto-release timing flake** — see *Verified Gaps Recorded*.
+-  **Fee copy cleanup** — `FeesPage.tsx` no longer says "2% WITHHOLDING"; the row reads "WITHHOLDING TAX / DEFERRED" (`docs/COMPLETENESS_CHECKLIST.md` → *MVP Scope Adjustments* → *Platform-Wide 7% Only General Fee*).
+-  **Stale "default (5)" comment** — `autoRelease.worker.ts` was split; the job body moved to `autoRelease.handler.ts` and the comment went with it.
+-  **Payment-provider fee moved out of `withdrawFromWallet`** — the hardcoded `0.005` literal at cash-out is now a configurable, fee-engine-routed component collected at release. The platform's overall take is **7.5%** (7% commission + 0.5% provider fee) and the freelancer nets **92.5%** (`docs/DECISIONS.md` → *Unified 7.5% Fee Engine*).
+-  **Escrow auto-release timing flake** — see *Verified Gaps Recorded*.
 
 ## Launch Readiness
 

@@ -65,14 +65,14 @@ The founder closed twelve Phase 0 / Phase 1 decisions. Each is recorded here wit
 | 2 | Approved collection rails are **Telebirr, CBE Birr and M-Pesa**; Chapa removed; bank-custodian deferred as FIN-001 | App layer exposes exactly those three. **Only Telebirr has a working adapter** — CBE and M-Pesa are throwing stubs |
 | 3 | A DPO (PDPP Art. 37) is **deferred to a later phase**; the MVP launches without one | No code. The founder holds the responsibility informally until the appointment is made |
 | 4 | Subprocessor DPA scope: Fayda ID, cloud provider, Telebirr, CBE Birr, M-Pesa (Chapa removed) | No code. DPAs not executed |
-| 5 | **Ten** launch subcategories at launch — **not a ceiling**; the list may grow | ✅ `LaunchCategory` = 10 values (migration `20261112120000_launch_categories_ten`), validation + 4-language i18n. Growth is an additive `ALTER TYPE ... ADD VALUE`, so no existing row is ever rewritten |
-| 6 | **7% platform commission, 0% client surcharge** | ✅ `PLATFORM_FEE_RATE_FREELANCER = 0.07`, `PLATFORM_FEE_RATE_CLIENT = 0` |
+| 5 | **Ten** launch subcategories at launch — **not a ceiling**; the list may grow | `LaunchCategory` = 10 values (migration `20261112120000_launch_categories_ten`), validation + 4-language i18n. Growth is an additive `ALTER TYPE ... ADD VALUE`, so no existing row is ever rewritten |
+| 6 | **7% platform commission, 0% client surcharge** | `PLATFORM_FEE_RATE_FREELANCER = 0.07`, `PLATFORM_FEE_RATE_CLIENT = 0` |
 | 7 | Tech stack = what the codebase already uses: React + Vite, Node + Express + TypeScript, PostgreSQL + pgaudit, Redis + BullMQ, MinIO/S3 | Already true. Ethiopian hosting still outstanding |
 | 8 | **M-Pesa is an approved rail** — supersedes Master Design `PAY-003` | Approved, but `mpesa.client.ts` still throws until Safaricom supplies the merchant API |
-| 9 | Fee engine has three components; the platform's overall take is **7.5%** and the freelancer nets **92.5%** | ✅ Implemented — see *Unified 7.5% Fee Engine* below |
-| 10 | Statutory withholding is **deferred** | ✅ The deduction is commented out in `calculateFees()` — see *Deferred Statutory Withholding* below |
-| 11 | Auto-release after **7 days**, with the 24-hour warning | ✅ Code default was already 7; the local `.env` had 5 and is now 7 |
-| 12 | The **native in-app support desk** is the helpdesk; no third-party vendor | ✅ True. SLAs are not enforced in code |
+| 9 | Fee engine has three components; the platform's overall take is **7.5%** and the freelancer nets **92.5%** | Implemented — see *Unified 7.5% Fee Engine* below |
+| 10 | Statutory withholding is **deferred** | The deduction is commented out in `calculateFees()` — see *Deferred Statutory Withholding* below |
+| 11 | Auto-release after **7 days**, with the 24-hour warning | Code default was already 7; the local `.env` had 5 and is now 7 |
+| 12 | The **native in-app support desk** is the helpdesk; no third-party vendor | True. SLAs are not enforced in code |
 
 ### Unified 7.5% Fee Engine
 The platform's take on a transaction is **7.5%**, collected as two components at release: a **7% platform commission** (`PLATFORM_FEE_RATE_FREELANCER`) and a **0.5% payment/disbursement provider fee** (`PAYMENT_PROVIDER_FEE_RATE`). The client pays no deposit surcharge, and the freelancer nets **92.5%**.

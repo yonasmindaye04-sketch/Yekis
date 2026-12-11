@@ -191,6 +191,26 @@ const EnvSchema = z.object({
 
   SMS_ETHIOPIA_API_KEY: z.string().optional(),
 
+  // ── SMS gateways ─────────────────────────────────────────────────────
+  // SMS_ETHIOPIA_API_KEY is a paid national aggregator and the deployment has
+  // no key, which left phone verification with the Telegram bot as its only
+  // channel. Any of the gateways below sends through an ordinary Android
+  // phone's SIM at no per-message cost, so a member without a linked chat can
+  // still prove a number. The first configured provider wins unless
+  // SMS_PROVIDER names one. See modules/notifications/sms.client.ts.
+  SMS_PROVIDER: z.enum(["smsethiopia", "textbee", "smsgate", "httpsms"]).optional(),
+  // textbee (https://textbee.dev) -- api key, and the device's gateway id.
+  TEXTBEE_API_KEY: z.string().optional(),
+  TEXTBEE_GATEWAY_ID: z.string().optional(),
+  TEXTBEE_BASE_URL: z.string().url().optional(),
+  // SMSGate (https://sms-gate.app) -- Basic auth user/password of an API token.
+  SMSGATE_USERNAME: z.string().optional(),
+  SMSGATE_PASSWORD: z.string().optional(),
+  SMSGATE_BASE_URL: z.string().url().optional(),
+  // httpSMS (https://httpsms.com) -- api key and the sending phone's number.
+  HTTPSMS_API_KEY: z.string().optional(),
+  HTTPSMS_FROM: z.string().optional(),
+
   // ── Staff provisioning ────────────────────────────────────────────────
   // See apps/backend/src/bootstrap/admin.ts and docs/ADMIN_ACCESS.md.
   //

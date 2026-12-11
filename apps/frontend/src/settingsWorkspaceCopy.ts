@@ -79,6 +79,24 @@ export type SettingsWorkspaceCopy = {
     telegramMethodLabel: string;
     telegramLinkedDesc: (usernameOrId: string) => string;
     telegramNotLinkedDesc: string;
+    /** The payout number: the account may hold a placeholder nobody typed. */
+    phoneMethodLabel: string;
+    phoneNotSetDesc: string;
+    phoneUnverifiedDesc: string;
+    phoneVerifiedDesc: (phone: string) => string;
+    phoneAddBtn: string;
+    phoneVerifyBtn: string;
+    phoneChangeBtn: string;
+    phoneLabel: string;
+    phoneHint: string;
+    phoneInvalid: string;
+    phoneInUse: string;
+    phoneCodeTitle: string;
+    /** `channel` picks between an SMS and a Telegram delivery sentence. */
+    phoneCodeSentDesc: (phone: string, channel: "sms" | "telegram" | "dev" | null) => string;
+    phoneCodeSubmitBtn: string;
+    phoneCodeSubmittingBtn: string;
+    phoneVerifiedSuccess: string;
     emailVerifiedDesc: string;
     emailUnverifiedDesc: string;
     verifyEmailBtn: string;
@@ -323,6 +341,32 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
       telegramLinkedDesc: (id) => `Connected via Telegram (${id}).`,
       telegramNotLinkedDesc:
         "Not connected — connect your Telegram chat here and the bot confirms it for you.",
+      phoneMethodLabel: "Payout phone",
+      phoneNotSetDesc:
+        "No payout number yet — the platform holds no number for you. Add the number withdrawals should be paid to and confirm it with a code.",
+      phoneUnverifiedDesc:
+        "Not verified — confirm it with a code so withdrawals can be paid to it.",
+      phoneVerifiedDesc: (phone) =>
+        `Verified — withdrawals are paid to ${phone}.`,
+      phoneAddBtn: "Add phone number",
+      phoneVerifyBtn: "Verify number",
+      phoneChangeBtn: "Change",
+      phoneLabel: "Phone number",
+      phoneHint:
+        "An Ethiopian mobile number, for example 0912345678. We send a 6-digit code; enter it on the next step.",
+      phoneInvalid: "Enter an Ethiopian mobile number, for example 0912345678.",
+      phoneInUse: "That number is already used by another account.",
+      phoneCodeTitle: "Confirm this phone number",
+      phoneCodeSentDesc: (phone, channel) =>
+        channel === "telegram"
+          ? `We sent a 6-digit code to ${phone} in your Telegram chat. Enter it below.`
+          : channel === "dev"
+            ? `SMS is not configured on this deployment, so the code for ${phone} is printed in the server log and shown below.`
+            : `We sent a 6-digit code to ${phone}. Enter it below.`,
+      phoneCodeSubmitBtn: "Confirm number",
+      phoneCodeSubmittingBtn: "Confirming...",
+      phoneVerifiedSuccess:
+        "Phone number confirmed. Withdrawals can be paid out to it.",
       emailVerifiedDesc:
         "Verified — this address receives your receipts and security notices.",
       emailUnverifiedDesc:
@@ -602,6 +646,30 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
       telegramLinkedDesc: (id) => `በTelegram ተገናኝቷል (${id})።`,
       telegramNotLinkedDesc:
         "አልተገናኝም — የTelegram ውይይትዎን እዚህ ያገናኙ፤ በቦት ውስጥ ለእርስዎ ያረጋግጦታል።",
+      phoneMethodLabel: "የክፍያ ስልክ ቁጥር",
+      phoneNotSetDesc:
+        "እስካሁን የክፍያ ስልክ ቁጥር የለም — ስርዓቱ ለእርስዎ የተዘጋጀ ቁጥር የለውም። ክፍያ የሚወጣበትን ቁጥር ያክሉና በኮድ ያረጋግጡ።",
+      phoneUnverifiedDesc:
+        "አልተረጋገጠም — ክፍያ ወደዚህ ቁጥር እንዲወጣ በኮድ ያረጋግጡ።",
+      phoneVerifiedDesc: (phone) => `ተረጋግጧል — ክፍያ ወደ ${phone} ይወጣል።`,
+      phoneAddBtn: "ስልክ ቁጥር ጨምር",
+      phoneVerifyBtn: "ቁጥሩን አረጋግጥ",
+      phoneChangeBtn: "ቀይር",
+      phoneLabel: "የስልክ ቁጥር",
+      phoneHint:
+        "የኢትዮጵያ ሞባይል ቁጥር፣ ለምሳሌ 0912345678። ባለ 6 አሃዝ ኮድ እንልካለን፤ በሚቀጥለው ደረጃ ያስገቡት።",
+      phoneInvalid: "የኢትዮጵያ ሞባይል ቁጥር ያስገቡ፣ ለምሳሌ 0912345678።",
+      phoneInUse: "ይህ ቁጥር በሌላ መለያ ተጠቅሞበታል።",
+      phoneCodeTitle: "ይህን የስልክ ቁጥር አረጋግጥ",
+      phoneCodeSentDesc: (phone, channel) =>
+        channel === "telegram"
+          ? `ባለ 6 አሃዝ ኮድ ወደ ${phone} በTelegram ውይይትዎ ልከናል። ከታች ያስገቡ።`
+          : channel === "dev"
+            ? `በዚህ ስርዓት ላይ SMS አልተዋቀረም፤ ስለዚህ የ${phone} ኮድ በሰርቨር ሎግ ውስጥ ታትሞ ከታች ይታያል።`
+            : `ባለ 6 አሃዝ ኮድ ወደ ${phone} ልከናል። ከታች ያስገቡ።`,
+      phoneCodeSubmitBtn: "ቁጥሩን አረጋግጥ",
+      phoneCodeSubmittingBtn: "በማረጋገጥ ላይ...",
+      phoneVerifiedSuccess: "የስልክ ቁጥሩ ተረጋግጧል። ክፍያ ወደዚህ ቁጥር ሊወጣ ይችላል።",
       emailVerifiedDesc:
         "ተረጋገጧል — ይህ አድራሻ የክፍያ ደብዳቤና የደህንነት ማስጠንቀቂያ ይቀበላል።",
       emailUnverifiedDesc:
@@ -882,6 +950,32 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
       telegramLinkedDesc: (id) => `Karaa Telegram walqabateera (${id}).`,
       telegramNotLinkedDesc:
         "Hin walqabne — karaa Telegram keessan kana walqabsiisaa; baraan keessatti mirkaneessuu ni qophaa'a.",
+      phoneMethodLabel: "Bilbila kaffaltii",
+      phoneNotSetDesc:
+        "Lakkoofsi bilbilaa kaffaltii hin jiru — sirni lakkoofsa siif hin qopheessine. Lakkoofsa kaffaltiin itti ba'u dabaluudhaan koodiin mirkaneessi.",
+      phoneUnverifiedDesc:
+        "Hin mirkanaa'e — kaffaltiin gara lakkoofsa kanaatti akka ba'uuf koodiin mirkaneessi.",
+      phoneVerifiedDesc: (phone) => `Mirkanaa'e — kaffaltiin gara ${phone} ba'a.`,
+      phoneAddBtn: "Lakkoofsa bilbilaa dabali",
+      phoneVerifyBtn: "Lakkoofsa mirkaneessi",
+      phoneChangeBtn: "Jijjiiri",
+      phoneLabel: "Lakkoofsa bilbilaa",
+      phoneHint:
+        "Lakkoofsa mobaayilii Itoophiyaa, fakkeenyaaf 0912345678. Koodii dijiitii 6 ergina; sadarkaa itti aanutti galchi.",
+      phoneInvalid:
+        "Lakkoofsa mobaayilii Itoophiyaa galchi, fakkeenyaaf 0912345678.",
+      phoneInUse: "Lakkoofsi kun herrega biraatiin duraan fayyadameera.",
+      phoneCodeTitle: "Lakkoofsa bilbilaa kana mirkaneessi",
+      phoneCodeSentDesc: (phone, channel) =>
+        channel === "telegram"
+          ? `Koodii dijiitii 6 gara ${phone} karaa Telegram ergine. Armaan gadii galchi.`
+          : channel === "dev"
+            ? `Sirna kana irratti SMS hin qophoofne; koodiin ${phone} galmee serverii keessatti barreeffamee armaan gadii mul'ata.`
+            : `Koodii dijiitii 6 gara ${phone} ergine. Armaan gadii galchi.`,
+      phoneCodeSubmitBtn: "Lakkoofsa mirkaneessi",
+      phoneCodeSubmittingBtn: "Mirkaneessaa jira...",
+      phoneVerifiedSuccess:
+        "Lakkoofsi bilbilaa mirkanaa'e. Kaffaltiin gara isaatti ba'uu danda'a.",
       emailVerifiedDesc:
         "Mirkaneessame — isa kanaan ragaa galmaa'aan kenneeffataa fiiqan qabeenyuu seeraa dabarsuu ni gaafataa.",
       emailUnverifiedDesc:
@@ -1164,6 +1258,30 @@ export const SETTINGS_WORKSPACE_COPY: Record<Language, SettingsWorkspaceCopy> = 
       telegramLinkedDesc: (id) => `ብTelegram ተኣሳሲሩ (${id})።`,
       telegramNotLinkedDesc:
         "አልተገናኝም — የTelegram ውይይትዎን እዚህ ያገናኙ፤ በቦት ውስጥ ለእርስዎ ያረጋግጦታለ።",
+      phoneMethodLabel: "ስልኪ ክፍያ",
+      phoneNotSetDesc:
+        "ክሳብ ሕጂ ስልኪ ክፍያ የለን — ስርዓቱ ንእርስዎ ዝተዘጋጀ ቁጽሪ የብሉን። ክፍያ ዝወጽኣሉ ቁጽሪ ወስኹም ብኮድ ኣረጋግጹ።",
+      phoneUnverifiedDesc:
+        "ኣይተረጋገጸን — ክፍያ ናብዚ ቁጽሪ ክወጽእ ብኮድ ኣረጋግጹ።",
+      phoneVerifiedDesc: (phone) => `ተረጋጊጹ — ክፍያ ናብ ${phone} ይወጽእ።`,
+      phoneAddBtn: "ቁጽሪ ስልኪ ወስኽ",
+      phoneVerifyBtn: "ቁጽሪ ኣረጋግጽ",
+      phoneChangeBtn: "ቀይር",
+      phoneLabel: "ቁጽሪ ስልኪ",
+      phoneHint:
+        "ቁጽሪ ሞባይል ኢትዮጵያ፣ ኣብነት 0912345678። ኮድ 6 ኣሃዝ ንሰድድ፤ ኣብ ዝቕጽል ስጉምቲ ኣእትዉዎ።",
+      phoneInvalid: "ቁጽሪ ሞባይል ኢትዮጵያ ኣእትዉ፣ ኣብነት 0912345678።",
+      phoneInUse: "እዚ ቁጽሪ ብኻልእ ሕሳብ ተጠቒሙ ኣሎ።",
+      phoneCodeTitle: "እዚ ቁጽሪ ስልኪ ኣረጋግጽ",
+      phoneCodeSentDesc: (phone, channel) =>
+        channel === "telegram"
+          ? `ኮድ 6 ኣሃዝ ናብ ${phone} ብTelegram ለኢና። ኣብ ታሕቲ ኣእትዉ።`
+          : channel === "dev"
+            ? `ኣብዚ ስርዓት SMS ኣይተዋቕረን፤ ስለዚ ኮድ ${phone} ኣብ ሎግ ሰርቨር ተሓቲሙ ኣብ ታሕቲ ይርአ።`
+            : `ኮድ 6 ኣሃዝ ናብ ${phone} ለኢና። ኣብ ታሕቲ ኣእትዉ።`,
+      phoneCodeSubmitBtn: "ቁጽሪ ኣረጋግጽ",
+      phoneCodeSubmittingBtn: "የረጋግጽ ኣሎ...",
+      phoneVerifiedSuccess: "ቁጽሪ ስልኪ ተረጋጊጹ። ክፍያ ናብኡ ክወጽእ ይኽእል።",
       emailVerifiedDesc:
         "ጸድቆ! — ይህ አድራሻ የክፍያ ደረሰኝና የደህንነት ማስጠንቀቂያ ይቀበላል።",
       emailUnverifiedDesc:

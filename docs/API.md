@@ -28,7 +28,9 @@ Shared payloads are defined in `packages/schemas`; some multipart and route-loca
 | `POST` | `/api/v1/auth/email/verify` | Public | Check a 6-digit email OTP. `400 INVALID_CODE` for both "no such code" and "wrong code", `410 CODE_EXPIRED`, `429 TOO_MANY_ATTEMPTS` |
 | `POST` | `/api/v1/auth/phone/code` | Public (optional Auth) | Issue a 6-digit SMS OTP (`optionalAuth` associates signed-in users). Same shape as the email route; used for the payout number and for withdrawal approval. **The code itself is never in the response** outside a developer machine or the test suite; on a reachable host the response carries only `sent`, `expiresAt`, `retryAfterSec` and the `channel` it was delivered through |
 | `POST` | `/api/v1/auth/phone/verify` | Public (optional Auth) | Check a 6-digit SMS OTP; when called with a valid session whose `phone` matches, stamps `phoneVerifiedAt` |
-| `GET` | `/api/v1/auth/verification/channels` | Public | Capability discovery: which verification channels can actually deliver on this host (`email.available`, `phone.available`). The booleans are derived from the **configuration** — the mail transport, the SMS key, the Telegram bot — and never from the environment name, so a host with no mail transport reports `email.available:false` instead of advertising a channel that answers `503` |
+| `POST` | `/api/v1/auth/phone/change/start` | Auth | Start a phone-number change for the signed-in account: validates a real Ethiopian mobile (`+251[79]XXXXXXXX`), refuses a number another account already holds (`409 PHONE_IN_USE`), sends the code to the **new** number and returns `{sent, expiresAt, retryAfterSec, channel}`. Federated sign-ups whose `phone` is still the reserved `+2510…` placeholder use this route to attach a real number |
+| `POST` | `/api/v1/auth/phone/change/confirm` | Auth | Check the code against the new number, re-check that no other account claimed it meanwhile, move `User.phone` and stamp `phoneVerifiedAt`. Returns `{verified, phone}`. Until this succeeds the number is **not** verified, and the payout gate (`PHONE_NOT_VERIFIED`) stays shut |
+| `GET` | `/api/v1/auth/verification/channels` | Public | Capability discovery: which verification channels can actually deliver on this host (`email.available`, `phone.available`). The booleans are derived from the **configuration** — the mail transport, whatever SMS provider is configured (SMSEthiopia, textbee, SMS Gate or httpSMS; `phone.label` names it), the Telegram bot — and never from the environment name, so a host with no mail transport reports `email.available:false` instead of advertising a channel that answers `503` |
 | `POST` | `/api/v1/auth/login` | Public | Return access/refresh JWTs and user. The identifier may be an **address or a number**: `identifier`, `email` and `phone` are all accepted, and a number is normalised to `+251…` first, so `0911223344`, `251911223344` and `+251911223344` reach the same account. Rate-limited per IP to 10 **failed** attempts per 15 minutes (`429 TOO_MANY_LOGIN_ATTEMPTS`); a successful sign-in does not spend the budget. A missing account and a wrong password do the **same Argon2 work**, so latency does not reveal whether an address is registered |
 | `POST` | `/api/v1/auth/reauth` | Bearer JWT (`requireAuth`) | Verify current password (`{ password }`) for a signed-in user and mint fresh access/refresh tokens (`authMethods: ["pwd"]`) without clearing active session state or form input (`401 INVALID_CREDENTIALS`, `403 STEP_UP_REQUIRED` when no password is set). Shares the login limiter, so only failed attempts count toward the 10-per-15-minute per-IP budget. |
 | `POST` | `/api/v1/auth/refresh` | Public (valid refresh token) | Exchange a valid refresh token for a new access+refresh pair. Suspended accounts are refused here too â€” a suspension takes effect at the next silent refresh. |
@@ -120,6 +122,7 @@ Staff means `COMPLIANCE_OFFICER` or `ADMIN`.
 | `GET` | `/api/v1/jobs/mine` | Authenticated | List jobs posted by the current user |
 | `GET` | `/api/v1/jobs/:jobId` | Authenticated | Get job details |
 | `POST` | `/api/v1/jobs` | Client/Both, Tier 1 verified | Create a job |
+| `PATCH` | `/api/v1/jobs/:jobId` | Posting client, while `OPEN` | Edit an open brief (any subset of title, category, description, budgets, deadline, suggested milestones) |
 | `POST` | `/api/v1/jobs/:jobId/cancel` | Posting client | Cancel an open job |
 | `GET` | `/api/v1/jobs/proposals/mine` | Authenticated | List current freelancer's proposals (each carries its `attachments` metadata) |
 | `POST` | `/api/v1/jobs/:jobId/proposals` | Freelancer/Both, Tier 1 verified | Submit one proposal for a job |
@@ -182,6 +185,18 @@ Create job body:
 }
 ```
 
+`proposedMilestones` is the client's suggested breakdown, not a single
+mandatory delivery. It may contain any number of rows; every row needs a
+`title`, an `amount`, and a `dueDate` on or before `deadline`. The rows must
+add up to an amount **inside** `[budgetMin, budgetMax]` — the same rule is
+enforced again in the service so legacy rows cannot be edited into an
+inconsistent plan. `PATCH /api/v1/jobs/:jobId` accepts any subset of the create
+body. It is owner-only and `OPEN`-only: once a proposal is accepted the brief is
+part of a signed contract, so a later change must use a change order rather
+than silently rewriting the agreed scope. An edit reindexes the brief,
+broadcasts `jobs:updated` on the `jobs` socket channel, and notifies freelancers
+with a `SUBMITTED`/`SHORTLISTED` proposal.
+
 Submit proposal body:
 
 ```json
@@ -204,6 +219,12 @@ Submit proposal body:
 have been uploaded **by this freelancer for this job** — a path that belongs to anybody
 else is refused with `400 VALIDATION_ERROR`, so a client cannot attach another person's
 CV to its own proposal.
+
+`milestoneBreakdown` is the freelancer's own plan. It may differ from the
+client's suggestion, but it must contain at least one row and its amounts must
+add up to `quotedAmount.amountMinor` exactly (`400 VALIDATION_ERROR` otherwise).
+That accepted breakdown is what the contract and its escrow milestones are
+created from.
 
 Accepting a proposal rejects competing proposals, moves the job to `IN_PROGRESS`, generates the contract/PDF, and is protected against concurrent winners. Accepting the
 same proposal twice is **not** an error: the second call returns the contract that
@@ -850,6 +871,7 @@ database error during the check fails closed.
 - `chat:new_message`: Pushed to recipient's private user channel `user:<userId>` for live unread counter badges.
 - `profile:updated`: `{ userId, displayName, fullName, avatarUrl, role }` fanned out to members who share a conversation with the editor, so an avatar or name change appears in an open chat without a reload.
 - `jobs:new`: `{ job }` on the public `jobs` channel when a brief is published. The payload includes `clientId` so a worker can suppress their own-brief chime.
+- `jobs:updated`: `{ job }` on the public `jobs` channel when the posting client edits an `OPEN` brief, so open boards and bid screens refresh without a reload.
 
 ## Administration & Support Routing (`/api/v1/admin` & `/api/v1/chat/admin`)
 
@@ -915,7 +937,9 @@ The following routes are in `auth.routes.ts` and all mount under `/api/v1/auth`:
 | `POST` | `/api/v1/auth/email/verify` | Public | Check a 6-digit email OTP. `400 INVALID_CODE` for both "no such code" and "wrong code", `410 CODE_EXPIRED`, `429 TOO_MANY_ATTEMPTS` |
 | `POST` | `/api/v1/auth/phone/code` | Public (optional Auth) | Issue a 6-digit SMS OTP (`optionalAuth` associates signed-in users). Same shape as the email route; used for the payout number and for withdrawal approval. **The code itself is never in the response** outside a developer machine or the test suite; on a reachable host the response carries only `sent`, `expiresAt`, `retryAfterSec` and the `channel` it was delivered through |
 | `POST` | `/api/v1/auth/phone/verify` | Public (optional Auth) | Check a 6-digit SMS OTP; when called with a valid session whose `phone` matches, stamps `phoneVerifiedAt` |
-| `GET` | `/api/v1/auth/verification/channels` | Public | Capability discovery: which verification channels can actually deliver on this host (`email.available`, `phone.available`). The booleans are derived from the **configuration** — the mail transport, the SMS key, the Telegram bot — and never from the environment name, so a host with no mail transport reports `email.available:false` instead of advertising a channel that answers `503` |
+| `POST` | `/api/v1/auth/phone/change/start` | Auth | Start a phone-number change for the signed-in account: validates a real Ethiopian mobile (`+251[79]XXXXXXXX`), refuses a number another account already holds (`409 PHONE_IN_USE`), sends the code to the **new** number and returns `{sent, expiresAt, retryAfterSec, channel}`. Federated sign-ups whose `phone` is still the reserved `+2510…` placeholder use this route to attach a real number |
+| `POST` | `/api/v1/auth/phone/change/confirm` | Auth | Check the code against the new number, re-check that no other account claimed it meanwhile, move `User.phone` and stamp `phoneVerifiedAt`. Returns `{verified, phone}`. Until this succeeds the number is **not** verified, and the payout gate (`PHONE_NOT_VERIFIED`) stays shut |
+| `GET` | `/api/v1/auth/verification/channels` | Public | Capability discovery: which verification channels can actually deliver on this host (`email.available`, `phone.available`). The booleans are derived from the **configuration** — the mail transport, whatever SMS provider is configured (SMSEthiopia, textbee, SMS Gate or httpSMS; `phone.label` names it), the Telegram bot — and never from the environment name, so a host with no mail transport reports `email.available:false` instead of advertising a channel that answers `503` |
 | `POST` | `/api/v1/auth/login` | Public | Return access/refresh JWTs and user. The identifier may be an **address or a number**: `identifier`, `email` and `phone` are all accepted, and a number is normalised to `+251…` first, so `0911223344`, `251911223344` and `+251911223344` reach the same account. Rate-limited per IP to 10 **failed** attempts per 15 minutes (`429 TOO_MANY_LOGIN_ATTEMPTS`); a successful sign-in does not spend the budget. A missing account and a wrong password do the **same Argon2 work**, so latency does not reveal whether an address is registered |
 | `POST` | `/api/v1/auth/refresh` | Public (valid refresh token) | Exchange refresh token for new access+refresh pair. Suspended accounts refused. |
 | `POST` | `/api/v1/auth/reauth` | Authenticated | Re-verify current account password (`{ password }`) to mint fresh `auth_time`/`amr` tokens for `requireFreshAuth` routes without clearing session state (`401 INVALID_CREDENTIALS`, `403 STEP_UP_REQUIRED` for passwordless accounts). Shares the login limiter: only failed attempts count toward the 10-per-15-minute per-IP budget |

@@ -110,6 +110,7 @@ const TITLES: Record<string, string> = {
   "new-message": "New message on Yekis",
   "job-posted": "New job on Yekis",
   "job-alert": "A job matches your skills",
+  "job-updated": "A brief you bid on was updated",
   "proposal-received": "New proposal received",
   "proposal-accepted": "Your proposal was accepted",
   "proposal-rejected": "Proposal update",

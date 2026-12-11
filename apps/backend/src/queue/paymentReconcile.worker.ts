@@ -25,7 +25,7 @@ import { env } from "../config/env.js";
  * Currently only Telebirr implements queryPaymentStatus. CBE is
  * skipped until its client adds the method (interface marks it optional).
  *
- * ⚠️ Blocked on sandbox access: the queryOrder endpoint's exact response
+ * Blocked on sandbox access: the queryOrder endpoint's exact response
  * shape must be confirmed against real Telebirr docs/sandbox before
  * production. The status vocabulary here mirrors webhooks.routes.ts's
  * mapTelebirrStatus — keep both in sync when confirming field names.

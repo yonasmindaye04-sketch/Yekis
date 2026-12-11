@@ -30,9 +30,9 @@ A client can browse and pay. After that, nothing can happen.
 | Raise a dispute | yes | **no** | **no** |
 | Submit dispute evidence | yes | **no** | **no** |
 | Staff resolves gig dispute | yes | **no** | **no** |
-| Moderation before publishing | ✅ Phase 0 | — | **no** |
+| Moderation before publishing | Phase 0 | — | **no** |
 | Double-entry ledger for gig escrow | **no** | — | — |
-| Automated tests | ✅ Phase 0 (26) | — | — |
+| Automated tests | Phase 0 (26) | — | — |
 
 Three of fifteen operations are reachable from a browser.
 
@@ -143,7 +143,7 @@ Each phase is independently shippable. Phases 1 and 2 are the ones that make gig
 ### Dependencies
 
 ```
-Phase 0  ✅ done, no prerequisites
+Phase 0   done, no prerequisites
 Phase 1  lifecycle UI      ── needs nothing
 Phase 2  ledger            ── independent of 1; do NOT let real money flow without it
 Phase 4  tests             ── start alongside 1; gates the merge, not the demo
@@ -169,7 +169,7 @@ Gigs are functional when all of the following hold:
 
 Items 1–5 are Phase 1 + 2. Item 6 is Phase 4.
 
-### Phase 0 — Hotfix: close the disclosure holes (½ day) — ✅ COMPLETE
+### Phase 0 — Hotfix: close the disclosure holes (½ day) —  COMPLETE
 
 See §1a for what shipped. *Ship condition met:* `?status=DRAFT` cannot widen the result set; a
 DRAFT gig id 404s for anonymous callers and strangers while remaining visible to its owner.
@@ -279,7 +279,7 @@ Per the validation checklist in `GIG_MODEL_PLAN.md` §9, all of these must land 
 ## 5. Suggested sequencing
 
 ```
-Phase 0  hotfix          ── ✅ shipped
+Phase 0  hotfix          ──  shipped
 Phase 1  lifecycle UI    ── the actual "make it functional" work
 Phase 2  ledger          ── do this before real money flows in Phase 1 reaches production
 Phase 4  tests           ── start writing alongside Phase 1; it gates the merge, not the demo

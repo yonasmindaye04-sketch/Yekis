@@ -43,6 +43,7 @@ import { ChatWorkspace } from "./ChatWorkspace";
 import { OpsConsole } from "./pages/ops/OpsConsole";
 import { BrowserWallet } from "./BrowserWallet";
 import { clearFundReturnContext } from "./utils/fundReturnContext";
+import { formatEtbMajor } from "./pages/ops/components/ui";
 import { BrowserVerification } from "./BrowserVerification";
 import { NotificationCenter } from "./NotificationCenter";
 import { OnboardingVerification } from "./OnboardingVerification";
@@ -78,6 +79,8 @@ import {
   X,
   Menu,
   Camera,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import { ProfilePage } from "./ProfilePage";
 import { ProfileEditPage } from "./ProfileEditPage";
@@ -262,6 +265,19 @@ export const categoryLabels: Record<string, string> = {
 };
 
 export const categories = Object.keys(categoryLabels);
+
+/** One editable row of the brief's suggested milestone plan. */
+type JobMilestoneDraft = {
+  title: string;
+  amountEtb: string;
+  dueDate: string;
+};
+
+const emptyMilestoneDraft = (): JobMilestoneDraft => ({
+  title: "",
+  amountEtb: "",
+  dueDate: "",
+});
 
 /**
  * How long the "Finish your profile" reminder waits before it says anything.
@@ -862,6 +878,12 @@ function FullPlatformAppInner() {
   const [jobBudgetMin, setJobBudgetMin] = useState("");
   const [jobBudgetMax, setJobBudgetMax] = useState("");
   const [jobDeadline, setJobDeadline] = useState("");
+  const [jobMilestones, setJobMilestones] = useState<JobMilestoneDraft[]>([
+    emptyMilestoneDraft(),
+  ]);
+  const [editingJobId, setEditingJobId] = useState<string | null>(null);
+  const [jobSuccess, setJobSuccess] = useState("");
+  const jobFormRef = useRef<HTMLFormElement | null>(null);
   /* Overview interactivity state */
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -1578,9 +1600,69 @@ const loadWorkspace = async () => {
     hashNavigate("/", { replace: true });
   };
 
+  const resetJobForm = () => {
+    setEditingJobId(null);
+    setJobTitle("");
+    setJobDescription("");
+    setJobBudgetMin("");
+    setJobBudgetMax("");
+    setJobDeadline("");
+    setJobMilestones([emptyMilestoneDraft()]);
+    setJobError("");
+    setJobErrorNextAction(null);
+  };
+
+  /**
+   * Loads an OPEN brief back into the posting form.
+   *
+   * Only OPEN briefs are editable: accepting a proposal moves the job to
+   * IN_PROGRESS and turns its scope into a signed contract, so the server
+   * rejects edits after that point. The button that calls this is hidden for
+   * those briefs too.
+   */
+  const startEditingJob = (job: Job) => {
+    setEditingJobId(job.id);
+    setJobTitle(job.title);
+    setJobCategory(job.category);
+    setJobDescription(job.description);
+    setJobBudgetMin(String(job.budgetMinMinor / 100));
+    setJobBudgetMax(String(job.budgetMaxMinor / 100));
+    setJobDeadline(job.deadline.slice(0, 10));
+    const stored = job.proposedMilestones ?? [];
+    setJobMilestones(
+      stored.length > 0
+        ? stored.map((milestone) => ({
+            title: milestone.title ?? "",
+            amountEtb: String(
+              (milestone.amount?.amountMinor ??
+                (milestone as unknown as { amountMinor?: number })
+                  .amountMinor ??
+                0) / 100,
+            ),
+            dueDate: String(milestone.dueDate ?? "").slice(0, 10),
+          }))
+        : [
+            {
+              title: copy.initialDeliveryMilestone,
+              amountEtb: String(job.budgetMaxMinor / 100),
+              dueDate: job.deadline.slice(0, 10),
+            },
+          ],
+    );
+    setJobSuccess("");
+    setJobError("");
+    setJobErrorNextAction(null);
+    setView("jobs");
+    setJobsTab("jobs");
+    window.requestAnimationFrame(() => {
+      jobFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
   const submitJob = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
+    setJobSuccess("");
     setIsLoading(true);
     try {
       const min = Math.round(Number(jobBudgetMin) * 100);
@@ -1597,31 +1679,56 @@ const loadWorkspace = async () => {
       )
         throw new Error(copy.jobErrBudgetRange);
       if (!jobDeadline) throw new Error(copy.jobErrChooseDeadline);
-      await api.createJob({
-        title: jobTitle,
-        category: jobCategory,
-        description: jobDescription,
-        budgetMin: { amountMinor: min, currency: "ETB" },
-        budgetMax: { amountMinor: max, currency: "ETB" },
-        proposedMilestones: [
-          {
-            title: copy.initialDeliveryMilestone,
-            amount: { amountMinor: max, currency: "ETB" },
-            dueDate: jobDeadline,
-          },
-        ],
-        deadline: jobDeadline,
+
+      const plannedMilestones = jobMilestones.map((milestone) => {
+        const amountMinor = Math.round(Number(milestone.amountEtb) * 100);
+        if (
+          milestone.title.trim().length < 3 ||
+          !Number.isFinite(amountMinor) ||
+          amountMinor <= 0 ||
+          !milestone.dueDate
+        ) {
+          throw new Error(copy.milestoneIncompleteError);
+        }
+        if (milestone.dueDate > jobDeadline) {
+          throw new Error(copy.milestoneDueAfterDeadline);
+        }
+        return {
+          title: milestone.title.trim(),
+          amount: { amountMinor, currency: "ETB" as const },
+          dueDate: milestone.dueDate,
+        };
       });
-      await loadWorkspace();
-      events.jobPosted();
-      setJobTitle("");
-      setJobDescription("");
-      setJobBudgetMin("");
-      setJobBudgetMax("");
-      setJobDeadline("");
-      setJobError("");
-      setJobErrorNextAction(null);
-      setView("jobs");
+      const planMinor = plannedMilestones.reduce(
+        (sum, milestone) => sum + milestone.amount.amountMinor,
+        0,
+      );
+      if (planMinor < min || planMinor > max) {
+        throw new Error(copy.milestonePlanOutOfRange);
+      }
+
+      const payload = {
+        title: jobTitle.trim(),
+        category: jobCategory,
+        description: jobDescription.trim(),
+        budgetMin: { amountMinor: min, currency: "ETB" as const },
+        budgetMax: { amountMinor: max, currency: "ETB" as const },
+        proposedMilestones: plannedMilestones,
+        deadline: jobDeadline,
+      };
+
+      if (editingJobId) {
+        await api.updateJob(editingJobId, payload);
+        await loadWorkspace();
+        resetJobForm();
+        setJobSuccess(copy.briefUpdated);
+      } else {
+        await api.createJob(payload);
+        await loadWorkspace();
+        events.jobPosted();
+        resetJobForm();
+        setView("jobs");
+      }
     } catch (err) {
       const withAction = err as Error & { nextAction?: { type: string; path: string } };
       setJobError(
@@ -1634,6 +1741,30 @@ const loadWorkspace = async () => {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const updateMilestoneDraft = (
+    index: number,
+    patch: Partial<JobMilestoneDraft>,
+  ) => {
+    setJobMilestones((current) =>
+      current.map((milestone, i) =>
+        i === index ? { ...milestone, ...patch } : milestone,
+      ),
+    );
+  };
+
+  const removeMilestoneDraft = (index: number) => {
+    setJobMilestones((current) =>
+      current.length <= 1 ? current : current.filter((_, i) => i !== index),
+    );
+  };
+
+  const addMilestoneDraft = () => {
+    setJobMilestones((current) => [
+      ...current,
+      { ...emptyMilestoneDraft(), dueDate: jobDeadline },
+    ]);
   };
 
   const basePlatformRole = (user?.role as PlatformRole) || "CLIENT";
@@ -1756,10 +1887,16 @@ const loadWorkspace = async () => {
   // post, instead of waiting for the 60s workspace poll. The chime is for
   // people who can actually propose; a client does not get notified about
   // their own brief.
+  //
+  // An edit arrives on the same channel. It is merged into the existing rows
+  // in place — the payload omits fields the job did not change, so a spread
+  // keeps the local copy intact while the board, the edit form and any open
+  // proposal form read the new scope. The bidder's bell is a separate record
+  // (see notificationTargets.ts); this only keeps the lists from going stale.
   useEffect(() => {
     if (!user) return;
     realtimeSocket.subscribe("jobs");
-    const off = realtimeSocket.on<{ job?: Job }>("jobs:new", (payload) => {
+    const offNew = realtimeSocket.on<{ job?: Job }>("jobs:new", (payload) => {
       const job = payload?.job;
       if (!job?.id) return;
       setJobs((prev) =>
@@ -1769,9 +1906,23 @@ const loadWorkspace = async () => {
         playSound("notification");
       }
     });
+    const offUpdated = realtimeSocket.on<{ job?: Job }>(
+      "jobs:updated",
+      (payload) => {
+        const job = payload?.job;
+        if (!job?.id) return;
+        const merge = (prev: Job[]) =>
+          prev.map((existing) =>
+            existing.id === job.id ? { ...existing, ...job } : existing,
+          );
+        setJobs(merge);
+        setMyJobs(merge);
+      },
+    );
     void syncPushSubscription();
     return () => {
-      off();
+      offNew();
+      offUpdated();
       realtimeSocket.unsubscribe("jobs");
     };
   }, [canWork, user]);
@@ -3575,20 +3726,28 @@ const loadWorkspace = async () => {
                     className="sh-card job-form"
                     onSubmit={submitJob}
                     data-tour="jobs-publish-form"
+                    ref={jobFormRef}
+                    aria-labelledby="job-form-title"
                   >
                     <div className="sh-card-header">
                       <div>
                         <div className="yk-help-heading-row">
-                          <h3 className="sh-card-title">{copy.publishBriefTitle}</h3>
+                          <h3 className="sh-card-title" id="job-form-title">
+                            {editingJobId
+                              ? copy.editBriefTitle
+                              : copy.publishBriefTitle}
+                          </h3>
                           <ContextualHelpTrigger helpId="jobs-brief-publishing" />
                         </div>
                         <p className="sh-card-desc">
-                          {copy.publishBriefDesc}
+                          {editingJobId
+                            ? copy.editBriefDesc
+                            : copy.publishBriefDesc}
                         </p>
                       </div>
                       <span className="sh-kbd">{copy.escrowProtectedBadge}</span>
                     </div>
-                    {user.kyc?.status !== "VERIFIED" && (
+                    {!editingJobId && user.kyc?.status !== "VERIFIED" && (
                       <div className="sh-pending-banner" role="alert" style={{ marginBottom: 14 }}>
                         <ShieldCheck size={16} />
                         <span style={{ flex: 1 }}>
@@ -3671,6 +3830,103 @@ const loadWorkspace = async () => {
                         />
                       </label>
                     </div>
+
+                    <fieldset className="form-wide milestone-plan">
+                      <legend>{copy.milestonePlanLabel}</legend>
+                      <p className="sh-cell-meta">{copy.milestonePlanDesc}</p>
+                      <div className="milestone-plan-rows">
+                        {jobMilestones.map((milestone, index) => (
+                          <div className="milestone-plan-row" key={index}>
+                            <label>
+                              {copy.milestoneTitleLabel}
+                              <input
+                                value={milestone.title}
+                                onChange={(event) =>
+                                  updateMilestoneDraft(index, {
+                                    title: event.target.value,
+                                  })
+                                }
+                                placeholder={copy.initialDeliveryMilestone}
+                                minLength={3}
+                                required
+                              />
+                            </label>
+                            <label>
+                              {copy.milestoneAmountLabel}
+                              <input
+                                type="number"
+                                min="1"
+                                value={milestone.amountEtb}
+                                onChange={(event) =>
+                                  updateMilestoneDraft(index, {
+                                    amountEtb: event.target.value,
+                                  })
+                                }
+                                required
+                              />
+                            </label>
+                            <label>
+                              {copy.milestoneDueDateLabel}
+                              <input
+                                type="date"
+                                value={milestone.dueDate}
+                                max={jobDeadline || undefined}
+                                onChange={(event) =>
+                                  updateMilestoneDraft(index, {
+                                    dueDate: event.target.value,
+                                  })
+                                }
+                                required
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              className="sh-icon-only-btn milestone-remove"
+                              aria-label={copy.removeMilestoneAria(index + 1)}
+                              disabled={jobMilestones.length <= 1}
+                              onClick={() => removeMilestoneDraft(index)}
+                            >
+                              <Trash2 size={15} aria-hidden="true" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="milestone-plan-actions">
+                        <button
+                          type="button"
+                          className="sh-btn sh-btn-secondary"
+                          onClick={addMilestoneDraft}
+                        >
+                          <Plus size={14} aria-hidden="true" />{" "}
+                          {copy.addMilestoneBtn}
+                        </button>
+                        <span className="sh-cell-meta sh-mono">
+                          {copy.milestonePlanSum(
+                            formatEtbMajor(
+                              jobMilestones.reduce(
+                                (sum, milestone) =>
+                                  sum +
+                                  (Number.isFinite(Number(milestone.amountEtb))
+                                    ? Number(milestone.amountEtb)
+                                    : 0),
+                                0,
+                              ),
+                            ),
+                            formatEtbMajor(
+                              Number.isFinite(Number(jobBudgetMax))
+                                ? Number(jobBudgetMax)
+                                : 0,
+                            ),
+                          )}
+                        </span>
+                      </div>
+                    </fieldset>
+
+                    {jobSuccess && (
+                      <div className="form-success" role="status">
+                        {jobSuccess}
+                      </div>
+                    )}
                     {jobError && (
                       <div className="form-error" style={{ marginTop: 8 }}>
                         {jobError}
@@ -3686,14 +3942,32 @@ const loadWorkspace = async () => {
                         )}
                       </div>
                     )}
-                    <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <div className="job-form-actions">
+                      {editingJobId && (
+                        <button
+                          type="button"
+                          className="sh-btn sh-btn-secondary"
+                          disabled={isLoading}
+                          onClick={() => {
+                            resetJobForm();
+                            setJobSuccess("");
+                          }}
+                        >
+                          {copy.cancelEditBtn}
+                        </button>
+                      )}
                       <button
                         className="sh-btn sh-btn-primary"
-                        disabled={isLoading || user.kyc?.status !== "VERIFIED"}
+                        disabled={
+                          isLoading ||
+                          (!editingJobId && user.kyc?.status !== "VERIFIED")
+                        }
                       >
-                        {user.kyc?.status === "VERIFIED"
-                          ? copy.publishBriefBtn
-                          : copy.publishLockedBtn}
+                        {editingJobId
+                          ? copy.saveBriefBtn
+                          : user.kyc?.status === "VERIFIED"
+                            ? copy.publishBriefBtn
+                            : copy.publishLockedBtn}
                       </button>
                     </div>
                   </form>
@@ -3712,6 +3986,7 @@ const loadWorkspace = async () => {
                     setFocusContractId(contractId || null);
                     navigateToView("contracts");
                   }}
+                  onEditJob={startEditingJob}
                 />
               </div>
             ) : (
@@ -3734,6 +4009,7 @@ const loadWorkspace = async () => {
                     setFocusContractId(contractId || null);
                     navigateToView("contracts");
                   }}
+                  onEditJob={startEditingJob}
                 />
               </div>
             )}

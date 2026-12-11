@@ -74,7 +74,7 @@ Confirm the following groups are configured in `apps/backend/.env`:
 - Object storage: endpoint, bucket, access key, secret key
 - Provider credentials: Telebirr/CBE (CBE_WEBHOOK_SECRET) and webhook secret
 - Transactional mail: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE`, `EMAIL_FROM`
-- SMS: `SMS_ETHIOPIA_API_KEY`
+- SMS: `SMS_ETHIOPIA_API_KEY` (paid aggregator), or a free Android-phone gateway — `TEXTBEE_API_KEY` + `TEXTBEE_GATEWAY_ID`, `SMSGATE_USERNAME` + `SMSGATE_PASSWORD`, or `HTTPSMS_API_KEY` + `HTTPSMS_FROM`. The first configured one wins; `SMS_PROVIDER` forces one. Without any of them the phone code goes out over Telegram, or nowhere on a host with no bot.
 - Policy values: minimum age, withholding threshold/rates, auto-release days
 - Observability: `SENTRY_DSN`
 

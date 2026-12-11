@@ -573,7 +573,7 @@ function renderDocumentSheet(d: ViewerDoc, directUrl?: string | null) {
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 9.5, fontWeight: 800, color: "#0b7a4b" }}>
-                ✓ DIGITALLY SIGNED BY FREELANCER
+                DIGITALLY SIGNED BY FREELANCER
               </div>
               <div style={{ fontSize: 11, fontWeight: 700, color: "#0f172a", marginTop: 2 }}>
                 {d.freelancerName ?? "Freelancer Signatory"}

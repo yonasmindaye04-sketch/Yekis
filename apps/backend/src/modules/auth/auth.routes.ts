@@ -46,7 +46,7 @@ import {
   TelegramAccountConflictError,
 } from "./telegram.service.js";
 import type { AuthMethod } from "./auth-methods.js";
-import { AccountLinkRequiredError } from "./identity.js";
+import { AccountLinkRequiredError, isPlaceholderPhone } from "./identity.js";
 import {
   isDeliverableEmailShape,
   isReservedEmailAddress,
@@ -916,6 +916,7 @@ authRouter.get("/identities", requireAuth, async (req: AuthedRequest, res) => {
       appleId: true,
       facebookId: true,
       telegramUserId: true,
+      phone: true,
       phoneVerifiedAt: true,
     },
   });
@@ -937,6 +938,13 @@ authRouter.get("/identities", requireAuth, async (req: AuthedRequest, res) => {
     apple: user.appleId !== null,
     facebook: user.facebookId !== null,
     telegram: user.telegramUserId !== null,
+    // The number itself, because the settings screen has to SHOW the payout
+    // destination. `User.phone` is non-null, so an account that never typed a
+    // number holds a reserved `+2510…` placeholder instead — `phoneUsable`
+    // distinguishes the two, and without it the screen printed a number nobody
+    // entered next to the word "Verified".
+    phone: user.phone,
+    phoneUsable: !isPlaceholderPhone(user.phone),
     phoneVerified: user.phoneVerifiedAt !== null,
   });
 });

@@ -2,6 +2,7 @@
 import { Router } from "express";
 import {
   CreateJobInput,
+  UpdateJobInput,
   JobSearchQuery,
   CreateProposalInput,
   ProposalDecisionInput,
@@ -14,6 +15,7 @@ import { uploadProposalAttachment } from "../../lib/objectStore.js";
 import multer from "multer";
 import {
   createJob,
+  updateJob,
   searchJobs,
   getFreelancerFeed,
   getJobById,
@@ -21,6 +23,7 @@ import {
   ForbiddenRoleError,
   JobNotFoundError,
   InvalidJobStateError,
+  JobValidationError,
 } from "./jobs.service.js";
 import {
   submitProposal,
@@ -74,6 +77,10 @@ function handleKnownErrors(
     err instanceof DuplicateProposalError
   ) {
     res.status(409).json({ error: "CONFLICT", message: err.message });
+    return true;
+  }
+  if (err instanceof JobValidationError) {
+    res.status(400).json({ error: "VALIDATION_ERROR", message: err.message });
     return true;
   }
   if (err instanceof InvalidProposalAttachmentError) {
@@ -177,6 +184,31 @@ jobsRouter.post(
     } catch (err) {
       if (handleKnownErrors(err, res)) return;
       logger.error({ err }, "Job cancellation failed");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
+jobsRouter.patch(
+  "/:jobId",
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    const parsed = UpdateJobInput.safeParse(req.body);
+    if (!parsed.success)
+      return res
+        .status(400)
+        .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+
+    try {
+      const job = await updateJob({
+        jobId: req.params.jobId as string,
+        requestingUserId: req.user!.id,
+        input: parsed.data,
+      });
+      return res.json(job);
+    } catch (err) {
+      if (handleKnownErrors(err, res)) return;
+      logger.error({ err }, "Job update failed");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
     }
   },

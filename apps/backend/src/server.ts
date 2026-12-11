@@ -98,7 +98,7 @@ const app = buildApp();
 // it to IPv4 only, and `http://localhost:4000` resolves to `::1` first on
 // several systems, so a local `fetch` would start failing with ECONNREFUSED.
 const server = app.listen(env.PORT, async () => {
-  logger.info(`🚀 API listening on port ${env.PORT} (${env.NODE_ENV})`);
+  logger.info(`API listening on port ${env.PORT} (${env.NODE_ENV})`);
 
   // Initialize Real-Time WebSocket Server
   try {
@@ -111,12 +111,12 @@ const server = app.listen(env.PORT, async () => {
   prisma
     .$connect()
     .then(() => {
-      logger.info("🐘 Database connected to PostgreSQL");
+      logger.info("Database connected to PostgreSQL");
     })
     .catch((err) => {
       logger.error(
         { err },
-        "❌ PostgreSQL is unreachable at localhost:5433! Make sure Docker is running ('docker compose up -d').",
+        "PostgreSQL is unreachable at localhost:5433! Make sure Docker is running ('docker compose up -d').",
       );
     });
 
@@ -177,7 +177,7 @@ const server = app.listen(env.PORT, async () => {
   startBotDetailed()
     .then((outcome) => {
       if (outcome.ok) {
-        logger.info("🤖 Telegram bot started");
+        logger.info("Telegram bot started");
         return;
       }
       if (outcome.reason === "unreachable") scheduleBotStartRetry();
@@ -214,7 +214,7 @@ function scheduleBotStartRetry(): void {
     try {
       const outcome = await startBotDetailed();
       if (outcome.ok) {
-        logger.info("🤖 Telegram bot started (background retry)");
+        logger.info("Telegram bot started (background retry)");
         return;
       }
       if (outcome.reason !== "unreachable") {

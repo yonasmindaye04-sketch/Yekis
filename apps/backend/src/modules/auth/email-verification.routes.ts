@@ -7,6 +7,7 @@ import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
 import { env, isDevCodeDisclosureAllowed } from "../../config/env.js";
+import { getSmsConfig } from "../notifications/sms.client.js";
 import {
   requestEmailCode,
   verifyEmailCode,
@@ -140,11 +141,14 @@ export function registerEmailVerificationRoutes(router: Router): void {
         // publicly reachable staging host claim a phone channel it could not
         // deliver to anyone without a linked Telegram chat.
         available:
-          Boolean(env.SMS_ETHIOPIA_API_KEY) ||
+          Boolean(getSmsConfig().provider) ||
           Boolean(env.TELEGRAM_BOT_TOKEN) ||
           isDevCodeDisclosureAllowed(),
-        label: env.SMS_ETHIOPIA_API_KEY
-          ? "SMS"
+        // Name the provider that would actually carry the SMS rather than a
+        // fixed "SMS", so an operator can tell from one request which gateway
+        // the host is using (SMSEthiopia, textbee, SMSGate, httpSMS).
+        label: getSmsConfig().provider
+          ? `SMS via ${getSmsConfig().label}`
           : env.TELEGRAM_BOT_TOKEN
             ? "Telegram"
             : "Phone",

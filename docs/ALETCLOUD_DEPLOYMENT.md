@@ -275,7 +275,11 @@ build to run again — which is what a redeploy does.
 | `BREVO_API_KEY` | *optional* | The Brevo HTTPS API transport. The API key is the only credential; the sender address is configured through `EMAIL_FROM` and must be a **verified sender** in the Brevo account |
 | `EMAIL_TRANSPORT` | `auto` | Which transport carries the mail: `smtp`, `brevo`, or `auto` (SMTP when it is configured, otherwise the Brevo API). An explicit value never silently falls back to the other transport |
 | `EMAIL_FROM` | `Yekis Notifications <notifications@yekis.com>` | The sender of every platform mail |
-| `SMS_ETHIOPIA_API_KEY` | *optional* | The SMS provider. With it unset, the phone OTP channel reports itself as unavailable and the onboarding falls back to email |
+| `SMS_PROVIDER` | *optional* | Forces one SMS provider: `smsethiopia`, `textbee`, `smsgate` or `httpsms`. Unset, the first configured one wins in that order |
+| `SMS_ETHIOPIA_API_KEY` | *optional* | SMSEthiopia, the paid national aggregator (`KEY` header against `https://smsethiopia.com/api/sms/send`) |
+| `TEXTBEE_API_KEY` + `TEXTBEE_GATEWAY_ID` | *optional* | textbee's free plan; `TEXTBEE_BASE_URL` points at a self-hosted instance instead of `https://api.textbee.dev` |
+| `SMSGATE_USERNAME` + `SMSGATE_PASSWORD` | *optional* | SMS Gate API token as Basic auth; `SMSGATE_BASE_URL` for a private server instead of `https://api.sms-gate.app/3rdparty/v1` |
+| `HTTPSMS_API_KEY` + `HTTPSMS_FROM` | *optional* | httpSMS; `HTTPSMS_FROM` is the sending phone's own number in E.164 form |
 
 **The onboarding OTP on a testing deployment.** The signup flow proves control
 of the signup address with a 6-digit code before the account is created. With
@@ -309,7 +313,22 @@ key as both `SMTP_USER` and `SMTP_PASS`.
 
 `GET /api/v1/auth/verification/channels` reports what the running host can
 actually deliver. Check it after deploying: if `email.available` is `false`
-the signup step will not be able to send a code.
+the signup step will not be able to send a code. The `phone.label` in the same
+reply names the gateway that would carry an SMS (`SMS via textbee`, `SMS via
+SMSEthiopia`, …) or falls back to `Telegram`/`Phone`, so one request tells you
+whether a real SMS provider is wired.
+
+**SMS has no free hosted vendor with an account you can create in a minute, but
+it does have free gateways.** SMSEthiopia is a paid aggregator and this
+deployment has no key, which left the phone channel deliverable only through a
+linked Telegram chat — and that is exactly the case where a member cannot prove
+the number their withdrawals would need. Any of textbee, SMS Gate or httpSMS
+sends through an ordinary Android phone's SIM with no per-message fee: install
+the vendor app on a spare phone, sign in, point the gateway at this host with
+the variables above, and phone verification works. A phone that is off is
+simply a provider that fails; `sendSms()` reports that as
+`not_configured`/`network_error`, the route falls through to Telegram, and the
+code is never claimed as delivered.
 
 **Leave the Telebirr, CBE and Fayda credentials blank.** With no Telebirr
 credentials the payment client falls back to its deterministic mock mode, so
@@ -463,8 +482,8 @@ Then, in the console's **runtime log**, confirm these lines appear:
 [yekis] applying Prisma migrations
 [yekis] migrations applied
 [yekis] starting the API on port 8080
-🚀 API listening on port 8080 (staging)
-🐘 Database connected to PostgreSQL
+ API listening on port 8080 (staging)
+ Database connected to PostgreSQL
 ```
 
 Finally, open the platform in a browser, sign in, and **upload a KYC
@@ -868,8 +887,8 @@ image regenerates in a clean layer, so no gate depended on that rename.
 - The runtime log shows **54** migrations with
   `Applying migration '20261208100000_add_chat_email_reminders'` and
   `All migrations have been successfully applied.`, then
-  `🚀 API listening on port 8080 (staging)`, the database, the object-store
-  bucket and `🤖 Telegram bot started`, with no `level` 50 or 60 entries.
+  `API listening on port 8080 (staging)`, the database, the object-store
+  bucket and `Telegram bot started`, with no `level` 50 or 60 entries.
 
 **Not verified here:** a reminder email actually leaving, and the sidebar
 walked in a browser. The first needs an unanswered conversation, a 30-minute
@@ -924,8 +943,8 @@ stays `lexical`, so the deployment needs no embedding index.
 - The runtime log shows **53** migrations with
   `Applying migration '20261207120000_add_ai_assistant_feedback'`,
   `All migrations have been successfully applied.`, then
-  `🚀 API listening on port 8080 (staging)`, the database, the object-store
-  bucket and `🤖 Telegram bot started`, with no `level` 50 or 60 entries.
+  `API listening on port 8080 (staging)`, the database, the object-store
+  bucket and `Telegram bot started`, with no `level` 50 or 60 entries.
 
 **Not verified here:** an authenticated assistant answer. This workspace has
 no session against the deployed database, so the panel has not been walked end
@@ -1070,8 +1089,8 @@ matters):
   rather than **404**, so the four push routes are deployed and guarded.
 - The runtime log shows the bundled Redis, **52** migrations found with both
   new ones applied, `All migrations have been successfully applied.`,
-  `🚀 API listening on port 8080 (staging)`, the database, the object-store
-  bucket and `🤖 Telegram bot started`, with no `level` 50 or 60 entries.
+  `API listening on port 8080 (staging)`, the database, the object-store
+  bucket and `Telegram bot started`, with no `level` 50 or 60 entries.
 - `/health` answers `200 {"status":"ok"}` after the restart.
 
 **Not verified here:** a signed-in browser registration and a live assistant
@@ -1126,8 +1145,8 @@ passes sequentially — a test-infrastructure race, not a code regression.
   be opened." and "Open contract".
 - The runtime log shows the bundled Redis, **50** migrations found and
   `All migrations have been successfully applied.`,
-  `🚀 API listening on port 8080 (staging)`, the database connected, the
-  object-store bucket ready and `🤖 Telegram bot started`, with **no** `level`
+  `API listening on port 8080 (staging)`, the database connected, the
+  object-store bucket ready and `Telegram bot started`, with **no** `level`
   50 or 60 entries.
 
 ### Telegram account linking, button ergonomics and broadcast email went live (2026-12-05)
@@ -1181,8 +1200,8 @@ deployment image.
   account is already linked to another Yekis account that has activity on it."
 - The runtime log shows the bundled Redis, **49** migrations found and
   `All migrations have been successfully applied.`,
-  `🚀 API listening on port 8080 (staging)`, the database connected, the
-  object-store bucket ready and `🤖 Telegram bot started`.
+  `API listening on port 8080 (staging)`, the database connected, the
+  object-store bucket ready and `Telegram bot started`.
 - `GET /api/v1/auth/verification/channels` answers `email.available: true`
   (the Brevo transport is configured) and `phone.available: true`; and
   `/api/v1/skills` returns rows from the managed PostgreSQL.
@@ -1328,7 +1347,7 @@ passed; unit suite **163/163** (26 files); `pnpm --filter frontend build`.
   `20261201120000_telegram_broadcasts` and
   `20261202120000_add_dispute_evidence_role_and_visibility` — followed by
   `API listening on port 8080 (staging)`, the database connected, the
-  object-store bucket ready and `🤖 Telegram bot started`, with no errors.
+  object-store bucket ready and `Telegram bot started`, with no errors.
 - The served CSS is `/assets/index-DwFNKCRA.css`, byte-identical to the local
   build. The JavaScript is `/assets/index-B6YmKoXU.js` (host build environment
   changes the hash) and it carries the strings this range introduced —
@@ -1380,7 +1399,7 @@ routes; unit suite **103/103** (12 files, including the new
 - The runtime log shows the bundled Redis, **42** migrations found with
   `No pending migrations to apply.`, `API listening on port 8080 (staging)`,
   the database connected, the object-store bucket ready
-  (`t1370-yekis-test-media`) and `🤖 Telegram bot started` — no errors.
+  (`t1370-yekis-test-media`) and `Telegram bot started` — no errors.
 - `POST /api/v1/jobs/:jobId/proposals` now returns the freelancer's
   `displayName`, `firstName`, `lastName`, `avatarUrl`, `ratingAverage`
   (normalised to `null` when `ratingCount` is 0), `ratingCount`,
@@ -1478,7 +1497,7 @@ The bot registered its own webhook on boot and the app confirms it:
 
 ```
 {"msg":"Bot webhook set","webhookUrl":"https://yekis.app.aletcloud.com/api/v1/telegram/webhook"}
-{"msg":"🤖 Telegram bot started"}
+{"msg":"Telegram bot started"}
 ```
 
 `getWebhookInfo` reports that URL with no delivery error, and the bot's

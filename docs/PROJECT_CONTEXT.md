@@ -538,7 +538,7 @@ Last updated: 2026-10-03
 > 4. Omnichannel Triggers: Wired `MarketingFooter.tsx` ("Contact Support") and the user Settings panel to trigger `openChatwootSupport()` with progressive email fallback.
 > 5. Self-Hosting Stack: Authored `docker-compose.chatwoot.yml` for running Chatwoot web, worker (Sidekiq), PostgreSQL, and Redis locally or on Ethiopian cloud servers.
 >
-> ⚠️ **Scope note:** items 3–5 above are accurate as written, but this pass delivered only the *widget*. There was no Chatwoot API client, webhook receiver, or shared state with the internal chat store, so nothing actually reached an agent inbox. The 2026-10-03 entry records the backend bridge that completes it, plus the widget and security defects found along the way.
+>  **Scope note:** items 3–5 above are accurate as written, but this pass delivered only the *widget*. There was no Chatwoot API client, webhook receiver, or shared state with the internal chat store, so nothing actually reached an agent inbox. The 2026-10-03 entry records the backend bridge that completes it, plus the widget and security defects found along the way.
 >
 > **Update 2026-09-08 (Admin Dashboard Accessibility, Authentication, and Support Chat Delivery):**
 > 1. Staff Sidebar Scroll Accessibility: Resolved the issue where lower menu options (Audit Logs, Admins & Permissions, Sign out) became inaccessible when accordion groups expand. Updated `.staff-sidebar` with strict viewport containment and `.staff-sidebar .sidebar-nav` with `flex: 1 1 0; min-height: 0; overflow-y: auto;` with slim custom scrollbars and a pinned bottom sign-out button.

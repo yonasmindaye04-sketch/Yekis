@@ -3,6 +3,7 @@ import {
   Check,
   KeyRound,
   Mail,
+  Phone,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -53,6 +54,10 @@ export interface AuthIdentities {
   apple: boolean;
   facebook: boolean;
   telegram: boolean;
+  /** The stored number. A social sign-up holds a reserved `+2510…` placeholder. */
+  phone: string;
+  /** False when `phone` is that placeholder: nobody typed this number. */
+  phoneUsable: boolean;
   phoneVerified: boolean;
 }
 
@@ -60,7 +65,7 @@ type ProviderFlow = "none" | "email_code" | "google_oauth" | "telegram_link";
 
 interface ProviderDef {
   /** Stable key for the flow renderers and for React keys. */
-  id: "password" | "email" | "google" | "telegram";
+  id: "password" | "email" | "phone" | "google" | "telegram";
   label: string;
   Icon: LucideIcon;
   flow: ProviderFlow;
@@ -96,10 +101,16 @@ function GoogleMark({ size = 18 }: { size?: number }) {
  * Adding a provider means adding one line here. The label is the provider's
  * own name (it is a brand, so it is never translated); everything else —
  * status, descriptions, buttons — comes from the settings copy.
+ *
+ * `phone` reuses the `email_code` flow: a one-time code to a stored address,
+ * except that the address is a phone number and the member may have to type
+ * the number first. It is a row of its own because it is the PAYOUT
+ * destination, not a sign-in method, and the two are read at different moments.
  */
 const LINKED_PROVIDERS: ProviderDef[] = [
   { id: "password", label: "Password", Icon: KeyRound, flow: "none" },
   { id: "email", label: "Email", Icon: Mail, flow: "email_code" },
+  { id: "phone", label: "", Icon: Phone, flow: "email_code" },
   { id: "google", label: "Google", Icon: ShieldCheck, flow: "google_oauth" },
   { id: "telegram", label: "Telegram", Icon: Send, flow: "telegram_link" },
 ];
@@ -150,6 +161,20 @@ export function LinkedAccountsCard({
   const [telegramSid, setTelegramSid] = useState<string | null>(null);
   const [telegramBotUrl, setTelegramBotUrl] = useState<string | null>(null);
 
+  // ---- Phone (the payout destination) ------------------------------------
+  const [phonePanelOpen, setPhonePanelOpen] = useState(false);
+  const [phoneDraft, setPhoneDraft] = useState("");
+  const [phoneCode, setPhoneCode] = useState("");
+  const [phoneCodeSentTo, setPhoneCodeSentTo] = useState<string | null>(null);
+  const [phoneChannel, setPhoneChannel] = useState<
+    "sms" | "telegram" | "dev" | null
+  >(null);
+  const [phoneDevCode, setPhoneDevCode] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [phoneBusy, setPhoneBusy] = useState(false);
+  const phoneCodeRef = useRef<HTMLInputElement>(null);
+  const phoneFormRef = useRef<HTMLFormElement>(null);
+
   // ---- Google ------------------------------------------------------------
   const googleLinkBtnRef = useRef<HTMLSpanElement>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
@@ -161,6 +186,10 @@ export function LinkedAccountsCard({
   useEffect(() => {
     if (emailPanelOpen) emailInputRef.current?.focus();
   }, [emailPanelOpen]);
+
+  useEffect(() => {
+    if (phoneCodeSentTo) phoneCodeRef.current?.focus();
+  }, [phoneCodeSentTo]);
 
   /**
    * Google's own button renders a signed credential. It is laid invisibly over
@@ -310,6 +339,128 @@ export function LinkedAccountsCard({
       setEmailBusy(false);
     }
   };
+
+  // ---- Phone: prove the payout number, then attach it ---------------------
+
+  const resetPhonePanel = useCallback(() => {
+    setPhonePanelOpen(false);
+    setPhoneDraft("");
+    setPhoneCode("");
+    setPhoneCodeSentTo(null);
+    setPhoneChannel(null);
+    setPhoneDevCode(null);
+    setPhoneError(null);
+  }, []);
+
+  /** Opens the panel, prefilled with a real stored number when there is one. */
+  const openPhonePanel = () => {
+    setPhoneDraft(identities?.phoneUsable ? identities.phone : "");
+    setPhoneCode("");
+    setPhoneCodeSentTo(null);
+    setPhoneChannel(null);
+    setPhoneDevCode(null);
+    setPhoneError(null);
+    setPhonePanelOpen(true);
+  };
+
+  /**
+   * Sends the code for the number in the field.
+   *
+   * Always the CHANGE endpoints, never `/auth/phone/code`: those prove a number
+   * but only stamp `phoneVerifiedAt` when it is already the account's own, so
+   * an account holding the reserved placeholder could never record a number it
+   * was never given. Same number or new number, this pair attaches it.
+   */
+  const sendPhoneCode = useCallback(async () => {
+    const phone = phoneDraft.trim();
+    if (!/^(\+251|0)?[79]\d{8}$/.test(phone.replace(/[\s-]/g, ""))) {
+      setPhoneError(s.phoneInvalid);
+      return;
+    }
+    setPhoneBusy(true);
+    setPhoneError(null);
+    try {
+      const challenge = await api.startPhoneChange(phone);
+      setPhoneCodeSentTo(phone);
+      setPhoneChannel(challenge.channel ?? "sms");
+      setPhoneDevCode(challenge.devCode ?? null);
+      setPhoneCode("");
+      phoneCodeRef.current?.focus();
+    } catch (err) {
+      const message = describeError(err);
+      setPhoneError(
+        message.includes("PHONE_IN_USE") || message === "PHONE_IN_USE"
+          ? s.phoneInUse
+          : message,
+      );
+    } finally {
+      setPhoneBusy(false);
+    }
+  }, [describeError, phoneDraft, s.phoneInvalid, s.phoneInUse]);
+
+  const handlePhoneSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!phoneCodeSentTo) {
+      await sendPhoneCode();
+      return;
+    }
+    const code = phoneCode.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setPhoneError(s.emailVerifyFailed);
+      return;
+    }
+    setPhoneBusy(true);
+    setPhoneError(null);
+    try {
+      await api.confirmPhoneChange(phoneCodeSentTo, code);
+      resetPhonePanel();
+      onSuccess(s.phoneVerifiedSuccess);
+      await onRefresh();
+    } catch (err) {
+      setPhoneError(describeError(err));
+    } finally {
+      setPhoneBusy(false);
+    }
+  };
+
+  /**
+   * WebOTP: when the platform can read the code out of the SMS itself, fill the
+   * field and submit, so the member never copies six digits between apps.
+   *
+   * Guarded on `OTPCredential`, which is NOT in Baseline everywhere — Firefox
+   * has none — so the plain input (numeric keyboard, `one-time-code` autofill,
+   * manual entry) stays the path everything else takes. The request is bound to
+   * an AbortController and cancelled whenever the member resubmits by hand, asks
+   * for a new code, or the panel closes; otherwise an aborted `credentials.get`
+   * is reported as an error that never happened.
+   */
+  useEffect(() => {
+    if (!phoneCodeSentTo || typeof window === "undefined" || !("OTPCredential" in window)) {
+      return;
+    }
+    const abort = new AbortController();
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const credential = (await navigator.credentials.get({
+          // The property is shipped but untyped in @types/react/DOM.
+          otp: { transport: ["sms"] },
+          signal: abort.signal,
+        } as CredentialRequestOptions)) as { code?: string } | null;
+        if (cancelled || !credential?.code) return;
+        setPhoneCode(credential.code);
+        phoneFormRef.current?.requestSubmit();
+      } catch {
+        // AbortError on resubmit/unmount, or a browser refusing silently.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      abort.abort();
+    };
+  }, [phoneCodeSentTo]);
 
   // ---- Telegram: deep link into the bot -----------------------------------
 
@@ -478,6 +629,46 @@ export function LinkedAccountsCard({
       continue;
     }
 
+    if (def.id === "phone") {
+      // Three honest states, in this order: nobody typed a number (the reserved
+      // placeholder), a number typed but not proven, a number proven. The old
+      // screen printed "Verified" for all three — including for accounts whose
+      // number was a placeholder nobody had ever entered — while the withdrawal
+      // gate refused them, which is exactly the contradiction members reported.
+      const verified = identities.phoneVerified && identities.phoneUsable;
+      providerRows.push({
+        def: { ...def, label: s.phoneMethodLabel },
+        description: !identities.phoneUsable
+          ? s.phoneNotSetDesc
+          : identities.phoneVerified
+            ? s.phoneVerifiedDesc(identities.phone)
+            : s.phoneUnverifiedDesc,
+        status: !identities.phoneUsable
+          ? { text: copy.common.notSet, tone: "warn" }
+          : verified
+            ? { text: copy.common.verified, tone: "ok" }
+            : { text: copy.common.notLinked, tone: "warn" },
+        action: !phonePanelOpen ? (
+          <button
+            type="button"
+            id={!phonePanelOpen ? "settings-phone-action" : undefined}
+            className="sh-btn sh-btn-secondary"
+            onClick={openPhonePanel}
+            disabled={phoneBusy}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            <Phone size={14} />
+            {!identities.phoneUsable
+              ? s.phoneAddBtn
+              : identities.phoneVerified
+                ? s.phoneChangeBtn
+                : s.phoneVerifyBtn}
+          </button>
+        ) : null,
+      });
+      continue;
+    }
+
     if (def.id === "google") {
       providerRows.push({
         def,
@@ -597,6 +788,9 @@ export function LinkedAccountsCard({
         <React.Fragment key={row.def.id}>
           <div
             className="linked-provider-row"
+            // The Identity & Multi-Factor card points its "Add and verify"
+            // button here, so the payout number has one place to be fixed.
+            id={row.def.id === "phone" ? "settings-phone-row" : undefined}
             style={{
               borderBottom:
                 index === providerRows.length - 1
@@ -746,6 +940,144 @@ export function LinkedAccountsCard({
                   className="sh-btn"
                   onClick={resetEmailPanel}
                   disabled={emailBusy}
+                >
+                  {copy.common.cancel}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {row.def.id === "phone" && phonePanelOpen && (
+            <form
+              ref={phoneFormRef}
+              onSubmit={handlePhoneSubmit}
+              className="linked-accounts-panel"
+              style={{ maxWidth: 460 }}
+            >
+              <div style={{ fontSize: "0.85rem", fontWeight: 700 }}>
+                {phoneCodeSentTo ? s.phoneCodeTitle : s.phoneLabel}
+              </div>
+              {/* Hints sit ABOVE their field: the mobile keyboard and the
+                  autofill popover open upwards over anything below. */}
+              <p
+                id="linked-phone-hint"
+                style={{ margin: 0, fontSize: "0.78rem", color: "var(--color-text-secondary)" }}
+              >
+                {phoneCodeSentTo
+                  ? s.phoneCodeSentDesc(phoneCodeSentTo, phoneChannel)
+                  : s.phoneHint}
+              </p>
+              {!phoneCodeSentTo && (
+                <>
+                  <label
+                    htmlFor="linked-phone-number"
+                    style={{ fontSize: "0.78rem", fontWeight: 700 }}
+                  >
+                    {s.phoneLabel}
+                  </label>
+                  <input
+                    id="linked-phone-number"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel-national"
+                    required
+                    autoFocus
+                    value={phoneDraft}
+                    onChange={(e) => setPhoneDraft(e.target.value)}
+                    placeholder="0912345678"
+                    aria-invalid={phoneError ? "true" : "false"}
+                    aria-describedby={
+                      phoneError ? "linked-phone-error" : "linked-phone-hint"
+                    }
+                    className="linked-accounts-code-input"
+                  />
+                </>
+              )}
+              {phoneCodeSentTo && (
+                <>
+                  <label
+                    htmlFor="linked-phone-code"
+                    style={{ fontSize: "0.78rem", fontWeight: 700 }}
+                  >
+                    {s.emailCodeLabel}
+                  </label>
+                  {/* ONE input, never six boxes: a single field keeps native
+                      `one-time-code` autofill, paste and screen-reader
+                      navigation working; the digit spacing is visual only. */}
+                  <input
+                    id="linked-phone-code"
+                    ref={phoneCodeRef}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="\d{6}"
+                    maxLength={6}
+                    required
+                    value={phoneCode}
+                    onChange={(e) =>
+                      setPhoneCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                    }
+                    aria-invalid={phoneError ? "true" : "false"}
+                    aria-describedby={
+                      phoneError ? "linked-phone-error" : "linked-phone-hint"
+                    }
+                    className="linked-accounts-code-input"
+                    style={{ letterSpacing: "0.3em", fontFamily: "var(--font-mono)" }}
+                  />
+                  {phoneDevCode && (
+                    <p style={{ margin: 0, fontSize: "0.75rem" }}>
+                      {s.phoneCodeSentDesc(phoneCodeSentTo, "dev")}{" "}
+                      <strong className="sh-mono">{phoneDevCode}</strong>
+                    </p>
+                  )}
+                </>
+              )}
+              {phoneError && (
+                <p
+                  id="linked-phone-error"
+                  role="alert"
+                  style={{
+                    margin: 0,
+                    fontSize: "0.78rem",
+                    fontWeight: 700,
+                    color: "var(--color-error-text, #b91c1c)",
+                  }}
+                >
+                  {phoneError}
+                </p>
+              )}
+              <div className="linked-accounts-button-row">
+                <button
+                  type="submit"
+                  className="sh-btn sh-btn-primary"
+                  disabled={phoneBusy}
+                >
+                  <Check size={14} />
+                  {phoneBusy
+                    ? phoneCodeSentTo
+                      ? s.phoneCodeSubmittingBtn
+                      : copy.common.loading
+                    : phoneCodeSentTo
+                      ? s.phoneCodeSubmitBtn
+                      : s.phoneVerifyBtn}
+                </button>
+                {phoneCodeSentTo && (
+                  <button
+                    type="button"
+                    className="sh-btn"
+                    onClick={() => void sendPhoneCode()}
+                    disabled={phoneBusy}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                  >
+                    <RefreshCw size={14} />
+                    {s.resendCodeBtn}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="sh-btn"
+                  onClick={resetPhonePanel}
+                  disabled={phoneBusy}
                 >
                   {copy.common.cancel}
                 </button>

@@ -160,6 +160,22 @@ export type FullPlatformCopy = {
   minBudgetLabel: string;
   maxBudgetLabel: string;
   targetDeadlineLabel: string;
+  milestonePlanLabel: string;
+  milestonePlanDesc: string;
+  milestoneTitleLabel: string;
+  milestoneAmountLabel: string;
+  milestoneDueDateLabel: string;
+  addMilestoneBtn: string;
+  removeMilestoneAria: (n: number) => string;
+  milestonePlanSum: (planned: string, maximum: string) => string;
+  milestonePlanOutOfRange: string;
+  milestoneDueAfterDeadline: string;
+  milestoneIncompleteError: string;
+  editBriefTitle: string;
+  editBriefDesc: string;
+  saveBriefBtn: string;
+  cancelEditBtn: string;
+  briefUpdated: string;
   verifyIdentityBtn: string;
   publishBriefBtn: string;
   publishLockedBtn: string;
@@ -347,6 +363,28 @@ export const FULL_PLATFORM_COPY: Record<Language, FullPlatformCopy> = {
     minBudgetLabel: "Minimum Budget (ETB)",
     maxBudgetLabel: "Maximum Budget (ETB)",
     targetDeadlineLabel: "Target Deadline",
+    milestonePlanLabel: "Milestone Plan",
+    milestonePlanDesc:
+      "Split the work into as many milestones as you need. Each one gets its own amount and due date, and together they must fit inside the budget range.",
+    milestoneTitleLabel: "Milestone",
+    milestoneAmountLabel: "Amount (ETB)",
+    milestoneDueDateLabel: "Due date",
+    addMilestoneBtn: "Add milestone",
+    removeMilestoneAria: (n) => `Remove milestone ${n}`,
+    milestonePlanSum: (planned, maximum) =>
+      `Suggested plan: ${planned} of ${maximum} maximum`,
+    milestonePlanOutOfRange:
+      "The suggested milestones must add up to an amount between your minimum and maximum budget.",
+    milestoneDueAfterDeadline:
+      "Every milestone must be due on or before the target deadline.",
+    milestoneIncompleteError:
+      "Give each milestone a title, an amount, and a due date.",
+    editBriefTitle: "Edit Brief",
+    editBriefDesc:
+      "Update the scope, budget, or milestone plan. Editing closes once a proposal is accepted.",
+    saveBriefBtn: "Save Changes",
+    cancelEditBtn: "Cancel Edit",
+    briefUpdated: "Brief updated.",
     verifyIdentityBtn: "Verify your identity",
     publishBriefBtn: "Post Job",
     publishLockedBtn: "Verify identity first",
@@ -531,6 +569,28 @@ export const FULL_PLATFORM_COPY: Record<Language, FullPlatformCopy> = {
     minBudgetLabel: "ዝቅተኛ በጀት (ብር)",
     maxBudgetLabel: "ከፍተኛ በጀት (ብር)",
     targetDeadlineLabel: "የታለመ የማጠናቀቂያ ቀን",
+    milestonePlanLabel: "የምዕራፍ እቅድ",
+    milestonePlanDesc:
+      "ሥራውን በሚፈልጉት ያህል ምዕራፎች ይከፋፍሉ። ለየራሳቸው መጠንና ማለቂያ ቀን ይስጡ፣ በአንድነት ደግሞ በበጀት ክልሉ ውስጥ መሆን አለባቸው።",
+    milestoneTitleLabel: "ምዕራፍ",
+    milestoneAmountLabel: "መጠን (ብር)",
+    milestoneDueDateLabel: "ማለቂያ ቀን",
+    addMilestoneBtn: "ምዕራፍ ጨምር",
+    removeMilestoneAria: (n) => `ምዕራፍ ${n}ን አስወግድ`,
+    milestonePlanSum: (planned, maximum) =>
+      `የተጠቆመው እቅድ፡ ${planned} ከ ${maximum} ከፍተኛ`,
+    milestonePlanOutOfRange:
+      "የተጠቆሙት ምዕራፎች ድምር በዝቅተኛና ከፍተኛ በጀትዎ መካከል መሆን አለበት።",
+    milestoneDueAfterDeadline:
+      "እያንዳንዱ ምዕራፍ ከታለመው የማጠናቀቂያ ቀን በፊት ወይም በዚያ ቀን መጠናቀቅ አለበት።",
+    milestoneIncompleteError:
+      "ለእያንዳንዱ ምዕራፍ ርዕስ፣ መጠንና ማለቂያ ቀን ይስጡ።",
+    editBriefTitle: "ዝርዝሩን ያስተካክሉ",
+    editBriefDesc:
+      "ወሰን፣ በጀት ወይም የምዕራፍ እቅድን ያዘምኑ። ፕሮፖዛል ከተቀበሉ በኋላ ማስተካከል ይዘጋል።",
+    saveBriefBtn: "ለውጦችን አስቀምጥ",
+    cancelEditBtn: "ማስተካከል ሰርዝ",
+    briefUpdated: "ዝርዝሩ ተዘምኗል።",
     verifyIdentityBtn: "ማንነትዎን ያረጋግጡ",
     publishBriefBtn: "ሥራ ይለጥፉ",
     publishLockedBtn: "መጀመሪያ ማንነትዎን ያረጋግጡ",
@@ -714,6 +774,28 @@ export const FULL_PLATFORM_COPY: Record<Language, FullPlatformCopy> = {
     minBudgetLabel: "Baajata Xiqqaa (ETB)",
     maxBudgetLabel: "Baajata Guddaa (ETB)",
     targetDeadlineLabel: "Guyyaa Xumuraa Karoorfame",
+    milestonePlanLabel: "Karoora Boqonnaa",
+    milestonePlanDesc:
+      "Hojii boqonnaa barbaaddanitti qoodaa. Tokkoon tokkoon isaanii maallaqa fi guyyaa xumuraa mataa isaa qaba; walumaa galatti garuu daangaa baajataa keessa ta'uu qabu.",
+    milestoneTitleLabel: "Boqonnaa",
+    milestoneAmountLabel: "Maallaqa (ETB)",
+    milestoneDueDateLabel: "Guyyaa xumuraa",
+    addMilestoneBtn: "Boqonnaa dabali",
+    removeMilestoneAria: (n) => `Boqonnaa ${n} haqi`,
+    milestonePlanSum: (planned, maximum) =>
+      `Karoora yaadame: ${planned} hanga ${maximum} olkaa'aa`,
+    milestonePlanOutOfRange:
+      "Boqonnaawwan yaadaman baajata xiqqaa fi olkaa'aa keessan gidduutti ta'uu qabu.",
+    milestoneDueAfterDeadline:
+      "Boqonnaan tokkoon tokkoon isaa guyyaa xumuraa karoorfame dura yookaan isa irratti xumuramuu qaba.",
+    milestoneIncompleteError:
+      "Boqonnaa tokkoon tokkoon isaaf mata duree, maallaqa fi guyyaa xumuraa kenni.",
+    editBriefTitle: "Ibsa Hojii Sirreessi",
+    editBriefDesc:
+      "Daangaa, baajata yookaan karoora boqonnaa haaromsi. Yaadni hojii erga fudhatame booda sirreessuun ni cufama.",
+    saveBriefBtn: "Jijjiirama Olkaa'i",
+    cancelEditBtn: "Sirreessa Haqi",
+    briefUpdated: "Ibsi hojii haaromfameera.",
     verifyIdentityBtn: "Eenyummaa keessan mirkaneessaa",
     publishBriefBtn: "Hojii Maxxansi",
     publishLockedBtn: "Dura eenyummaa mirkaneessi",
@@ -896,6 +978,28 @@ export const FULL_PLATFORM_COPY: Record<Language, FullPlatformCopy> = {
     minBudgetLabel: "ዝተሓተ ባጀት (ብር)",
     maxBudgetLabel: "ዝለዓለ ባጀት (ብር)",
     targetDeadlineLabel: "ዝተተለመ ዕለት መወዳእታ",
+    milestonePlanLabel: "መደብ ምዕራፍ",
+    milestonePlanDesc:
+      "ስራሕ ብዝደለኹምዎ ቍጽሪ ምዕራፋት ክፈልፉ። ነፍሲ ወከፍ ናይ ገዛእ ርእሱ መጠንን ዕለት መወዳእታን ይህልዎ፣ ብሓባር ግን ኣብ ውሽጢ ደረት ባጀት ክኸውን ኣለዎ።",
+    milestoneTitleLabel: "ምዕራፍ",
+    milestoneAmountLabel: "መጠን (ብር)",
+    milestoneDueDateLabel: "ዕለት መወዳእታ",
+    addMilestoneBtn: "ምዕራፍ ወስኹ",
+    removeMilestoneAria: (n) => `ምዕራፍ ${n} ኣውጽእ`,
+    milestonePlanSum: (planned, maximum) =>
+      `ዝተመደበ መደብ: ${planned} ካብ ${maximum} ዝለዓለ`,
+    milestonePlanOutOfRange:
+      "ዝተመደቡ ምዕራፋት ጠቕላላ ኣብ መንጎ ትሑትን ላዕለዋይን ባጀትኩም ክኸውን ኣለዎ።",
+    milestoneDueAfterDeadline:
+      "ነፍሲ ወከፍ ምዕራፍ ቅድሚ ዝተተለመ ዕለት መወዳእታ ወይ በታ መዓልቲ ክውዳእ ኣለዎ።",
+    milestoneIncompleteError:
+      "ንነፍሲ ወከፍ ምዕራፍ ኣርእስቲ፣ መጠንን ዕለት መወዳእታን ሃቡ።",
+    editBriefTitle: "መግለጺ ስራሕ ኣስተኻክል",
+    editBriefDesc:
+      "ወሰን፣ ባጀት ወይ መደብ ምዕራፍ ኣሓድሱ። እማመ ምስ ተቐበለ ምስተኻካል ይዕጾ።",
+    saveBriefBtn: "ለውጥታት ዓቅብ",
+    cancelEditBtn: "ምስተኻካል ሰርዝ",
+    briefUpdated: "መግለጺ ስራሕ ተሓዲሱ።",
     verifyIdentityBtn: "መንነትኩም ኣረጋግጹ",
     publishBriefBtn: "ስራሕ ለጥፍ",
     publishLockedBtn: "መጀመርታ መንነትኩም ኣረጋግጹ",

@@ -72,6 +72,6 @@ We're deliberately keeping this overview brief. Deeper technical, operational, a
 
 **YEKIS** — Hire with trust. Work with confidence.
 
-📧 [your email]  ·  🌐 [your domain]  ·  📱 [your phone/Telegram]
+ [your email]  ·   [your domain]  ·   [your phone/Telegram]
 
 *Yekis is an Ethiopian freelance marketplace built on milestone payments held during delivery, identity verification, and structured dispute resolution.*

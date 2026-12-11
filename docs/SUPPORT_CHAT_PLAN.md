@@ -85,7 +85,7 @@ right columns (`actorRole`, `previousState`, `newState`, `ipAddress`).
 Ordered by risk-reduction per unit of effort, not by feature count. Each stage is
 independently shippable and independently revertible.
 
-### Stage 1 — Security ✅ COMPLETE
+### Stage 1 — Security  COMPLETE
 | # | Work | Files | Est |
 |---|---|---|---|
 | 1.1 | Rate-limit `POST /chat/guest` (**20/hour/IP**) and `POST /chat/upload` (**60/hour**) | `chat.routes.ts` | done |

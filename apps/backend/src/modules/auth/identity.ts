@@ -37,6 +37,25 @@ export function buildPlaceholderPhone(): string {
   return `+2510${String(randomInt(0, 1_000_000)).padStart(6, "0")}`;
 }
 
+/**
+ * True when the stored number is the reserved `+2510…` placeholder rather than
+ * a number a person typed.
+ *
+ * The distinction matters everywhere the number is SHOWN: a placeholder is not
+ * a payout destination and must never be presented as one. `User.phone` cannot
+ * be null, so "no number on the account" and "a number the platform invented"
+ * are the same stored value, and every reader that cares has to ask this
+ * question instead of assuming the column holds a real number.
+ *
+ * Ethiopian mobile numbers begin 7 or 9; `0` is not an operator-allocated
+ * prefix, so this cannot collide with a real subscriber.
+ */
+export function isPlaceholderPhone(phone: string | null | undefined): boolean {
+  if (!phone) return true;
+  const digits = phone.replace(/\D/g, "");
+  return !/^251[79]\d{8}$/.test(digits);
+}
+
 export function isUniqueConstraintViolation(err: unknown): boolean {
   return (
     typeof err === "object" &&

@@ -33,7 +33,7 @@
 
 ---
 
-> ### ✅ ESC-003 — RESOLVED 2026-11-09: the wallet-funding path no longer uses escrow
+> ### ESC-003 — RESOLVED 2026-11-09: the wallet-funding path no longer uses escrow
 >
 > Commit `a03259a` (2026-11-09) changed `fundMilestoneFromWallet` so that funding a milestone from the platform wallet **releases the money immediately** instead of placing it in escrow. The freelancer is paid at funding time; the milestone never reaches `ESCROW_HELD`, delivery and client acceptance become unreachable, the 24-hour warning and 7-day auto-release timers are never scheduled, and **the milestone can never be disputed** (`raiseDispute` accepts only `ESCROW_HELD | WORK_IN_PROGRESS | SUBMITTED_FOR_REVIEW`).
 >
@@ -53,7 +53,7 @@
 | 1.6 | **Withholding threshold ETB 10,000** (Master Design; Roadmap) | `WITHHOLDING_THRESHOLD_MINOR = 1_000_000` minor units = 10,000 ETB | **Implemented — aligned** |
 | 1.7 | **Fee + withholding must be atomically recognised at release** (Roadmap LED-002 "Atomic Milestone Release & Revenue Recognition") | `escrow.service.ts:797-890` runs one `prisma.$transaction` that credits the wallet, `PlatformOperatingAccount`, writes `PlatformFeeCredit`, and posts the double-entry journal | **Implemented — aligned** |
 | 1.8 | **Three-pool financial ledger** (Roadmap LED-001) | `PlatformOperatingAccount`, `PlatformFeeCredit`, `LedgerAccount` / `LedgerJournal` / `LedgerEntry` with a zero-sum invariant per journal | **Implemented — aligned** |
-| 1.9 | **Escrow state machine — `PAYMENT_PENDING → ESCROW_HELD → WORK_IN_PROGRESS → SUBMITTED_FOR_REVIEW → RELEASED \| DISPUTED`** (Master Design §3A.13.6 Phases 2–5; Roadmap Phase 1) | ✅ **Aligned again (ESC-003 resolved 2026-11-09).** Both funding paths now land in `ESCROW_HELD`: external payment (`POST /escrow/fund`, Telebirr) via the signed webhook, and wallet funding (`POST /escrow/fund-from-wallet`) via the shared `placeEscrowHold()` helper. The freelancer is credited only by `releaseMilestoneFunds()`, which claims from `SUBMITTED_FOR_REVIEW` (client acceptance or 7-day auto-release) or `DISPUTED` (staff resolution / arbitration award). `ESCROW_HELD` and `WORK_IN_PROGRESS` are not legal entry states | ✅ **Aligned** |
+| 1.9 | **Escrow state machine — `PAYMENT_PENDING → ESCROW_HELD → WORK_IN_PROGRESS → SUBMITTED_FOR_REVIEW → RELEASED \| DISPUTED`** (Master Design §3A.13.6 Phases 2–5; Roadmap Phase 1) | **Aligned again (ESC-003 resolved 2026-11-09).** Both funding paths now land in `ESCROW_HELD`: external payment (`POST /escrow/fund`, Telebirr) via the signed webhook, and wallet funding (`POST /escrow/fund-from-wallet`) via the shared `placeEscrowHold()` helper. The freelancer is credited only by `releaseMilestoneFunds()`, which claims from `SUBMITTED_FOR_REVIEW` (client acceptance or 7-day auto-release) or `DISPUTED` (staff resolution / arbitration award). `ESCROW_HELD` and `WORK_IN_PROGRESS` are not legal entry states | **Aligned** |
 
 ---
 
@@ -120,7 +120,7 @@
 | 5.2 | Part 1 item 6: *"Unverified users cannot change profile — `requireKycVerified("TIER_1")` added to `PATCH /api/v1/profile/me/profile`"* | **No longer true.** The profile gate was deliberately removed (`profile.routes.ts:59`) because it blocked onboarding. Profile editing is ungated today |
 | 5.3 | Part 1 item 4: *"Automatic release after seven calendar days — `AUTO_RELEASE_WINDOW_DAYS` default 5 → 7"* | Still 7. Correct |
 | 5.4 | Part 1 item 5: *"Chapa REMOVED — schema enum value removed app-wide"* | Still true at the application layer; the inert PostgreSQL enum value remains. Correct |
-| 5.5 | Part 4 verification: *"`pnpm --filter backend test` ✅ (15/15)"* | The suite is now **61 test files / 595 test cases**. The count is stale, not the result. See Part 7 for the current run status |
+| 5.5 | Part 4 verification: *"`pnpm --filter backend test` (15/15)"* | The suite is now **61 test files / 595 test cases**. The count is stale, not the result. See Part 7 for the current run status |
 | 5.6 | Part 2 item 5: *"Payment reconciliation sweep already runs every 10 minutes — reword the Roadmap item to cover only escrow-pool ↔ bank-statement reconciliation"* | **Still true.** `PAYMENT_RECONCILE_CRON = */10 * * * *` (`env.ts`). Restated as Part 8 row 8.5 |
 | 5.7 | Part 2 item 7: *"Backup/DR remains unbuilt despite being pulled forward to Phase 1"* | **Still true.** No backup schedule, restore procedure, RTO or RPO. Restated as Part 8 row 8.6 |
 | 5.8 | Part 1 item 2: *"background processing fleet is now 9 BullMQ queues rather than 4"* | **Still true.** Nine queues: `auto-release`, `kyc-refresh`, `notifications`, `review-reveal`, `featured-refresh`, `payment-reconcile`, `tms-scan`, `gig-auto-release`, `withholding-remittance` (`src/queue/queues.ts`) |
@@ -157,12 +157,12 @@ pnpm --filter frontend build               # tsc -b && vite build
 
 | Check | Result |
 |---|---|
-| `node scripts/check-doc-parity.mjs` | ✅ all 45 Prisma models, 20 backend modules, 21 mounted API paths and the `SYSTEM_DESIGN.md` topic set are documented |
-| `node scripts/scan-secrets.js` | ✅ clean — 743 tracked text files, 0 findings |
-| `pnpm --filter backend type-check` | ✅ `tsc --noEmit` clean |
-| `pnpm --filter backend route-audit:check` | ✅ route baseline gate passed |
-| `pnpm --filter frontend build` | ✅ `tsc -b && vite build` succeeded (2,834 modules; the >500 kB chunk warning is pre-existing) |
-| `pnpm --filter backend test` | ✅ **595 passed / 0 failed** of 595 cases across 61 files. An earlier run at this HEAD showed 594/595: `tests/escrow-wallet-funding-semantics.test.ts` → *"schedules the 24h warning and the 7-day auto-release on submission"* asserted `releaseDelay - warnDelay === DAY` for exact equality and observed `86399999` against `86400000`. **Root cause: the source, not the test** — `submitMilestone` computed the two BullMQ delays from **two separate `Date.now()` calls**, so the milliseconds spent on the first `queue.add()` Redis round-trip leaked into the gap between them, and the gap was only *approximately* 24 h under load. **Fixed** by reading the clock once and deriving both delays from that instant (and by subtracting the 24 h warning in absolute time rather than local wall-clock fields). The gap is now exactly `DAY` by construction, so the assertion stays exact and deterministic. Recorded in `docs/COMPLETENESS_CHECKLIST.md` → *Verified Gaps Recorded* |
+| `node scripts/check-doc-parity.mjs` | all 45 Prisma models, 20 backend modules, 21 mounted API paths and the `SYSTEM_DESIGN.md` topic set are documented |
+| `node scripts/scan-secrets.js` | clean — 743 tracked text files, 0 findings |
+| `pnpm --filter backend type-check` | `tsc --noEmit` clean |
+| `pnpm --filter backend route-audit:check` | route baseline gate passed |
+| `pnpm --filter frontend build` | `tsc -b && vite build` succeeded (2,834 modules; the >500 kB chunk warning is pre-existing) |
+| `pnpm --filter backend test` | **595 passed / 0 failed** of 595 cases across 61 files. An earlier run at this HEAD showed 594/595: `tests/escrow-wallet-funding-semantics.test.ts` → *"schedules the 24h warning and the 7-day auto-release on submission"* asserted `releaseDelay - warnDelay === DAY` for exact equality and observed `86399999` against `86400000`. **Root cause: the source, not the test** — `submitMilestone` computed the two BullMQ delays from **two separate `Date.now()` calls**, so the milliseconds spent on the first `queue.add()` Redis round-trip leaked into the gap between them, and the gap was only *approximately* 24 h under load. **Fixed** by reading the clock once and deriving both delays from that instant (and by subtracting the 24 h warning in absolute time rather than local wall-clock fields). The gap is now exactly `DAY` by construction, so the assertion stays exact and deterministic. Recorded in `docs/COMPLETENESS_CHECKLIST.md` → *Verified Gaps Recorded* |
 
 See `docs/ROADMAP_ALIGNMENT.md` for the phase-by-phase view of the same findings and `docs/COMPLETENESS_CHECKLIST.md` for the authoritative project status.
 

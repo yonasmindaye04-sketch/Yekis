@@ -189,7 +189,7 @@ export const MilestonePlanItem = z.object({
 });
 export type MilestonePlanItem = z.infer<typeof MilestonePlanItem>;
 
-export const CreateJobInput = z.object({
+const JobDetailsInput = z.object({
   title: z.string().min(5).max(120),
   category: LaunchCategory,
   description: z.string().min(20).max(5000),
@@ -197,11 +197,43 @@ export const CreateJobInput = z.object({
   budgetMax: Money,
   proposedMilestones: z.array(MilestonePlanItem).min(1),
   deadline: z.string().date(),
-}).refine((data) => data.budgetMax.amountMinor >= data.budgetMin.amountMinor, {
-  message: "budgetMax must be greater than or equal to budgetMin.",
-  path: ["budgetMax"],
 });
+
+export const CreateJobInput = JobDetailsInput.refine(
+  (data) => data.budgetMax.amountMinor >= data.budgetMin.amountMinor,
+  {
+    message: "budgetMax must be greater than or equal to budgetMin.",
+    path: ["budgetMax"],
+  },
+).refine(
+  (data) => {
+    const planMinor = data.proposedMilestones.reduce(
+      (sum, milestone) => sum + milestone.amount.amountMinor,
+      0,
+    );
+    return (
+      planMinor >= data.budgetMin.amountMinor &&
+      planMinor <= data.budgetMax.amountMinor
+    );
+  },
+  {
+    message:
+      "The suggested milestone plan must add up to an amount inside the budget range.",
+    path: ["proposedMilestones"],
+  },
+);
 export type CreateJobInput = z.infer<typeof CreateJobInput>;
+
+/**
+ * A partial edit of an open brief. The service merges this with the stored
+ * row before validating the combined budget range and milestone plan, so a
+ * caller may change only the title or only one milestone amount.
+ */
+export const UpdateJobInput = JobDetailsInput.partial().refine(
+  (data) => Object.keys(data).length > 0,
+  { message: "Provide at least one field to update." },
+);
+export type UpdateJobInput = z.infer<typeof UpdateJobInput>;
 
 export const JobSearchQuery = z.object({
   category: LaunchCategory.optional(),
@@ -211,14 +243,29 @@ export const JobSearchQuery = z.object({
 });
 export type JobSearchQuery = z.infer<typeof JobSearchQuery>;
 
-export const CreateProposalInput = z.object({
-  jobId: z.string().cuid(),
-  coverLetter: z.string().min(20).max(3000),
-  quotedAmount: Money,
-  estimatedDays: z.number().int().positive(),
-  milestoneBreakdown: z.array(MilestonePlanItem).min(1),
-  attachmentPaths: z.array(z.string()).optional(),
-});
+export const CreateProposalInput = z
+  .object({
+    jobId: z.string().cuid(),
+    coverLetter: z.string().min(20).max(3000),
+    quotedAmount: Money,
+    estimatedDays: z.number().int().positive(),
+    milestoneBreakdown: z.array(MilestonePlanItem).min(1),
+    attachmentPaths: z.array(z.string()).optional(),
+  })
+  .refine(
+    (data) => {
+      const planMinor = data.milestoneBreakdown.reduce(
+        (sum, milestone) => sum + milestone.amount.amountMinor,
+        0,
+      );
+      return planMinor === data.quotedAmount.amountMinor;
+    },
+    {
+      message:
+        "The milestone breakdown must add up to the quoted amount exactly.",
+      path: ["milestoneBreakdown"],
+    },
+  );
 export type CreateProposalInput = z.infer<typeof CreateProposalInput>;
 
 export const ProposalDecisionInput = z.object({

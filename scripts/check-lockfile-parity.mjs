@@ -122,7 +122,7 @@ function findImporter(lines, workspace) {
 
 const lockPath = path.join(ROOT, "pnpm-lock.yaml");
 if (!fs.existsSync(lockPath)) {
-  console.error(`❌ missing lockfile: ${lockPath}`);
+  console.error(`FAIL: missing lockfile: ${lockPath}`);
   process.exit(1);
 }
 const lines = fs.readFileSync(lockPath, "utf8").split(/\r?\n/);
@@ -133,7 +133,7 @@ for (const workspace of WORKSPACES) {
   const manifest = readManifest(workspace);
   const importerLine = findImporter(lines, workspace);
   if (importerLine === -1) {
-    console.error(`❌ ${workspace}: no importer block in pnpm-lock.yaml`);
+    console.error(`FAIL: ${workspace}: no importer block in pnpm-lock.yaml`);
     drift += 1;
     continue;
   }
@@ -148,12 +148,12 @@ for (const workspace of WORKSPACES) {
       const lockedSpecifier = locked[field][name];
       if (lockedSpecifier === undefined) {
         console.error(
-          `❌ ${workspace}: ${field}.${name} (${specifier}) is not in the lockfile importer`,
+          `FAIL: ${workspace}: ${field}.${name} (${specifier}) is not in the lockfile importer`,
         );
         drift += 1;
       } else if (lockedSpecifier !== specifier) {
         console.error(
-          `❌ ${workspace}: ${field}.${name} manifest says ${specifier}, lockfile says ${lockedSpecifier}`,
+          `FAIL: ${workspace}: ${field}.${name} manifest says ${specifier}, lockfile says ${lockedSpecifier}`,
         );
         drift += 1;
       }
@@ -170,7 +170,7 @@ for (const workspace of WORKSPACES) {
     for (const [name, specifier] of Object.entries(locked[field])) {
       if (!(name in manifest[field])) {
         console.error(
-          `❌ ${workspace}: the lockfile importer lists ${field}.${name} ` +
+          `FAIL: ${workspace}: the lockfile importer lists ${field}.${name} ` +
             `(${specifier}) but the manifest does not declare it`,
         );
         drift += 1;
@@ -181,14 +181,14 @@ for (const workspace of WORKSPACES) {
 
 if (drift > 0) {
   console.error(
-    `\n❌ ${drift} lockfile/manifest difference(s). The image installs with ` +
+    `\nFAIL: ${drift} lockfile/manifest difference(s). The image installs with ` +
       `\`pnpm install --frozen-lockfile\` and will refuse to build.`,
   );
   process.exit(1);
 }
 
 console.log(
-  `✅ Every workspace manifest agrees with pnpm-lock.yaml ` +
+  `OK: Every workspace manifest agrees with pnpm-lock.yaml ` +
     `(${WORKSPACES.length} importers checked). The image's ` +
     `\`pnpm install --frozen-lockfile\` will resolve.`,
 );

@@ -94,6 +94,9 @@ const APP_TARGETS: Record<string, AppView> = {
   "proposal-received": "proposals",
   "proposal-accepted": "proposals",
   "proposal-rejected": "proposals",
+  // A brief the freelancer already bid on was edited. It belongs on the Jobs
+  // board, where the current scope lives, not in the bid pipeline.
+  "job-updated": "jobs",
   "gig-order-funded": "gigs",
   "gig-delivery-submitted": "gigs",
   "gig-revision-requested": "gigs",

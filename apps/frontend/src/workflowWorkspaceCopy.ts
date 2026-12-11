@@ -62,6 +62,15 @@ export type WorkflowWorkspaceCopy = {
     uploadAcceptedLabel: string;
     uploadDropSubtitle: string;
     briefSummaryLabel: string;
+    proposalMilestonesLabel: string;
+    proposalMilestonesDesc: string;
+    addMilestoneBtn: string;
+    removeMilestoneAria: (n: number) => string;
+    milestoneTitleLabel: string;
+    milestoneAmountLabel: string;
+    milestoneBreakdownMismatch: string;
+    milestonesHeading: string;
+    editBriefBtn: string;
     proposalWithdrawn: string;
     attachmentOpenFailed: string;
     clientAcceptedNextStepTitle: string;
@@ -253,6 +262,17 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
       uploadDropSubtitle:
         "Attach supporting portfolios, technical specs, or images",
       briefSummaryLabel: "Brief",
+      proposalMilestonesLabel: "Milestone Breakdown",
+      proposalMilestonesDesc:
+        "Set your own milestones. They can differ from the client's suggestion, but they must add up to your quote exactly.",
+      addMilestoneBtn: "Add milestone",
+      removeMilestoneAria: (n) => `Remove milestone ${n}`,
+      milestoneTitleLabel: "Milestone",
+      milestoneAmountLabel: "Amount (ETB)",
+      milestoneBreakdownMismatch:
+        "Your milestones must add up to the quoted amount exactly.",
+      milestonesHeading: "Milestones",
+      editBriefBtn: "Edit brief",
       proposalWithdrawn: "Proposal withdrawn.",
       attachmentOpenFailed: "That attachment could not be opened.",
       clientAcceptedNextStepTitle: "Contract created — next step",
@@ -461,6 +481,17 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
       uploadAcceptedLabel: "PDF, DOCX, PNG, JPG · እስከ 25 MB እያንዳንዱ",
       uploadDropSubtitle: "ደጋፊ ፖርትፎሊዮዎችን፣ ቴክኒካዊ መግለጫዎችን ወይም ምስሎችን ያያይዙ",
       briefSummaryLabel: "ሥራ",
+      proposalMilestonesLabel: "የምዕራፍ ክፍፍል",
+      proposalMilestonesDesc:
+        "የራስዎን ምዕራፎች ያዘጋጁ። ከደንበኛው ጥቆማ ሊለዩ ይችላሉ፣ ግን ድምራቸው ከጠቀሱት ዋጋ ጋር በትክክል መመሳሰል አለበት።",
+      addMilestoneBtn: "ምዕራፍ ጨምር",
+      removeMilestoneAria: (n) => `ምዕራፍ ${n}ን አስወግድ`,
+      milestoneTitleLabel: "ምዕራፍ",
+      milestoneAmountLabel: "መጠን (ብር)",
+      milestoneBreakdownMismatch:
+        "የምዕራፎችዎ ድምር ከጠቀሱት ዋጋ ጋር በትክክል መመሳሰል አለበት።",
+      milestonesHeading: "ምዕራፎች",
+      editBriefBtn: "ዝርዝሩን ያስተካክሉ",
       proposalWithdrawn: "ፕሮፖዛል ተሰርዟል።",
       attachmentOpenFailed: "ተያያዙን መክፈት አልተቻለም።",
       clientAcceptedNextStepTitle: "ውል ተፈጥሯል — ቀጣዩ እርምጃ",
@@ -669,6 +700,17 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
       uploadDropSubtitle:
         "Poortifooliyoo, ibsa teeknikaa ykn suuraa deeggarsaa qabsiisaa",
       briefSummaryLabel: "Ibsa Hojii",
+      proposalMilestonesLabel: "Qoodama Boqonnaa",
+      proposalMilestonesDesc:
+        "Boqonnaa mataa keessan filadhaa. Yaada maamilaa irraa adda ta'uu danda'u, garuu gatii waadaa keessanii wajjin sirriitti wal qabachuu qabu.",
+      addMilestoneBtn: "Boqonnaa dabali",
+      removeMilestoneAria: (n) => `Boqonnaa ${n} haqi`,
+      milestoneTitleLabel: "Boqonnaa",
+      milestoneAmountLabel: "Maallaqa (ETB)",
+      milestoneBreakdownMismatch:
+        "Boqonnaawwan keessan gatii waadaa keessanii wajjin sirriitti wal qabachuu qabu.",
+      milestonesHeading: "Boqonnaawwan",
+      editBriefBtn: "Ibsa hojii sirreessi",
       proposalWithdrawn: "Yaadni dorgommii deebifameera.",
       attachmentOpenFailed: "Galmee kana hiikuu hin danda'u.",
       clientAcceptedNextStepTitle: "Waliigaltee argame — ajaja itti aanu",
@@ -888,6 +930,17 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
       uploadAcceptedLabel: "PDF, DOCX, PNG, JPG · ነፍሲ ወከፍ ክሳብ 25 MB",
       uploadDropSubtitle: "ደጋፊ ፖርትፎሊዮታት፣ ቴክኒካዊ መግለጺታት ወይ ስእልታት ኣተሓሕዙ",
       briefSummaryLabel: "ስራሕ",
+      proposalMilestonesLabel: "ክፍፍል ምዕራፍ",
+      proposalMilestonesDesc:
+        "ናይ ገዛእ ርእስኹም ምዕራፋት ኣዘጋጁ። ካብ ምኽሪ ዓሚል ክፍለዩ ይኽእሉ፣ ጠቕላላኦም ግን ምስ ዝጠቐስኩምዎ ዋጋ ብልክዕ ክሰማማዕ ኣለዎ።",
+      addMilestoneBtn: "ምዕራፍ ወስኹ",
+      removeMilestoneAria: (n) => `ምዕራፍ ${n} ኣውጽእ`,
+      milestoneTitleLabel: "ምዕራፍ",
+      milestoneAmountLabel: "መጠን (ብር)",
+      milestoneBreakdownMismatch:
+        "ጠቕላላ ምዕራፋትኩም ምስ ዝጠቐስኩምዎ ዋጋ ብልክዕ ክሰማማዕ ኣለዎ።",
+      milestonesHeading: "ምዕራፋት",
+      editBriefBtn: "መግለጺ ስራሕ ኣስተኻክል",
       proposalWithdrawn: "ፕሮፖዛል ተመሊሱ።",
       attachmentOpenFailed: "እተሣጣጥ መክፈት አልተቻለም።",
       clientAcceptedNextStepTitle: "ሕልመት ተፈጥሯል — ቀጣዩ እርምጃ",

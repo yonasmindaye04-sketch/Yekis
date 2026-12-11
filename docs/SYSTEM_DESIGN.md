@@ -126,7 +126,7 @@ flowchart TD
         TelebirrGW["Telebirr Gateway\n(C2B Checkout + B2C Disbursement)"]
         CbeGW["CBE Birr Adapter\n(Merchant API & Webhook)"]
         MpesaGW["Safaricom M-Pesa\n(B2C Disbursement & Checkout)"]
-        SmsEth["SMSEthiopia Gateway\n(HTTP REST)"]
+        SmsEth["SMS Gateway\n(SMSEthiopia / textbee /\nSMS Gate / httpSMS)"]
         TgApi["Telegram Bot API\n(Grammy 4-Language Engine)"]
         FaydaAPI["Fayda National ID / eSignet\n(OIDC/PAR Integration)"]
         PepAPI["PEP Watchlist Engine\n(Sanctions Screening)"]
@@ -1007,6 +1007,7 @@ sequenceDiagram
 stateDiagram-v2
     state JobStatus {
         [*] --> OPEN: createJob()
+        OPEN --> OPEN: updateJob()
         OPEN --> IN_PROGRESS: acceptProposal()
         OPEN --> CANCELLED: cancelJob()
         IN_PROGRESS --> COMPLETED: All Milestones Released
@@ -1025,6 +1026,25 @@ stateDiagram-v2
 
 #### Key Flows
 
+##### Brief editing and the milestone plan
+
+A brief carries a **suggested** milestone plan (`Job.proposedMilestones`), not a
+single mandatory delivery. The posting client builds it in the publish form: any
+number of rows, each with a title, an amount, and a due date on or before the
+brief deadline. The rows must add up to an amount inside the advertised budget
+range. `PATCH /api/v1/jobs/:jobId` applies any subset of the create body and
+re-checks the **merged** values, because raising the ceiling alone can leave the
+stored plan out of range and shortening the deadline can leave a milestone due
+after it. Editing is owner-only and `OPEN`-only: accepting a proposal moves the
+job to `IN_PROGRESS`, where the scope is part of a signed contract. An edit
+records `JOB_UPDATED`, reindexes the brief, broadcasts `jobs:updated`, and
+notifies freelancers whose proposals are still `SUBMITTED` or `SHORTLISTED`.
+
+The freelancer is not bound to the client's suggestion. Their proposal carries
+its own `milestoneBreakdown`, which must add up to the quoted amount exactly;
+that accepted breakdown — not `Job.proposedMilestones` — is what
+`createContractFromProposal()` copies into `Milestone` rows.
+
 ##### Flow 1: Proposal Submission with Anti-Self-Bidding Guard
 ```mermaid
 sequenceDiagram
@@ -1036,7 +1056,7 @@ sequenceDiagram
 
     Freelancer->>API: POST /api/v1/jobs/:id/proposals (CreateProposalInput)
     API->>Service: submitProposal(jobId, freelancerId, payload)
-    Note over Service: Verifies Freelancer is Tier 1 Verified<br/>Ensures Freelancer is NOT the Job Client<br/>Checks unique constraint [jobId, freelancerId]<br/>Checks every attachmentPath belongs to this freelancer for this job
+    Note over Service: Verifies Freelancer is Tier 1 Verified<br/>Ensures Freelancer is NOT the Job Client<br/>Checks unique constraint [jobId, freelancerId]<br/>Checks every attachmentPath belongs to this freelancer for this job<br/>Checks milestoneBreakdown sums exactly to quotedAmount
     Service->>DB: Proposal.create()
     DB-->>Service: Proposal Record
     API-->>Freelancer: HTTP 201 Created (with attachment metadata)
@@ -1633,7 +1653,20 @@ one settlement can take effect even if both parties confirm at once.
 
 ### 3.9 Module: Notifications (`apps/backend/src/modules/notifications/`)
 
-* **Purpose:** Multi-channel notification fan-out engine. Dispatches in-app notifications, SMS alerts via SMSEthiopia for critical financial/legal events, Telegram Bot messages, and browser Web Push for open and closed tabs.
+* **Purpose:** Multi-channel notification fan-out engine. Dispatches in-app notifications, SMS alerts for critical financial/legal events, Telegram Bot messages, and browser Web Push for open and closed tabs.
+
+#### SMS transport
+
+`notifications/sms.client.ts` is the only place the platform talks to an SMS provider, and it is provider-selectable rather than SMSEthiopia-only. `getSmsConfig()` resolves one provider per send:
+
+| Provider | Variables | Endpoint | Confirmation rule |
+|---|---|---|---|
+| SMSEthiopia | `SMS_ETHIOPIA_API_KEY` | `POST https://smsethiopia.com/api/sms/send`, `KEY` header, body `{msisdn, text}` | body `sent === true` |
+| textbee | `TEXTBEE_API_KEY`, `TEXTBEE_GATEWAY_ID`, optional `TEXTBEE_BASE_URL` | `POST {base}/api/v1/gateway/{id}/send-sms`, `x-api-key`, body `{recipients, message}` | 2xx with no `error` member |
+| SMS Gate | `SMSGATE_USERNAME`, `SMSGATE_PASSWORD`, optional `SMSGATE_BASE_URL` | `POST {base}/messages`, Basic auth, body `{textMessage:{text}, phoneNumbers, ttl, priority:100}` | no `state: Failed` in the response |
+| httpSMS | `HTTPSMS_API_KEY`, `HTTPSMS_FROM` | `POST https://api.httpsms.com/v1/messages/send`, `x-api-key`, body `{content, from, to}` | `status !== "error"` |
+
+Order is SMSEthiopia, textbee, SMS Gate, httpSMS; `SMS_PROVIDER` overrides it. The three phone-backed gateways exist because SMSEthiopia needs a paid account, and without a provider the phone-verification channel had no delivery path for a member with no linked Telegram chat. Numbers are normalised to `+251[79]XXXXXXXX` before any send — a malformed number is refused locally rather than counted as delivered. Every request is bounded by a 10 s timeout, and no provider key or message body is ever logged or returned.
 * **Owns Models:** `Notification`, `PushSubscription`.
 
 #### Critical Notification Types Matrix (Triggering SMS)
@@ -2624,7 +2657,7 @@ graph TD
 | **CBE Birr C2B Gateway** | `apps/backend/src/modules/escrow/providers/cbe.client.ts` | `[STUBBED — pending CBE API Publication]` Mock transaction ID generator returning `redirectUrl: null`. | Commercial agreement with Commercial Bank of Ethiopia (CBE) for API credentials or manual reconciliation protocol. |
 | ~~**Chapa Payment Aggregator**~~ | — | **REMOVED.** Chapa was deleted from the approved payment architecture (PAY-002; migration `20260826090000_tms_rules_and_chapa_removal`). No adapter, no enum member, no webhook route. | Nothing — it is not coming back without a new product decision. |
 | **Provider Payouts (B2C / Withdrawal)** | `apps/backend/src/modules/escrow/providers/telebirr.client.ts` | **Live.** `initiateDisbursement()` (line 449) is implemented and is what `withdrawFromWallet()` calls. A confirmed disbursement posts the balanced ledger journal in the same transaction as the payout confirmation; an immediate provider refusal rolls the wallet debit back. | Production Telebirr merchant credentials and a funded disbursement balance. CBE B2C remains unwired. |
-| **SMSEthiopia Delivery** | `apps/backend/src/modules/notifications/sms.client.ts` | Live REST client; falls back to logger warning if `SMS_ETHIOPIA_API_KEY` is omitted. | Valid SMSEthiopia gateway balance and API key. |
+| **SMS Delivery** | `apps/backend/src/modules/notifications/sms.client.ts` | **Live, provider-selectable.** `sendSms()` picks SMSEthiopia (paid aggregator, `KEY` header) when its key is set, otherwise the first configured free Android-phone gateway: textbee, SMSGate or httpSMS. `SMS_PROVIDER` forces one. Every provider is treated as unconfirmed unless its response body explicitly confirms acceptance, so a `200` alone never marks a code delivered. With none configured it logs and returns `not_configured`, and `requestPhoneCode` falls through to Telegram. | Nothing for the free gateways beyond an Android phone with a SIM and the vendor app signed in; SMSEthiopia needs a funded account. |
 | **OpenSearch** | `apps/backend/src/modules/search/searchIndex.service.ts` | Live but **unauthenticated**, with a Postgres fallback. The `yekis-jobs` index is written and never read; gig edits and job status changes are never re-indexed; there is no reindex path and no document deletion. | An authenticated cluster, an explicit index mapping, and a reindex/backfill job. |
 | **ERCA / ERA automated remittance** | `apps/backend/src/modules/finance/finance.service.ts` | The report is **computed** monthly and a human files it; the ERA reference is recorded afterwards. | ERA offers no machine-readable API. The filing stays a human obligation. |
 
@@ -3844,7 +3877,7 @@ flowchart LR
 2. `notification.worker.ts` processes the BullMQ job:
    - Always creates the `Notification` DB record (for the in-app bell) **first**.
    - Emits `notify:<event-type>` on `user:<userId>` with the notification id and flattened metadata.
-   - For **critical event types** (`escrow-funded`, `escrow-released`, `dispute-raised`, `dispute-resolved`, `kyc-rejected`, `withdrawal-held`): calls `sms.client.ts` (SMSEthiopia API) and `telegram.client.ts` (bot message).
+   - For **critical event types** (`escrow-funded`, `escrow-released`, `dispute-raised`, `dispute-resolved`, `kyc-rejected`, `withdrawal-held`): calls `sms.client.ts` (whichever SMS provider `getSmsConfig()` resolves — SMSEthiopia or a free Android-phone gateway, see §3.9) and `telegram.client.ts` (bot message).
    - Calls `push.service.ts` to send a Web Push to every `PushSubscription`; `pushSentAt` is stamped only when at least one device accepted it.
 3. `pushReminders.worker.ts` runs every ten minutes. It no-ops without VAPID, considers only accounts that still have a `PushSubscription`, and groups each user's unread, already-pushed rows older than the cooldown into **one** digest, stopping after `PUSH_REMINDER_MAX_COUNT` (default 2; `0` disables).
 4. Email is sent per event **except** for `EMAIL_EXEMPT_NOTIFICATION_TYPES` (`new-message`). Chat is covered by `chatReminder.worker.ts` instead: every five minutes it collects the conversations a member has left unanswered past `CHAT_EMAIL_REMINDER_AFTER_MINUTES` (default 30) and sends one batched reminder, capped by `CHAT_EMAIL_REMINDER_MAX_COUNT` (default 1; `0` disables chat email) and `CHAT_EMAIL_REMINDER_COOLDOWN_MINUTES` (default 180). The worker creates no `Notification` row — see §3.10 for the full rule.
@@ -3942,7 +3975,7 @@ All asynchronous processing runs via **BullMQ** queues backed by **Redis**. Work
 | `autoRelease.handler.ts` / `autoRelease.worker.ts` | `queue/` | Listens on the `auto-release` queue. Fires a client warning notification 24 h before the deadline; auto-releases escrowed funds at day 7 if the client has not acted. Stale-checks the milestone state first, and skips the release while the contract is still inside its 7-day cooling-off window. |
 | `gigAutoRelease.handler.ts` / `gigAutoRelease.worker.ts` | `queue/` | The same pattern for gig orders, keyed on `gigOrderId`. |
 | `kycRefresh.worker.ts` | `queue/` | Runs daily at 03:00 UTC (cron). Sweeps all `VERIFIED` KYC records where `nextReviewDueAt <= now()`, marks them `periodicReviewPending = true` and notifies the user that re-verification is due. |
-| `notification.worker.ts` | `queue/` | Processes notification events from all domain modules. Persists the in-app `Notification` record **first**, then pushes over the socket, then fans out to Telegram and the SMSEthiopia API for critical event types. |
+| `notification.worker.ts` | `queue/` | Processes notification events from all domain modules. Persists the in-app `Notification` record **first**, then pushes over the socket, then fans out to Telegram and the configured SMS provider for critical event types. |
 | `reviewReveal.worker.ts` | `queue/` | Recurring sweep. Sets `isBlind = false` on **contract** reviews older than 14 days. Recalculates Bayesian ratings for affected users. Gig reviews are not covered. |
 | `featuredRefresh.worker.ts` | `queue/` | Recurring sweep. Recalculates featured freelancer carousel rankings using Bayesian score, verification recency, staff pins, and category balance algorithm. |
 | `paymentReconcile.worker.ts` | `queue/` | Runs every 10 minutes. Polls the provider's status API for transactions stuck in `PENDING` and replays them through the same idempotent webhook handler. |

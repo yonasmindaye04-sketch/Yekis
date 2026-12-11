@@ -58,7 +58,7 @@ async function main() {
   // times, and never log the plaintext value.
   const demoPasswordHash = await hashPassword(resolveDemoPassword());
 
-  console.log("🌱 Seeding skills taxonomy...");
+  console.log("Seeding skills taxonomy...");
 
   for (const skill of SKILLS) {
     await prisma.skill.upsert({
@@ -73,9 +73,9 @@ async function main() {
     });
   }
 
-  console.log(`  ✅ ${SKILLS.length} skills seeded`);
+  console.log(`  ${SKILLS.length} skills seeded`);
 
-  console.log("🌱 Seeding admin user...");
+  console.log("Seeding admin user...");
 
   // The `update` branch matters as much as `create`: a row left behind by an
   // earlier run (or by a test) can exist with the wrong role or a password
@@ -106,9 +106,9 @@ async function main() {
     },
   });
 
-  console.log("  ✅ Admin user seeded");
+  console.log("  Admin user seeded");
 
-  console.log("🌱 Seeding compliance officer user...");
+  console.log("Seeding compliance officer user...");
 
   await prisma.user.upsert({
     where: { email: "compliance@yekis.et" },
@@ -138,9 +138,9 @@ async function main() {
     },
   });
 
-  console.log("  ✅ Compliance officer user seeded");
+  console.log("  Compliance officer user seeded");
 
-  console.log("🌱 Seeding customer support user...");
+  console.log("Seeding customer support user...");
 
   await prisma.user.upsert({
     where: { email: "support@yekis.et" },
@@ -170,9 +170,9 @@ async function main() {
     },
   });
 
-  console.log("  ✅ Customer support user seeded");
+  console.log("  Customer support user seeded");
 
-  console.log("🌱 Seeding Phase 1 staff accounts...");
+  console.log("Seeding Phase 1 staff accounts...");
 
   const STAFF_ACCOUNTS: Array<{
     email: string;
@@ -258,12 +258,12 @@ async function main() {
       },
     });
 
-    console.log(`  ✅ ${s.staffRole} seeded (${s.email})`);
+    console.log(`  ${s.staffRole} seeded (${s.email})`);
   }
 
-  console.log("  ✅ Phase 1 staff accounts seeded");
+  console.log("  Phase 1 staff accounts seeded");
 
-  console.log("🌱 Seeding demo freelancer + gigs...");
+  console.log("Seeding demo freelancer + gigs...");
 
   // Sellers need role FREELANCER (or BOTH) and TIER_1 KYC: both are enforced by
   // POST /gigs. The gigs are written ACTIVE directly rather than through the
@@ -301,7 +301,7 @@ async function main() {
     },
   });
 
-  console.log("  ✅ Demo freelancer seeded (seller@yekis.et)");
+  console.log("  Demo freelancer seeded (seller@yekis.et)");
 
   const GIGS = [
     {
@@ -404,24 +404,24 @@ async function main() {
     gigsCreated += 1;
   }
 
-  console.log(`  ✅ ${GIGS.length} gigs seeded (${gigsCreated} created, ${gigsUpdated} repaired)`);
+  console.log(`  ${GIGS.length} gigs seeded (${gigsCreated} created, ${gigsUpdated} repaired)`);
 
-  console.log("🌱 Seeding demo activity (contracts, escrow, payments, payouts, receipts, disputes)...");
+  console.log("Seeding demo activity (contracts, escrow, payments, payouts, receipts, disputes)...");
 
   const activity = await seedDemoActivity(prisma, demoPasswordHash);
 
   console.log(
-    `  ✅ ${activity.contracts} contracts / ${activity.milestones} milestones / ` +
+    `  ${activity.contracts} contracts / ${activity.milestones} milestones / ` +
       `${activity.payments} payments / ${activity.payouts} payouts / ${activity.topUps} top-ups / ` +
       `${activity.disputes} disputes / ${activity.conversations} support threads`,
   );
 
-  console.log("🎉 Seeding complete!");
+  console.log("Seeding complete!");
 }
 
 main()
   .catch((e) => {
-    console.error("❌ Seed failed:", e);
+    console.error("Seed failed:", e);
     process.exit(1);
   })
   .finally(() => prisma.$disconnect());

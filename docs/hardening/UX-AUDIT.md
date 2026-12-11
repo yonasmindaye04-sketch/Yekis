@@ -62,7 +62,7 @@ Yekis has a serious amount of good engineering hiding under a product that does 
 
 ## B. Journey tables
 
-Legend for **States**: schema states / transitions actually enforced in code. "✗ no route" means the service function exists and is correct but is not exposed over HTTP.
+Legend for **States**: schema states / transitions actually enforced in code. " no route" means the service function exists and is correct but is not exposed over HTTP.
 
 ### B.1 CLIENT — job-based journey
 
@@ -136,7 +136,7 @@ Legend for **States**: schema states / transitions actually enforced in code. "�
 
 ## C. State machines
 
-Legend: `-->` legal and enforced · `-.->` legal in schema but **not enforced in code** · `==>` **illegal / should not be possible but is** · `❌` state with no exit · `⚠️` reachable only through a dead path.
+Legend: `-->` legal and enforced · `-.->` legal in schema but **not enforced in code** · `==>` **illegal / should not be possible but is** · `` state with no exit · `` reachable only through a dead path.
 
 ### C.1 Job
 ```mermaid
@@ -192,7 +192,7 @@ stateDiagram-v2
     COMPLETED --> [*]
     CANCELLED --> [*]
     note right of CANCELLED
-      ⚠️ UNREACHABLE IN PRODUCTION.
+       UNREACHABLE IN PRODUCTION.
       cancellableUntil is never written by
       createContractFromProposal, and the check
       at :232 treats null as expired.
@@ -209,12 +209,12 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> PAYMENT_PENDING: contract created (milestones seeded)
-    PAYMENT_PENDING --> ESCROW_HELD: fundMilestoneFromWallet (:198-214) ⚠️NO ROUTE
+    PAYMENT_PENDING --> ESCROW_HELD: fundMilestoneFromWallet (:198-214) NO ROUTE
     PAYMENT_PENDING --> ESCROW_HELD: handlePaymentWebhook (:339-342) webhook-only
     ESCROW_HELD --> WORK_IN_PROGRESS: -.-> never written by any code -.->
-    ESCROW_HELD --> SUBMITTED_FOR_REVIEW: submitMilestone (:412-423) ⚠️NO ROUTE
+    ESCROW_HELD --> SUBMITTED_FOR_REVIEW: submitMilestone (:412-423) NO ROUTE
     SUBMITTED_FOR_REVIEW --> ACCEPTED: -.-> NEVER WRITTEN (dead enum value) -.->
-    SUBMITTED_FOR_REVIEW --> RELEASED: acceptMilestone → releaseMilestoneFunds ⚠️NO ROUTE
+    SUBMITTED_FOR_REVIEW --> RELEASED: acceptMilestone → releaseMilestoneFunds NO ROUTE
     SUBMITTED_FOR_REVIEW --> RELEASED: autoRelease worker (worker:81)
     SUBMITTED_FOR_REVIEW --> DISPUTED: raiseDispute (dispute.service.ts:93)
     ESCROW_HELD --> DISPUTED: raiseDispute (dispute.service.ts:57-72)
@@ -226,12 +226,12 @@ stateDiagram-v2
     REFUNDED --> [*]
     PARTIAL_REFUND --> [*]
     note right of ACCEPTED
-      ❌ DEAD STATE. Defined in the schema and
+       DEAD STATE. Defined in the schema and
       in the ops console's state map, but no
       transition ever writes it.
     end note
     note right of REFUNDED
-      ⚠️ refundMilestoneToClient has NO state
+       refundMilestoneToClient has NO state
       guard (:959-973) — it will happily credit a
       wallet for a milestone that is already
       RELEASED (see C.5 double-resolution)
@@ -253,13 +253,13 @@ stateDiagram-v2
     STAGE_3_MEDIATION --> RESOLVED: mutual withdrawal
     RESOLVED --> STAGE_4_ARBITRATION: ==ILLEGAL BUT ALLOWED== escalateToArbitration accepts stage RESOLVED (dispute.service.ts:507)
     note right of RESOLVED
-      🔴 The RESOLVED → ARBITRATION edge means a
+       The RESOLVED → ARBITRATION edge means a
       settled dispute can be re-resolved and money
       moves a second time. resolveDispute has no
       "already resolved" guard.
     end note
     note right of STAGE_1_NEGOTIATION
-      ❌ NO AUTO-ADVANCE. negotiationDeadlineAt is
+       NO AUTO-ADVANCE. negotiationDeadlineAt is
       only read to gate the button; no worker
       exists. A dispute can sit here forever.
       No deadline is displayed anywhere in the UI.
@@ -279,9 +279,9 @@ stateDiagram-v2
     APPROVED --> [*]
     REJECTED --> [*]
     FAILED --> [*]
-    FLAGGED --> ❌ NO EXIT
+    FLAGGED -->  NO EXIT
     note right of FLAGGED
-      ❌ STUCK FUNDS + total silence.
+       STUCK FUNDS + total silence.
       No user notification, no staff alert
       (notifyStaffOfEvent is called at :59 and
       :465 but not inside flagTopUpSuspicious).
@@ -300,7 +300,7 @@ stateDiagram-v2
     CONFIRMED --> [*]
     FAILED --> [*]
     note right of PROCESSING
-      ⚠️ No webhook route exists for payout
+       No webhook route exists for payout
       settlement; PROCESSING is resolved by staff
       action only. No user-facing timeout.
     end note
@@ -324,7 +324,7 @@ stateDiagram-v2
     REJECTED --> [*]
     ARCHIVED --> [*]
     note right of DRAFT
-      ❌ Gigs have NO moderation deadline in the
+       Gigs have NO moderation deadline in the
       schema. A DRAFT gig can sit unreviewed
       forever with no staff queue alert and no
       notification to the seller.
@@ -351,7 +351,7 @@ stateDiagram-v2
     COMPLETED --> [*]
     CANCELLED --> [*]
     note right of SUBMITTED_FOR_REVIEW
-      ⚠️ revisionsUsed is incremented but
+       revisionsUsed is incremented but
       maxRevisions is NOT enforced server-side
       (schema.prisma:1102 vs gig.service.ts:517)
     end note
@@ -369,13 +369,13 @@ stateDiagram-v2
     BLIND --> REVEALED: 14-day sweep (reviewReveal.worker.ts:37-60)
     REVEALED --> [*]
     note right of BLIND
-      🔴 recalculateUserRating is only called when
+       recalculateUserRating is only called when
       allReviews.length >= 2 (:73), but the query
       is where:{contractId} on a @unique column —
       so length can never be 2 and ratingBayesian
       Score is NEVER written. ratingAverage is a
-      raw mean, so 1 review of 5★ outranks 500
-      reviews of 4.9★, and the "Top rated" carousel
+      raw mean, so 1 review of 5 outranks 500
+      reviews of 4.9, and the "Top rated" carousel
       tier (featured.service.ts:54,62,130) is
       permanently empty.
     end note
@@ -388,8 +388,8 @@ stateDiagram-v2
 ### C.11 KYC
 ```mermaid
 stateDiagram-v2
-    [*] --> VERIFIED: Telegram signup (telegram.service.ts:237,308) 🔴 NO DOCUMENT
-    [*] --> VERIFIED: Google/Apple/Facebook signup (oauth.service.ts:269) 🔴 NO DOCUMENT
+    [*] --> VERIFIED: Telegram signup (telegram.service.ts:237,308)  NO DOCUMENT
+    [*] --> VERIFIED: Google/Apple/Facebook signup (oauth.service.ts:269)  NO DOCUMENT
     [*] --> PENDING: password signup (KycRecord default)
     PENDING --> UNDER_REVIEW: submit document → Fayda unavailable/reject (:166-180)
     PENDING --> VERIFIED: Fayda affirmative + not duplicate (:256-286)
@@ -399,7 +399,7 @@ stateDiagram-v2
     VERIFIED --> [*]
     REJECTED --> UNDER_REVIEW: resubmit (:139)
     note right of VERIFIED
-      🔴 Three of the five entry edges grant
+       Three of the five entry edges grant
       VERIFIED with no evidence at all, which
       is the exact condition requireKycVerified
       exists to prevent.
@@ -519,7 +519,7 @@ Severity: **P0** money or security · **P1** broken or confusing flow · **P2** 
 
 ### F-16 · P1 · A special character in a job title permanently wedges the contract
 **Evidence:** `apps/backend/src/modules/contracts/serviceAgreement.template.ts:39` uses `StandardFonts.Helvetica` (WinAnsi), which throws on emoji, CJK, Ethiopic and some curly quotes. `:130-131` draws `jobTitle` and `jobDescription` **raw**, with no escaping and no length cap. `generateServiceAgreementPdf` is awaited at `apps/backend/src/modules/contracts/contracts.service.ts:53-66`, inside `createContractFromProposal`, which is called from `apps/backend/src/modules/jobs/proposals.service.ts:218` — **after** the accept transaction has already committed the proposal to `ACCEPTED` and the job to `IN_PROGRESS` (`:159-193`).
-**Trigger:** post a job titled `🚀 Rocket site`, get a proposal accepted → the request 500s, no contract exists, and because the accept path guards on `status: "OPEN"` the job can never be accepted again. Escrow money would be stuck if funding existed (F-03).
+**Trigger:** post a job titled ` Rocket site`, get a proposal accepted → the request 500s, no contract exists, and because the accept path guards on `status: "OPEN"` the job can never be accepted again. Escrow money would be stuck if funding existed (F-03).
 **Fix:** normalise text to WinAnsi before drawing (or embed a Unicode font), and generate the PDF **before** the accept transaction or in a retryable outbox.
 **Effort:** M.
 
@@ -531,7 +531,7 @@ Severity: **P0** money or security · **P1** broken or confusing flow · **P2** 
 
 ### F-18 · P1 · Gig reviews and the Bayesian rating control are both dead
 **Evidence:** `createGigReview` sets `isBlind: true` (`apps/backend/src/modules/gigs/gig.service.ts:653`) and nothing ever reveals it — `queue/reviewReveal.worker.ts` queries `prisma.review`, never `prisma.gigReview`, and `gigReview` has no reader anywhere. `Gig.ratingAverage` is never written, yet public search sorts on it (`gig.service.ts:175`) — a constant sort key. For contract reviews, `recalculateUserRating` is called only when `allReviews.length >= 2` (`reviews/review.service.ts:73`), but the query filters `where: { contractId }` on a `@unique` column (`schema.prisma:794`) so the count can never be 2; `ratingBayesianScore` is therefore written **only** at `review.service.ts:112`, which is unreachable. The live path (`queue/reviewReveal.worker.ts:47-58`) sets `ratingAverage` to a raw mean. `featured.service.ts:54,62,130` filter and sort by `ratingBayesianScore`, which defaults to 0 — so the "Top rated" carousel tier is permanently empty. The schema comment at `schema.prisma:228` ("Bayesian average, not raw mean") is false.
-**Impact:** one 5★ review outranks 500 reviews at 4.9★; the review system cannot be gamed because it is not functioning.
+**Impact:** one 5 review outranks 500 reviews at 4.9; the review system cannot be gamed because it is not functioning.
 **Fix:** run the recalculation unconditionally (or from the reveal worker), write `ratingBayesianScore` there, add a `gigReview` branch to the reveal worker and write `Gig.ratingAverage`/`ratingCount`.
 **Effort:** M.
 

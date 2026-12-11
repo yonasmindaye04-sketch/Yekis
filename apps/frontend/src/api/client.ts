@@ -180,7 +180,11 @@ export interface Job {
   status: string;
   createdAt?: string;
   proposalsCount?: number;
-  proposedMilestones?: { title: string; amountMinor: number; dueDate: string }[];
+  proposedMilestones?: {
+    title: string;
+    amount: { amountMinor: number; currency: "ETB" };
+    dueDate: string;
+  }[];
   contract?: { id: string } | null;
 }
 
@@ -1594,6 +1598,10 @@ export class ApiClient {
     apple: boolean;
     facebook: boolean;
     telegram: boolean;
+    /** The stored number. A social sign-up holds a reserved `+2510…` placeholder. */
+    phone: string;
+    /** False when `phone` is that placeholder: nobody typed this number. */
+    phoneUsable: boolean;
     phoneVerified: boolean;
   }> {
     return this.request("/api/v1/auth/identities", { method: "GET" });
@@ -2330,6 +2338,45 @@ export class ApiClient {
   }
 
   /**
+   * "This is my payout number" for the signed-in account.
+   *
+   * The two routes above prove a number but cannot attach a DIFFERENT one: they
+   * only stamp `phoneVerifiedAt` when the proven number is already on the
+   * account. These two send a code for the number the member typed and replace
+   * `User.phone` once it checks out.
+   */
+  async startPhoneChange(phone: string): Promise<{
+    sent: boolean;
+    expiresAt: string;
+    retryAfterSec: number;
+    channel?: "sms" | "telegram" | "dev";
+    devCode?: string;
+  }> {
+    return this.request(
+      "/api/v1/auth/phone/change/start",
+      {
+        method: "POST",
+        body: JSON.stringify({ phone }),
+      },
+      { strictHttpErrors: true },
+    );
+  }
+
+  async confirmPhoneChange(
+    phone: string,
+    code: string,
+  ): Promise<{ verified: true; phone: string }> {
+    return this.request(
+      "/api/v1/auth/phone/change/confirm",
+      {
+        method: "POST",
+        body: JSON.stringify({ phone, code }),
+      },
+      { strictHttpErrors: true },
+    );
+  }
+
+  /**
    * Which verification channels can actually deliver right now.
    *
    * The onboarding step asks the server before it offers a channel: on a host
@@ -2870,6 +2917,24 @@ export class ApiClient {
     deadline: string;
   }): Promise<Job> {
     return this.request("/api/v1/jobs", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  async updateJob(
+    jobId: string,
+    input: {
+      title?: string;
+      category?: string;
+      description?: string;
+      budgetMin?: { amountMinor: number; currency: "ETB" };
+      budgetMax?: { amountMinor: number; currency: "ETB" };
+      proposedMilestones?: { title: string; amount: { amountMinor: number; currency: "ETB" }; dueDate: string }[];
+      deadline?: string;
+    },
+  ): Promise<Job> {
+    return this.request(`/api/v1/jobs/${jobId}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
   }
 
   // Escrow & Contracts
