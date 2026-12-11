@@ -1,0 +1,43 @@
+[
+  {
+    "type": "bed",
+    "file": "Synth Air Bed.wav",
+    "at": 0.0,
+    "to": 8.5,
+    "db": -29,
+    "lp": 4200,
+    "fade_in": 0.5,
+    "fade_out": 1.1,
+    "env": [[0.0, -2], ["fill.start", 2], ["hold.start", -14]]
+  },
+  {
+    "type": "bed",
+    "file": "Studio Pad.wav",
+    "at": 0.0,
+    "to": 8.6,
+    "db": -22,
+    "fade_in": 0.7,
+    "fade_out": 1.2,
+    "env": [[0.0, -3], ["fill.start", 3], ["finish.sweep", 1], ["hold.start", -14]]
+  },
+  { "event": "origin.open",  "file": "Tonal Click.wav",   "align": "peak",  "db": -18, "pitch": 0.90, "lp": 2800 },
+  { "event": "grid.axes",    "file": "Synth Tick.wav",    "align": "peak",  "db": -19, "pitch": 0.92, "lp": 5000 },
+  { "event": "grid.axes",    "file": "Synth Whoosh 1.wav","align": "start", "db": -29, "pitch": 0.95, "lp": 2800 },
+  { "event": "grid.diags",   "file": "Synth Tick.wav",    "align": "peak",  "db": -18, "pitch": 1.02, "lp": 5200 },
+  { "event": "geo.circles",  "file": "Synth Whoosh 2.wav","align": "start", "db": -26, "pitch": 1.00, "lp": 3200 },
+  { "event": "geo.circles",  "file": "Tonal Click.wav",   "align": "peak",  "db": -17, "pitch": 1.00 },
+  { "event": "geo.handles",  "file": "Synth Shutter.wav", "align": "peak",  "db": -19, "pitch": 0.95, "lp": 4800 },
+  { "event": "geo.handles",  "file": "Tonal Click.wav",   "align": "peak",  "db": -18, "pitch": 1.12, "offset": 0.14 },
+  { "event": "vec.jhook",    "file": "Synth Whoosh 3.wav","align": "start", "db": -27, "pitch": 1.05, "lp": 3000, "dur": 1.15 },
+  { "event": "vec.jhook",    "file": "Tonal Click.wav",   "align": "peak",  "db": -16, "pitch": 1.06 },
+  { "event": "vec.jdot",     "file": "Synth Tick.wav",    "align": "peak",  "db": -18, "pitch": 1.14 },
+  { "event": "vec.jlock",    "file": "Synth Pop.wav",     "align": "peak",  "db": -15, "pitch": 1.00 },
+  { "event": "vec.yleft",    "file": "Synth Whoosh 1.wav","align": "start", "db": -27, "pitch": 1.08, "lp": 3400 },
+  { "event": "vec.yleft",    "file": "Tonal Click.wav",   "align": "peak",  "db": -16, "pitch": 1.15 },
+  { "event": "vec.yright",   "file": "Tonal Click.wav",   "align": "peak",  "db": -16, "pitch": 1.22 },
+  { "event": "vec.ylock",    "file": "Synth Pop.wav",     "align": "peak",  "db": -14, "pitch": 1.12 },
+  { "event": "guides.clear", "file": "Synth Riser.wav",   "align": "end",   "db": -20, "lp": 4800 },
+  { "event": "guides.clear", "file": "Synth Soft Hit.wav","align": "peak",  "db": -12, "pitch": 1.02 },
+  { "event": "guides.clear", "file": "Synth Pop.wav",     "align": "peak",  "db": -15, "pitch": 1.20 },
+  { "event": "finish.sweep", "file": "Studio Sheen.wav",  "align": "start", "db": -20, "lp": 5500 }
+]

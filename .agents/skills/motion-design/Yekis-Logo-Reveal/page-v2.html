@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Yekis — Logo Construction Animation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Hanken+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      margin: 0;
+      background: #FFFFFF;
+      height: 100%;
+    }
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas {
+      width: min(100vw, calc(100vh * 16 / 9));
+      aspect-ratio: 16 / 9;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- Hidden exact SVG master (identical geometry to assets/yj-logo.svg) for exact path lengths & tangent sampling -->
+<svg id="svg-ref" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" style="position:absolute;width:0;height:0;opacity:0;pointer-events:none">
+  <circle id="ref-jdot" cx="737.39" cy="216.75" r="61.30" />
+  <path id="ref-jhook" d="M 673.38 324.54 A 13.95 13.95 0 0 1 687.33 310.59 L 781.18 310.59 A 13.95 13.95 0 0 1 795.13 324.54 L 795.13 622.17 A 203.50 212.27 0 0 1 388.14 622.17 L 388.14 611.18 A 13.85 13.85 0 0 1 401.99 597.33 L 494.94 597.33 A 13.85 13.85 0 0 1 508.79 611.18 L 508.79 617.64 A 82.29 86.73 0 0 0 673.38 617.64 Z" />
+  <path id="ref-yleft" d="M 201.72 194.61 L 314.11 194.61 A 14.55 14.55 0 0 1 326.05 200.85 L 469.22 406.50 A 14.03 14.03 0 0 1 468.81 423.10 L 412.98 495.38 A 16.10 16.10 0 0 1 387.00 494.71 L 191.95 213.26 A 11.88 11.88 0 0 1 201.72 194.61 Z" />
+  <path id="ref-yright" d="M 393.18 544.20 L 546.85 344.24 A 81.17 81.17 0 0 1 611.20 312.53 L 642.28 312.52 A 9.51 9.51 0 0 1 651.79 322.03 L 651.80 410.67 A 9.97 9.97 0 0 1 641.83 420.64 L 637.46 420.64 A 32.48 32.48 0 0 0 611.98 432.98 L 512.14 559.36 A 15.50 15.50 0 0 1 499.97 565.25 L 403.54 565.23 A 13.07 13.07 0 0 1 393.18 544.20 Z" />
+</svg>
+
+<script>
+(() => {
+  // ── 1. Beat Timing Constants (Single Source of Truth) ──────────────────────
+  const END = 9.0;
+  const B = {
+    s1: [0.00, 0.85],   // Empty canvas, ambient center glow, dust, crosshair
+    s2: [0.85, 2.00],   // Modular grid, datums, 55°/52.5° diagonals, ruler ticks
+    s3: [2.00, 3.40],   // Construction circles/ellipses, Bézier handles, measurement callouts
+    s4: [3.40, 4.95],   // Vector stroke construction: j-hook + j-dot
+    s5: [4.95, 6.25],   // Vector stroke construction: y-left-arm + y-right-arm + gap lock
+    s6: [6.25, 7.40],   // Blueprint to brand: clipped fills + guide retraction
+    s7: [7.40, 8.25],   // Premium diagonal studio light sweep + dust fade + camera settle
+    s8: [8.25, 9.00],   // Final pixel-exact motionless hold on #FFFFFF
+  };
+
+  window.EVENTS = [
+    { name: 'origin.open',   t: 0.15 },
+    { name: 'grid.axes',     t: B.s2[0] },
+    { name: 'grid.diags',    t: 1.35 },
+    { name: 'geo.circles',   t: B.s3[0] },
+    { name: 'geo.handles',   t: 2.55 },
+    { name: 'vec.jhook',     t: B.s4[0] },
+    { name: 'vec.jdot',      t: 3.90 },
+    { name: 'vec.jlock',     t: 4.78 },
+    { name: 'vec.yleft',     t: B.s5[0] },
+    { name: 'vec.yright',    t: 5.30 },
+    { name: 'vec.ylock',     t: 6.12 },
+    { name: 'fill.start',    t: B.s6[0] },
+    { name: 'guides.clear',  t: 6.95 },
+    { name: 'url.reveal',    t: 7.05 },
+    { name: 'finish.sweep',  t: 7.45 },
+    { name: 'hold.start',    t: B.s8[0] },
+  ];
+
+  // ── 2. Canvas & Color Tokens (Exact match to yj-logo.svg / logo.png) ──────
+  const W = 1920, H = 1080;
+  const q = new URLSearchParams(location.search);
+  const SCALE = parseFloat(q.get('scale') || '1');
+  const cv = document.getElementById('c');
+  cv.width = W * SCALE;
+  cv.height = H * SCALE;
+  const ctx = cv.getContext('2d');
+
+  const COL = {
+    bg: '#FFFFFF',
+    forest: '#14573b',
+    mint: '#5db190',
+    gridMain: 'rgba(130, 146, 138, 0.28)',
+    gridSub: 'rgba(155, 168, 161, 0.18)',
+    gridDiag: 'rgba(93, 177, 144, 0.28)',
+    geoForest: 'rgba(20, 87, 59, 0.42)',
+    geoMint: 'rgba(93, 177, 144, 0.56)',
+    handle: 'rgba(70, 107, 91, 0.72)',
+    label: '#4E6B5E',
+    tick: 'rgba(110, 126, 118, 0.46)',
+  };
+
+  // Visible bounding box in yj-logo.svg 1024x1024 space:
+  // x: [189.9, 798.69] -> w = 608.79, centerX = 494.30
+  // y: [155.45, 834.44] -> h = 678.99, centerY = 494.95
+  const LOGO_CX = 494.30;
+  const LOGO_CY = 494.95;
+  const BASE_LOGO_SCALE = 540 / 678.99; // optically balanced so mark + yekisjobs.com sit dead-centre at 1080p/4K
+  const LOCKUP_SHIFT_Y = -38;
+
+  // ── 3. Easing & Helpers (Zero Bounce / Zero Overshoot / Monotonic) ────────
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const prog = (t, a, b) => clamp01((t - a) / (b - a));
+  const outCubic = k => { k = clamp01(k); return 1 - Math.pow(1 - k, 3); };
+  const outQuart = k => { k = clamp01(k); return 1 - Math.pow(1 - k, 4); };
+  const inOutCubic = k => { k = clamp01(k); return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
+  const outQuint = k => { k = clamp01(k); return 1 - Math.pow(1 - k, 5); };
+
+  // ── 4. Exact SVG Path Data & Measured Lengths ─────────────────────────────
+  const svgJDot = document.getElementById('ref-jdot');
+  const svgJHook = document.getElementById('ref-jhook');
+  const svgYLeft = document.getElementById('ref-yleft');
+  const svgYRight = document.getElementById('ref-yright');
+
+  const PATH_D = {
+    jhook: svgJHook.getAttribute('d'),
+    yleft: svgYLeft.getAttribute('d'),
+    yright: svgYRight.getAttribute('d'),
+  };
+  const P2D = {
+    jhook: new Path2D(PATH_D.jhook),
+    yleft: new Path2D(PATH_D.yleft),
+    yright: new Path2D(PATH_D.yright),
+    jdot: (() => {
+      const p = new Path2D();
+      p.arc(737.39, 216.75, 61.30, 0, Math.PI * 2);
+      return p;
+    })(),
+    all: (() => {
+      const p = new Path2D();
+      p.addPath(new Path2D(PATH_D.jhook));
+      p.addPath(new Path2D(PATH_D.yleft));
+      p.addPath(new Path2D(PATH_D.yright));
+      p.arc(737.39, 216.75, 61.30, 0, Math.PI * 2);
+      return p;
+    })(),
+  };
+
+  const LEN = {
+    jhook: svgJHook.getTotalLength(),
+    yleft: svgYLeft.getTotalLength(),
+    yright: svgYRight.getTotalLength(),
+    jdot: 2 * Math.PI * 61.30,
+  };
+
+  // Deterministic floating dust particles (26 subtle studio specks)
+  const DUST = Array.from({ length: 26 }, (_, i) => {
+    const s1 = Math.sin(i * 12.9898) * 43758.5453;
+    const s2 = Math.sin(i * 78.233 + 1.7) * 29183.1337;
+    const s3 = Math.sin(i * 39.17 + 4.2) * 19382.71;
+    const r1 = s1 - Math.floor(s1);
+    const r2 = s2 - Math.floor(s2);
+    const r3 = s3 - Math.floor(s3);
+    return {
+      x: 120 + r1 * (W - 240),
+      y: 90 + r2 * (H - 180),
+      r: 1.1 + r3 * 1.6,
+      vx: (r3 - 0.5) * 9,
+      vy: -3.5 - r1 * 5.5,
+      op: 0.14 + r2 * 0.22,
+    };
+  });
+
+  // ── 5. Geometry Primitives from yj-logo.svg ───────────────────────────────
+  const ANCHORS = [
+    // j-hook corners & tangents
+    { x: 673.38, y: 324.54, t0: 2.25, shape: 'j' },
+    { x: 795.13, y: 324.54, t0: 2.30, shape: 'j' },
+    { x: 795.13, y: 622.17, t0: 2.38, shape: 'j' },
+    { x: 591.63, y: 834.44, t0: 2.46, shape: 'j' },
+    { x: 388.14, y: 622.17, t0: 2.54, shape: 'j' },
+    { x: 508.79, y: 617.64, t0: 2.62, shape: 'j' },
+    { x: 673.38, y: 617.64, t0: 2.70, shape: 'j' },
+    // j-dot cardinal points
+    { x: 737.39, y: 155.45, t0: 2.40, shape: 'd' },
+    { x: 798.69, y: 216.75, t0: 2.48, shape: 'd' },
+    { x: 737.39, y: 278.05, t0: 2.56, shape: 'd' },
+    // y-left-arm corners
+    { x: 201.72, y: 194.61, t0: 2.65, shape: 'yl' },
+    { x: 326.05, y: 200.85, t0: 2.73, shape: 'yl' },
+    { x: 469.22, y: 406.50, t0: 2.81, shape: 'yl' },
+    { x: 387.00, y: 494.71, t0: 2.89, shape: 'yl' },
+    // y-right-arm corners & neck
+    { x: 393.18, y: 544.20, t0: 2.95, shape: 'yr' },
+    { x: 546.85, y: 344.24, t0: 3.03, shape: 'yr' },
+    { x: 651.79, y: 322.03, t0: 3.10, shape: 'yr' },
+    { x: 651.80, y: 410.67, t0: 3.16, shape: 'yr' },
+    { x: 512.14, y: 559.36, t0: 3.22, shape: 'yr' },
+  ];
+
+  // Helper: draw line from p0 -> p1 scaled by progress [0..1] symmetrically or from start
+  function drawSeg(x0, y0, x1, y1, p, fromCenter = false) {
+    if (p <= 0) return;
+    ctx.beginPath();
+    if (fromCenter) {
+      const mx = (x0 + x1) * 0.5, my = (y0 + y1) * 0.5;
+      ctx.moveTo(lerp(mx, x0, p), lerp(my, y0, p));
+      ctx.lineTo(lerp(mx, x1, p), lerp(my, y1, p));
+    } else {
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(lerp(x0, x1, p), lerp(y0, y1, p));
+    }
+    ctx.stroke();
+  }
+
+  // Helper: draw swept path outline using exact SVG path length + glowing pen vertex
+  function drawTracedPath(path2d, svgEl, totalLen, p, strokeColor, lineW, showTip = true) {
+    if (p <= 0) return;
+    ctx.save();
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = lineW;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+      if (p >= 0.999) {
+        ctx.setLineDash([]);
+        ctx.stroke(path2d);
+      } else {
+        // Sample exact SVG sub-path up to p so stroke tip and pen-head vertex lock 1:1 with zero drift
+        const target = totalLen * p;
+        const step = Math.max(2.5, totalLen / 220);
+        ctx.beginPath();
+        const p0 = svgEl.getPointAtLength(0);
+        ctx.moveTo(p0.x, p0.y);
+        for (let d = step; d < target; d += step) {
+          const pt = svgEl.getPointAtLength(d);
+          ctx.lineTo(pt.x, pt.y);
+        }
+        const ptEnd = svgEl.getPointAtLength(target);
+        ctx.lineTo(ptEnd.x, ptEnd.y);
+        ctx.stroke();
+
+        if (showTip) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(ptEnd.x, ptEnd.y, 5.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = strokeColor;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+      }
+    ctx.restore();
+  }
+
+  // ── 6. Main Frame Renderer ────────────────────────────────────────────────
+  function render(t) {
+    t = Math.max(0, Math.min(END, t));
+    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+
+    // Pure white studio canvas
+    ctx.fillStyle = COL.bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Single monotonic camera push-in: 0.945 -> 1.000 easing smoothly to zero at 8.25s
+    const camK = outCubic(prog(t, 0.0, B.s8[0]));
+    const camScale = BASE_LOGO_SCALE * lerp(0.945, 1.000, camK);
+
+    // Master blueprint fade-out envelope (Shots 1..6 active, fully gone by 7.35s)
+    const bpExit = 1 - inOutCubic(prog(t, 6.45, 7.35));
+    const isFinalHold = t >= B.s8[0];
+
+    // ── A. Faint Center Studio Glow & Floating Dust (gone cleanly before final hold)
+    if (!isFinalHold) {
+      const glowIn = outCubic(prog(t, 0.05, 0.85));
+      const glowOut = 1 - inOutCubic(prog(t, 6.60, 7.75));
+      const glowAlpha = glowIn * glowOut;
+      if (glowAlpha > 0.002) {
+        const grad = ctx.createRadialGradient(W * 0.5, H * 0.5, 20, W * 0.5, H * 0.5, 560);
+        grad.addColorStop(0, `rgba(222, 238, 230, ${0.52 * glowAlpha})`);
+        grad.addColorStop(0.55, `rgba(240, 248, 244, ${0.24 * glowAlpha})`);
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      const dustIn = outCubic(prog(t, 0.05, 0.65));
+      const dustOut = 1 - inOutCubic(prog(t, 7.20, 8.15));
+      const dustVis = dustIn * dustOut;
+      if (dustVis > 0.002) {
+        ctx.save();
+        for (const d of DUST) {
+          const dx = d.x + d.vx * t;
+          const dy = d.y + d.vy * t;
+          ctx.fillStyle = `rgba(124, 152, 139, ${d.op * dustVis})`;
+          ctx.beginPath();
+          ctx.arc(dx, dy, d.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // ── B. World Transform Centered on Combined Mark + URL Lockup ───────────
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5 + LOCKUP_SHIFT_Y);
+    ctx.scale(camScale, camScale);
+    ctx.translate(-LOGO_CX, -LOGO_CY);
+
+    // ── B1. Scene 1: Origin Crosshair & Safe Area Frame ─────────────────────
+    if (bpExit > 0.002) {
+      const crossIn = outCubic(prog(t, 0.12, 0.78));
+      const crossSize = lerp(18, 95, crossIn);
+      const safeIn = outCubic(prog(t, 0.25, 0.90));
+
+      ctx.save();
+      ctx.globalAlpha = bpExit;
+
+      // Subtle origin crosshair at logo visual center (494.3, 494.95)
+      ctx.strokeStyle = 'rgba(138, 154, 146, 0.42)';
+      ctx.lineWidth = 2.6;
+      drawSeg(LOGO_CX - crossSize, LOGO_CY, LOGO_CX + crossSize, LOGO_CY, crossIn, true);
+      drawSeg(LOGO_CX, LOGO_CY - crossSize, LOGO_CX, LOGO_CY + crossSize, crossIn, true);
+
+      // Center compass ring
+      if (crossIn > 0.01) {
+        ctx.beginPath();
+        ctx.arc(LOGO_CX, LOGO_CY, 22, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * crossIn);
+        ctx.stroke();
+      }
+
+      // Outer artboard safe rectangle (1024x1024 logical bounds)
+      if (safeIn > 0.01) {
+        ctx.strokeStyle = 'rgba(175, 187, 181, 0.24)';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([12, 12]);
+        ctx.strokeRect(189.9, 155.45, 608.79, 678.99);
+        ctx.setLineDash([]);
+      }
+
+      // ── B2. Scene 2: Precision Design Grid & Diagonal Axes ────────────────
+      const gH = outCubic(prog(t, 0.85, 1.55));
+      const gV = outCubic(prog(t, 0.98, 1.68));
+      const gD = outCubic(prog(t, 1.32, 1.98));
+
+      // Horizontal height datums (~3.2px at 1080p scale to prevent 1px shimmer)
+      if (gH > 0.01) {
+        ctx.strokeStyle = COL.gridMain;
+        ctx.lineWidth = 2.8;
+        const hLines = [155.45, 194.61, 310.59, 420.64, 565.25, 597.33, 622.17, 834.44];
+        hLines.forEach((y, idx) => {
+          const p = outCubic(prog(t, 0.85 + idx * 0.055, 1.48 + idx * 0.055));
+          drawSeg(-480, y, 1480, y, p, true);
+        });
+      }
+
+      // Vertical stem & symmetry datums
+      if (gV > 0.01) {
+        ctx.strokeStyle = COL.gridMain;
+        ctx.lineWidth = 2.8;
+        const vLines = [189.90, 388.14, 508.79, 591.63, 651.80, 673.38, 737.39, 795.13];
+        vLines.forEach((x, idx) => {
+          const p = outCubic(prog(t, 0.96 + idx * 0.055, 1.58 + idx * 0.055));
+          drawSeg(x, -260, x, 1260, p, true);
+        });
+
+        // Subtle ruler ticks along top & left of bounding box
+        ctx.strokeStyle = COL.tick;
+        ctx.lineWidth = 2.4;
+        const tickP = outCubic(prog(t, 1.25, 1.85));
+        if (tickP > 0.01) {
+          for (let tx = 190; tx <= 798; tx += 38) {
+            const k = clamp01((tickP - (tx - 190) / 1400) * 1.8);
+            if (k > 0) drawSeg(tx, 141, tx, 155, k);
+          }
+          for (let ty = 156; ty <= 834; ty += 42.4) {
+            const k = clamp01((tickP - (ty - 156) / 1600) * 1.8);
+            if (k > 0) drawSeg(175, ty, 189, ty, k);
+          }
+        }
+      }
+
+      // Diagonal Y construction corridors (55.2° left arm & 52.5° right arm)
+      if (gD > 0.01) {
+        ctx.strokeStyle = COL.gridDiag;
+        ctx.lineWidth = 2.8;
+        // Left arm upper & lower tangent rays
+        drawSeg(40, -35, 580, 742, outCubic(prog(t, 1.32, 1.88)));
+        drawSeg(120, -90, 660, 687, outCubic(prog(t, 1.38, 1.92)));
+        // Right arm diagonal rays
+        drawSeg(245, 735, 765, 60, outCubic(prog(t, 1.44, 1.98)));
+        drawSeg(355, 765, 835, 140, outCubic(prog(t, 1.50, 2.02)));
+      }
+
+      // ── B3. Scene 3: True Construction Circles, Tangents & Bezier Handles ─
+      const cOuter = outCubic(prog(t, 2.00, 2.75));
+      const cInner = outCubic(prog(t, 2.15, 2.85));
+      const cDot = outCubic(prog(t, 2.25, 2.90));
+      const cNeck = outCubic(prog(t, 2.40, 3.05));
+      const handlesP = outCubic(prog(t, 2.52, 3.25));
+      const labelsP = outCubic(prog(t, 2.65, 3.25));
+
+      // J-hook outer ellipse (rx=203.50, ry=212.27 at 591.635, 622.17)
+      if (cOuter > 0.005) {
+        ctx.save();
+        ctx.strokeStyle = COL.geoMint;
+        ctx.lineWidth = 3.0;
+        ctx.setLineDash([14, 9]);
+        ctx.beginPath();
+        ctx.ellipse(591.635, 622.17, 203.50, 212.27, 0, 0, Math.PI * 2 * cOuter);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // J-hook inner ellipse (rx=82.29, ry=86.73 at 591.085, 617.64)
+      if (cInner > 0.005) {
+        ctx.save();
+        ctx.strokeStyle = COL.geoForest;
+        ctx.lineWidth = 2.8;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.ellipse(591.085, 617.64, 82.29, 86.73, 0, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * cInner);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // j-dot compass circle (737.39, 216.75, r=61.30)
+      if (cDot > 0.005) {
+        ctx.save();
+        ctx.strokeStyle = COL.geoForest;
+        ctx.lineWidth = 3.0;
+        ctx.beginPath();
+        ctx.arc(737.39, 216.75, 61.30, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * cDot);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // y-right-arm outer & inner neck construction arcs (r=81.17 & r=32.48)
+      if (cNeck > 0.005) {
+        ctx.save();
+        ctx.strokeStyle = COL.geoMint;
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(611.20, 393.70, 81.17, -Math.PI * 0.88, -Math.PI * 0.88 + Math.PI * 0.60 * cNeck);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(637.46, 453.12, 32.48, -Math.PI * 0.85, -Math.PI * 0.85 + Math.PI * 0.55 * cNeck);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Rotating radius spokes & Bézier tangent handles
+      if (handlesP > 0.005) {
+        ctx.save();
+        ctx.strokeStyle = COL.handle;
+        ctx.lineWidth = 2.4;
+
+        // Radius spoke sweeping inside j-hook outer bowl
+        const ang1 = lerp(-Math.PI * 0.25, Math.PI * 0.5, handlesP);
+        drawSeg(591.635, 622.17, 591.635 + 203.50 * Math.cos(ang1), 622.17 + 212.27 * Math.sin(ang1), 1);
+        // Horizontal radius spoke
+        drawSeg(591.635, 622.17, 795.13, 622.17, handlesP);
+
+        // Radius spoke for j-dot
+        const ang2 = lerp(-Math.PI * 0.7, 0, handlesP);
+        drawSeg(737.39, 216.75, 737.39 + 61.30 * Math.cos(ang2), 216.75 + 61.30 * Math.sin(ang2), 1);
+
+        // Rotating Bézier handles on j-hook bowl bottom tangent (591.63, 834.44)
+        const hRot = lerp(-0.55, 0, handlesP);
+        const hLen = 112 * handlesP;
+        const hx = Math.cos(hRot) * hLen, hy = Math.sin(hRot) * hLen;
+        drawSeg(591.63 - hx, 834.44 - hy, 591.63 + hx, 834.44 + hy, 1);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = COL.forest;
+        ctx.lineWidth = 2.4;
+        for (const [cx, cy] of [[591.63 - hx, 834.44 - hy], [591.63 + hx, 834.44 + hy]]) {
+          ctx.beginPath(); ctx.arc(cx, cy, 4.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+
+        // Precision corner anchor squares
+        for (const a of ANCHORS) {
+          const ap = outCubic(prog(t, a.t0, a.t0 + 0.30));
+          if (ap > 0.01) {
+            const s = 9.5 * ap;
+            ctx.fillStyle = '#FFFFFF';
+            ctx.strokeStyle = a.shape === 'yr' ? COL.mint : COL.forest;
+            ctx.lineWidth = 2.3;
+            ctx.fillRect(a.x - s * 0.5, a.y - s * 0.5, s, s);
+            ctx.strokeRect(a.x - s * 0.5, a.y - s * 0.5, s, s);
+          }
+        }
+        ctx.restore();
+      }
+
+      // DM Mono Blueprint Measurement Callouts (fade cleanly with blueprint)
+      if (labelsP > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = bpExit * labelsP * 0.85;
+        ctx.font = '500 19px "DM Mono", monospace';
+        ctx.fillStyle = COL.label;
+        ctx.textBaseline = 'middle';
+        ctx.fillText('r 61.3', 816, 217);
+        ctx.fillText('55.2°', 120, 126);
+        ctx.fillText('R 203.5 × 212.3', 632, 874);
+        ctx.fillText('gap 21.6', 598, 286);
+        // Crisp gap dimension bracket between y-right-arm (651.8) and j-hook (673.4)
+        ctx.strokeStyle = COL.label;
+        ctx.lineWidth = 1.8;
+        drawSeg(651.8, 297, 673.4, 297, labelsP);
+        drawSeg(651.8, 292, 651.8, 302, labelsP);
+        drawSeg(673.4, 292, 673.4, 302, labelsP);
+        ctx.restore();
+      }
+
+      ctx.restore(); // end bpExit alpha group
+    }
+
+    // ── B4 & B5. Vector Outline Construction (Shots 4 & 5) ─────────────────
+    // Keep stroke visible until fills have completely taken over (t ~ 7.05s)
+    const strokeAlpha = 1 - inOutCubic(prog(t, 6.75, 7.12));
+    if (strokeAlpha > 0.002) {
+      ctx.save();
+      ctx.globalAlpha = strokeAlpha;
+
+      // Shot 4: j-hook + j-dot
+      const pJHook = inOutCubic(prog(t, B.s4[0], 4.82));
+      const pJDot  = inOutCubic(prog(t, 3.90, 4.78));
+      drawTracedPath(P2D.jhook, svgJHook, LEN.jhook, pJHook, COL.forest, 5.2, pJHook < 0.995);
+
+      if (pJDot > 0.005) {
+        ctx.save();
+        ctx.strokeStyle = COL.forest;
+        ctx.lineWidth = 5.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(737.39, 216.75, 61.30, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * pJDot);
+        ctx.stroke();
+        if (pJDot < 0.995) {
+          const a = -Math.PI * 0.5 + Math.PI * 2 * pJDot;
+          const px = 737.39 + 61.30 * Math.cos(a), py = 216.75 + 61.30 * Math.sin(a);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath(); ctx.arc(px, py, 6.0, 0, Math.PI * 2); ctx.fill();
+          ctx.lineWidth = 2.6; ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Shot 5: y-left-arm + y-right-arm
+      const pYLeft  = inOutCubic(prog(t, B.s5[0], 5.95));
+      const pYRight = inOutCubic(prog(t, 5.28, 6.18));
+      drawTracedPath(P2D.yleft,  svgYLeft,  LEN.yleft,  pYLeft,  COL.forest, 5.2, pYLeft < 0.995);
+      drawTracedPath(P2D.yright, svgYRight, LEN.yright, pYRight, COL.mint,   5.2, pYRight < 0.995);
+
+      ctx.restore();
+    }
+
+    // ── B6. Blueprint to Brand: Clipped Brand Color Fills (Shot 6) ──────────
+    const fillJH = outQuart(prog(t, 6.25, 6.85));
+    const fillJD = outQuart(prog(t, 6.33, 6.82));
+    const fillYL = outQuart(prog(t, 6.40, 6.96));
+    const fillYR = outQuart(prog(t, 6.48, 7.05));
+
+    const drawClippedFill = (path2d, color, k, yTop, yBot, angle = 0) => {
+      if (k <= 0.002) return;
+      if (k >= 0.999) {
+        ctx.fillStyle = color;
+        ctx.fill(path2d);
+        return;
+      }
+      ctx.save();
+      ctx.clip(path2d);
+      ctx.fillStyle = color;
+      if (angle !== 0) {
+        ctx.translate(LOGO_CX, LOGO_CY);
+        ctx.rotate(angle);
+        const h = 900 * k;
+        ctx.fillRect(-450, -450, 900, h);
+      } else {
+        const h = (yBot - yTop + 40) * k;
+        ctx.fillRect(160, yTop - 20, 680, h);
+      }
+      ctx.restore();
+    };
+
+    drawClippedFill(P2D.jhook,  COL.forest, fillJH, 310, 836, 0);
+    drawClippedFill(P2D.jdot,   COL.forest, fillJD, 155, 279, 0);
+    drawClippedFill(P2D.yleft,  COL.forest, fillYL, 194, 496, -0.60);
+    drawClippedFill(P2D.yright, COL.mint,   fillYR, 312, 566, 0.58);
+
+    // ── B7. Scene 6B: URL Reveal ("yekisjobs.com") beneath the mark ─────────
+    const urlP = outCubic(prog(t, 7.05, 7.68));
+    if (urlP > 0.005) {
+      ctx.save();
+      const dy = lerp(16, 0, urlP);
+      const blurPx = (1 - urlP) * 6.5 * SCALE;
+      ctx.globalAlpha = urlP;
+      if (blurPx > 0.25) ctx.filter = `blur(${blurPx.toFixed(2)}px)`;
+      ctx.font = '600 56px "Hanken Grotesk", system-ui, sans-serif';
+      ctx.letterSpacing = '-1.1px';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      const urlY = 936 + dy;
+      const urlGrad = ctx.createLinearGradient(0, urlY - 42, 0, urlY + 4);
+      urlGrad.addColorStop(0.0, '#14573b');
+      urlGrad.addColorStop(0.65, '#14573b');
+      urlGrad.addColorStop(1.0, '#2a7556');
+      ctx.fillStyle = urlGrad;
+      ctx.fillText('yekisjobs.com', LOGO_CX, urlY);
+      ctx.filter = 'none';
+      ctx.restore();
+    }
+
+    // ── B8. Scene 7: Soft Diagonal Studio Light Sweep (7.40s -> 8.25s) ──────
+    if (t >= B.s7[0] && t < B.s8[0]) {
+      const sp = inOutCubic(prog(t, 7.42, 8.20));
+      if (sp > 0.002 && sp < 0.998) {
+        ctx.save();
+        ctx.clip(P2D.all);
+        const cx = lerp(-280, 1320, sp);
+        const cy = lerp(-280, 1320, sp);
+        const g = ctx.createLinearGradient(cx - 260, cy - 260, cx + 260, cy + 260);
+        g.addColorStop(0.00, 'rgba(255, 255, 255, 0)');
+        g.addColorStop(0.36, 'rgba(255, 255, 255, 0.05)');
+        g.addColorStop(0.50, 'rgba(255, 255, 255, 0.21)');
+        g.addColorStop(0.64, 'rgba(255, 255, 255, 0.05)');
+        g.addColorStop(1.00, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(150, 120, 700, 760);
+        ctx.restore();
+      }
+    }
+
+    ctx.restore(); // end world camera transform
+  }
+
+  // ── 7. Page Contract ──────────────────────────────────────────────────────
+  window.TOTAL = END;
+  window.renderAt = t => render(t);
+  window.ready = Promise.all([
+    document.fonts.load('500 19px "DM Mono", monospace'),
+    document.fonts.load('600 56px "Hanken Grotesk", sans-serif'),
+  ])
+    .catch(() => {})
+    .then(() => {
+      if (q.has('t')) {
+        render(parseFloat(q.get('t')));
+      } else {
+        (function tick(now) {
+          render((now / 1000) % END);
+          requestAnimationFrame(tick);
+        })(0);
+      }
+      return true;
+    });
+})();
+</script>
+</body>
+</html>
