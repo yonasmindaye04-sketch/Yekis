@@ -856,6 +856,35 @@ contract was re-checked after it landed:
   is not already attached to another account (`409 PHONE_IN_USE` is a separate
   condition and is unchanged).
 
+### Reviews, profiles and the gig-order fix went live (2026-12-12)
+
+`fix/code-only-compliance-gaps` was fast-forwarded from `273def5` to `b291027`
+(`2bc0c9e` links ratings, reviews and completed jobs to public profiles and
+featured talent; `b291027` fixes the gig-order 500 and surfaces the buyer and
+seller order workflows). Live at `2026-12-12T11:22:26Z`, about 12 minutes after
+the push.
+
+**Gates on the exact commit** — `b291027` was checked in a clean worktree,
+because the shared checkout carries another agent's uncommitted work and
+testing there would have measured something else: backend `tsc --noEmit`,
+unit **501/501** across 57 files, `pnpm --filter frontend build`, doc parity,
+lockfile parity, and a clean secret scan (1,305 tracked files). No migration
+ships in this range, so the live schema is unchanged (56 migrations).
+
+**Verified against the live host:**
+
+- `/health` 200; `GET /auth/verification/channels` reports
+  `phone.label: "SMS via textbee"`; `GET /gigs/orders` and
+  `GET /gigs/mine/orders` answer 401; an unknown API path answers 404; the SPA
+  is served (`index-CYeVsJNj.js`, `index-D1hE8_Wc.css`).
+- 56 migrations, the API on 8080, the database, the bucket and the Telegram bot
+  all start, with **no** `level:50`/`level:60` entries.
+
+**Not claimed:** a member-facing gig-order round trip. The order flows need a
+signed-in buyer and seller with a funded order, which this run did not create;
+the 401 answers prove the routes are registered and guarded, not that the
+transaction completes.
+
 ### The gig-order list route was shadowed, not undeployed (2026-12-11, evening)
 
 `main` and `fix/code-only-compliance-gaps` were fast-forwarded from `dd80ba5`
