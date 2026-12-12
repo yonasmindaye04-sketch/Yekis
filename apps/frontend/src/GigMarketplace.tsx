@@ -1029,6 +1029,16 @@ export function GigMarketplace({
             <span className="afro-cat-count-badge">
               {copy.servicesCount(total || sortedGigs.length)}
             </span>
+
+            {onOpenOrders && (
+              <button
+                type="button"
+                className="afro-back-btn afro-orders-link"
+                onClick={() => onOpenOrders()}
+              >
+                {copy.viewOrdersBtn} <ArrowRight size={14} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
 

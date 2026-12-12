@@ -1886,22 +1886,32 @@ Two authenticated routes close that:
 
 Both accept `status` (a `GigOrderStatus`) and `limit` (1–100, default 50), order
 by `createdAt desc`, and return `{ items, total }` where `total` is the count
-before `limit` is applied. Both include the same relations as
-`GET /gigs/orders/:orderId` (`gig` with its freelancer, `package`, `review`), so
-one receipt component renders a row from either list without a second request.
+before `limit` is applied. Both lists (`GIG_ORDER_LIST_INCLUDE`) and
+`GET /gigs/orders/:orderId` (`GIG_ORDER_DETAIL_INCLUDE`) return the same canonical
+relations (`gig` with `freelancer` and `maxRevisions`, `client`, `package`,
+`review`), so one receipt component renders a row or single-order deep link from
+either party without losing buyer/seller context.
 The scope is the whole security property here: a seller's list is filtered
 through the gig's `freelancerId`, never through a caller-supplied id, so one
 seller can never read another's order book.
 
-On the frontend, `GigOrdersPage` (`GigOrders.tsx`, view `"gig-orders"`, route
-`#/app/gigs/orders`) renders the client list and, when an order is selected, the
-receipt: the amount actually charged (`totalChargeMinor`, not the package
-price), the package, the escrow state, the auto-release date, and — for a
-`COMPLETED` order with no review — the review form that posts to
-`POST /gigs/orders/:orderId/review`. `?orderId=` in the hash opens one receipt
-directly, which is what the `gig-order-*` notifications link to
-(`pushUrlFor()` maps them to `#/app/gigs/orders?orderId=...`). The seller side
-is the **Orders** tab of `GigSellerDashboard`, backed by `GET /gigs/mine/orders`.
+On the frontend, **Services** (`view === "gigs"`) and **My orders**
+(`view === "gig-orders"`, route `#/app/gigs/orders`) share a workspace tab bar
+(`sh-workspace-tablist`) and command-palette entries, and `GigMarketplace` also
+surfaces **My orders** directly in the main catalog header. `GigOrdersPage`
+(`GigOrders.tsx`) supports switching between **"My purchases"** (`GET /gigs/orders`)
+and (when `canWork` is enabled) **"Orders on my gigs"** (`GET /gigs/mine/orders`),
+and its `OrderReceipt` exposes role-aware lifecycle actions: buyers can fund
+`PENDING_PAYMENT` orders from wallet, accept delivered orders (`POST /gigs/orders/:orderId/accept`),
+request revisions (`POST /gigs/orders/:orderId/revision` with a >= 5-char note),
+or rate `COMPLETED` orders (`POST /gigs/orders/:orderId/review`); sellers can inspect
+buyer details, message buyers, view requested revision notes, and submit deliverables
+(`POST /gigs/orders/:orderId/submit`). On the seller dashboard (`GigSellerDashboard.tsx`
++ `SellerGigOrders.tsx`), live `Active Orders` and `Total Earnings` KPIs populate
+directly from `GET /gigs/mine/orders`, and sellers can also submit deliverable URLs
+inline from the **Orders** tab. `?orderId=` in the hash opens one receipt directly
+for either buyer or seller, which is what the `gig-order-*` notifications link to
+(`pushUrlFor()` maps them to `#/app/gigs/orders?orderId=...`).
 
 **Ordering is confirmed before it costs anything.** The marketplace's order
 button used to call `createGigOrder` and then `fundGigOrder` on a single click,
@@ -2934,9 +2944,9 @@ FullPlatformApp.tsx
         ├── "overview"        → Dashboard metrics, featured talent
         ├── "jobs"            → Tabbed Jobs shell: My jobs / Find work + Proposals tab
         ├── "proposals"       → Alias -> resolves to "jobs" + Proposals tab
-        ├── "gigs"            → GigMarketplace (browse gigs / Services)
-        ├── "gig-orders"      → GigOrdersPage (the client's own gig orders + order receipt, `GET /gigs/orders`)
-        ├── "my-gigs"         → MyGigsWorkspace (a freelancer's own listings)
+        ├── "gigs"            → Tabbed Services shell: Services catalog (`GigMarketplace`) + My orders (`GigOrdersPage`)
+        ├── "gig-orders"      → Tabbed Services shell (My orders active: buyer purchases & seller gig orders + actionable order receipt)
+        ├── "my-gigs"         → GigSellerDashboard (freelancer's own gig listings, live order KPIs & inline delivery book)
         ├── "contracts"       → Tabbed Contracts shell: Overview (`ContractsWorkspace`) + Payments (`EscrowWorkspace`) + Disputes (`DisputesWorkspace`)
         ├── "escrow"          → Alias -> resolves to "contracts" + Payments tab (`EscrowWorkspace`)
         ├── "wallet"          → BrowserWallet (top-up, history, withdraw)

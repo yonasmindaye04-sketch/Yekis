@@ -19,6 +19,10 @@ import { findByText, installMockDom } from "./helpers/domHarness";
 const api = vi.hoisted(() => ({
   createGigOrder: vi.fn(),
   fundGigOrder: vi.fn(),
+  acceptGigOrder: vi.fn(),
+  requestGigRevision: vi.fn(),
+  submitGigDelivery: vi.fn(),
+  getEscrowFeeConfig: vi.fn(),
   getWallet: vi.fn(),
   listGigs: vi.fn(),
   listMyGigOrders: vi.fn(),
@@ -215,5 +219,154 @@ describe("Gig order notifications", () => {
       isRead: false,
     } as never);
     expect(target).toEqual({ page: "gig-orders", focusId: "ord-1" });
+  });
+});
+
+describe("Buyer and seller gig order actions and navigation", () => {
+  it("offers buyer accept & revision controls on delivered orders and validates revision length after interaction", async () => {
+    const deliveredOrder = {
+      ...ORDER,
+      status: "SUBMITTED_FOR_REVIEW",
+      deliverableUrl: "https://example.com/delivery.zip",
+    };
+    api.listMyGigOrders.mockResolvedValue({ items: [deliveredOrder], total: 1 });
+    api.getGigOrder.mockResolvedValue(deliveredOrder);
+    api.acceptGigOrder.mockResolvedValue({ ...deliveredOrder, status: "COMPLETED" });
+
+    const { GigOrdersPage } = await import("../src/GigOrders");
+    const root = await mount(
+      <GigOrdersPage initialOrderId="ord-1" currentUserId="usr-client" />,
+    );
+    await settle();
+
+    expect(root!.textContent).toContain("Accept & release escrow");
+    const reqRevBtn = findByText(root!, "button", "Request revision") as unknown as HTMLButtonElement;
+    expect(reqRevBtn).toBeDefined();
+    act(() => reqRevBtn.click());
+    await settle();
+
+    // Validation error is NOT shown before user interaction
+    expect(root!.textContent).not.toContain("Please enter at least 5 characters");
+
+    const revForm = root!.querySelector("form");
+    expect(revForm).toBeTruthy();
+    const revFormPropsKey = Object.keys(revForm!).find((k) =>
+      k.startsWith("__reactProps$"),
+    );
+    const revFormProps = revFormPropsKey
+      ? ((revForm as unknown as Record<string, unknown>)[revFormPropsKey] as {
+          onSubmit?: (e: { preventDefault: () => void }) => void;
+        })
+      : undefined;
+    act(() => {
+      revFormProps?.onSubmit?.({ preventDefault: () => {} });
+    });
+    await settle();
+    expect(root!.textContent).toContain("Please enter at least 5 characters");
+
+    const acceptBtn = findByText(root!, "button", "Accept & release escrow") as unknown as HTMLButtonElement;
+    act(() => acceptBtn.click());
+    await settle();
+    expect(api.acceptGigOrder).toHaveBeenCalledWith("ord-1");
+  });
+
+  it("renders seller delivery form on receipt and supports Orders on my gigs scope", async () => {
+    const sellerOrder = {
+      ...ORDER,
+      status: "ESCROW_HELD",
+      client: { id: "usr-client", displayName: "Dawit B.", avatarUrl: null },
+    };
+    api.listMyGigOrders.mockResolvedValue({ items: [], total: 0 });
+    api.listGigOrdersForSeller.mockResolvedValue({ items: [sellerOrder], total: 1 });
+    api.getGigOrder.mockResolvedValue(sellerOrder);
+    api.submitGigDelivery.mockResolvedValue({
+      ...sellerOrder,
+      status: "SUBMITTED_FOR_REVIEW",
+    });
+
+    const { GigOrdersPage } = await import("../src/GigOrders");
+    const root = await mount(
+      <GigOrdersPage canWork={true} currentUserId="usr-seller" />,
+    );
+    await settle();
+
+    const sellerTab = findByText(root!, "button", "Orders on my gigs") as unknown as HTMLButtonElement;
+    expect(sellerTab).toBeDefined();
+    act(() => sellerTab.click());
+    await settle();
+
+    expect(api.listGigOrdersForSeller).toHaveBeenCalledWith({ limit: 100 });
+    expect(root!.textContent).toContain("Dawit B.");
+
+    const orderBtn = root!.querySelector(".gi-order-row") as unknown as HTMLButtonElement;
+    act(() => orderBtn.click());
+    await settle();
+
+    expect(root!.textContent).toContain("Submit delivery");
+    const urlInput = root!.querySelector("input") as unknown as HTMLInputElement;
+    const deliveryForm = root!.querySelector("form");
+    expect(urlInput).toBeTruthy();
+    expect(deliveryForm).toBeTruthy();
+    const inputPropsKey = Object.keys(urlInput).find((k) =>
+      k.startsWith("__reactProps$"),
+    );
+    const inputProps = inputPropsKey
+      ? ((urlInput as unknown as Record<string, unknown>)[inputPropsKey] as {
+          onChange?: (e: { target: { value: string } }) => void;
+        })
+      : undefined;
+
+    await act(async () => {
+      urlInput.value = "https://example.com/final-build";
+      inputProps?.onChange?.({ target: { value: "https://example.com/final-build" } });
+    });
+    await settle();
+
+    const formPropsKey = Object.keys(deliveryForm!).find((k) =>
+      k.startsWith("__reactProps$"),
+    );
+    const formProps = formPropsKey
+      ? ((deliveryForm as unknown as Record<string, unknown>)[formPropsKey] as {
+          onSubmit?: (e: { preventDefault: () => void }) => void;
+        })
+      : undefined;
+    await act(async () => {
+      formProps?.onSubmit?.({ preventDefault: () => {} });
+    });
+    await settle();
+    expect(api.submitGigDelivery).toHaveBeenCalledWith(
+      "ord-1",
+      "https://example.com/final-build",
+    );
+  });
+
+  it("shows My orders directly on the Services marketplace browser header", async () => {
+    api.listGigs.mockResolvedValue({ items: [GIG], total: 1 });
+    const onOpenOrders = vi.fn();
+    const { GigMarketplace } = await import("../src/GigMarketplace");
+    const root = await mount(<GigMarketplace onOpenOrders={onOpenOrders} />);
+    await settle();
+
+    const myOrdersBtn = findByText(root!, "button", "My orders") as unknown as HTMLButtonElement;
+    expect(myOrdersBtn).toBeDefined();
+    act(() => myOrdersBtn.click());
+    expect(onOpenOrders).toHaveBeenCalled();
+  });
+
+  it("shows real active order counts and completed earnings on GigSellerDashboard KPIs", async () => {
+    api.listMyGigs.mockResolvedValue([GIG]);
+    api.listGigOrdersForSeller.mockResolvedValue({
+      items: [
+        { ...ORDER, id: "o-active", status: "ESCROW_HELD", totalChargeMinor: 50000 },
+        { ...ORDER, id: "o-done", status: "COMPLETED", totalChargeMinor: 120000 },
+      ],
+      total: 2,
+    });
+    const { GigSellerDashboard } = await import("../src/GigSellerDashboard");
+    const root = await mount(<GigSellerDashboard />);
+    await settle();
+
+    expect(root!.textContent).toContain("1,200");
+    expect(root!.textContent).not.toContain("ETB —");
   });
 });

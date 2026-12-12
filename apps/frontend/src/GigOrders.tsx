@@ -171,6 +171,17 @@ function ReviewForm({ orderId, onSaved }: { orderId: string; onSaved: () => void
   );
 }
 
+function isValidHttpUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The order receipt.
  *
@@ -180,18 +191,121 @@ function ReviewForm({ orderId, onSaved }: { orderId: string; onSaved: () => void
  */
 function OrderReceipt({
   order,
+  currentUserId,
   onBack,
   onOpenChat,
-  onReviewed,
+  onUpdated,
 }: {
   order: GigOrder;
+  currentUserId?: string;
   onBack: () => void;
   onOpenChat?: (userId: string, name?: string) => void;
-  onReviewed: () => void;
+  onUpdated: () => void;
 }) {
   const sellerId = order.gig?.freelancerId ?? order.gig?.freelancer?.id;
   const sellerName =
     order.gig?.freelancer?.displayName ?? "Your freelancer";
+  const buyerName = order.client?.displayName ?? "Buyer";
+  const isSeller = Boolean(currentUserId && sellerId && sellerId === currentUserId);
+  const isBuyer = !isSeller;
+
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [actionNotice, setActionNotice] = useState("");
+
+  const [revisionOpen, setRevisionOpen] = useState(false);
+  const [revisionNote, setRevisionNote] = useState("");
+  const [revisionTouched, setRevisionTouched] = useState(false);
+  const [revisionSubmitted, setRevisionSubmitted] = useState(false);
+
+  const [deliverableUrl, setDeliverableUrl] = useState("");
+  const [deliveryTouched, setDeliveryTouched] = useState(false);
+  const [deliverySubmitted, setDeliverySubmitted] = useState(false);
+
+  const showRevisionError =
+    (revisionTouched || revisionSubmitted) && revisionNote.trim().length < 5;
+  const showDeliveryError =
+    (deliveryTouched || deliverySubmitted) && !isValidHttpUrl(deliverableUrl);
+
+  const handleFund = async () => {
+    setActionBusy(true);
+    setActionError("");
+    setActionNotice("");
+    try {
+      await api.fundGigOrder(order.id);
+      setActionNotice("Order funded from wallet into escrow.");
+      onUpdated();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Could not fund order.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleAccept = async () => {
+    setActionBusy(true);
+    setActionError("");
+    setActionNotice("");
+    try {
+      await api.acceptGigOrder(order.id);
+      setActionNotice("Delivery accepted and escrow released.");
+      onUpdated();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Could not accept delivery.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleRequestRevision = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRevisionSubmitted(true);
+    const trimmed = revisionNote.trim();
+    if (trimmed.length < 5) return;
+    setActionBusy(true);
+    setActionError("");
+    setActionNotice("");
+    try {
+      await api.requestGigRevision(order.id, trimmed);
+      setRevisionNote("");
+      setRevisionOpen(false);
+      setRevisionTouched(false);
+      setRevisionSubmitted(false);
+      setActionNotice("Revision requested from the freelancer.");
+      onUpdated();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Could not request revision.",
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleSubmitDelivery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDeliverySubmitted(true);
+    const trimmed = deliverableUrl.trim();
+    if (!isValidHttpUrl(trimmed)) return;
+    setActionBusy(true);
+    setActionError("");
+    setActionNotice("");
+    try {
+      await api.submitGigDelivery(order.id, trimmed);
+      setDeliverableUrl("");
+      setDeliveryTouched(false);
+      setDeliverySubmitted(false);
+      setActionNotice("Delivery submitted for buyer review.");
+      onUpdated();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Could not submit delivery.",
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   return (
     <div className="gi-order-receipt">
       <button type="button" className="gi-order-back" onClick={onBack}>
@@ -231,7 +345,7 @@ function OrderReceipt({
 
       <dl className="gi-order-facts">
         <div>
-          <dt>Charged from wallet</dt>
+          <dt>{isSeller ? "Order total" : "Charged from wallet"}</dt>
           <dd className="gi-order-mono gi-order-amount">
             {formatBirr(order.totalChargeMinor)}
           </dd>
@@ -248,6 +362,10 @@ function OrderReceipt({
           <dd>
             {order.package ? `${order.package.deliveryDays} days` : "-"}
           </dd>
+        </div>
+        <div>
+          <dt>{isSeller ? "Buyer" : "Freelancer"}</dt>
+          <dd>{isSeller ? buyerName : sellerName}</dd>
         </div>
         <div>
           <dt>Placed</dt>
@@ -277,12 +395,32 @@ function OrderReceipt({
         )}
       </dl>
 
+      {order.revisionStatus === "REQUESTED" && order.revisionRequestNote ? (
+        <div className="gi-order-revision-alert" role="status">
+          <strong>Revision requested</strong>
+          <p>{order.revisionRequestNote}</p>
+        </div>
+      ) : null}
+
       {order.review && (
         <p className="gi-order-reviewed">
-          You rated this order {order.review.rating} out of 5
+          {isSeller
+            ? `Client rated this order ${order.review.rating} out of 5`
+            : `You rated this order ${order.review.rating} out of 5`}
           {order.review.isBlind ? " (blind review)" : ""}.
         </p>
       )}
+
+      {actionNotice ? (
+        <p className="gi-order-success" role="status">
+          {actionNotice}
+        </p>
+      ) : null}
+      {actionError ? (
+        <p className="form-error" role="alert">
+          {actionError}
+        </p>
+      ) : null}
 
       <div className="gi-order-receipt-actions">
         {order.deliverableUrl && (
@@ -295,7 +433,7 @@ function OrderReceipt({
             Open delivery
           </a>
         )}
-        {sellerId && onOpenChat && (
+        {isBuyer && sellerId && onOpenChat && (
           <button
             type="button"
             className="gi-order-btn gi-order-btn-secondary"
@@ -304,38 +442,149 @@ function OrderReceipt({
             Message {sellerName}
           </button>
         )}
+        {isSeller && order.clientId && onOpenChat && (
+          <button
+            type="button"
+            className="gi-order-btn gi-order-btn-secondary"
+            onClick={() => onOpenChat(order.clientId, order.client?.displayName ?? undefined)}
+          >
+            Message {buyerName}
+          </button>
+        )}
+        {isBuyer && order.status === "PENDING_PAYMENT" && (
+          <button
+            type="button"
+            className="gi-order-btn gi-order-btn-primary"
+            disabled={actionBusy}
+            onClick={() => void handleFund()}
+          >
+            {actionBusy ? "Funding..." : "Pay from wallet"}
+          </button>
+        )}
+        {isBuyer && order.status === "SUBMITTED_FOR_REVIEW" && (
+          <>
+            <button
+              type="button"
+              className="gi-order-btn gi-order-btn-primary"
+              disabled={actionBusy}
+              onClick={() => void handleAccept()}
+            >
+              {actionBusy ? "Releasing..." : "Accept & release escrow"}
+            </button>
+            <button
+              type="button"
+              className="gi-order-btn gi-order-btn-secondary"
+              disabled={actionBusy}
+              onClick={() => setRevisionOpen((v) => !v)}
+            >
+              {revisionOpen ? "Cancel revision" : "Request revision"}
+            </button>
+          </>
+        )}
       </div>
 
-      {order.status === "COMPLETED" && !order.review ? (
-        <ReviewForm orderId={order.id} onSaved={onReviewed} />
+      {isBuyer && order.status === "SUBMITTED_FOR_REVIEW" && revisionOpen ? (
+        <div className="gi-order-action-box">
+          <form className="gi-order-action-form" noValidate onSubmit={(e) => void handleRequestRevision(e)}>
+            <label className="gi-order-field">
+              <span>What should the freelancer revise?</span>
+              <textarea
+                rows={3}
+                minLength={5}
+                maxLength={2000}
+                required
+                value={revisionNote}
+                onChange={(e) => setRevisionNote(e.target.value)}
+                onBlur={() => setRevisionTouched(true)}
+                placeholder="Describe the changes needed (at least 5 characters)"
+                aria-invalid={showRevisionError}
+              />
+            </label>
+            {showRevisionError ? (
+              <p className="form-error" role="alert">
+                Please enter at least 5 characters explaining what needs revision.
+              </p>
+            ) : null}
+            <div>
+              <button
+                type="submit"
+                className="gi-order-btn gi-order-btn-primary"
+                disabled={actionBusy}
+              >
+                {actionBusy ? "Sending..." : "Send revision request"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {isSeller && (order.status === "ESCROW_HELD" || order.status === "WORK_IN_PROGRESS") ? (
+        <div className="gi-order-action-box">
+          <form className="gi-order-action-form" noValidate onSubmit={(e) => void handleSubmitDelivery(e)}>
+            <label className="gi-order-field">
+              <span>Deliverable link (URL)</span>
+              <input
+                type="url"
+                required
+                value={deliverableUrl}
+                onChange={(e) => setDeliverableUrl(e.target.value)}
+                onBlur={() => setDeliveryTouched(true)}
+                placeholder="https://drive.google.com/... or https://github.com/..."
+                aria-invalid={showDeliveryError}
+              />
+            </label>
+            {showDeliveryError ? (
+              <p className="form-error" role="alert">
+                Enter a valid http:// or https:// deliverable URL.
+              </p>
+            ) : null}
+            <div>
+              <button
+                type="submit"
+                className="gi-order-btn gi-order-btn-primary"
+                disabled={actionBusy}
+              >
+                {actionBusy ? "Submitting..." : "Submit delivery"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {isBuyer && order.status === "COMPLETED" && !order.review ? (
+        <ReviewForm orderId={order.id} onSaved={onUpdated} />
       ) : null}
     </div>
   );
 }
 
 /**
- * The member's own gig orders: `GET /api/v1/gigs/orders`.
- *
- * Before this existed, an order was a notice that scrolled away. Someone who
- * placed one had no screen that showed what they had bought, what it cost, or
- * what state it was in - so the receipt and this list are the same feature.
+ * The member's gig orders (`GET /api/v1/gigs/orders` and, when enabled as a seller,
+ * `GET /api/v1/gigs/mine/orders`).
  */
 export function GigOrdersPage({
   initialOrderId,
+  currentUserId,
+  canWork = false,
+  onBrowseServices,
   onOpenChat,
 }: {
   /** Deep link target: `#/app/gigs/orders?orderId=...`. */
   initialOrderId?: string | null;
+  currentUserId?: string;
+  canWork?: boolean;
+  onBrowseServices?: () => void;
   onOpenChat?: (userId: string, name?: string) => void;
-}) {
+} = {}) {
   const { language } = useI18n();
   const copy = GIG_MARKETPLACE_COPY[language] ?? GIG_MARKETPLACE_COPY.en;
 
+  const [scope, setScope] = useState<"purchases" | "sales">("purchases");
   const [items, setItems] = useState<GigOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(initialOrderId ?? null);
-  /** Bumped after a review so the receipt re-reads and swaps the form for the review. */
+  /** Bumped after a review or state transition so the receipt re-reads fresh state. */
   const [revision, setRevision] = useState(0);
   const [selected, setSelected] = useState<GigOrder | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -343,8 +592,11 @@ export function GigOrdersPage({
 
   const load = useCallback(() => {
     setLoading(true);
-    api
-      .listMyGigOrders({ limit: 100 })
+    const req =
+      scope === "sales"
+        ? api.listGigOrdersForSeller({ limit: 100 })
+        : api.listMyGigOrders({ limit: 100 });
+    req
       .then((res) => {
         setItems(res.items ?? []);
         setError("");
@@ -353,7 +605,7 @@ export function GigOrdersPage({
         setError(e instanceof Error ? e.message : "Could not load your orders.");
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     load();
@@ -396,9 +648,10 @@ export function GigOrdersPage({
         ) : selected ? (
           <OrderReceipt
             order={selected}
+            currentUserId={currentUserId}
             onBack={() => setSelectedId(null)}
             onOpenChat={onOpenChat}
-            onReviewed={() => {
+            onUpdated={() => {
               setRevision((r) => r + 1);
               load();
             }}
@@ -421,7 +674,9 @@ export function GigOrdersPage({
         <div>
           <h2>{copy.viewOrdersBtn}</h2>
           <p className="sh-card-desc">
-            Every gig you bought, what left your wallet, and where it stands.
+            {scope === "sales"
+              ? "Every order placed on your gigs, its escrow status, and deliverable actions."
+              : "Every gig you bought, what left your wallet, and where it stands."}
           </p>
         </div>
         <div className="gi-orders-head-actions">
@@ -449,6 +704,54 @@ export function GigOrdersPage({
         </div>
       </div>
 
+      {canWork ? (
+        <div
+          className="gi-seller-tabs"
+          role="tablist"
+          aria-label="Order role"
+          onKeyDown={(event) => {
+            const next =
+              event.key === "ArrowRight" || event.key === "ArrowLeft"
+                ? scope === "purchases"
+                  ? "sales"
+                  : "purchases"
+                : event.key === "Home"
+                  ? "purchases"
+                  : event.key === "End"
+                    ? "sales"
+                    : null;
+            if (next) {
+              event.preventDefault();
+              setScope(next);
+              document.getElementById(`gi-orders-scope-${next}`)?.focus();
+            }
+          }}
+        >
+          <button
+            type="button"
+            role="tab"
+            id="gi-orders-scope-purchases"
+            aria-selected={scope === "purchases"}
+            tabIndex={scope === "purchases" ? 0 : -1}
+            className={`gi-seller-tab ${scope === "purchases" ? "is-active" : ""}`}
+            onClick={() => setScope("purchases")}
+          >
+            My purchases
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="gi-orders-scope-sales"
+            aria-selected={scope === "sales"}
+            tabIndex={scope === "sales" ? 0 : -1}
+            className={`gi-seller-tab ${scope === "sales" ? "is-active" : ""}`}
+            onClick={() => setScope("sales")}
+          >
+            Orders on my gigs
+          </button>
+        </div>
+      ) : null}
+
       {error ? <div className="form-error" role="alert">{error}</div> : null}
 
       {loading ? (
@@ -457,41 +760,63 @@ export function GigOrdersPage({
         <div className="empty-state">
           <Package size={24} />
           <p style={{ fontWeight: 700 }}>
-            {items.length === 0 ? "No gig orders yet" : "Nothing in this filter"}
+            {items.length === 0
+              ? scope === "sales"
+                ? "No incoming gig orders yet"
+                : "No gig orders yet"
+              : "Nothing in this filter"}
           </p>
           <p>
             {items.length === 0
-              ? "Order a fixed-price service from the marketplace and it will appear here with its receipt."
+              ? scope === "sales"
+                ? "When a client buys one of your gig packages, the funded order will appear here."
+                : "Order a fixed-price service from the marketplace and it will appear here with its receipt."
               : "Switch the filter to see your other orders."}
           </p>
+          {items.length === 0 && scope === "purchases" && onBrowseServices ? (
+            <button
+              type="button"
+              className="gi-order-btn gi-order-btn-primary"
+              onClick={onBrowseServices}
+            >
+              Browse services
+            </button>
+          ) : null}
         </div>
       ) : (
         <ul className="gi-order-list">
-          {visible.map((o) => (
-            <li key={o.id}>
-              <button
-                type="button"
-                className="gi-order-row"
-                onClick={() => setSelectedId(o.id)}
-              >
-                <span className="gi-order-row-main">
-                  <strong>{o.gig?.title ?? "Gig order"}</strong>
-                  <span className="gi-order-muted gi-order-row-meta">
-                    <Clock size={13} /> {formatDate(o.createdAt)}
-                    {" - "}
-                    {o.package?.title ?? "package"}
+          {visible.map((o) => {
+            const counterpart =
+              scope === "sales"
+                ? o.client?.displayName
+                : o.gig?.freelancer?.displayName;
+            return (
+              <li key={o.id}>
+                <button
+                  type="button"
+                  className="gi-order-row"
+                  onClick={() => setSelectedId(o.id)}
+                >
+                  <span className="gi-order-row-main">
+                    <strong>{o.gig?.title ?? "Gig order"}</strong>
+                    <span className="gi-order-muted gi-order-row-meta">
+                      <Clock size={13} /> {formatDate(o.createdAt)}
+                      {" - "}
+                      {o.package?.title ?? "package"}
+                      {counterpart ? ` - ${counterpart}` : ""}
+                    </span>
                   </span>
-                </span>
-                <span className="gi-order-row-side">
-                  <span className={`gi-order-status ${toneFor(o.status)}`}>
-                    {statusLabel(o.status)}
+                  <span className="gi-order-row-side">
+                    <span className={`gi-order-status ${toneFor(o.status)}`}>
+                      {statusLabel(o.status)}
+                    </span>
+                    <span className="gi-order-mono">{formatBirr(o.totalChargeMinor)}</span>
+                    <ChevronRight size={16} aria-hidden="true" />
                   </span>
-                  <span className="gi-order-mono">{formatBirr(o.totalChargeMinor)}</span>
-                  <ChevronRight size={16} aria-hidden="true" />
-                </span>
-              </button>
-            </li>
-          ))}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

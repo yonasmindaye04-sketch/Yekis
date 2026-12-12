@@ -157,6 +157,22 @@ export function WorkspaceCommandPalette({
         run: () => onNavigateView("gigs"),
       },
       {
+        id: "nav-gig-orders",
+        group: copy.groups.navigation,
+        label: copy.actions.gigOrdersLabel,
+        hint: copy.actions.gigOrdersHint,
+        icon: <Package size={15} />,
+        run: () => onNavigateView("gig-orders"),
+      },
+      {
+        id: "nav-my-gigs",
+        group: copy.groups.navigation,
+        label: copy.actions.myGigsLabel,
+        hint: copy.actions.myGigsHint,
+        icon: <Package size={15} />,
+        run: () => onNavigateView("my-gigs"),
+      },
+      {
         id: "nav-contracts",
         group: copy.groups.navigation,
         label: copy.actions.contractsLabel,

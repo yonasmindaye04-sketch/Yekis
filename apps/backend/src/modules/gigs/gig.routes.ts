@@ -30,6 +30,7 @@ import {
   listMyGigs,
   listClientGigOrders,
   listFreelancerGigOrders,
+  GIG_ORDER_DETAIL_INCLUDE,
   createGigOrder,
   fundGigOrderFromWallet,
   submitGigDelivery,
@@ -104,7 +105,12 @@ gigsRouter.get("/search", async (req, res) => {
 });
 
 gigsRouter.get("/mine", requireAuth, async (req: AuthedRequest, res) => {
-  return res.json(await listMyGigs(req.user!.id));
+  try {
+    return res.json(await listMyGigs(req.user!.id));
+  } catch (err) {
+    logger.error({ err }, "Seller gig list failed");
+    return res.status(500).json({ error: "INTERNAL_ERROR" });
+  }
 });
 
 // ---------- Gig orders ----------
@@ -450,7 +456,7 @@ gigsRouter.get(
     try {
       const order = await prisma.gigOrder.findUnique({
         where: { id: req.params.orderId as string },
-        include: { gig: { include: { packages: true } }, package: true },
+        include: GIG_ORDER_DETAIL_INCLUDE,
       });
       if (!order) return res.status(404).json({ error: "NOT_FOUND" });
       const isParty =

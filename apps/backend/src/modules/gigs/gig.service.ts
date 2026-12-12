@@ -846,16 +846,19 @@ export async function createGigReview(params: {
  * for buyer or seller"). Both lists return the same shape as
  * `GET /gigs/orders/:orderId`, so one receipt component renders any row.
  */
-const GIG_ORDER_LIST_INCLUDE = {
+export const GIG_ORDER_LIST_INCLUDE = {
   package: true,
+  client: {
+    select: { id: true, displayName: true, avatarUrl: true },
+  },
   gig: {
     select: {
       id: true,
       title: true,
-      slug: true,
       category: true,
       thumbnailUrl: true,
       status: true,
+      maxRevisions: true,
       freelancerId: true,
       freelancer: {
         select: { id: true, displayName: true, avatarUrl: true },
@@ -863,7 +866,26 @@ const GIG_ORDER_LIST_INCLUDE = {
     },
   },
   review: { select: { id: true, rating: true, isBlind: true, createdAt: true } },
-} as const;
+} satisfies Prisma.GigOrderInclude;
+
+export const GIG_ORDER_DETAIL_INCLUDE = {
+  ...GIG_ORDER_LIST_INCLUDE,
+  gig: {
+    select: {
+      id: true,
+      title: true,
+      category: true,
+      thumbnailUrl: true,
+      status: true,
+      maxRevisions: true,
+      freelancerId: true,
+      freelancer: {
+        select: { id: true, displayName: true, avatarUrl: true },
+      },
+      packages: true,
+    },
+  },
+} satisfies Prisma.GigOrderInclude;
 
 /** Orders the signed-in member placed, newest first. */
 export async function listClientGigOrders(params: {

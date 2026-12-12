@@ -4043,28 +4043,114 @@ const loadWorkspace = async () => {
           );
         })()}
 
-        {view === "gigs" && (
-          <section className="sh-dashboard-wrap">
-            <GigMarketplace
-              onOpenChat={(id, name) => void openChatWithUser(id, name)}
-              onOpenOrders={(orderId) => {
-                setGigOrdersFocusId(orderId ?? null);
-                navigateToView("gig-orders");
-              }}
-            />
-          </section>
-        )}
-        {view === "gig-orders" && (
-          <section className="sh-dashboard-wrap">
-            <GigOrdersPage
-              initialOrderId={gigOrdersFocusId}
-              onOpenChat={(id, name) => void openChatWithUser(id, name)}
-            />
-          </section>
-        )}
+        {(view === "gigs" || view === "gig-orders") && (() => {
+          const activeGigsTab = view === "gig-orders" ? "gig-orders" : "gigs";
+          const selectGigsTab = (nextTab: "gigs" | "gig-orders") => {
+            if (nextTab === "gigs") setGigOrdersFocusId(null);
+            navigateToView(nextTab);
+          };
+          const handleGigsTabKeyDown = (
+            event: React.KeyboardEvent<HTMLDivElement>,
+          ) => {
+            const order: Array<"gigs" | "gig-orders"> = ["gigs", "gig-orders"];
+            const currentIdx = order.indexOf(activeGigsTab);
+            let nextIdx = -1;
+            if (event.key === "ArrowRight") nextIdx = (currentIdx + 1) % order.length;
+            if (event.key === "ArrowLeft")
+              nextIdx = (currentIdx - 1 + order.length) % order.length;
+            if (event.key === "Home") nextIdx = 0;
+            if (event.key === "End") nextIdx = order.length - 1;
+            if (nextIdx >= 0) {
+              event.preventDefault();
+              const nextTab = order[nextIdx];
+              selectGigsTab(nextTab);
+              document.getElementById(`gigs-nav-tab-${nextTab}`)?.focus();
+            }
+          };
+          return (
+            <section className="sh-dashboard-wrap">
+              <GlassCard className="settings-nav-card sh-workspace-nav-card" noPadding>
+                <div
+                  className="sh-workspace-tablist"
+                  role="tablist"
+                  aria-label={`${t.workspace.nav.gigs} & ${GIG_MARKETPLACE_COPY[language].viewOrdersBtn}`}
+                  onKeyDown={handleGigsTabKeyDown}
+                >
+                  <button
+                    type="button"
+                    id="gigs-nav-tab-gigs"
+                    role="tab"
+                    aria-selected={activeGigsTab === "gigs"}
+                    aria-controls="gigs-nav-panel-gigs"
+                    tabIndex={activeGigsTab === "gigs" ? 0 : -1}
+                    className="sh-workspace-tab"
+                    onClick={(e) => {
+                      selectGigsTab("gigs");
+                      e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                    }}
+                  >
+                    <Package size={15} aria-hidden="true" />
+                    <span>{t.workspace.nav.gigs}</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="gigs-nav-tab-gig-orders"
+                    role="tab"
+                    aria-selected={activeGigsTab === "gig-orders"}
+                    aria-controls="gigs-nav-panel-gig-orders"
+                    tabIndex={activeGigsTab === "gig-orders" ? 0 : -1}
+                    className="sh-workspace-tab"
+                    onClick={(e) => {
+                      selectGigsTab("gig-orders");
+                      e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                    }}
+                  >
+                    <FileCheck size={15} aria-hidden="true" />
+                    <span>{GIG_MARKETPLACE_COPY[language].viewOrdersBtn}</span>
+                  </button>
+                </div>
+              </GlassCard>
+
+              {activeGigsTab === "gigs" ? (
+                <div
+                  role="tabpanel"
+                  id="gigs-nav-panel-gigs"
+                  aria-labelledby="gigs-nav-tab-gigs"
+                >
+                  <GigMarketplace
+                    onOpenChat={(id, name) => void openChatWithUser(id, name)}
+                    onOpenOrders={(orderId) => {
+                      setGigOrdersFocusId(orderId ?? null);
+                      navigateToView("gig-orders");
+                    }}
+                  />
+                </div>
+              ) : (
+                <div
+                  role="tabpanel"
+                  id="gigs-nav-panel-gig-orders"
+                  aria-labelledby="gigs-nav-tab-gig-orders"
+                >
+                  <GigOrdersPage
+                    initialOrderId={gigOrdersFocusId}
+                    currentUserId={user.id}
+                    canWork={canWork}
+                    onBrowseServices={() => {
+                      setGigOrdersFocusId(null);
+                      navigateToView("gigs");
+                    }}
+                    onOpenChat={(id, name) => void openChatWithUser(id, name)}
+                  />
+                </div>
+              )}
+            </section>
+          );
+        })()}
         {view === "my-gigs" && (
           <section className="sh-dashboard-wrap">
-            <GigSellerDashboard />
+            <GigSellerDashboard
+              onOpenChat={(id, name) => void openChatWithUser(id, name)}
+            />
           </section>
         )}
 

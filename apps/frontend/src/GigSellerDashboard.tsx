@@ -156,14 +156,39 @@ const STATUS_COPY: Record<string, { label: string; tone: string; hint: string }>
   },
 };
 
+const SELLER_ACTIVE_ORDER_STATUSES = new Set([
+  "PENDING_PAYMENT",
+  "ESCROW_HELD",
+  "WORK_IN_PROGRESS",
+  "SUBMITTED_FOR_REVIEW",
+  "DISPUTED",
+]);
+
+function summarizeSellerOrders(orders: Array<{ status: string; totalChargeMinor: number }>) {
+  return {
+    activeCount: orders.filter((o) => SELLER_ACTIVE_ORDER_STATUSES.has(o.status)).length,
+    completedGrossMinor: orders
+      .filter((o) => o.status === "COMPLETED")
+      .reduce((sum, o) => sum + o.totalChargeMinor, 0),
+  };
+}
+
 // === MAIN COMPONENT ===
-export function GigSellerDashboard() {
+export function GigSellerDashboard({
+  onOpenChat,
+}: {
+  onOpenChat?: (userId: string, userName?: string) => void;
+} = {}) {
   const { language, t } = useI18n();
   const copy =
     GIG_SELLER_DASHBOARD_COPY[language] ?? GIG_SELLER_DASHBOARD_COPY.en;
   const gf = t.workspace.gigsFlow;
   const fb = t.workspace.feeBreakdown;
   const [gigs, setGigs] = useState<Gig[]>([]);
+  const [orderSummary, setOrderSummary] = useState<{
+    activeCount: number;
+    completedGrossMinor: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
@@ -183,10 +208,23 @@ export function GigSellerDashboard() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setGigs(await api.listMyGigs());
-      setLoadError("");
-    } catch (e) {
-      setLoadError(e instanceof Error ? e.message : "Could not load your gigs.");
+      const [gigsRes, ordersRes] = await Promise.allSettled([
+        api.listMyGigs(),
+        api.listGigOrdersForSeller({ limit: 100 }),
+      ]);
+      if (gigsRes.status === "fulfilled") {
+        setGigs(gigsRes.value);
+        setLoadError("");
+      } else {
+        setLoadError(
+          gigsRes.reason instanceof Error
+            ? gigsRes.reason.message
+            : "Could not load your gigs.",
+        );
+      }
+      if (ordersRes.status === "fulfilled") {
+        setOrderSummary(summarizeSellerOrders(ordersRes.value.items ?? []));
+      }
     } finally {
       setLoading(false);
     }
@@ -196,18 +234,25 @@ export function GigSellerDashboard() {
      synchronously in the effect body — same pattern as Profile.tsx. */
   useEffect(() => {
     let alive = true;
-    api
-      .listMyGigs()
-      .then((next) => {
+    Promise.allSettled([
+      api.listMyGigs(),
+      api.listGigOrdersForSeller({ limit: 100 }),
+    ])
+      .then(([gigsRes, ordersRes]) => {
         if (!alive) return;
-        setGigs(next);
-        setLoadError("");
-      })
-      .catch((e: unknown) => {
-        if (!alive) return;
-        setLoadError(
-          e instanceof Error ? e.message : "Could not load your gigs.",
-        );
+        if (gigsRes.status === "fulfilled") {
+          setGigs(gigsRes.value);
+          setLoadError("");
+        } else {
+          setLoadError(
+            gigsRes.reason instanceof Error
+              ? gigsRes.reason.message
+              : "Could not load your gigs.",
+          );
+        }
+        if (ordersRes.status === "fulfilled") {
+          setOrderSummary(summarizeSellerOrders(ordersRes.value.items ?? []));
+        }
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -577,7 +622,9 @@ export function GigSellerDashboard() {
             <span className="sh-kpi-label">{copy.kpiActiveOrders}</span>
             <Activity size={15} className="sh-text-muted" />
           </div>
-          <div className="sh-kpi-value sh-mono">—</div>
+          <div className="sh-kpi-value sh-mono">
+            {orderSummary !== null ? orderSummary.activeCount : "—"}
+          </div>
           <div className="sh-kpi-sub">{copy.kpiActiveOrdersSub}</div>
         </div>
         <div className="sh-card sh-kpi-card">
@@ -585,7 +632,11 @@ export function GigSellerDashboard() {
             <span className="sh-kpi-label">{copy.kpiTotalEarnings}</span>
             <Wallet size={15} className="sh-text-muted" />
           </div>
-          <div className="sh-kpi-value sh-mono">ETB —</div>
+          <div className="sh-kpi-value sh-mono">
+            {orderSummary !== null
+              ? formatEtbMajor(orderSummary.completedGrossMinor / 100, true)
+              : "ETB —"}
+          </div>
           <div className="sh-kpi-sub">{copy.kpiTotalEarningsSub}</div>
         </div>
         <div className="sh-card sh-kpi-card">
@@ -634,7 +685,11 @@ export function GigSellerDashboard() {
           aria-labelledby="gi-seller-tab-orders"
           tabIndex={0}
         >
-          <SellerGigOrders onOpenGig={() => setTab("gigs")} />
+          <SellerGigOrders
+            onOpenGig={() => setTab("gigs")}
+            onOpenChat={onOpenChat}
+            onSummaryChange={setOrderSummary}
+          />
         </div>
       ) : (
       <div role="tabpanel" id="gi-seller-panel-gigs" aria-labelledby="gi-seller-tab-gigs" tabIndex={0}>

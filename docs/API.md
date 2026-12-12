@@ -547,7 +547,7 @@ See `GIG_MODEL_PLAN.md` for the full design. Amounts are integer minor units (ET
 
 Gig orders reuse the existing `EscrowState` machine, `calculateFees`, `PlatformFeeCredit`, and a dedicated BullMQ auto-release worker (`gig-auto-release`).
 
-Both order lists include the same relations as `GET /api/v1/gigs/orders/:orderId` (`gig` with its freelancer, `package`, `review`), so a client can render a receipt straight from a list row. `total` is the count before `limit` is applied. Each list is scoped server-side to the caller — the client list by `clientId`, the seller list by `gig.freelancerId` — and neither accepts a caller-supplied owner id. An unknown `status` value is rejected with `400 VALIDATION_ERROR`.
+Both order lists and `GET /api/v1/gigs/orders/:orderId` include the same canonical relations (`gig` with `id`, `title`, `freelancerId`, `maxRevisions`, and `freelancer`; `client` with `id`, `displayName`, `avatarUrl`; `package`; `review`), so a client or seller can render an actionable receipt straight from either a list row or a single-order fetch. `total` is the count before `limit` is applied. Each list is scoped server-side to the caller — the client list by `clientId`, the seller list by `gig.freelancerId` — and neither accepts a caller-supplied owner id. An unknown `status` value is rejected with `400 VALIDATION_ERROR`.
 
 ### Gig order disputes
 

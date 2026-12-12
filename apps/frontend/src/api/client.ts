@@ -680,8 +680,10 @@ export interface GigOrder {
     category?: string;
     thumbnailUrl?: string | null;
     status?: string;
+    maxRevisions?: number;
     freelancer?: { id: string; displayName: string | null; avatarUrl: string | null };
   };
+  client?: { id: string; displayName: string | null; avatarUrl: string | null } | null;
   package?: GigPackage;
   /** Present once the client has reviewed the order. */
   review?: { id: string; rating: number; isBlind: boolean; createdAt: string } | null;
