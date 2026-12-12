@@ -662,7 +662,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at the deployed commit `2528991`, aligned 2026-12-11; `main` also carries this record) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `05da9d4` (2026-12-11); `main` also carries these records |
 
 > **Redeploy state corrected (2026-12-11, evening).** An earlier note here said
 > the host was serving a build older than `7307ffc` because
@@ -671,9 +671,13 @@ Recorded so the next person does not have to rediscover it.
 > read the wrong way round; the host was already current, and the 404 was a
 > route-ordering bug in `7307ffc` itself, fixed in `2528991` and deployed at
 > `2026-12-11T14:19:26Z`. The reasoning is kept in the §11 entry for that fix
-> because the same trap can recur: the **JavaScript** hash varies with the
-> build environment, so "the served JS matches no commit" proves nothing,
-> while the **CSS** hash is deterministic and matched `dd80ba5` byte for byte.
+> because the same trap can recur: **neither asset hash is a build
+> fingerprint**. The JavaScript hash varies with the build environment. The
+> CSS hash held for several deploys and then changed from
+> `index-CYqEZUi3.css` to `index-BjxjT7pt.css` across a rebuild whose frontend
+> sources were byte-identical (`git diff 2528991..05da9d4 -- apps/frontend`
+> is empty), so it is not deterministic either. Verify the deployed behaviour
+> and the deploy timestamp, not a filename.
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -818,6 +822,40 @@ handset number and consumes a TextBee credit. Delivery also depends on the
 TextBee Android gateway device being online and signed in; the API reports
 success only when the gateway accepts the message.
 
+### TextBee sends used a removed endpoint; the fix is deployed (2026-12-11, late evening)
+
+The first real phone-code attempt after the provider was configured failed with
+`503 SMS_UNAVAILABLE`. The host log named the provider's answer:
+
+```
+{"level":50,"provider":"textbee","status":404,
+ "detail":"Cannot POST /api/v1/gateway/<device>/send-sms"}
+```
+
+TextBee moved the device out of the path (`POST /api/v1/gateway/send-sms`, with
+`deviceId` in the body). The client still called the old route. `05da9d4`
+changes `modules/notifications/sms.client.ts` to the current route and treats a
+`200` with `data.success:false` as a refusal; `tests/sms-client.unit.test.ts`
+asserts the URL and body.
+
+Checked against TextBee directly: the old path answers `404`, the current path
+answers `400` validation for an empty body, and the configured device
+(`6b1c…`, `lge LM-Q720`) is enabled, default and online
+(`apiKeyRevoked:false`).
+
+**Deployed** at `2026-12-11T20:35:46Z` after the build sat in `BUILDING` for
+about 2h45m. While it was stuck, `redeployApp` answered `409` and `stopApp` /
+`restartApp` answered `500`; the old pod kept serving throughout. The live
+contract was re-checked after it landed:
+
+- `/health` 200; `/` serves the SPA; `phone.label` is `SMS via textbee`;
+  `/api/v1/gigs/orders` 401. Served assets: `index-B5qf5VKW.js`,
+  `index-BjxjT7pt.css`.
+- `GET /api/v1/gateway/messages?direction=sent` returns **0** messages, so no
+  live send is claimed. A member must retry the phone change with a number that
+  is not already attached to another account (`409 PHONE_IN_USE` is a separate
+  condition and is unchanged).
+
 ### The gig-order list route was shadowed, not undeployed (2026-12-11, evening)
 
 `main` and `fix/code-only-compliance-gaps` were fast-forwarded from `dd80ba5`
@@ -841,12 +879,15 @@ a host stuck on an older image.
 - The JavaScript hash is **not** a build fingerprint on this host: the same
   tree has produced `index-BQLhUeC1.js`, `index-BUrVqELk.js` and
   `index-BV0iDWXi.js` locally against `index-WHhbZf3I.js`,
-  `index-xUBRp-JQ.js` and `index-QQUvHx80.js` on the host. The **CSS** hash is
-  deterministic and every recorded deploy has matched it byte for byte, which
-  is what settled the question here: the build of `dd80ba5` produced
-  `index-CYqEZUi3.css`, exactly the stylesheet the host was serving. The served
-  bundle also contains the string `gigs/orders`, which only exists from
-  `7307ffc` onward.
+  `index-xUBRp-JQ.js` and `index-QQUvHx80.js` on the host. The CSS hash looked
+  deterministic — `index-CYqEZUi3.css` was served across several deploys — and
+  that is what settled the question here. **Correction (2026-12-12):** it is
+  not deterministic either. The next rebuild, whose frontend sources were
+  identical (`git diff 2528991..05da9d4 -- apps/frontend` is empty), served
+  `index-BjxjT7pt.css`. What actually proved the host was current here is
+  behavioural: `/gigs/orders` answered 401 after the deploy, and the served
+  bundle contains the string `gigs/orders`, which only exists from `7307ffc`
+  onward.
 
 **What changed:** `GET /orders` and `GET /mine/orders` moved above
 `GET /:gigId`, with a comment recording why the order matters. No path,
@@ -866,15 +907,20 @@ order (`expected 7 to be less than 2`) and passes on the fix.
 - **56** migrations found, then `API listening on port 8080 (staging)`, the
   bucket, the database and the Telegram bot, with **no** `level:50`/`level:60`
   entries.
-- The served assets are unchanged (`index-QQUvHx80.js`,
+- The served assets were unchanged (`index-QQUvHx80.js`,
   `index-CYqEZUi3.css`) because the fix is backend-only — a reminder that an
   unchanged bundle hash across a deploy is not itself evidence of a stale
-  image.
+  image. That reminder cuts both ways: the next backend-only deploy (the
+  TextBee fix) did change both hashes, so a changed hash is not evidence of a
+  new frontend either.
 
-**Method note for the next run:** treat the CSS hash, not the JS hash, as the
-build fingerprint, and check whether a 404 body carries a handler's shape
-before concluding a route is missing. `{"error":"NOT_FOUND","message":""}` is
-`handleKnownErrors`, not the app's `{ error: "NOT_FOUND", path }` fallback.
+**Method note for the next run:** do not use an asset hash as the build
+fingerprint — neither the JS nor the CSS filename is stable across builds of the
+same tree. Check the deployed behaviour (a route's status/body), the app's
+`lastDeployedAt`, and the branch head at build time. Also check whether a 404
+body carries a handler's shape before concluding a route is missing.
+`{"error":"NOT_FOUND","message":""}` is `handleKnownErrors`, not the app's
+`{ error: "NOT_FOUND", path }` fallback.
 
 ### The auth and payments hardening release went live (2026-12-11)
 
