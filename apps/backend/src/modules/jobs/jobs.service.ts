@@ -16,6 +16,7 @@ import {
   indexJob,
   searchText,
 } from "../search/searchIndex.service.js";
+import { recalculateUserStats } from "../profiles/profile.service.js";
 
 // === MAIN FUNCTIONS ===
 export class ForbiddenRoleError extends Error {}
@@ -109,6 +110,15 @@ export async function createJob(params: {
 
   // Search index upsert â€” no-op unless OPENSEARCH_URL is configured.
   await indexJob(job);
+
+  try {
+    await recalculateUserStats(params.clientId);
+  } catch (err) {
+    logger.warn(
+      { err, jobId: job.id, clientId: params.clientId },
+      "Failed to recalculate user stats after job creation",
+    );
+  }
 
   // The job board is a public feed: every signed-in user may subscribe to the
   // `jobs` channel, so one broadcast reaches every open tab immediately. The

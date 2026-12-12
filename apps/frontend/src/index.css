@@ -3239,16 +3239,31 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
 /* =====================================================================
    FEATURED TALENT QUICK-VIEW MODAL
    ===================================================================== */
-.ft-modal-backdrop {
+dialog.ft-modal-dialog {
   position: fixed;
   inset: 0;
+  margin: auto;
+  inline-size: min(94vw, 1120px);
+  max-block-size: 90vh;
+  max-block-size: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: 24px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.25);
+  animation: ftSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+dialog.ft-modal-dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog.ft-modal-dialog::backdrop {
   background: rgba(15, 23, 42, 0.65);
   backdrop-filter: blur(4px);
-  z-index: 999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
+  overflow: hidden;
+  overscroll-behavior: contain;
   animation: ftFadeIn 0.2s ease;
 }
 @keyframes ftFadeIn {
@@ -3256,19 +3271,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
   to { opacity: 1; }
 }
 .ft-modal-content {
-  background: var(--color-bg);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  border-radius: 24px;
-  inline-size: 100%;
-  max-inline-size: 1120px;
-  max-block-size: 90vh;
-  max-block-size: 90dvh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.25);
   padding: 24px;
-  animation: ftSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes ftSlideUp {
   from { opacity: 0; transform: translateY(16px); }
@@ -3494,6 +3497,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+.ft-reviews-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
 }
 .ft-review-item {
   display: flex;

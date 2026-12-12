@@ -15,6 +15,7 @@ import {
   SERVICE_AGREEMENT_TEMPLATE_VERSION,
 } from "./serviceAgreement.template.js";
 import { notificationQueue } from "../../queue/queues.js";
+import { recalculateUserStats } from "../profiles/profile.service.js";
 
 export class ContractNotFoundError extends Error {}
 export class NotContractPartyError extends Error {}
@@ -596,9 +597,10 @@ export async function checkAndUpdateContractCompletion(milestoneId: string) {
   );
   if (!allTerminal) return;
 
-  await prisma.contract.update({
+  const completed = await prisma.contract.update({
     where: { id: milestone.contractId },
     data: { status: "COMPLETED" },
+    select: { id: true, clientId: true, freelancerId: true },
   });
 
   await recordAuditEvent({
@@ -606,4 +608,14 @@ export async function checkAndUpdateContractCompletion(milestoneId: string) {
     entityType: "Contract",
     entityId: milestone.contractId,
   });
+
+  try {
+    await recalculateUserStats(completed.freelancerId);
+    await recalculateUserStats(completed.clientId);
+  } catch (err) {
+    logger.warn(
+      { err, contractId: completed.id },
+      "Failed to recalculate user stats after contract completion",
+    );
+  }
 }

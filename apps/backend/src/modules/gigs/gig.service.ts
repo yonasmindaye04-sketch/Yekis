@@ -24,6 +24,9 @@ import {
   indexGig,
   searchText,
 } from "../search/searchIndex.service.js";
+import { logger } from "../../lib/logger.js";
+import { recalculateUserStats } from "../profiles/profile.service.js";
+import { recalculateUserRating } from "../reviews/review.service.js";
 
 // === ERRORS ===
 export class GigForbiddenError extends Error {}
@@ -745,9 +748,39 @@ export async function acceptGigOrder(params: {
       gigOrderId: order.id,
       message: "A gig order was accepted and funds were released.",
     });
+
+    try {
+      await recalculateUserStats(order.gig.freelancerId);
+    } catch (err) {
+      logger.warn(
+        { err, orderId: order.id, freelancerId: order.gig.freelancerId },
+        "Failed to recalculate user stats after gig order acceptance",
+      );
+    }
   }
 
   return prisma.gigOrder.findUniqueOrThrow({ where: { id: order.id } });
+}
+
+export async function recalculateGigRating(gigId: string) {
+  const agg = await prisma.gigReview.aggregate({
+    where: {
+      order: { gigId },
+      isBlind: false,
+    },
+    _avg: { rating: true },
+    _count: { id: true },
+  });
+
+  const updatedGig = await prisma.gig.update({
+    where: { id: gigId },
+    data: {
+      ratingAverage: agg._avg.rating ?? 0,
+      ratingCount: agg._count.id ?? 0,
+    },
+  });
+
+  await indexGig(updatedGig);
 }
 
 // === GIG REVIEWS ===
@@ -778,7 +811,10 @@ export async function createGigReview(params: {
       rating: params.input.rating,
       categoryRatings: params.input.categoryRatings,
       comment: params.input.comment ?? null,
-      isBlind: true,
+      // Gig reviews are one-sided (client -> seller), so there is no
+      // counterparty review to wait for before revealing.
+      isBlind: false,
+      revealedAt: new Date(),
     },
   });
 
@@ -788,6 +824,16 @@ export async function createGigReview(params: {
     entityType: "GigOrder",
     entityId: order.id,
   });
+
+  try {
+    await recalculateGigRating(order.gigId);
+    await recalculateUserRating(order.gig.freelancerId);
+  } catch (err) {
+    logger.warn(
+      { err, orderId: order.id, gigId: order.gigId },
+      "Failed to recalculate gig/user rating after gig review",
+    );
+  }
 
   return review;
 }

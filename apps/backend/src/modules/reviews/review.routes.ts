@@ -2,7 +2,11 @@
 import { Router } from "express";
 import { z } from "zod";
 import { logger } from "../../lib/logger.js";
-import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  requireAuth,
+  optionalAuth,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
 import {
   submitReview,
   getReviewsForUser,
@@ -44,13 +48,17 @@ reviewRouter.post(
   },
 );
 
-reviewRouter.get("/users/:userId/reviews", async (req, res) => {
+reviewRouter.get("/users/:userId/reviews", optionalAuth, async (req: AuthedRequest, res) => {
   try {
-    const { userId } = req.params;
+    const rawUserId = req.params.userId!;
+    const userId = rawUserId === "me" ? req.user?.id : rawUserId;
+    if (!userId) {
+      return res.status(401).json({ error: "UNAUTHORIZED" });
+    }
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 10;
 
-    const reviews = await getReviewsForUser(userId!, page, limit);
+    const reviews = await getReviewsForUser(userId, page, limit);
     return res.json(reviews);
   } catch (err) {
     logger.error({ err }, "Failed to get reviews");

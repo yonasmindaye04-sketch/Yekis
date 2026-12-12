@@ -1062,7 +1062,7 @@ Mounted at `/api/v1/reviews`.
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | `POST` | `/api/v1/reviews/contracts/:id/review` | Contract party | Submit this party's double-blind review for the contract: `{ rating: 1..5, comment?: string }`. Requires a contract with at least one `RELEASED` milestone. Each party has one review per contract (`@@unique([contractId, authorId])`), so both sides can review each other; a repeat submission is refused with `400 BAD_REQUEST` |
-| `GET` | `/api/v1/reviews/users/:userId/reviews` | Public / Authenticated | List published reviews for a user |
+| `GET` | `/api/v1/reviews/users/:userId/reviews` | Public / Authenticated | List published (revealed) contract and gig reviews for a user (`userId="me"` resolves to the signed-in user when authenticated). Each item includes `authorName`, `source` (`CONTRACT` \| `GIG`), and `projectTitle`. |
 | `POST` | `/api/v1/reviews/:reviewId/response` | Review target | Post a public response to a received review |
 | `POST` | `/api/v1/reviews/:reviewId/dispute` | Review target | Dispute an unfair review for staff mediation |
 

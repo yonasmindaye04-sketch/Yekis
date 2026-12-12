@@ -215,12 +215,17 @@ profileRouter.get(
   async (req: AuthedRequest, res: Response) => {
     try {
       const viewerId = req.user?.id;
-      const { userId } = req.params;
+      const rawUserId = req.params.userId!;
+      const userId = rawUserId === "me" ? viewerId : rawUserId;
 
-      const profile = await profileService.getPublicProfile(userId!, viewerId);
+      if (!userId) {
+        return res.status(401).json({ error: "UNAUTHORIZED" });
+      }
+
+      const profile = await profileService.getPublicProfile(userId, viewerId);
 
       profileService
-        .recordProfileView(userId!, viewerId, req.query.source as string)
+        .recordProfileView(userId, viewerId, req.query.source as string)
         .catch((e) => {
           logger.error({ err: e }, "Failed to record profile view");
         });

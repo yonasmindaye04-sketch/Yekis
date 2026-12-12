@@ -9,6 +9,7 @@ import {
 } from "../../lib/userDisplayName.js";
 import * as avatarService from "./avatar.service.js";
 import { sendToUser } from "../../lib/socket.js";
+import { invalidateFeaturedCarouselCache } from "../featured/featured.service.js";
 
 // === MAIN FUNCTIONS ===
 
@@ -29,6 +30,13 @@ export async function getPublicProfile(
       reviewsReceived: {
         where: {
           isEligible: true,
+          isBlind: false,
+          revealedAt: { not: null },
+        },
+      },
+      gigReceived: {
+        where: {
+          isBlind: false,
           revealedAt: { not: null },
         },
       },
@@ -104,7 +112,8 @@ export async function getPublicProfile(
   let totalRating = 0;
   const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
 
-  user.reviewsReceived.forEach((review: any) => {
+  const allReceived = [...user.reviewsReceived, ...user.gigReceived];
+  allReceived.forEach((review: { rating: number }) => {
     ratingCount++;
     totalRating += review.rating;
     distribution[review.rating] = (distribution[review.rating] || 0) + 1;
@@ -415,26 +424,36 @@ export async function reportProfile(
 }
 
 export async function recalculateUserStats(userId: string) {
-  const contracts = await prisma.contract.findMany({
-    where: { freelancerId: userId },
-    include: { milestones: true },
-  });
+  const [contracts, completedGigOrders, jobsPostedCount] = await Promise.all([
+    prisma.contract.findMany({
+      where: { freelancerId: userId },
+      include: { milestones: { select: { escrowState: true } } },
+    }),
+    prisma.gigOrder.count({
+      where: {
+        gig: { freelancerId: userId },
+        status: "COMPLETED",
+        escrowState: "RELEASED",
+      },
+    }),
+    prisma.job.count({
+      where: { clientId: userId },
+    }),
+  ]);
 
-  const jobsCompletedCount = contracts.filter(
-    (c: any) =>
+  const completedContractsCount = contracts.filter(
+    (c) =>
       c.milestones.length > 0 &&
-      c.milestones.every((m: any) => m.escrowState === "RELEASED"),
+      c.milestones.every((m) => m.escrowState === "RELEASED"),
   ).length;
-
-  const jobsPostedCount = await prisma.job.count({
-    where: { clientId: userId },
-  });
 
   await prisma.user.update({
     where: { id: userId },
     data: {
-      totalJobsCompleted: jobsCompletedCount,
+      totalJobsCompleted: completedContractsCount + completedGigOrders,
       totalJobsPosted: jobsPostedCount,
     },
   });
+
+  await invalidateFeaturedCarouselCache();
 }

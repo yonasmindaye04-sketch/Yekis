@@ -1757,9 +1757,9 @@ Chat never emails one message at a time. A message writes its `Notification` (`n
 
 * **Purpose:** Manages user discovery and reputation:
   * **Skills (`apps/backend/src/modules/skills/`):** Amharic/English localized skills taxonomy.
-  * **Profiles (`apps/backend/src/modules/profiles/`):** Profile completeness scores, privacy visibility (`PUBLIC`, `PROPOSERS`, `PRIVATE`), and moderation reporting. Profile photos are uploaded to `POST /api/v1/users/me/avatar`, stored in `UserAvatar`, and referenced from `User.avatarUrl` by a short public URL (`/api/v1/users/avatars/<id>`) served with an immutable cache. The image bytes never enter `avatarUrl`: that column is `VARCHAR(500)` and is selected by chat, contract, gig and featured queries, so a base64 payload there would ride along on every one of those responses.
-  * **Reviews (`apps/backend/src/modules/reviews/`):** Mutual double-blind reviews revealed after 14 days or mutual submission, with Bayesian sorting (`ratingBayesianScore`).
-  * **Featured Talent (`apps/backend/src/modules/featured/`):** Cold-start carousel rotation algorithm balancing top-rated, recently verified, and staff-pinned talent.
+  * **Profiles (`apps/backend/src/modules/profiles/`):** Profile completeness scores, privacy visibility (`PUBLIC`, `PROPOSERS`, `PRIVATE`), and moderation reporting. `recalculateUserStats()` syncs `User.totalJobsCompleted` (contracts where every milestone is `RELEASED` plus completed `GigOrder`s) and `User.totalJobsPosted` whenever contracts/gigs complete or jobs are posted, and invalidates `featured:carousel`. Profile photos are uploaded to `POST /api/v1/users/me/avatar`, stored in `UserAvatar`, and referenced from `User.avatarUrl` by a short public URL (`/api/v1/users/avatars/<id>`) served with an immutable cache. The image bytes never enter `avatarUrl`: that column is `VARCHAR(500)` and is selected by chat, contract, gig and featured queries, so a base64 payload there would ride along on every one of those responses.
+  * **Reviews (`apps/backend/src/modules/reviews/`):** Mutual double-blind contract reviews revealed after 14 days or mutual submission, plus one-sided revealed gig reviews (`GigReview`), with Bayesian sorting (`ratingBayesianScore`) and `featured:carousel` cache invalidation.
+  * **Featured Talent (`apps/backend/src/modules/featured/`):** Cold-start carousel rotation algorithm balancing top-rated, recently verified, and staff-pinned talent, including recent revealed reviews per card and automatic Redis cache invalidation on rating or completion changes.
   * **Portfolio (`apps/backend/src/modules/portfolio/`):** Freelancer work showcase items.
 * **Owns Models:** `Skill`, `UserSkill`, `Review`, `PortfolioItem`, `UserAvatar`, `FeaturedLog`, `ProfileReport`, `ProfileView`.
 
@@ -1964,7 +1964,7 @@ client is refunded the **full** charge including the client fee.
 
 - **No duplicate-order protection.** `createGigOrder()` has no idempotency key, no check for an existing open order on the same package, and no DB uniqueness on `GigOrder`. The same client can open unlimited orders for one package and fund each independently.
 - **The gig dispute settlement is not transactional.** `resolveGigDispute()` commits the escrow claim before the wallet credit, unlike `acceptGigOrder()` which wraps both (finding **H2**).
-- **Gig reviews are never revealed.** `reviewReveal.worker.ts` queries `prisma.review` only, never `prisma.gigReview`, so `GigReview.revealedAt` is never written and `Gig.ratingAverage` / `ratingCount` stay at 0 — while `ratingAverage` is the primary sort key of `searchGigs`.
+- **Gig reviews reveal immediately.** Because gig orders only have a client-to-seller review (no counterparty review to wait for), `createGigReview()` reveals the `GigReview` immediately (`isBlind: false`, `revealedAt` set), updates `Gig.ratingAverage` / `Gig.ratingCount`, recalculates the seller's user rating (`recalculateUserRating()`), and invalidates `featured:carousel`; `reviewReveal.worker.ts` (`reviewReveal.handler.ts`) also reveals any legacy blind `GigReview` rows older than 14 days.
 - `Gig.viewCount`, `Gig.autoAcceptOrders`, `GigOrder.deliverableHash` are stored and never read.
 - Two tiers of gig dispute (`STAGE_3`, `STAGE_4`) exist in the plan but not in the code. (The order lists that were once listed here as missing — `GET /gigs/orders` and `GET /gigs/mine/orders` — are implemented; see "Reading an order back" above.)
 - **No client-side gig dispute UI** — the endpoints exist, nothing calls them.
@@ -2512,7 +2512,7 @@ BullMQ manages dedicated Redis queues. The workers below are the ones with bookk
 | `gig-auto-release` | `gigAutoRelease.handler.ts` + `gigAutoRelease.worker.ts` | Same pattern for gig orders | Auto-releases a gig escrow when the review window elapses | Cancelled when a revision is requested or a gig dispute is raised |
 | `kyc-refresh` | `kycRefresh.worker.ts` | Cron `0 3 * * *` (Daily at 03:00 UTC) | Sweeps verified KYC records where `nextReviewDueAt <= now()` and sets `periodicReviewPending = true`, notifying the user | N/A (Recurring idempotent sweep) |
 | `notifications` | `notification.worker.ts` | Event-triggered by domain modules (`escrow-funded`, `dispute-raised`, `security-breach`, etc.) | Persists the in-app record first, then pushes over the socket, fans out to SMS (critical types), email (except `EMAIL_EXEMPT_NOTIFICATION_TYPES`) and Telegram, and attempts Web Push; `pushSentAt` is stamped only when a browser accepted the push. Five jobs run concurrently and each push socket is capped at 8 s, so a dead device cannot stall later bells | N/A (Immediate execution) |
-| `review-reveal` | `reviewReveal.worker.ts` | Recurring sweep / 14-day delay | Reveals blind **contract** reviews older than 14 days and recalculates Bayesian rating scores | Skipped if already revealed by mutual review submission. **Gig reviews are not covered** — `GigReview.revealedAt` is never written |
+| `review-reveal` | `reviewReveal.handler.ts` + `reviewReveal.worker.ts` | Recurring sweep / 14-day delay | Reveals blind contract reviews (and any legacy blind gig reviews) older than 14 days and recalculates `ratingAverage`, `ratingCount`, and `ratingBayesianScore` via `recalculateUserRating()` (plus `recalculateGigRating()`) | Skipped if already revealed by mutual contract review submission or immediate gig-review reveal |
 | `featured-refresh` | `featuredRefresh.worker.ts` | Recurring schedule | Recalculates candidate pools and updates featured carousel rankings | N/A (Recurring sweep) |
 | `payment-reconcile` | `paymentReconcile.worker.ts` | Cron every 10 minutes | Polls the provider's status API for transactions stuck in `PENDING` past the stale window and replays them through the same idempotent webhook handler | Gives up after the configured window, leaving the transaction `PENDING` for manual review |
 | `tms-scan` | `tmsScan.worker.ts` | Cron every 15 minutes | Runs the AML rule engine (structuring, round amounts, velocity) and sweeps STR filing SLAs | N/A (Recurring sweep) |
@@ -3968,14 +3968,14 @@ flowchart LR
 1. A member of a contract whose money has moved (at least one `RELEASED` milestone) submits `POST /api/v1/reviews/contracts/:id/review { rating, comment }`. A contract carries **one review per party** (`@@unique([contractId, authorId])`): the client reviews the freelancer and the freelancer reviews the client, and a second submission by the same author is refused.
 2. The review is created with `isBlind: true` — hidden from the other party.
 3. Reveal triggers, applied to the **pair** (revealing one side alone would read as a one-sided conversation):
-   - **Both parties submit**: `isBlind → false` for both rows immediately (`review.service.ts`).
-   - **14-day timeout**: `reviewReveal.worker.ts` takes every blind review older than 14 days, reveals that contract's reviews and recalculates the ratings of both targets.
-4. On reveal, Bayesian rating recalculated: $R = \frac{5 \times 4.5 + \sum \text{ratings}}{5 + n}$ (prior: $m=4.5, C=5$).
-5. `User.ratingBayesianScore` and `User.ratingAverage` updated.
+   - **Both parties submit**: `isBlind → false` for both rows immediately (`review.service.ts`), recalculating `ratingAverage`, `ratingCount`, and `ratingBayesianScore` for both parties and invalidating `featured:carousel`.
+   - **14-day timeout**: `reviewReveal.worker.ts` (`reviewReveal.handler.ts`) takes every blind review older than 14 days, reveals that contract's reviews (plus any legacy blind `GigReview`s), and recalculates ratings for all targets via `recalculateUserRating()`.
+4. On reveal, Bayesian rating recalculated in `review.service.ts`: $R_{\text{bayesian}} = \frac{v}{v + 3} R + \frac{3}{v + 3} \cdot 3.0$ (with raw mean stored in `User.ratingAverage` and Bayesian score in `User.ratingBayesianScore`).
+5. `User.ratingBayesianScore`, `User.ratingAverage`, and `User.ratingCount` are updated and `featured:carousel` is invalidated.
 6. `GET /api/v1/contracts` projects the rule per viewer — `reviewEligible`, `myReview`, `counterpartyReview` (only once revealed) and `counterpartyReviewPending` — so the blind is enforced by the API, and `ContractReviewPanel` in the contract card only renders those fields.
 
 *Featured Talent Carousel:*
-- `FeaturedCarousel.tsx` → `GET /api/v1/featured` returns a curated list of freelancers.
+- `FeaturedCarousel.tsx` → `GET /api/v1/featured` returns a curated list of freelancers (including recent revealed reviews). Opening the Quick-View `<dialog>` modal (`showModal()`, `closedby="any"` + pointer fallback) also fetches live `GET /api/v1/users/:userId/profile` and `GET /api/v1/reviews/users/:userId/reviews` data so newly revealed ratings and completed jobs appear immediately.
 - `featuredRefresh.worker.ts` periodically recalculates the featured pool using algorithm:
   - Top-rated (Bayesian score)
   - Recently verified (new to the platform — cold-start boost)
@@ -4017,7 +4017,7 @@ All asynchronous processing runs via **BullMQ** queues backed by **Redis**. Work
 | `gigAutoRelease.handler.ts` / `gigAutoRelease.worker.ts` | `queue/` | The same pattern for gig orders, keyed on `gigOrderId`. |
 | `kycRefresh.worker.ts` | `queue/` | Runs daily at 03:00 UTC (cron). Sweeps all `VERIFIED` KYC records where `nextReviewDueAt <= now()`, marks them `periodicReviewPending = true` and notifies the user that re-verification is due. |
 | `notification.worker.ts` | `queue/` | Processes notification events from all domain modules. Persists the in-app `Notification` record **first**, then pushes over the socket, then fans out to Telegram and the configured SMS provider for critical event types. |
-| `reviewReveal.worker.ts` | `queue/` | Recurring sweep. Sets `isBlind = false` on **contract** reviews older than 14 days. Recalculates Bayesian ratings for affected users. Gig reviews are not covered. |
+| `reviewReveal.handler.ts` / `reviewReveal.worker.ts` | `queue/` | Recurring sweep. Sets `isBlind = false` on contract reviews (and legacy blind gig reviews) older than 14 days. Recalculates `ratingAverage`, `ratingCount`, and `ratingBayesianScore` via `recalculateUserRating()` (plus `recalculateGigRating()`), and invalidates `featured:carousel`. |
 | `featuredRefresh.worker.ts` | `queue/` | Recurring sweep. Recalculates featured freelancer carousel rankings using Bayesian score, verification recency, staff pins, and category balance algorithm. |
 | `paymentReconcile.worker.ts` | `queue/` | Runs every 10 minutes. Polls the provider's status API for transactions stuck in `PENDING` and replays them through the same idempotent webhook handler. |
 | `tmsScan.worker.ts` | `queue/` | Runs every 15 minutes. Executes the AML rule engine and sweeps STR filing SLAs, alerting staff when one is breached. |
