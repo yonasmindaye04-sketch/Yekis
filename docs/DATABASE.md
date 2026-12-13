@@ -278,7 +278,14 @@ Docker maps host port `5433` to PostgreSQL container port `5432`:
 
 ```env
 DATABASE_URL=postgresql://marketplace:marketplace_dev_only@localhost:5433/marketplace
+DATABASE_URL_TEST=postgresql://marketplace:marketplace_dev_only@localhost:5433/marketplace_test
 ```
+
+`DATABASE_URL_TEST` is mandatory for `pnpm --filter backend test`; its global
+setup applies migrations to that dedicated real-Postgres database and refuses
+to run against `marketplace`. Integration factories and their cleanup contract
+are documented in `SETUP.md` §8 under **Backend integration tests use real
+Postgres**.
 
 ## Production Controls
 
