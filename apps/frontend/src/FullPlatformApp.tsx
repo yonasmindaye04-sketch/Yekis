@@ -16,6 +16,11 @@ import { realtimeSocket } from "./api/socket";
 import { playSound } from "./lib/soundEffects";
 import { syncPushSubscription } from "./lib/pushNotifications";
 import {
+  PROFILE_NUDGE_THRESHOLD,
+  isProfileNudgeComplete,
+  normalizeProfileCompleteness,
+} from "./lib/profileNudge";
+import {
   markViewNotificationsRead,
   useNotifications,
   useUnreadByView,
@@ -1801,6 +1806,15 @@ const loadWorkspace = async () => {
       : user?.avatarUrl ?? null;
 
   /**
+   * The API's score wins; the stored profile value is only a fallback. An
+   * unknown score stays null so the banner can omit the percentage instead
+   * of inventing one.
+   */
+  const knownProfileCompleteness = normalizeProfileCompleteness(
+    profileCompleteness ?? user?.profileCompleteness ?? null,
+  );
+
+  /**
    * A finished profile ends the reminder for good.
    *
    * The dismissal is remembered, so it has to be forgotten when the reason
@@ -1809,13 +1823,13 @@ const loadWorkspace = async () => {
    */
   useEffect(() => {
     if (!currentUserId) return;
-    const complete =
-      Boolean(effectiveUserAvatarUrl) &&
-      profileCompleteness !== null &&
-      profileCompleteness >= 85;
+    const complete = isProfileNudgeComplete(
+      effectiveUserAvatarUrl,
+      knownProfileCompleteness,
+    );
     if (!complete) return;
     window.localStorage.removeItem(profileNudgeDismissedKey(currentUserId));
-  }, [currentUserId, effectiveUserAvatarUrl, profileCompleteness]);
+  }, [currentUserId, effectiveUserAvatarUrl, knownProfileCompleteness]);
 
   const { canHire, canWork, isStaff } = capabilitiesFor(platformRole);
   /* Staff are redirected into OpsConsole before render, so narrowing here is
@@ -3475,7 +3489,8 @@ const loadWorkspace = async () => {
           profileNudgeArmed &&
           !profileNudgeDismissed &&
           (!effectiveUserAvatarUrl ||
-            (profileCompleteness !== null && profileCompleteness < 85)) && (
+            (knownProfileCompleteness !== null &&
+              knownProfileCompleteness < PROFILE_NUDGE_THRESHOLD)) && (
             <div className="sh-profile-setup-banner" role="region" aria-label={copy.completeProfileAria}>
               <div className="sh-profile-setup-left">
                 <div className="sh-profile-setup-avatar-wrap">
@@ -3494,9 +3509,11 @@ const loadWorkspace = async () => {
                 <div className="sh-profile-setup-copy">
                   <div className="sh-profile-setup-title-row">
                     <strong>{copy.finishProfileTitle}</strong>
-                    <span className="sh-profile-setup-badge sh-mono">
-                      {copy.percentComplete(profileCompleteness ?? user.profileCompleteness ?? 75)}
-                    </span>
+                    {knownProfileCompleteness !== null && (
+                      <span className="sh-profile-setup-badge sh-mono">
+                        {copy.percentComplete(knownProfileCompleteness)}
+                      </span>
+                    )}
                   </div>
                   <p>
                     {copy.finishProfileDesc}

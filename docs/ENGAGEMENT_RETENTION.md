@@ -216,7 +216,14 @@ money refunded and milestones completed, all read from the ledger. It does
 - any cohort retention/funnel percentage **outside the staff-only metrics
   surface**. Phase E builds that surface, but it is staff-only and
   threshold-gated: a figure is published only once the cohort is large enough
-  to mean something, and it is never copied onto a public page.
+  to mean something, and it is never copied onto a public page;
+- a profile-completeness percentage the API did not return. The workspace
+  banner uses one named `85` policy threshold and prints a percentage only
+  when the score is known; it never substitutes `75` for an unknown score.
+  Two `?? 75` values remain only in the offline mock store's crafted demo
+  fixture (`apps/frontend/src/api/mockData.ts`), and `GigMarketplace.tsx`
+  retains a display-only `?? 95` behind a non-null schema column. Neither is
+  an API result and neither may be presented as a member's real completeness.
 
 Existing real records may support carefully scoped internal calculations later;
 their presence is not permission to turn them into public advertising copy.

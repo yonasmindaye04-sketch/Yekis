@@ -37,11 +37,19 @@ let clientId = "";
 let token = "";
 let otherClientId = "";
 let otherClientToken = "";
+let complianceStaffId = "";
+let complianceStaffToken = "";
+let supportStaffId = "";
+let supportStaffToken = "";
 const topUpIds: string[] = [];
 
-async function authFor(userId: string) {
+async function authFor(
+  userId: string,
+  role = "CLIENT",
+  staffRole: string | null = null,
+) {
   const { accessToken } = await createAuthTokens(
-    { id: userId, role: "CLIENT", ucid: null, sessionVersion: 0 },
+    { id: userId, role, ucid: null, sessionVersion: 0, staffRole },
     ["pwd"],
   );
   return `Bearer ${accessToken}`;
@@ -89,6 +97,37 @@ beforeAll(async () => {
   });
   otherClientId = otherClient.id;
   otherClientToken = await authFor(otherClientId);
+
+  // Two staff accounts: one holds topups.review (COMPLIANCE_OFFICER), one is
+  // staff but does not (SUPPORT). The receipt route must check the permission,
+  // not merely "is this someone with a staff role".
+  const compliance = await prisma.user.create({
+    data: {
+      email: `rcpt-compliance-${STAMP}@test.et`,
+      phone: `+25196${String(70000000 + (STAMP % 900000))}`,
+      passwordHash: "not-a-real-hash",
+      role: "CLIENT",
+      staffRole: "COMPLIANCE_OFFICER",
+    },
+  });
+  complianceStaffId = compliance.id;
+  complianceStaffToken = await authFor(
+    complianceStaffId,
+    "CLIENT",
+    "COMPLIANCE_OFFICER",
+  );
+
+  const support = await prisma.user.create({
+    data: {
+      email: `rcpt-support-${STAMP}@test.et`,
+      phone: `+25197${String(70000000 + (STAMP % 900000))}`,
+      passwordHash: "not-a-real-hash",
+      role: "CLIENT",
+      staffRole: "SUPPORT",
+    },
+  });
+  supportStaffId = support.id;
+  supportStaffToken = await authFor(supportStaffId, "CLIENT", "SUPPORT");
 });
 
 beforeEach(() => {
@@ -110,6 +149,10 @@ afterAll(async () => {
   }
   if (otherClientId) {
     await prisma.user.deleteMany({ where: { id: otherClientId } });
+  }
+  const staffIds = [complianceStaffId, supportStaffId].filter(Boolean);
+  if (staffIds.length) {
+    await prisma.user.deleteMany({ where: { id: { in: staffIds } } });
   }
   await prisma.$disconnect();
 });
@@ -155,6 +198,32 @@ describe("wallet top-up receipt upload", () => {
       .set("Authorization", otherClientToken);
     expect(otherResponse.status).toBe(404);
     expect(otherResponse.body.error).toBe("NOT_FOUND");
+    expect(vi.mocked(objectStore.getSignedObjectUrl)).not.toHaveBeenCalled();
+  });
+
+  it("lets staff with topups.review see any receipt but refuses staff without it", async () => {
+    const submitted = await submitReceipt({
+      body: PNG_RECEIPT,
+      filename: "staff-receipt.png",
+      contentType: "image/png",
+    });
+    expect(submitted.status).toBe(201);
+    topUpIds.push(submitted.body.id);
+
+    const complianceResponse = await request(app)
+      .get(`/api/v1/wallet/topups/${submitted.body.id}/receipt-url`)
+      .set("Authorization", complianceStaffToken);
+    expect(complianceResponse.status).toBe(200);
+    expect(complianceResponse.body.url).toBe(
+      "https://example.invalid/receipt.png",
+    );
+
+    vi.mocked(objectStore.getSignedObjectUrl).mockClear();
+    const supportResponse = await request(app)
+      .get(`/api/v1/wallet/topups/${submitted.body.id}/receipt-url`)
+      .set("Authorization", supportStaffToken);
+    expect(supportResponse.status).toBe(404);
+    expect(supportResponse.body.error).toBe("NOT_FOUND");
     expect(vi.mocked(objectStore.getSignedObjectUrl)).not.toHaveBeenCalled();
   });
 
