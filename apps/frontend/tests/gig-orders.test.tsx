@@ -104,6 +104,15 @@ const GIG = {
   },
 };
 
+// The component modules are imported once, here, instead of inside the first
+// test that needs them. A cold Vite transform of these files costs several
+// seconds; paying that inside a test spent the first assertion's 20s budget
+// on module loading, and the suite tipped over that ceiling whenever the
+// runner was busy with other files.
+const { GigOrdersPage } = await import("../src/GigOrders");
+const { GigMarketplace } = await import("../src/GigMarketplace");
+const { GigSellerDashboard } = await import("../src/GigSellerDashboard");
+
 const originalWindow = globalThis.window;
 const originalDocument = (globalThis as Record<string, unknown>).document;
 let activeRoot: Root | null = null;
@@ -144,7 +153,6 @@ async function settle() {
 describe("Client gig orders", () => {
   it("lists the member's orders with the amount actually charged", async () => {
     api.listMyGigOrders.mockResolvedValue({ items: [ORDER], total: 1 });
-    const { GigOrdersPage } = await import("../src/GigOrders");
     const root = await mount(<GigOrdersPage />);
     await settle();
 
@@ -158,7 +166,6 @@ describe("Client gig orders", () => {
   it("opens the receipt the deep link names", async () => {
     api.listMyGigOrders.mockResolvedValue({ items: [ORDER], total: 1 });
     api.getGigOrder.mockResolvedValue(ORDER);
-    const { GigOrdersPage } = await import("../src/GigOrders");
     const root = await mount(<GigOrdersPage initialOrderId="ord-1" />);
     await settle();
 
@@ -175,7 +182,6 @@ describe("Client gig orders", () => {
   it("prints the receipt from a labelled control", async () => {
     api.listMyGigOrders.mockResolvedValue({ items: [ORDER], total: 1 });
     api.getGigOrder.mockResolvedValue(ORDER);
-    const { GigOrdersPage } = await import("../src/GigOrders");
     const root = await mount(<GigOrdersPage initialOrderId="ord-1" />);
     await settle();
 
@@ -190,7 +196,6 @@ describe("Client gig orders", () => {
   it("offers the review form only on a completed, unreviewed order", async () => {
     api.listMyGigOrders.mockResolvedValue({ items: [{ ...ORDER, status: "COMPLETED" }], total: 1 });
     api.getGigOrder.mockResolvedValue({ ...ORDER, status: "COMPLETED" });
-    const { GigOrdersPage } = await import("../src/GigOrders");
     const root = await mount(<GigOrdersPage initialOrderId="ord-1" />);
     await settle();
     expect(root!.textContent).toContain("Rate this order");
@@ -204,7 +209,6 @@ describe("Client gig orders", () => {
 
   it("shows the empty state rather than a blank screen", async () => {
     api.listMyGigOrders.mockResolvedValue({ items: [], total: 0 });
-    const { GigOrdersPage } = await import("../src/GigOrders");
     const root = await mount(<GigOrdersPage />);
     await settle();
     expect(root!.textContent).toContain("No gig orders yet");
@@ -252,7 +256,6 @@ describe("Buyer and seller gig order actions and navigation", () => {
     api.getGigOrder.mockResolvedValue(deliveredOrder);
     api.acceptGigOrder.mockResolvedValue({ ...deliveredOrder, status: "COMPLETED" });
 
-    const { GigOrdersPage } = await import("../src/GigOrders");
     const root = await mount(
       <GigOrdersPage initialOrderId="ord-1" currentUserId="usr-client" />,
     );
@@ -303,7 +306,6 @@ describe("Buyer and seller gig order actions and navigation", () => {
       status: "SUBMITTED_FOR_REVIEW",
     });
 
-    const { GigOrdersPage } = await import("../src/GigOrders");
     const root = await mount(
       <GigOrdersPage canWork={true} currentUserId="usr-seller" />,
     );
@@ -362,7 +364,6 @@ describe("Buyer and seller gig order actions and navigation", () => {
   it("shows My orders directly on the Services marketplace browser header", async () => {
     api.listGigs.mockResolvedValue({ items: [GIG], total: 1 });
     const onOpenOrders = vi.fn();
-    const { GigMarketplace } = await import("../src/GigMarketplace");
     const root = await mount(<GigMarketplace onOpenOrders={onOpenOrders} />);
     await settle();
 
@@ -381,7 +382,6 @@ describe("Buyer and seller gig order actions and navigation", () => {
       ],
       total: 2,
     });
-    const { GigSellerDashboard } = await import("../src/GigSellerDashboard");
     const root = await mount(<GigSellerDashboard />);
     await settle();
 
