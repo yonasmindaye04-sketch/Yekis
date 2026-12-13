@@ -408,11 +408,12 @@ The mounted base path is `/api/v1/escrow/topups` (with wallet shortcuts at `/api
 | `POST` | `/api/v1/escrow/topups/admin/:topUpId/review` | Staff | Approve/reject; approval credits wallet |
 | `POST` | `/api/v1/wallet/topups/checkout` | Authenticated | Initiate automated checkout (`TELEBIRR`, `CBE_BIRR`, `M_PESA`) |
 | `POST` | `/api/v1/wallet/topups/:topUpId/attach-receipt` | Owner | Attach manual transfer receipt to unconfirmed/stalled checkout request |
+| `GET` | `/api/v1/wallet/topups/:topUpId/receipt-url` | Owner, or staff with receipt-review permission | Generate a 300-second signed URL for the uploaded receipt; members can access only their own top-up evidence |
 | `GET` | `/api/v1/wallet/topups/methods` | Authenticated | Report whether Telebirr instant checkout is genuinely live (`telebirrInstantLive`) and recommended default rail (`INSTANT` vs `MANUAL`) |
 
 Manual top-up is `multipart/form-data` with `receipt`, `amountMinor`, `provider`, and `referenceNumber`. Supported rails are `TELEBIRR`, `CBE_BIRR`, and `M_PESA`; maximum receipt size is 8 MB.
 
-The receipt itself is checked twice, because a client controls both its own file name and its own `Content-Type` header. The declared type must be `image/jpeg`, `image/png`, `image/webp` or `application/pdf` (`400 UNSUPPORTED_RECEIPT_TYPE` otherwise), and the first bytes must actually be that format — JPEG `FF D8 FF`, PNG `89 50 4E 47…`, `RIFF….WEBP` or `%PDF-` — else `400 RECEIPT_CONTENT_MISMATCH`. The stored content type is the **detected** one, never the declared one. An empty part answers `400 EMPTY_RECEIPT_FILE`; a file over 8 MB answers `413 {"error":"FILE_TOO_LARGE","maxBytes":8388608}` rather than a generic 500; a malformed multipart body answers `400 INVALID_UPLOAD`. The reason this matters is the reviewer's signed URL: without the content check any member could store an HTML or SVG document and have it rendered from the object store's origin.
+The receipt itself is checked twice, because a client controls both its own file name and its own `Content-Type` header. Receipt bytes are exposed only through a 300-second signed URL after an owner check for members or a current staff permission check for staff. The staff-only URL is not included in member movement-list payloads. The declared type must be `image/jpeg`, `image/png`, `image/webp` or `application/pdf` (`400 UNSUPPORTED_RECEIPT_TYPE` otherwise), and the first bytes must actually be that format — JPEG `FF D8 FF`, PNG `89 50 4E 47…`, `RIFF….WEBP` or `%PDF-` — else `400 RECEIPT_CONTENT_MISMATCH`. The stored content type is the **detected** one, never the declared one. An empty part answers `400 EMPTY_RECEIPT_FILE`; a file over 8 MB answers `413 {"error":"FILE_TOO_LARGE","maxBytes":8388608}` rather than a generic 500; a malformed multipart body answers `400 INVALID_UPLOAD`. The reason this matters is the reviewer's signed URL: without the content check any member could store an HTML or SVG document and have it rendered from the object store's origin.
 
 `referenceNumber` is trimmed before validation (3–100 characters) and is unique **platform-wide** across top-ups that are still in flight: submitting, or attaching a receipt to a checkout with, a reference already attached to any account's `PENDING`, `CHECKOUT_PENDING`, `APPROVED` or `FLAGGED` top-up answers **409 `{"error":"DUPLICATE_REFERENCE"}`** and creates nothing. The check is not scoped to the caller because one bank transfer claimed by two accounts would still produce two approvable rows and therefore two credits; the identical refusal is returned either way, so the second account learns nothing about the first, and a cross-account claim additionally raises a `topup-reference-preauthored` staff alert. The body is code-only, like the rest of this router: the wallet form renders the explanation from the code. The match is case-insensitive and ignores surrounding whitespace, so `ft26081` and `  FT26081 ` are the same transfer. A `REJECTED` reference can be resubmitted (a receipt may be rejected for image quality while the transfer was real). The money effect is one wallet credit per reference: one bank transfer can never be approved twice.
 
@@ -582,8 +583,47 @@ The API records a filing performed by a human; it does not submit to the FIC. A 
 | `POST` | `/api/v1/notifications/push/subscribe` | Authenticated | Upsert one browser subscription (`endpoint` + `keys.p256dh` / `keys.auth`), keyed by endpoint |
 | `DELETE` | `/api/v1/notifications/push/subscribe` | Authenticated | Remove the caller's subscription for an `endpoint` |
 | `POST` | `/api/v1/notifications/push/test` | Authenticated | Send a test push to every registered device; returns the delivery counts |
+| `GET` | `/api/v1/notifications/lifecycle-preferences` | Authenticated | The caller's lifecycle (reminder) preferences: `{ muted, channel, updatedAt }`. `channel` is `null` when the platform default order is in use |
+| `PATCH` | `/api/v1/notifications/lifecycle-preferences` | Authenticated | Update the caller's lifecycle preferences. Body: `{ muted?: boolean, channel?: "TELEGRAM" \| "EMAIL" \| "IN_APP" \| null }`. `channel: null` restores the platform default order (Telegram, then email, then in-app). **SMS is not an offered lifecycle channel** and is rejected. This is the only authenticated way to change these settings; the email footer and the Telegram button write the same two fields, so there is never more than one mute. Transactional mail does not read them |
 
 **Email is the channel that got quieter.** Every event still writes the `Notification` row and still pushes; email is sent per event except for the types in `EMAIL_EXEMPT_NOTIFICATION_TYPES`. That list is currently just `new-message`: a chat message used to email the recipient once per message, so five lines produced five letters. Chat email is now a single batched reminder — see Support Chat below — and no other event lost its email.
+
+## Proof statistics (`/api/v1/proof`)
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/proof/stats` | Authenticated | The platform's own publishable figures. Returns `{ stats: [{ key, unit, value, displayValue, asOf }], asOf }` |
+
+The statistics are computed by **one** backend service from the double-entry ledger, so a figure cannot be produced by two code paths and disagree. The rules are enforced on the server, not asked of the client:
+
+- **Authenticated only.** These describe how the platform behaves for the people inside it. There is no public route, and the demo/mock store is deliberately not allowed to answer this endpoint — a fabricated platform figure is exactly what the feature exists to prevent.
+- **Real accounts only.** Staff, demo/seed accounts, automated test addresses, guest contacts and suspended accounts are excluded before anything is counted. A milestone counts only when both of its parties are real members.
+- **Aggregate only.** No member id, no name, no transaction reference.
+- **Threshold per statistic.** A statistic below its threshold is **not returned at all**. The list is simply shorter; there is no `null` entry, no zero and no partial figure to explain.
+- **Coarse buckets.** An ETB amount is rounded **down** to a bucket (`PROOF_STATS_ETB_BUCKET_ETB`, default 50,000 ETB), so a published figure cannot be used to reconstruct one person's payment. The exact value stays server-side for audit and is never returned.
+- **Dated.** Every figure carries the moment the ledger was true, and the daily snapshot writes at most one row per statistic per day.
+
+`503 PROOF_STATS_UNAVAILABLE` is returned when the ledger cannot be read. The client treats that exactly like an empty list — the surface hides itself — and nothing is shown in its place.
+
+The catalogue is deliberately short: `escrow_held` (money currently held in escrow), `refunds_processed` (money returned to clients after a dispute) and `milestones_completed` (milestones completed and paid out). There is **no member count, no earnings figure, no success rate, no testimonial and no "money saved" claim** — those stay unsourced, and the unsourceable-numbers list in `docs/ENGAGEMENT_RETENTION.md` is the record of that.
+
+## Engagement funnel & retention metrics (`/api/v1/admin`)
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/engagement/metrics` | Staff (`reports.view`) | The staff-only funnel and cohort-retention metrics. Returns `{ asOf, thresholds, coverage, journeys, cohorts, suppressedCohorts, notes }` |
+
+**This surface is staff-only.** There is no public marketing page, landing page or member-facing surface that reads these figures, and the Operations Console is their only reader. The response is aggregate-only: no member id, name, email or transaction reference.
+
+The rules are enforced on the server:
+
+- **Real accounts only.** The same eligibility filter as the event log and the proof statistics excludes staff, demo/seed accounts, automated test addresses, guest contacts and suspended accounts. A contract counts only when both of its parties are real members.
+- **Threshold per figure.** A journey population below `RETENTION_METRICS_MIN_BASE` publishes nothing at all — not a partial ladder and not a zero. A registration month below `RETENTION_METRICS_MIN_COHORT` is withheld entirely, and `notes` says how many months were withheld.
+- **A nested ladder.** Each step of `journeys[].steps` requires every earlier step, so the counts can never run backwards.
+- **Not measurable is not zero.** A month that has not finished, one the event log did not cover, and one whose records have passed the retention window all arrive with `active: null` and a `reason` — the console renders a dash and the explanation, never a fabricated zero.
+- **Dated.** `asOf` is the moment the figures were computed, and `coverage.eventLogFrom` is the first tracked activity on record.
+
+`503 RETENTION_METRICS_UNAVAILABLE` is returned when the query fails. The console renders that as an error rather than as an empty console, so a broken query can never be mistaken for "no members".
 
 **Push is a delivery channel, not a second inbox.** Every event still writes the `Notification` row first, then `notify:*` reaches an open socket, then `web-push` attempts the OS notification. A row pushed once is retried as a single unread digest after `PUSH_REMINDER_COOLDOWN_MINUTES` and at most `PUSH_REMINDER_MAX_COUNT` times; both defaults (60 minutes, 2) are operator-configurable and `0` disables reminders without disabling the immediate push. Stale endpoints are deleted on a `404`/`410` response. Push requires HTTPS (or `localhost`), a configured VAPID key pair and a root-scoped `/sw.js`.
 
@@ -778,7 +818,7 @@ Error codes: `BROADCAST_NOT_FOUND` (404), `BROADCAST_INVALID` / `BROADCAST_AUDIE
 
 | Method | Path | Input | Purpose |
 |---|---|---|---|
-| `POST` | `/api/v1/email/unsubscribe` | `{ token }` | Public, rate-limited (20/minute) opt-out from broadcast email. The token is an HMAC of the user id; a valid token sets `User.emailBroadcastOptOutAt` and writes `email.broadcast_unsubscribed`. Idempotent, returns `{ unsubscribed: true }`; `400 INVALID_TOKEN` for a missing, tampered or expired token and `404 NOT_FOUND` for a deleted account. Account email (sign-in codes, receipts, security notices) is unaffected |
+| `POST` | `/api/v1/email/unsubscribe` | `{ token, scope? }` | Public, rate-limited (20/minute) opt-out. `scope` defaults to `"broadcast"`: the token is an HMAC of the user id; a valid token sets `User.emailBroadcastOptOutAt` and writes `email.broadcast_unsubscribed`. With `scope: "lifecycle"` the token is a **separate** lifecycle-scoped HMAC and the request instead sets `NotificationPreference.lifecycleMutedAt` and writes `email.lifecycle_unsubscribed`. The two scopes have separate signed tokens, so a broadcast token cannot mute the reminders and a lifecycle token cannot opt out of broadcasts. Idempotent, returns `{ unsubscribed: true, scope }`; `400 INVALID_TOKEN` for a missing, tampered or expired token (including a token from the wrong scope) and `404 NOT_FOUND` for a deleted account. Account email (sign-in codes, receipts, security notices) is unaffected in both scopes |
 
 Staff queue and moderation routers (`kyc`, `tms`, `topups`, `finance`, `featured`, `bot`, `staff/reports`) enforce granular `requirePermission(...)` guards aligned with the RBAC matrix.
 

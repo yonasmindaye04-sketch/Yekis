@@ -502,6 +502,7 @@ export function installMockDom() {
     setInterval: globalThis.setInterval.bind(globalThis),
     clearInterval: globalThis.clearInterval.bind(globalThis),
     open: () => null,
+    print: () => {},
     navigator: { clipboard: { writeText: async () => {} } },
     HTMLElement: MockElement,
     HTMLDialogElement: MockHTMLDialogElement,

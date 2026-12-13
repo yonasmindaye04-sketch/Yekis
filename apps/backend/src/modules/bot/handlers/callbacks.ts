@@ -26,6 +26,7 @@ import {
   formatWalletCard,
 } from "../formatters/index.js";
 import { prisma } from "../../../lib/prisma.js";
+import { logger } from "../../../lib/logger.js";
 import { LaunchCategory } from "@prisma/client";
 import {
   webAppRoutes,
@@ -34,6 +35,8 @@ import {
 } from "../utils/deepLink.js";
 import { registerStaffHandlers } from "./staff.js";
 import { toIntlLocale } from "../utils/markdown.js";
+import { muteLifecycleMessages } from "../../../lib/engagement/lifecycle.preferences.js";
+import { lifecycleMuteConfirmation } from "../../../lib/engagement/lifecycle.copy.js";
 
 const money = (minor: number, locale?: string) =>
   (minor / 100).toLocaleString(toIntlLocale(locale), { minimumFractionDigits: 2 });
@@ -436,6 +439,48 @@ export function registerCallbacks(bot: Bot<BotContext>) {
       reply_markup: settingsKeyboard(ctx),
     });
     await ctx.answerCallbackQuery();
+  });
+
+  // === LIFECYCLE MUTE =====================================================
+  //
+  // The button that rides on every lifecycle message, and the one in the
+  // notification settings screen. Both write the SAME mute flag, so a member
+  // who stops the reminders from Telegram also stops them by email.
+  //
+  // Transactional mail is untouched: receipts, verification codes, dispute
+  // notices and security notices do not read this flag.
+  bot.callbackQuery("lifecycle:mute", async (ctx) => {
+    const userId = ctx.session.userId;
+    if (!userId) {
+      await ctx.answerCallbackQuery({
+        text: ctx.t("errors_unauthorized"),
+        show_alert: true,
+      });
+      return;
+    }
+
+    try {
+      await muteLifecycleMessages(userId);
+    } catch (error) {
+      logger.error({ err: error, userId }, "Could not mute lifecycle messages");
+      await ctx.answerCallbackQuery({
+        text: ctx.t("errors_generic"),
+        show_alert: true,
+      });
+      return;
+    }
+
+    const confirmation = lifecycleMuteConfirmation(ctx.session.language);
+    try {
+      // Editing without a reply_markup removes the button, so the member
+      // cannot press a mute that is already on.
+      await ctx.editMessageText(confirmation);
+    } catch (error) {
+      // The message may be too old to edit. The mute is already recorded, so
+      // the button simply stays where it is.
+      logger.debug({ err: error }, "Lifecycle mute confirmation could not edit the message");
+    }
+    await ctx.answerCallbackQuery({ text: confirmation });
   });
 
   // Wallet callbacks

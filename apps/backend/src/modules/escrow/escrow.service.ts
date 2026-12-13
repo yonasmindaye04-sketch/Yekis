@@ -13,6 +13,7 @@ import {
   type PaymentProviderClient,
 } from "./providers/paymentProvider.interface.js";
 import { env } from "../../config/env.js";
+import { track } from "../../lib/engagement/events.js";
 import { logger } from "../../lib/logger.js";
 import { sendInvoiceReceiptEmail } from "../../lib/email/email.service.js";
 import { notifyStaffOfEvent } from "../../lib/staffAlerts.js";
@@ -413,6 +414,13 @@ export async function fundMilestoneFromWallet(params: {
     );
   }
 
+  track({
+    userId: params.clientId,
+    role: "CLIENT",
+    eventName: "milestone.funded",
+    metadata: { milestoneId: milestone.id, contractId: milestone.contractId },
+  });
+
   return await prisma.milestone.findUniqueOrThrow({
     where: { id: milestone.id },
   });
@@ -654,6 +662,13 @@ export async function handlePaymentWebhook(params: {
       "TMS post-funding check failed",
     );
   }
+
+  track({
+    userId: transaction.milestone.contract.clientId,
+    role: "CLIENT",
+    eventName: "milestone.funded",
+    metadata: { milestoneId: transaction.milestoneId },
+  });
 }
 
 /** Freelancer marks work as delivered for a funded milestone. */
@@ -737,6 +752,13 @@ export async function submitMilestone(params: {
     message: "A milestone has been submitted for your review.",
   });
 
+  track({
+    userId: params.freelancerId,
+    role: "FREELANCER",
+    eventName: "milestone.submitted",
+    metadata: { milestoneId: milestone.id },
+  });
+
   return updated;
 }
 
@@ -773,6 +795,16 @@ export async function acceptMilestone(params: {
     eventType: "MILESTONE_ACCEPTED",
     entityType: "Milestone",
     entityId: milestone.id,
+  });
+
+  track({
+    userId: params.clientId,
+    role: "CLIENT",
+    eventName: "milestone.accepted",
+    metadata: {
+      milestoneId: milestone.id,
+      freelancerId: milestone.contract.freelancerId,
+    },
   });
 
   return prisma.milestone.findUniqueOrThrow({ where: { id: milestone.id } });
@@ -1680,6 +1712,7 @@ export interface UserTransactionMovement {
   status: "COMPLETED" | "PENDING" | "PROCESSING" | "FAILED" | "REJECTED";
   paymentRail?: "TELEBIRR" | "CBE_BIRR" | "M_PESA" | "INTERNAL_WALLET" | null;
   reference?: string;
+  providerReference?: string;
   accountIdentifier?: string;
   contractId?: string;
   contractTitle?: string;
@@ -1687,7 +1720,8 @@ export interface UserTransactionMovement {
   counterpartyRole?: "CLIENT" | "FREELANCER" | "SYSTEM";
   milestoneId?: string;
   milestoneTitle?: string;
-  receiptUrl?: string;
+  /** Top-up id whose uploaded receipt may be viewed by this wallet owner. */
+  receiptTopUpId?: string;
 }
 
 export async function getUserTransactionMovements(
@@ -1767,8 +1801,10 @@ export async function getUserTransactionMovements(
     let milestoneTitle: string | undefined = undefined;
     let paymentRail: UserTransactionMovement["paymentRail"] = null;
     let accountIdentifier: string | undefined = undefined;
+    let providerReference: string | undefined = undefined;
     let feeMinor = 0;
     let netAmountMinor = amountMinor;
+    let receiptTopUpId: string | undefined;
 
     if (j.referenceType === "WALLET_TOPUP") {
       category = "TOP_UP";
@@ -1777,6 +1813,8 @@ export async function getUserTransactionMovements(
         processedTopUps.add(matchedTopUp.id);
         paymentRail = matchedTopUp.provider as any;
         accountIdentifier = matchedTopUp.referenceNumber || matchedTopUp.providerTransactionId || undefined;
+        providerReference = matchedTopUp.referenceNumber || matchedTopUp.providerTransactionId || undefined;
+        receiptTopUpId = matchedTopUp.receiptImagePath ? matchedTopUp.id : undefined;
       }
       title = "Wallet Top-Up · " + (paymentRail || "Direct");
       description = "Approved top-up credited to wallet balance";
@@ -1832,6 +1870,7 @@ export async function getUserTransactionMovements(
         accountIdentifier = matchedP.payoutAccountIdentifier;
         feeMinor = matchedP.feeMinor;
         netAmountMinor = matchedP.netAmountMinor;
+        providerReference = matchedP.providerPayoutId || undefined;
       }
       title = "Withdrawal Payout · " + (paymentRail || "Direct");
       description = "Disbursement to account " + (accountIdentifier || "");
@@ -1864,6 +1903,7 @@ export async function getUserTransactionMovements(
       status: "COMPLETED",
       paymentRail,
       reference: j.idempotencyKey,
+      providerReference,
       accountIdentifier,
       contractId,
       contractTitle,
@@ -1871,6 +1911,7 @@ export async function getUserTransactionMovements(
       counterpartyRole,
       milestoneId,
       milestoneTitle,
+      receiptTopUpId,
     });
   }
 
@@ -1900,8 +1941,9 @@ export async function getUserTransactionMovements(
         status: isApproved ? "COMPLETED" : t.status === "REJECTED" ? "REJECTED" : "PENDING",
         paymentRail: t.provider as any,
         reference: t.referenceNumber || t.providerTransactionId || t.id,
+        providerReference: t.referenceNumber || t.providerTransactionId || undefined,
         accountIdentifier: t.referenceNumber || t.providerTransactionId || undefined,
-        receiptUrl: t.receiptImagePath ? "/api/v1/wallet/topups/" + t.id + "/receipt-url" : undefined,
+        receiptTopUpId: t.receiptImagePath ? t.id : undefined,
       });
     }
   }
@@ -1940,6 +1982,7 @@ export async function getUserTransactionMovements(
           : "PENDING",
         paymentRail: p.provider as any,
         reference: p.providerPayoutId || p.id,
+        providerReference: p.providerPayoutId || undefined,
         accountIdentifier: p.payoutAccountIdentifier,
       });
     }

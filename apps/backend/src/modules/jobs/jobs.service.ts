@@ -9,6 +9,7 @@ import { MilestonePlanItem } from "../../schemas";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
 import { logger } from "../../lib/logger.js";
+import { track } from "../../lib/engagement/events.js";
 import { broadcastToChannel } from "../../lib/socket.js";
 import { notificationQueue } from "../../queue/queues.js";
 import {
@@ -138,6 +139,13 @@ export async function createJob(params: {
       createdAt: job.createdAt,
       proposedMilestones: job.proposedMilestones,
     },
+  });
+
+  track({
+    userId: params.clientId,
+    role: "CLIENT",
+    eventName: "job.posted",
+    metadata: { jobId: job.id, category: job.category },
   });
 
   return job;

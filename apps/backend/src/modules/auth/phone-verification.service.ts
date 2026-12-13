@@ -5,6 +5,7 @@ import { logger } from "../../lib/logger.js";
 import { isDevCodeDisclosureAllowed } from "../../config/env.js";
 import { sendSms } from "../notifications/sms.client.js";
 import { sendVerificationCodeViaTelegram } from "../notifications/telegram.client.js";
+import { track } from "../../lib/engagement/events.js";
 
 // === TYPES ===
 export class PhoneCodeNotFoundError extends Error {}
@@ -342,6 +343,10 @@ export async function verifyPhoneCode(params: {
       });
     }
   });
+
+  if (params.userId && purpose === "PHONE_VERIFICATION") {
+    track({ userId: params.userId, eventName: "phone.verified" });
+  }
 
   return { verified: true };
 }

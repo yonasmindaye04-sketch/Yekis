@@ -33,6 +33,7 @@
    - 3.20 [Module: Workspace Personal Reminders](#320-module-workspace-personal-reminders-appsbackendsrcmodulesreminders)
 - 3.21 [Module: Email Delivery & Unsubscribe](#321-module-email-delivery--unsubscribe-appsbackendsrcmodulesemail)
 - 3.22 [Module: AI Assistant](#322-module-ai-assistant-appsbackendsrcmodulesai)
+   - 3.23 [Module: Engagement Events & Member Lifecycle](#323-module-engagement-events--member-lifecycle-appsbackendsrclibengagement)
 4. [Cross-Cutting Concerns](#4-cross-cutting-concerns)
    - 4.1 [Authentication & Permission Enforcement Model](#41-authentication--permission-enforcement-model)
    - 4.2 [Audit Logging & Append-Only AML Guarantee](#42-audit-logging--append-only-aml-guarantee)
@@ -1536,6 +1537,20 @@ sequenceDiagram
 
 A receipt is uploaded by a member and later opened by a reviewer through a short-lived signed URL, so the bytes decide what the object-store origin serves back. The route accepts four declared types — `image/jpeg`, `image/png`, `image/webp`, `application/pdf` — and then checks the **first bytes** agree: JPEG `FF D8 FF`, the PNG signature, `RIFF….WEBP`, or `%PDF-`. The stored `ContentType` is the detected one, not the declared one. Any other declared type answers `400 UNSUPPORTED_RECEIPT_TYPE`; a mismatch between claim and bytes answers `400 RECEIPT_CONTENT_MISMATCH`; an empty part is `400 EMPTY_RECEIPT_FILE`; and a file over the 8 MB multer limit is mapped to `413 FILE_TOO_LARGE` instead of falling through to a generic 500. Without the content check any account could store an HTML or SVG document and have it served from the bucket.
 
+#### Wallet documents are statements, not invoices (`components/FiscalDocumentModal.tsx`)
+
+The wallet's **Receipt** action opens the member's uploaded top-up evidence through
+a signed, time-limited URL. The separate movement action opens
+`FiscalDocumentSheet`, which deliberately renders one of two documents:
+`WALLET_STATEMENT` (transaction, type, direction, date, movement id, reference,
+rail, amount, fee and net movement) or `FEE_ESTIMATE` (principal, fee and total at
+today's rate). Both say on the page that they are not a tax invoice or
+payment-provider receipt, and the estimate says fees are confirmed again at
+checkout. Status is bold bordered text, not a tinted pill. **Print / Save PDF**
+renders a body-level copy of the card with `createPortal` + `flushSync`, sets
+`@page` margins and print colours, and prints only that copy; Ctrl+P is handled by
+`beforeprint`/`afterprint`.
+
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
 |---|---|---|---|
@@ -1912,6 +1927,17 @@ directly from `GET /gigs/mine/orders`, and sellers can also submit deliverable U
 inline from the **Orders** tab. `?orderId=` in the hash opens one receipt directly
 for either buyer or seller, which is what the `gig-order-*` notifications link to
 (`pushUrlFor()` maps them to `#/app/gigs/orders?orderId=...`).
+
+The receipt is laid out as a document, not a dashboard card: brand header, receipt
+meta, billed-to/provider parties, an order summary (package price, an
+additional-charges line only when `totalChargeMinor` exceeds the package price,
+and the charged total), a six-step progress rail, an order-details ledger and a
+footer that states it is not a tax invoice. A buyer's total is labelled **Amount
+due** while the order is `PENDING_PAYMENT` and **Charged from wallet** afterwards;
+lifecycle controls sit outside the printable paper. **Print / Save PDF** renders a
+body-level copy with `createPortal` + `flushSync` and prints only that copy, so the
+workspace shell cannot paginate into blank sheets; Ctrl+P reuses the copy through
+`beforeprint`/`afterprint`.
 
 **Ordering is confirmed before it costs anything.** The marketplace's order
 button used to call `createGigOrder` and then `fundGigOrder` on a single click,
@@ -2446,6 +2472,73 @@ The member workspace and the operations console both mount the same panel (`apps
 
 ---
 
+### 3.23 Module: Engagement Events & Member Lifecycle (`apps/backend/src/lib/engagement/`)
+
+* **Purpose:** records what real members actually did, derives a per-journey lifecycle stage, expires old behavioural data, sends the occasional behaviour-triggered reminder that helps somebody finish what they already started or come back, publishes the platform's own proof statistics, and — for staff only — measures the funnel and the cohort retention behind all of it. **Phase A sent no lifecycle messages and published no proof statistics.** Phase B adds the delivery path; `LIFECYCLE_MESSAGING_ENABLED` gates **only** that path and defaults to `false`. Transactional notifications are never gated by it. Phase C adds the proof-stat service, its daily snapshot and the member-facing surface that shows it. Phase E adds the staff-only retention metrics and nothing else.
+* **Owns:** `EngagementEvent`, `UserLifecycle`, `NotificationPreference`, `MessageSend`, `ProofStatSnapshot`, the `LifecycleStage`/`LifecycleChannel`/`LifecycleSendStatus`/`LifecycleMessageCategory` enums and `User.lastActiveAt`. Phase A added **no HTTP route**; Phase B adds two **authenticated** routes (`GET`/`PATCH /api/v1/notifications/lifecycle-preferences`) and extends the existing public `POST /api/v1/email/unsubscribe` with a `scope` field; Phase C adds one **authenticated** route (`GET /api/v1/proof/stats`); Phase E adds one **staff-only** route (`GET /api/v1/admin/engagement/metrics`). No new public route was created.
+* **Files:**
+  * `events.ts` — the closed `EngagementEventName` union, fire-and-forget `track()`, awaitable `recordEvent()`, metadata sanitisation, member eligibility caching and the Redis-throttled `User.lastActiveAt` mirror. Call sites run **after the business transaction commits**; tracking never throws and cannot turn a successful marketplace action into a failed request.
+  * `eligibility.ts` — the one member filter used by event writes, lifecycle scans, lifecycle sends **and the proof statistics**. Staff, guest contacts, suspended accounts, seeded/demo identities, automated test addresses, erased tombstones and guest placeholders are excluded. `lifecycleRolesFor("BOTH")` returns both `CLIENT` and `FREELANCER`, so a dual-role account has two independent journeys.
+  * `lifecycle.ts` — pure stage derivation and sunset rules. Recency wins over value: a previously active account becomes `DORMANT` after 30 idle days and `LAPSED` after 60; a spent lapse budget or 180 idle days produces `SUNSET`. Thresholds are configurable.
+  * `lifecycle.service.ts` — batched, cursor-paged recomputation of `UserLifecycle`. It combines the event log with facts that predate tracking (`emailVerifiedAt`, `phoneVerifiedAt`, profile completeness, job/proposal/gig history), so an established member is not mislabelled as a new signup. Value is role-aware: posting jobs does not mark the freelancer side of a `BOTH` account as having earned value, while a contract counts for both parties. Returning from `DORMANT`/`LAPSED`/`SUNSET` to an active stage resets the lapse budget and clears `sunsetAt`.
+  * `lifecycle.gates.ts` — the pure gate evaluator. The order is fixed: **dedupe key → mute/preference → channel priority → cap/sunset → quiet hours**. An explicit channel choice is honoured without fallback; a member who chose Telegram and has no linked chat gets nothing rather than being quietly rerouted to email.
+  * `lifecycle.preferences.ts` — the member's lifecycle preference: one mute flag (`lifecycleMutedAt`) and one channel (`lifecycleChannel`). Locale and timezone are **not** stored here; they stay on `User.languagePreference` and `User.timezone`. SMS is not an offered lifecycle channel.
+  * `lifecycle.copy.ts` — the template catalogue and the locale resolver. Copy lives in the existing bot locale files (no fifth dictionary). English and Amharic are written; **Oromo and Tigrinya fall back to English and the fallback is recorded on the `MessageSend` row** (`localeFallback = true`).
+  * `lifecycle.messaging.ts` — the dispatch tick: candidate collection, gate application, quiet-hours deferral, the `MessageSend` write **before** the channel is called, and the delivery itself.
+  * `quietHours.ts` — the quiet-window calculation in the member's own IANA zone (default 21:00–07:00 `Africa/Addis_Ababa`). It uses `Intl.DateTimeFormat`, not a bundled offset table, so a DST change cannot silently move the window.
+  * `proof/proofStats.ts` — **Phase C.** The one service that may produce a publishable number about the platform. It reads the double-entry ledger, excludes ineligible accounts before counting, rounds money DOWN to a coarse bucket, applies a per-statistic threshold and writes one dated snapshot row per statistic per day. Its read side is `apps/backend/src/modules/proof/proof.routes.ts` (`GET /api/v1/proof/stats`, authenticated).
+  * `retentionMetrics.ts` — **Phase E.** The one service that may produce a funnel or a retention figure. It reads the event log and the marketplace records, excludes ineligible accounts (and requires both parties of a contract to be real members), applies a per-figure threshold, and reports a month it cannot measure as "not measurable" rather than as zero. Its read side is `GET /api/v1/admin/engagement/metrics` under the staff router, gated on `reports.view`.
+  * `retention.ts` — deletes raw events older than `ENGAGEMENT_EVENT_RETENTION_MONTHS` (default 13 months). It deliberately retains the small derived lifecycle rows; the proof statistics come from the financial ledger/escrow rather than this log.
+  * `queue/lifecycle.worker.ts` and `queue/engagementRetention.worker.ts` — the recurring scan (`LIFECYCLE_SCAN_CRON`, default `15 1 * * *`), the recurring dispatch tick (`LIFECYCLE_DISPATCH_CRON`, default `*/15 * * * *`) and the daily retention sweep (`30 4 * * *`). Recurring BullMQ jobs use stable job ids, so registration on every boot is idempotent.
+  * `queue/proofStats.worker.ts` — the daily proof-stat snapshot (`PROOF_STATS_SNAPSHOT_CRON`, default `45 2 * * *`). It records what the ledger was true and publishes nothing by itself.
+* **Event coverage:** registration/login, verified email/phone, profile updates, KYC submission/verification, job posting, proposals, contracts, milestone funding/submission/acceptance, disputes, gigs and reviews. `wallet.topup` and `wallet.withdrawal` are reserved union members but are not emitted yet; do not interpret their absence as zero wallet activity.
+* **Metadata and privacy:** event names are application-level union values rather than a Prisma enum, so adding one does not require a database migration. Metadata is capped at 20 keys, strings at 200 characters, arrays at 20 primitive items; nested objects and keys resembling email, phone, name, document, address, credential or code fields are discarded. `EngagementEvent`, `UserLifecycle`, `MessageSend` and `NotificationPreference` are all included in the PDPP export and explicitly deleted during erasure. Raw events are analytics, not AML evidence, and have a separate retention period from `AuditLog`.
+* **Activity write amplification:** every accepted event may insert one `EngagementEvent`; the denormalised `User.lastActiveAt` update is limited by a Redis `SET NX PX` lock to once per `ENGAGEMENT_ACTIVITY_THROTTLE_MINUTES` (default 15) per user. If Redis is unavailable the mirror is skipped rather than updated without a throttle, and lifecycle derivation still reads the event log.
+
+#### Phase B — behaviour-triggered lifecycle messaging
+
+* **What may be sent, and to whom:** only three things, and only when the member's own behaviour produced the state that makes them relevant.
+  * **Onboarding nudge (SERVICE)** — the member started a step they have not finished (profile or identity verification). It is a completion nudge about something already started, so it does not need marketing consent. The step is an **account-level** fact (one profile, one verification), so a dual-role account receives one onboarding note rather than two near-identical ones; the win-back sequence below stays journey-scoped.
+  * **Dormant note + follow-up (PROMOTIONAL)** — the member has been silent for 30 days, then 45.
+  * **Lapsed note (PROMOTIONAL)** — the member has been silent for 60 days. It is the last note of the sequence.
+* **Category split:** SERVICE (onboarding completion) versus PROMOTIONAL (win-back). PROMOTIONAL traffic additionally requires the existing `marketing_communications` consent and honours `emailBroadcastOptOutAt`. **Legal must confirm this split under the PDPP before the master switch is turned on.**
+* **Channel selection:** automatic order is Telegram → Email → In-app; SMS is never chosen automatically and is not offered as a choice. An explicit member choice is used **as chosen, with no fallback** — a failed attempt is recorded as `FAILED` on the `MessageSend` row rather than rerouted.
+* **Allowances:** at most one lifecycle message per member per 24 hours (**across** both journeys of a dual-role account), and at most three per lapse before the journey is sunset. A SERVICE nudge never spends the lapse budget.
+* **Quiet hours:** 21:00–07:00 in the member's own `User.timezone`. A message inside the window is **deferred, not sent**: no `MessageSend` row, no budget spent, no 24-hour allowance consumed. It is reconsidered on the next tick.
+* **Idempotency and logging:** the `MessageSend` row is written **before** the channel is called, and its `dedupeKey` is unique, so two workers or a crash between the send and the bookkeeping cannot produce two deliveries. Every attempt ends as `SENT` or `FAILED` with the provider reference or the failure reason.
+* **Muting:** one flag, three ways to set it — the email footer (a **separate** lifecycle-scoped HMAC token, so a broadcast token cannot mute lifecycle and a lifecycle token cannot opt out of broadcasts), the Telegram inline button, and the settings screen. Transactional mail does not read the flag.
+* **Copy rules:** templates may not contain a literal digit outside a `{{variable}}` (enforced by a CI test). The copy states what is true — what is waiting, what was not deleted, how to stop the messages — with no urgency, no scarcity and no shaming.
+* **Verification:** `tests/engagement-messaging.unit.test.ts` (56 tests: gate order, every rejection reason, channel selection, quiet hours in a real zone, dedupe keys, candidate selection, locale fallback, token separation) and `tests/engagement-copy-digits.unit.test.ts` (the digit-free CI gate plus locale key parity).
+
+#### Phase C — proof statistics
+
+* **One service, one source.** `lib/proof/proofStats.ts` is the only code that may produce a publishable number about the platform. It reads the double-entry ledger (the `2000-LIABILITY-ESCROW` pool and the journals that move money in and out of it), so every figure has a source that can be audited. There is no second code path that can produce a different version of the same statistic.
+* **The catalogue is short and deliberate.** `escrow_held` (money currently held in escrow), `refunds_processed` (money returned to clients after a dispute) and `milestones_completed` (milestones completed and paid out). There is **no member count, no earnings figure, no success rate, no testimonial and no "money saved" claim**. "Saved from non-payers" is not a claim the platform makes anywhere: there is no evidence for it and no way to produce it.
+* **Real accounts only.** The same eligibility filter as the event log excludes staff, demo/seed accounts, automated test addresses, guest contacts and suspended accounts. A milestone is counted only when **both** of its parties are real members — the conservative direction, because a false positive puts a test transaction into a published figure.
+* **Aggregate only.** A `ProofStatSnapshot` row has no member id, no name and no transaction reference, and the table has no foreign key to `User` at all.
+* **Threshold per statistic.** Each statistic has its own minimum (`PROOF_STATS_*_MIN_*`). Below it the statistic is **not published**: the web hides it entirely and the message surfaces fall back to describing the mechanism. A statistic is never rounded into existence and never partially shown.
+* **Coarse buckets.** An ETB amount is rounded **down** to `PROOF_STATS_ETB_BUCKET_ETB` (default 50,000 ETB) before it is published, so a published figure cannot be used to reconstruct one person's payment. The exact value stays server-side in `rawValue` for audit and is never returned.
+* **At most one snapshot per day.** `ProofStatSnapshot` is unique on `(statKey, snapshotDate)`; the daily `proof-stats` job upserts that day's row, so a retry and a manual re-run agree.
+* **Authenticated only.** `GET /api/v1/proof/stats` requires a session. The demo/mock store is deliberately not allowed to answer it — a fabricated platform figure is exactly what this feature exists to prevent.
+* **Message fallback.** The win-back messages carry a proof line. When the escrow figure is published, the line quotes it; when it is below its threshold or the service is unavailable, the line describes **what escrow does** instead (`proof_escrow_mechanism_line`). A message is never left with a missing sentence.
+* **Verification:** `tests/proof-stats.unit.test.ts` (27 tests: the catalogue, the thresholds, the bucket, the daily snapshot, the message fallback) and `apps/frontend/tests/proof-stats-strip.test.tsx` (5 tests: the strip renders nothing below the threshold).
+
+#### Phase E — staff-only funnel and retention metrics
+
+* **One service, one source.** `lib/engagement/retentionMetrics.ts` is the only code that may produce a funnel or a retention figure. It reads the `EngagementEvent` log and the marketplace records, so every figure traces back to a row.
+* **Staff only, and nowhere else.** The route is `GET /api/v1/admin/engagement/metrics`, mounted on the staff router and gated on `requirePermission("reports.view")`. The only reader is the Operations Console page `Member Retention` (`apps/frontend/src/pages/ops/pages/Retention.tsx`). **No public marketing surface exposes these figures and no member-facing surface reads them.**
+* **Real accounts only.** The shared `eligibleMemberWhere()` filter excludes staff, demo/seed accounts, automated test addresses, guest contacts and suspended accounts. A contract counts only when **both** parties are real members, and a proposal counts only when the job's client is a real member — the conservative direction, because a false positive puts a test transaction into a published figure.
+* **Aggregate only.** No member id, name, email or transaction reference appears in the response.
+* **Threshold per figure.** A journey population below `RETENTION_METRICS_MIN_BASE` publishes **nothing** — not a partial ladder and not a zero. A registration month below `RETENTION_METRICS_MIN_COHORT` is withheld entirely, and the console states how many months were withheld. The surface explains the gap in words instead of showing a figure it cannot support.
+* **A nested ladder.** Each step requires every earlier step, so the counts can never run backwards: `Registered → Contact verified → Identity verified → First marketplace action → Contract signed → Milestone completed`. "Profile started" is deliberately **not** a step: a member may transact without completing a profile, so including it would report a requirement the marketplace does not have.
+* **One definition of value.** The "first marketplace action" step uses `hasMarketplaceValueFacts()` from `lifecycle.ts` — the same predicate the lifecycle scan uses to decide that a member is ACTIVE. The console cannot report a funnel the platform does not believe.
+* **Honest coverage.** A month that has not finished, a month the event log did not cover, and a month whose records have passed `ENGAGEMENT_EVENT_RETENTION_MONTHS` are reported as **not measurable**, never as zero. "Not measurable" and "nobody came back" are different facts.
+* **Verification:** `tests/retention-metrics.unit.test.ts` (26 tests: the catalogue, the threshold, the nested ladder, the cohort table, coverage gaps, cohort isolation, eligibility) and `apps/frontend/tests/retention-metrics-page.test.tsx` (6 tests: a withheld figure is explained, not filled in).
+
+**Not built yet:** referral tracking and A/B experiments. No member count, earning, testimonial or platform performance claim is sourced from this module.
+
+---
+
 ## 4. Cross-Cutting Concerns
 
 ### 4.1 Authentication & Permission Enforcement Model
@@ -2530,6 +2623,9 @@ BullMQ manages dedicated Redis queues. The workers below are the ones with bookk
 | `audit-purge` | `auditPurge.worker.ts` | Cron `0 5 * * *` (Daily at 05:00 UTC) | Deletes audit rows past their retention stamp **and** past the hard ten-year floor, in bounded batches, and audits the purge itself | N/A (Recurring sweep) |
 | `push-reminders` | `pushReminders.worker.ts` | Cron `*/10 * * * *` | Revisits unread notifications whose first push is older than `PUSH_REMINDER_COOLDOWN_MINUTES` and sends **one digest per user** (`tag: yk-unread-digest`) up to `PUSH_REMINDER_MAX_COUNT`; `0` disables it | Sends no new Notification row; skips the scan when VAPID is unconfigured and only considers accounts with a registered subscription, so 200 stale rows cannot starve newer reminders |
 | `chat-reminders` | `chatReminder.worker.ts` | Cron `*/5 * * * *` | The only chat email: finds the conversations a member left unanswered past `CHAT_EMAIL_REMINDER_AFTER_MINUTES`, at most `CHAT_EMAIL_REMINDER_MAX_COUNT` times each with `CHAT_EMAIL_REMINDER_COOLDOWN_MINUTES` between attempts (`0` disables chat email), and sends **one email per member per scan** | Creates no Notification row and no push; `ChatEmailReminder` stops the same unanswered message being emailed twice, and reading or replying deletes the row |
+| `lifecycle` | `lifecycle.worker.ts` | Two jobs: `lifecycle-scan` on `LIFECYCLE_SCAN_CRON` (default `15 1 * * *`, daily at 01:15 UTC) and `lifecycle-dispatch` on `LIFECYCLE_DISPATCH_CRON` (default `*/15 * * * *`) | **Scan:** cursor-pages eligible members and upserts one derived `UserLifecycle` row per `(userId, role)` from event recency and existing marketplace facts. **Dispatch:** selects the lifecycle messages that are due and applies the gates in order (dedupe → mute/preference → channel → cap/sunset → quiet hours) before writing a `MessageSend` row and calling the channel | The scan sends nothing. The dispatch is the only lifecycle sender and it is off unless `LIFECYCLE_MESSAGING_ENABLED=true`; transactional mail is never gated by that flag. Both skip staff, demo/test, guest, suspended and erased accounts, and a per-row failure is logged without aborting the run |
+| `engagement-retention` | `engagementRetention.worker.ts` | Cron `30 4 * * *` (daily at 04:30 UTC) | Deletes `EngagementEvent` rows older than `ENGAGEMENT_EVENT_RETENTION_MONTHS` (default 13) | Does not delete `UserLifecycle`, `MessageSend` or compliance/audit records |
+| `proof-stats` | `proofStats.worker.ts` | Cron `PROOF_STATS_SNAPSHOT_CRON` (default `45 2 * * *`, daily at 02:45 UTC) | Computes the publishable platform statistics from the double-entry ledger and upserts one dated `ProofStatSnapshot` row per statistic (one row per statistic per day) | Publishes nothing itself and touches no member record; the thresholds are applied on the read side |
 
 The worker body for `auto-release` lives in `autoRelease.handler.ts` so the
 test suite can drive the release path without standing up a live BullMQ
@@ -2945,7 +3041,7 @@ FullPlatformApp.tsx
         ├── "jobs"            → Tabbed Jobs shell: My jobs / Find work + Proposals tab
         ├── "proposals"       → Alias -> resolves to "jobs" + Proposals tab
         ├── "gigs"            → Tabbed Services shell: Services catalog (`GigMarketplace`) + My orders (`GigOrdersPage`)
-        ├── "gig-orders"      → Tabbed Services shell (My orders active: buyer purchases & seller gig orders + actionable order receipt)
+        ├── "gig-orders"      → Tabbed Services shell (My orders active: buyer purchases & seller gig orders + actionable, printable order receipt)
         ├── "my-gigs"         → GigSellerDashboard (freelancer's own gig listings, live order KPIs & inline delivery book)
         ├── "contracts"       → Tabbed Contracts shell: Overview (`ContractsWorkspace`) + Payments (`EscrowWorkspace`) + Disputes (`DisputesWorkspace`)
         ├── "escrow"          → Alias -> resolves to "contracts" + Payments tab (`EscrowWorkspace`)

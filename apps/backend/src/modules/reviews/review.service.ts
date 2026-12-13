@@ -2,6 +2,7 @@
 import { prisma } from "../../lib/prisma.js";
 import { logger } from "../../lib/logger.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import { track } from "../../lib/engagement/events.js";
 import { sanitizeContactInfo } from "../../middleware/circumvention.middleware.js";
 import { resolveUserDisplayName } from "../../lib/userDisplayName.js";
 import { invalidateFeaturedCarouselCache } from "../featured/featured.service.js";
@@ -91,6 +92,12 @@ export async function submitReview(
     await recalculateUserRating(contract.clientId);
     await recalculateUserRating(contract.freelancerId);
   }
+
+  track({
+    userId: authorId,
+    eventName: "review.submitted",
+    metadata: { reviewId: review.id, contractId, rating },
+  });
 
   return review;
 }

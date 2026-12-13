@@ -9,6 +9,7 @@ import {
 } from "../../lib/userDisplayName.js";
 import * as avatarService from "./avatar.service.js";
 import { sendToUser } from "../../lib/socket.js";
+import { track } from "../../lib/engagement/events.js";
 import { invalidateFeaturedCarouselCache } from "../featured/featured.service.js";
 
 // === MAIN FUNCTIONS ===
@@ -282,6 +283,13 @@ export async function updateProfile(userId: string, data: UpdateProfileInput) {
 
   const profile = await getPublicProfile(userId, userId);
   await notifyProfileUpdated(userId);
+
+  track({
+    userId,
+    eventName: "profile.updated",
+    metadata: { profileCompleteness: completeness },
+  });
+
   return profile;
 }
 

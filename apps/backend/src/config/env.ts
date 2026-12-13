@@ -432,6 +432,110 @@ const EnvSchema = z.object({
   CHAT_EMAIL_REMINDER_COOLDOWN_MINUTES: z.coerce.number().int().min(15).max(1440).default(180),
   CHAT_EMAIL_REMINDER_MAX_COUNT: z.coerce.number().int().min(0).max(5).default(1),
 
+  // ── Engagement events & lifecycle (Phases A and B) ─────────────────────
+  //
+  // The engagement system has two halves and they are gated independently:
+  //
+  //   * TRACKING is always on. It only writes an append-only event log and a
+  //     throttled lastActiveAt; it sends nothing.
+  //   * LIFECYCLE MESSAGING is off unless LIFECYCLE_MESSAGING_ENABLED=true.
+  //     Transactional mail (receipts, disputes, verification codes) is never
+  //     gated by this flag: it goes through the notification pipeline and
+  //     keeps its existing behaviour.
+  //
+  // See docs/SYSTEM_DESIGN.md §3.23 and docs/ENGAGEMENT_RETENTION.md.
+  LIFECYCLE_MESSAGING_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  /** How often the lifecycle scan recomputes stages. */
+  LIFECYCLE_SCAN_CRON: z.string().default("15 1 * * *"), // 01:15 daily
+  /**
+   * How often the lifecycle dispatch tick runs.
+   *
+   * The tick is the only thing that can send a lifecycle message, and it runs
+   * often enough that a message deferred by quiet hours goes out shortly after
+   * the quiet window closes.
+   */
+  LIFECYCLE_DISPATCH_CRON: z.string().default("*/15 * * * *"),
+  /** Throttle for the lastActiveAt mirror. One write per user per window. */
+  ENGAGEMENT_ACTIVITY_THROTTLE_MINUTES: z.coerce.number().int().min(1).default(15),
+  /** Raw event retention. Older events are deleted; aggregates are not. */
+  ENGAGEMENT_EVENT_RETENTION_MONTHS: z.coerce.number().int().min(1).default(13),
+  /** Days without tracked activity before a stage becomes DORMANT. */
+  LIFECYCLE_DORMANT_AFTER_DAYS: z.coerce.number().int().min(1).default(30),
+  /** Days without tracked activity before a stage becomes LAPSED. */
+  LIFECYCLE_LAPSED_AFTER_DAYS: z.coerce.number().int().min(1).default(60),
+  /**
+   * Days of silence before the SECOND dormant note.
+   *
+   * The win-back sequence is: the first dormant note, its follow-up, and the
+   * lapsed note. Three messages, then the journey is sunset. The follow-up
+   * has to land while the member is still dormant rather than after they have
+   * already lapsed, or the sequence would collapse into two.
+   */
+  LIFECYCLE_DORMANT_FOLLOWUP_AFTER_DAYS: z.coerce.number().int().min(1).default(45),
+  /** Days after which a silent account is sunset even if the budget remains. */
+  LIFECYCLE_SUNSET_AFTER_DAYS: z.coerce.number().int().min(1).default(180),
+  /** Lifecycle messages allowed per lapse before the account is sunset. */
+  LIFECYCLE_MAX_MESSAGES_PER_LAPSE: z.coerce.number().int().min(0).max(10).default(3),
+  /** Minimum hours between two lifecycle messages to the same (user, role). */
+  LIFECYCLE_MIN_HOURS_BETWEEN_MESSAGES: z.coerce.number().int().min(1).default(24),
+  /** Local quiet-hours window (inclusive start, exclusive end). */
+  LIFECYCLE_QUIET_START_HOUR: z.coerce.number().int().min(0).max(23).default(21),
+  LIFECYCLE_QUIET_END_HOUR: z.coerce.number().int().min(0).max(23).default(7),
+  /** IANA zone used for quiet hours and "as of" stamps. */
+  LIFECYCLE_TIMEZONE: z.string().default("Africa/Addis_Ababa"),
+
+  // ── Proof statistics (Phase C) ─────────────────────────────────────────
+  //
+  // A proof statistic is a dated, aggregate-only fact about the platform,
+  // computed from the double-entry ledger by ONE shared service. These are
+  // the thresholds that decide whether a statistic may be published at all.
+  //
+  // They are deliberately high: a number drawn from a handful of test
+  // transactions is not proof of anything. Below a threshold the web hides
+  // the statistic entirely and a message falls back to describing the
+  // mechanism, so nothing is ever shown as a rounded-down approximation of
+  // nothing.
+  //
+  // The ETB amounts are whole birr here; the service works in minor units.
+  /** Minimum escrow balance before "currently held in escrow" is published. */
+  PROOF_STATS_ESCROW_HELD_MIN_ETB: z.coerce.number().int().min(0).default(100_000),
+  /** Minimum refunded amount before the refund figure is published. */
+  PROOF_STATS_REFUNDS_MIN_ETB: z.coerce.number().int().min(0).default(10_000),
+  /** Minimum completed milestones before the completion count is published. */
+  PROOF_STATS_COMPLETED_MIN: z.coerce.number().int().min(0).default(5),
+  /**
+   * The coarse bucket an ETB amount is rounded DOWN to before it is
+   * published, so a single large payment cannot be reconstructed from the
+   * published figure.
+   */
+  PROOF_STATS_ETB_BUCKET_ETB: z.coerce.number().int().min(1).default(50_000),
+  /** When the daily proof-stat snapshot runs (UTC). */
+  PROOF_STATS_SNAPSHOT_CRON: z.string().default("45 2 * * *"),
+
+  // ── Staff funnel & retention metrics (Phase E) ─────────────────────────
+  //
+  // A STAFF-ONLY surface. These figures never reach the public site and never
+  // reach a member: they exist so the operations desk can see whether the
+  // marketplace is actually being used.
+  //
+  // The thresholds are the point. A funnel computed over a handful of accounts
+  // is not a trend — it is a list of individuals with the names removed — so a
+  // population below the minimum is withheld and the console explains why
+  // instead of publishing the number.
+  //
+  // See docs/SYSTEM_DESIGN.md §3.23 and docs/ENGAGEMENT_RETENTION.md.
+  /** Minimum eligible members in a journey before its funnel is published. */
+  RETENTION_METRICS_MIN_BASE: z.coerce.number().int().min(1).default(20),
+  /** Minimum members in a registration month before its cohort is published. */
+  RETENTION_METRICS_MIN_COHORT: z.coerce.number().int().min(1).default(20),
+  /** How many registration months the cohort table covers. */
+  RETENTION_METRICS_COHORT_MONTHS: z.coerce.number().int().min(1).max(24).default(6),
+  /** How many months after registration the cohort table reports. */
+  RETENTION_METRICS_RETENTION_MONTHS: z.coerce.number().int().min(0).max(12).default(3),
+
   // Legal-capacity gate — set once counsel confirms minimum contracting age
   MINIMUM_CONTRACTING_AGE: z.coerce.number().default(18),
 

@@ -8,6 +8,7 @@ import { Prisma } from "@prisma/client";
 import { recordAuditEvent } from "../../lib/audit.js";
 import { logger } from "../../lib/logger.js";
 import { env } from "../../config/env.js";
+import { track } from "../../lib/engagement/events.js";
 import { sendPasswordResetEmail } from "../../lib/email/email.service.js";
 import type { AuthMethod } from "./auth-methods.js";
 import { hasRecentVerifiedCode } from "./phone-verification.service.js";
@@ -323,6 +324,14 @@ export async function registerUser(input: RegisterInput) {
     entityId: user.id,
   });
 
+  // After the transaction has committed. `track` never throws and never blocks
+  // the response.
+  track({
+    userId: user.id,
+    role: user.role,
+    eventName: "account.registered",
+  });
+
   return user;
 }
 
@@ -478,6 +487,8 @@ export async function loginUser(input: LoginInput) {
     entityType: "User",
     entityId: user.id,
   });
+
+  track({ userId: user.id, role: user.role, eventName: "auth.login" });
 
   return result;
 }

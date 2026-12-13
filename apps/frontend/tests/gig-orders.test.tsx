@@ -166,6 +166,25 @@ describe("Client gig orders", () => {
     expect(root!.textContent).toContain("Order receipt");
     expect(root!.textContent).toContain("ord-1");
     expect(root!.textContent).toContain("Auto-release");
+    expect(root!.textContent).toContain("Order summary");
+    expect(root!.textContent).toContain("Charged from wallet");
+    expect(root!.textContent).toContain("standard package");
+    expect(root!.textContent).toContain("7-day delivery");
+  });
+
+  it("prints the receipt from a labelled control", async () => {
+    api.listMyGigOrders.mockResolvedValue({ items: [ORDER], total: 1 });
+    api.getGigOrder.mockResolvedValue(ORDER);
+    const { GigOrdersPage } = await import("../src/GigOrders");
+    const root = await mount(<GigOrdersPage initialOrderId="ord-1" />);
+    await settle();
+
+    const print = vi.fn();
+    (window as unknown as { print: () => void }).print = print;
+    const printButton = findByText(root!, "button", "Print / Save PDF");
+    expect(printButton).toBeDefined();
+    act(() => printButton!.click());
+    expect(print).toHaveBeenCalledTimes(1);
   });
 
   it("offers the review form only on a completed, unreviewed order", async () => {

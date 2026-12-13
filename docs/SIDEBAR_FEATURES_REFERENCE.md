@@ -182,7 +182,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 ### 3.8 Wallet & Payouts (`wallet`)
 - **Component**: `apps/frontend/src/BrowserWallet.tsx`.
 - **What It Shows**:
-  - **Wallet Hero Card**: Available balance (`ETB`), role-specific balance explanation, and a fiscal document button (**Invoice & Escrow Receipt** for `CLIENT`/`BOTH`, **Payout & Tax Voucher** for `FREELANCER`) opening `FiscalDocumentModal`.
+  - **Wallet Hero Card**: Available balance (`ETB`) and role-specific balance explanation. It does not generate an invoice, voucher, or tax document.
   - **Withdraw Earnings Panel** (shown when `role !== "CLIENT"`, i.e., `FREELANCER` and `BOTH`; hidden for `CLIENT`-only accounts):
     - 3 provider cards: **Telebirr** (phone), **CBE Bank** (account number), **Safaricom M-Pesa** (phone).
     - Inputs: Amount (ETB), Payout phone/account identifier, and 6-digit SMS **Approval Code** with **Send code / Resend code** button.
@@ -190,8 +190,8 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
     - Two tabs: **Instant Checkout** and **Manual Transfer** (default tab: `MANUAL`).
     - *Instant Checkout*: Selects **Telebirr** (Auto C2B checkout; selecting **CBE Birr** or **Safaricom M-Pesa** switches straight to **Manual Transfer** because those rails have no live automated merchant checkout API), Amount (ETB), and **Pay with Telebirr** button, opening a checkout dialog with polling (`GET /api/v1/wallet/topups/:topUpId/status`), sandbox simulate button (when enabled), or manual fallback switch.
     - *Manual Transfer*: Displays Yekis platform collection accounts (**Telebirr** `0910 011 818`, **CBE Bank** `1000300802428`, **Safaricom M-Pesa** `0716 356 515` / Till `882199`) with **Copy account**, Amount (ETB), Transaction/reference number, and encrypted receipt uploader (`FileUploader`, JPG/PNG/WebP/PDF up to 10 MB).
-  - **Recent Top-Ups Audit Log**: Lists submitted/pending top-ups with status (`CHECKOUT_PENDING`, `PENDING`, `APPROVED`, `REJECTED`), **Complete checkout** / inline **Attach receipt** fallback for `CHECKOUT_PENDING` rows, and **Receipt** (`FiscalDocumentModal`).
-  - **Transaction Movement Details (Ledger Statement)**: 4 KPI tiles (Total Inflow, Total Outflow, Pending Settlements, Total Movement Count), search bar, status filter (`ALL`, `COMPLETED`, `PENDING`, `PROCESSING`, `REJECTED`), category tabs (`All`, `Money In`, `Money Out`, `Payouts`, `Top-Ups`, `Escrow`), **Refresh Statement**, and per-row fiscal voucher/receipt inspection (`openFiscalDocForMovement()`).
+  - **Recent Top-Ups Audit Log**: Lists submitted/pending top-ups with status (`CHECKOUT_PENDING`, `PENDING`, `APPROVED`, `REJECTED`), **Complete checkout** / inline **Attach receipt** fallback for `CHECKOUT_PENDING` rows, and a factual transaction statement.
+  - **Transaction Movement Details (Ledger Statement)**: 4 KPI tiles (Total Inflow, Total Outflow, Pending Settlements, Total Movement Count), search bar, status filter (`ALL`, `COMPLETED`, `PENDING`, `PROCESSING`, `REJECTED`), category tabs (`All`, `Money In`, `Money Out`, `Payouts`, `Top-Ups`, `Escrow`), **Refresh Statement**, factual wallet statements, and owner-authorized uploaded receipt evidence.
 - **What It Executes**:
   - **Withdrawal (`FREELANCER` & `BOTH`)**:
     1. **Send code**: Calls `POST /api/v1/escrow/wallet/withdraw/otp` (`api.requestWithdrawalOtp()`).
@@ -200,7 +200,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
     - *Instant Checkout*: Calls `POST /api/v1/wallet/topups/checkout` (`api.initiateCheckoutTopUp()`), polls `GET /api/v1/wallet/topups/:topUpId/status`, or offers `POST /api/v1/wallet/topups/:topUpId/simulate-success` in dev/sandbox.
     - *Manual Transfer*: Submits `multipart/form-data` to `POST /api/v1/wallet/topups` (`api.createTopUpRequest()`) for staff approval.
     - *Attach Receipt to Stalled Checkout*: Submits `multipart/form-data` to `POST /api/v1/wallet/topups/:topUpId/attach-receipt` (`api.attachTopUpReceipt()`).
-  - **Statement**: Calls `GET /api/v1/escrow/wallet/movements` (`api.getTransactionMovements()`).
+  - **Statement**: Calls `GET /api/v1/escrow/wallet/movements` (`api.getTransactionMovements()`). A wallet statement is a factual transaction summary, not a tax invoice or provider receipt. For an uploaded top-up receipt, the member requests a short-lived, owner-authorized URL through `GET /api/v1/wallet/topups/:topUpId/receipt-url` (`api.getTopUpReceiptUrl()`). Staff receipt access remains permission-checked.
 
 ---
 

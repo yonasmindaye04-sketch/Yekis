@@ -30,6 +30,11 @@ export const OPS_PERMS = {
   reconciliation: "reconciliation.view",
   withholding: "reports.view",
   reports: "reports.view",
+  /* Staff-only funnel and retention metrics (Phase E). Same gate as the
+     platform reports: the figures are aggregate, but they describe the
+     member base, so they belong to the reporting surface and nowhere else.
+     There is no public or member-facing page that reads them. */
+  retention: "reports.view",
   contracts: "contracts.view",
   payments: "payments.view",
   escrow: "escrow.view",

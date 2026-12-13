@@ -80,6 +80,20 @@ export function getBotTranslation(locale: string, key: string, params?: Record<s
   return str;
 }
 
+/**
+ * The raw dictionary entry, without the English fallback.
+ *
+ * A caller that must RECORD a fallback (lifecycle messages write the locale
+ * they actually used on the send row) cannot use `getBotTranslation`: that
+ * helper silently substitutes English, so the fallback would be invisible.
+ */
+export function getBotTranslationRaw(
+  locale: string,
+  key: string,
+): string | undefined {
+  return locales[locale]?.[key];
+}
+
 export function i18nMiddleware() {
   return async (ctx: BotContext, next: () => Promise<void>) => {
     const resolveLocale = (): SupportedLang => {

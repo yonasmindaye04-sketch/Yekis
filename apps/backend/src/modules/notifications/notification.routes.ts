@@ -18,6 +18,11 @@ import {
   NotificationNotFoundError,
   NotNotificationOwnerError,
 } from "./notification.service.js";
+import {
+  getLifecyclePreference,
+  isLifecycleChannelChoice,
+  updateLifecyclePreference,
+} from "../../lib/engagement/lifecycle.preferences.js";
 
 export const notificationsRouter = Router();
 
@@ -143,5 +148,78 @@ notificationsRouter.post(
   async (req: AuthedRequest, res) => {
     const result = await markAllAsRead(req.user!.id);
     return res.json({ updatedCount: result.count });
+  },
+);
+
+// === LIFECYCLE PREFERENCES ===============================================
+//
+// The member's own choices about the behavioural reminders.
+//
+// This is the AUTHENTICATED way to change them. The email unsubscribe link
+// and the Telegram button write the same two fields, so there is one mute
+// and one channel no matter where the member changed them.
+//
+// SMS is not offered: the channel list below is the whole list, and a
+// request for anything else is rejected rather than silently coerced.
+// ==========================================================================
+
+const LifecyclePreferenceSchema = z
+  .object({
+    /** true = paused, false = resumed. */
+    muted: z.boolean().optional(),
+    /** null restores the platform default channel order. */
+    channel: z
+      .enum(["TELEGRAM", "EMAIL", "IN_APP"])
+      .nullable()
+      .optional(),
+  })
+  .refine(
+    (value) => value.muted !== undefined || value.channel !== undefined,
+    { message: "Nothing to update" },
+  );
+
+notificationsRouter.get(
+  "/lifecycle-preferences",
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    const preference = await getLifecyclePreference(req.user!.id);
+    return res.json({
+      muted: preference.muted,
+      channel: preference.channel,
+      updatedAt: preference.updatedAt,
+    });
+  },
+);
+
+notificationsRouter.patch(
+  "/lifecycle-preferences",
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    const parsed = LifecyclePreferenceSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: "VALIDATION_ERROR",
+        details: parsed.error.flatten(),
+      });
+    }
+
+    if (
+      parsed.data.channel !== undefined &&
+      parsed.data.channel !== null &&
+      !isLifecycleChannelChoice(parsed.data.channel)
+    ) {
+      return res.status(400).json({ error: "UNSUPPORTED_CHANNEL" });
+    }
+
+    const preference = await updateLifecyclePreference(req.user!.id, {
+      ...(parsed.data.muted !== undefined ? { muted: parsed.data.muted } : {}),
+      ...(parsed.data.channel !== undefined ? { channel: parsed.data.channel } : {}),
+    });
+
+    return res.json({
+      muted: preference.muted,
+      channel: preference.channel,
+      updatedAt: preference.updatedAt,
+    });
   },
 );

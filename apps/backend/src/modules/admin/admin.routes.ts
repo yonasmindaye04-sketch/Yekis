@@ -36,6 +36,7 @@ import {
   getSystemHealth,
 } from "./operational.service.js";
 import { slaSummary } from "../sla/sla.service.js";
+import { computeRetentionMetrics } from "../../lib/engagement/retentionMetrics.js";
 import {
   settlePayout,
   PayoutNotFoundError,
@@ -1046,6 +1047,32 @@ adminRouter.get(
     } catch (err) {
       logger.error({ err }, "Failed to fetch reports summary");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
+// ---------- Engagement funnel & retention metrics (Phase E) ----------
+// STAFF ONLY. These figures describe how real members move through the
+// marketplace and how many of them come back. They are computed by the ONE
+// shared service in `lib/engagement/retentionMetrics.ts`, which excludes
+// ineligible accounts, publishes nothing below its thresholds and never
+// identifies anybody.
+//
+// There is deliberately NO public marketing surface for these numbers: the
+// route lives under /api/v1/admin, is gated on `reports.view` and is read by
+// one Operations Console page. Nothing on the public site calls it.
+adminRouter.get(
+  "/engagement/metrics",
+  requirePermission("reports.view"),
+  async (_req: AuthedRequest, res) => {
+    try {
+      return res.json(await computeRetentionMetrics());
+    } catch (err) {
+      // A failure must be visible: the console shows an error rather than an
+      // empty console, so a broken query can never be mistaken for "no
+      // activity".
+      logger.error({ err }, "Failed to compute engagement retention metrics");
+      return res.status(503).json({ error: "RETENTION_METRICS_UNAVAILABLE" });
     }
   },
 );

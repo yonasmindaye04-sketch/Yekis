@@ -312,6 +312,7 @@ export interface TransactionMovement {
   status: "COMPLETED" | "PENDING" | "PROCESSING" | "FAILED" | "REJECTED";
   paymentRail?: "TELEBIRR" | "CBE_BIRR" | "M_PESA" | "INTERNAL_WALLET" | null;
   reference?: string;
+  providerReference?: string;
   accountIdentifier?: string;
   contractId?: string;
   contractTitle?: string;
@@ -319,7 +320,7 @@ export interface TransactionMovement {
   counterpartyRole?: "CLIENT" | "FREELANCER" | "SYSTEM";
   milestoneId?: string;
   milestoneTitle?: string;
-  receiptUrl?: string;
+  receiptTopUpId?: string;
 }
 
 /** A review as it is safe for the viewer of a contract to see. */
@@ -3270,17 +3271,81 @@ export class ApiClient {
   async duplicateBroadcast(id: string): Promise<unknown> {
     return this.request(`/api/v1/broadcasts/${id}/duplicate`, { method: "POST" });
   }
-  async unsubscribeEmail(token: string): Promise<unknown> {
+  /**
+   * Opts out of email.
+   *
+   * `scope` decides WHICH opt-out is being made. "broadcast" stops product
+   * announcements (the default, and what the old links did); "lifecycle"
+   * pauses the behavioural reminders. The two use different signed tokens, so
+   * one link cannot be used to make the other decision.
+   *
+   * The broadcast call keeps its original body — the scope is only sent when
+   * it is the lifecycle one — so a link that predates this change still
+   * produces exactly the request it always did.
+   */
+  async unsubscribeEmail(
+    token: string,
+    scope: "broadcast" | "lifecycle" = "broadcast",
+  ): Promise<unknown> {
+    const body =
+      scope === "lifecycle" ? { token, scope } : { token };
     return this.request(
       "/api/v1/email/unsubscribe",
       {
         method: "POST",
-        body: JSON.stringify({ token }),
+        body: JSON.stringify(body),
       },
       // The public page must never treat the mock fallback as a successful
       // opt-out: a 404 or a network failure has to surface as an error.
       { strictHttpErrors: true },
     );
+  }
+
+  // --- Lifecycle (reminder) preferences ---
+  async getLifecyclePreferences(): Promise<{
+    muted: boolean;
+    channel: "TELEGRAM" | "EMAIL" | "IN_APP" | null;
+    updatedAt: string | null;
+  }> {
+    return this.request("/api/v1/notifications/lifecycle-preferences");
+  }
+
+  async updateLifecyclePreferences(input: {
+    muted?: boolean;
+    channel?: "TELEGRAM" | "EMAIL" | "IN_APP" | null;
+  }): Promise<{
+    muted: boolean;
+    channel: "TELEGRAM" | "EMAIL" | "IN_APP" | null;
+    updatedAt: string | null;
+  }> {
+    return this.request("/api/v1/notifications/lifecycle-preferences", {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  }
+
+  // --- Proof statistics ---
+  //
+  // The platform's own facts: the money currently held in escrow, the money
+  // refunded to clients, the milestones completed. They come from the ledger
+  // and are only returned when they cleared their publication threshold, so
+  // an empty list is the normal answer for a platform without the activity
+  // behind them.
+  //
+  // The mock/demo store is deliberately NOT allowed to answer this: a
+  // fabricated platform statistic in a demo is exactly the thing this feature
+  // exists to prevent. The demo therefore shows nothing.
+  async getProofStats(): Promise<{
+    stats: Array<{
+      key: "escrow_held" | "refunds_processed" | "milestones_completed";
+      unit: "ETB" | "COUNT";
+      value: number;
+      displayValue: string;
+      asOf: string;
+    }>;
+    asOf: string | null;
+  }> {
+    return this.request("/api/v1/proof/stats", {}, { strictHttpErrors: true });
   }
   async testBroadcast(id: string): Promise<unknown> {
     return this.request(`/api/v1/broadcasts/${id}/test`, { method: "POST" });
@@ -3516,6 +3581,20 @@ export class ApiClient {
   }
   async adminReportsSummary(): Promise<unknown> {
     return this.request("/api/v1/admin/reports/summary");
+  }
+  /**
+   * Staff-only funnel and retention metrics (Phase E).
+   *
+   * `strictHttpErrors` is explicit here even though `/api/v1/admin/` already
+   * implies it: the offline mock store must never stand in for these figures.
+   * A fabricated funnel would be indistinguishable from a real one on screen.
+   */
+  async adminEngagementMetrics(): Promise<unknown> {
+    return this.request(
+      "/api/v1/admin/engagement/metrics",
+      {},
+      { strictHttpErrors: true },
+    );
   }
   async adminDashboardSummary(): Promise<unknown> {
     return this.request("/api/v1/admin/dashboard/summary");

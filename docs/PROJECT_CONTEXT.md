@@ -170,6 +170,11 @@
 > 5. **The Phase 0 decision log** (twelve questions) is recorded in `docs/ROADMAP_ALIGNMENT.md` with the code status of each answer and the caveats that remain open — DPO independence, unenforced support SLAs, and two approved rails that still have no working adapter.
 > 6. **Auto-release window corrected to 7 days** in the local `.env`, matching the code default and Service Agreement Clause 2.2(b).
 
+> **Update 2026-12-13 (Wallet documents replace the spreadsheet receipt; order receipts print):**
+> 1. `FiscalDocumentModal.tsx` now renders two honest documents — `WALLET_STATEMENT` (a movement ledger) and `FEE_ESTIMATE` (checkout estimate) — instead of a spreadsheet-style invoice. Both say on the page that they are not a tax invoice or payment-provider receipt. Statement labels are English; dates localize to the selected language, and the estimate copy is available in all four languages.
+> 2. The gig order receipt (`GigOrders.tsx`) is a branded, printable document with parties, an order summary, a progress rail, an order-details ledger and a non-invoice footer; lifecycle actions sit outside the paper.
+> 3. Receipt and statement **Print / Save PDF** render a body-level print copy (`createPortal` + `flushSync`) so the workspace shell is excluded and the A4 output is one page. The obsolete `.yk-fiscal-sheet` print CSS was removed.
+
 > **Update 2026-11-09 (Multi-Language Fiscal Receipt & Payout Voucher Architecture):**
 > 1. **Motivation & Scope:** Addressed user feedback regarding receipts having mixed Amharic and English text simultaneously. Implemented 4 distinct, unmixed language versions (English, Amharic, Afaan Oromoo, and Tigrigna) with English as the default.
 > 2. **Multi-Language Architecture (`FiscalDocumentModal.tsx`, `RECEIPT_I18N`):**

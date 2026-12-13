@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
 import {
   ArrowLeft,
   ChevronRight,
   Clock,
   Package,
+  Printer,
   RefreshCw,
 } from "lucide-react";
 import { api, type GigOrder } from "./api/client";
@@ -212,6 +214,7 @@ function OrderReceipt({
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [actionNotice, setActionNotice] = useState("");
+  const [printRequested, setPrintRequested] = useState(false);
 
   const [revisionOpen, setRevisionOpen] = useState(false);
   const [revisionNote, setRevisionNote] = useState("");
@@ -226,6 +229,30 @@ function OrderReceipt({
     (revisionTouched || revisionSubmitted) && revisionNote.trim().length < 5;
   const showDeliveryError =
     (deliveryTouched || deliverySubmitted) && !isValidHttpUrl(deliverableUrl);
+
+  const handlePrint = () => {
+    // Print a body-level copy of the document. The app shell stays out of the
+    // print flow, so a tall page cannot paginate into blank sheets behind it.
+    flushSync(() => setPrintRequested(true));
+    try {
+      window.print();
+    } finally {
+      setPrintRequested(false);
+    }
+  };
+
+  // Keep the dedicated copy available when the member prints with the browser
+  // command instead of the toolbar button.
+  useEffect(() => {
+    const before = () => flushSync(() => setPrintRequested(true));
+    const after = () => setPrintRequested(false);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, []);
 
   const handleFund = async () => {
     setActionBusy(true);
@@ -306,253 +333,380 @@ function OrderReceipt({
     }
   };
 
-  return (
-    <div className="gi-order-receipt">
-      <button type="button" className="gi-order-back" onClick={onBack}>
-        <ArrowLeft size={16} /> All orders
-      </button>
+  const packagePriceMinor = order.package?.priceMinor ?? null;
+  const additionalChargeMinor =
+    packagePriceMinor !== null ? Math.max(0, order.totalChargeMinor - packagePriceMinor) : 0;
+  const steps = ORDER_STATUS_ORDER.filter((status) => status !== "CANCELLED");
+  const currentStepIndex = steps.indexOf(order.status as (typeof steps)[number]);
+  const isAwaitingPayment = order.status === "PENDING_PAYMENT";
 
-      <header className="gi-order-receipt-head">
-        <div>
-          <p className="gi-order-eyebrow">Order receipt</p>
-          <h2>{order.gig?.title ?? "Gig order"}</h2>
-          <p className="gi-order-mono" id="gi-order-id">
-            Order {order.id}
+  const totalLabel = isSeller
+    ? "Order total"
+    : isAwaitingPayment
+      ? "Amount due"
+      : "Charged from wallet";
+  const totalNote = isSeller
+    ? isAwaitingPayment
+      ? "The buyer has not paid for this order yet."
+      : "The buyer paid from their wallet; Yekis holds the money in escrow."
+    : isAwaitingPayment
+      ? "Nothing has left your wallet yet."
+      : "Paid from your Yekis wallet into escrow.";
+
+  const canMessageSeller = isBuyer && Boolean(sellerId) && Boolean(onOpenChat);
+  const canMessageBuyer = isSeller && Boolean(order.clientId) && Boolean(onOpenChat);
+  const canFund = isBuyer && isAwaitingPayment;
+  const canReviewDelivery = isBuyer && order.status === "SUBMITTED_FOR_REVIEW";
+  const canSubmitDelivery =
+    isSeller && (order.status === "ESCROW_HELD" || order.status === "WORK_IN_PROGRESS");
+  const canReviewOrder = isBuyer && order.status === "COMPLETED" && !order.review;
+  const hasOrderActions =
+    Boolean(order.deliverableUrl) ||
+    canMessageSeller ||
+    canMessageBuyer ||
+    canFund ||
+    canReviewDelivery ||
+    canSubmitDelivery ||
+    canReviewOrder ||
+    Boolean(actionNotice) ||
+    Boolean(actionError);
+
+  const receiptDocument = (
+      <article className="gi-receipt-doc" aria-labelledby="gi-receipt-title">
+        <span className="gi-receipt-accent" aria-hidden="true" />
+
+        <header className="gi-receipt-head">
+          <div className="gi-receipt-brand">
+            <span className="gi-receipt-mark" aria-hidden="true">
+              Y
+            </span>
+            <span className="gi-receipt-brand-text">
+              <strong>Yekis</strong>
+              <small>Freelance marketplace</small>
+            </span>
+          </div>
+          <div className="gi-receipt-head-side">
+            <span className="gi-receipt-kind">Order receipt</span>
+            <span className={`gi-order-status ${toneFor(order.status)}`}>
+              {statusLabel(order.status)}
+            </span>
+          </div>
+        </header>
+
+        <div className="gi-receipt-title-block">
+          <p className="gi-order-eyebrow">Receipt · {order.id}</p>
+          <h2 id="gi-receipt-title">{order.gig?.title ?? "Gig order"}</h2>
+          <p className="gi-receipt-intro">
+            Placed {formatDate(order.createdAt)}
+            {order.package ? ` · ${order.package.title}` : ""}
           </p>
         </div>
-        <span className={`gi-order-status ${toneFor(order.status)}`}>
-          {statusLabel(order.status)}
-        </span>
-      </header>
 
-      <div className="gi-order-timeline" role="list" aria-label="Order progress">
-        {ORDER_STATUS_ORDER.filter((s) => s !== "CANCELLED").map((s, i) => {
-          const reached =
-            ORDER_STATUS_ORDER.indexOf(order.status as OrderStatus) >= i &&
-            order.status !== "CANCELLED";
-          return (
-            <div
-              key={s}
-              role="listitem"
-              className={`gi-order-step ${reached ? "is-reached" : ""}`}
-            >
-              <span className="gi-order-step-dot" aria-hidden="true" />
-              <span>{STATUS_LABEL[s]}</span>
+        <section className="gi-receipt-parties" aria-label="Order parties">
+          <div className="gi-receipt-party">
+            <span className="gi-receipt-label">Billed to</span>
+            <strong>{buyerName}</strong>
+            <span className="gi-receipt-role">Client</span>
+          </div>
+          <div className="gi-receipt-party">
+            <span className="gi-receipt-label">Service provider</span>
+            <strong>{sellerName}</strong>
+            <span className="gi-receipt-role">Freelancer</span>
+          </div>
+        </section>
+
+        <section className="gi-receipt-summary" aria-labelledby="gi-receipt-summary-title">
+          <div className="gi-receipt-section-head">
+            <h3 id="gi-receipt-summary-title">Order summary</h3>
+            {order.package?.tier ? (
+              <span className="gi-receipt-tier">{order.package.tier.toLowerCase()} package</span>
+            ) : null}
+          </div>
+
+          <div className="gi-receipt-line">
+            <span className="gi-receipt-line-main">
+              <strong>{order.package?.title ?? "Gig package"}</strong>
+              <small>
+                {order.package
+                  ? `${order.package.deliveryDays}-day delivery · ${order.package.revisionsIncluded} revision${
+                      order.package.revisionsIncluded === 1 ? "" : "s"
+                    } included`
+                  : "Package details were not recorded."}
+              </small>
+            </span>
+            {packagePriceMinor !== null ? (
+              <span className="gi-receipt-line-amount">{formatBirr(packagePriceMinor)}</span>
+            ) : null}
+          </div>
+
+          {additionalChargeMinor > 0 ? (
+            <div className="gi-receipt-line gi-receipt-line-extra">
+              <span className="gi-receipt-line-main">
+                <strong>Additional charges</strong>
+                <small>Recorded on the checkout total for this order.</small>
+              </span>
+              <span className="gi-receipt-line-amount">{formatBirr(additionalChargeMinor)}</span>
             </div>
-          );
-        })}
+          ) : null}
+
+          <div className="gi-receipt-total">
+            <span>
+              <span className="gi-receipt-total-label">{totalLabel}</span>
+              <small>{totalNote}</small>
+            </span>
+            <strong>{formatBirr(order.totalChargeMinor)}</strong>
+          </div>
+        </section>
+
+        <section className="gi-receipt-progress" aria-labelledby="gi-receipt-progress-title">
+          <h3 id="gi-receipt-progress-title">Order progress</h3>
+          <ol className="gi-order-timeline">
+            {steps.map((step, index) => {
+              const reached = currentStepIndex >= index && order.status !== "CANCELLED";
+              const isCurrent = order.status === step;
+              return (
+                <li
+                  key={step}
+                  className={`gi-order-step ${reached ? "is-reached" : ""} ${
+                    isCurrent ? "is-current" : ""
+                  }`}
+                  aria-current={isCurrent ? "step" : undefined}
+                >
+                  <span className="gi-order-step-dot" aria-hidden="true">
+                    {reached && !isCurrent ? "✓" : index + 1}
+                  </span>
+                  <span className="gi-order-step-label">{STATUS_LABEL[step]}</span>
+                </li>
+              );
+            })}
+          </ol>
+          {order.revisionStatus === "REQUESTED" && order.revisionRequestNote ? (
+            <div className="gi-order-revision-alert" role="status">
+              <strong>Revision requested</strong>
+              <p>{order.revisionRequestNote}</p>
+            </div>
+          ) : null}
+        </section>
+
+        <section className="gi-receipt-details" aria-labelledby="gi-receipt-details-title">
+          <h3 id="gi-receipt-details-title">Order details</h3>
+          <dl className="gi-order-facts">
+            <div>
+              <dt>Order ID</dt>
+              <dd className="gi-order-mono">{order.id}</dd>
+            </div>
+            <div>
+              <dt>Escrow state</dt>
+              <dd className="gi-order-mono">{order.escrowState.replaceAll("_", " ")}</dd>
+            </div>
+            <div>
+              <dt>Placed</dt>
+              <dd>{formatDate(order.createdAt)}</dd>
+            </div>
+            <div>
+              <dt>Auto-release</dt>
+              <dd>
+                {order.autoReleaseAt ? formatDate(order.autoReleaseAt) : "Not scheduled"}
+              </dd>
+            </div>
+            {order.submittedAt ? (
+              <div>
+                <dt>Delivered</dt>
+                <dd>{formatDate(order.submittedAt)}</dd>
+              </div>
+            ) : null}
+            {order.revisionsUsed > 0 ? (
+              <div>
+                <dt>Revisions used</dt>
+                <dd>{order.revisionsUsed}</dd>
+              </div>
+            ) : null}
+          </dl>
+
+          {order.review ? (
+            <p className="gi-order-reviewed">
+              {isSeller
+                ? `Client rated this order ${order.review.rating} out of 5`
+                : `You rated this order ${order.review.rating} out of 5`}
+              {order.review.isBlind ? " (blind review)" : ""}.
+            </p>
+          ) : null}
+        </section>
+
+        <footer className="gi-receipt-foot">
+          <span>Yekis · Order record</span>
+          <span>Not a tax invoice or payment-provider receipt.</span>
+        </footer>
+      </article>
+  );
+
+  return (
+    <div className="gi-order-receipt">
+      <div className="gi-receipt-toolbar no-print">
+        <button type="button" className="gi-order-back" onClick={onBack}>
+          <ArrowLeft size={16} /> All orders
+        </button>
+        <button
+          type="button"
+          className="gi-order-btn gi-order-btn-secondary gi-receipt-print"
+          onClick={handlePrint}
+        >
+          <Printer size={15} aria-hidden="true" /> Print / Save PDF
+        </button>
       </div>
 
-      <dl className="gi-order-facts">
-        <div>
-          <dt>{isSeller ? "Order total" : "Charged from wallet"}</dt>
-          <dd className="gi-order-mono gi-order-amount">
-            {formatBirr(order.totalChargeMinor)}
-          </dd>
-        </div>
-        <div>
-          <dt>Package</dt>
-          <dd>
-            {order.package?.title ?? "-"}
-            {order.package ? ` (${formatBirr(order.package.priceMinor)})` : ""}
-          </dd>
-        </div>
-        <div>
-          <dt>Delivery</dt>
-          <dd>
-            {order.package ? `${order.package.deliveryDays} days` : "-"}
-          </dd>
-        </div>
-        <div>
-          <dt>{isSeller ? "Buyer" : "Freelancer"}</dt>
-          <dd>{isSeller ? buyerName : sellerName}</dd>
-        </div>
-        <div>
-          <dt>Placed</dt>
-          <dd>{formatDate(order.createdAt)}</dd>
-        </div>
-        <div>
-          <dt>Escrow state</dt>
-          <dd className="gi-order-mono">{order.escrowState.replaceAll("_", " ")}</dd>
-        </div>
-        <div>
-          <dt>Auto-release</dt>
-          <dd>
-            {order.autoReleaseAt ? formatDate(order.autoReleaseAt) : "Not scheduled"}
-          </dd>
-        </div>
-        {order.submittedAt && (
-          <div>
-            <dt>Delivered</dt>
-            <dd>{formatDate(order.submittedAt)}</dd>
-          </div>
-        )}
-        {order.revisionsUsed > 0 && (
-          <div>
-            <dt>Revisions used</dt>
-            <dd>{order.revisionsUsed}</dd>
-          </div>
-        )}
-      </dl>
+      {receiptDocument}
+      {printRequested
+        ? createPortal(
+            <div className="gi-print-root">{receiptDocument}</div>,
+            document.body,
+          )
+        : null}
 
-      {order.revisionStatus === "REQUESTED" && order.revisionRequestNote ? (
-        <div className="gi-order-revision-alert" role="status">
-          <strong>Revision requested</strong>
-          <p>{order.revisionRequestNote}</p>
-        </div>
-      ) : null}
+      {hasOrderActions ? (
+        <section className="gi-order-actions no-print" aria-label="Order actions">
+          {actionNotice ? (
+            <p className="gi-order-success" role="status">
+              {actionNotice}
+            </p>
+          ) : null}
+          {actionError ? (
+            <p className="form-error" role="alert">
+              {actionError}
+            </p>
+          ) : null}
 
-      {order.review && (
-        <p className="gi-order-reviewed">
-          {isSeller
-            ? `Client rated this order ${order.review.rating} out of 5`
-            : `You rated this order ${order.review.rating} out of 5`}
-          {order.review.isBlind ? " (blind review)" : ""}.
-        </p>
-      )}
-
-      {actionNotice ? (
-        <p className="gi-order-success" role="status">
-          {actionNotice}
-        </p>
-      ) : null}
-      {actionError ? (
-        <p className="form-error" role="alert">
-          {actionError}
-        </p>
-      ) : null}
-
-      <div className="gi-order-receipt-actions">
-        {order.deliverableUrl && (
-          <a
-            className="gi-order-btn gi-order-btn-secondary"
-            href={order.deliverableUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Open delivery
-          </a>
-        )}
-        {isBuyer && sellerId && onOpenChat && (
-          <button
-            type="button"
-            className="gi-order-btn gi-order-btn-secondary"
-            onClick={() => onOpenChat(sellerId, order.gig?.freelancer?.displayName ?? undefined)}
-          >
-            Message {sellerName}
-          </button>
-        )}
-        {isSeller && order.clientId && onOpenChat && (
-          <button
-            type="button"
-            className="gi-order-btn gi-order-btn-secondary"
-            onClick={() => onOpenChat(order.clientId, order.client?.displayName ?? undefined)}
-          >
-            Message {buyerName}
-          </button>
-        )}
-        {isBuyer && order.status === "PENDING_PAYMENT" && (
-          <button
-            type="button"
-            className="gi-order-btn gi-order-btn-primary"
-            disabled={actionBusy}
-            onClick={() => void handleFund()}
-          >
-            {actionBusy ? "Funding..." : "Pay from wallet"}
-          </button>
-        )}
-        {isBuyer && order.status === "SUBMITTED_FOR_REVIEW" && (
-          <>
-            <button
-              type="button"
-              className="gi-order-btn gi-order-btn-primary"
-              disabled={actionBusy}
-              onClick={() => void handleAccept()}
-            >
-              {actionBusy ? "Releasing..." : "Accept & release escrow"}
-            </button>
-            <button
-              type="button"
-              className="gi-order-btn gi-order-btn-secondary"
-              disabled={actionBusy}
-              onClick={() => setRevisionOpen((v) => !v)}
-            >
-              {revisionOpen ? "Cancel revision" : "Request revision"}
-            </button>
-          </>
-        )}
-      </div>
-
-      {isBuyer && order.status === "SUBMITTED_FOR_REVIEW" && revisionOpen ? (
-        <div className="gi-order-action-box">
-          <form className="gi-order-action-form" noValidate onSubmit={(e) => void handleRequestRevision(e)}>
-            <label className="gi-order-field">
-              <span>What should the freelancer revise?</span>
-              <textarea
-                rows={3}
-                minLength={5}
-                maxLength={2000}
-                required
-                value={revisionNote}
-                onChange={(e) => setRevisionNote(e.target.value)}
-                onBlur={() => setRevisionTouched(true)}
-                placeholder="Describe the changes needed (at least 5 characters)"
-                aria-invalid={showRevisionError}
-              />
-            </label>
-            {showRevisionError ? (
-              <p className="form-error" role="alert">
-                Please enter at least 5 characters explaining what needs revision.
-              </p>
-            ) : null}
-            <div>
+          <div className="gi-order-receipt-actions">
+            {order.deliverableUrl && (
+              <a
+                className="gi-order-btn gi-order-btn-secondary"
+                href={order.deliverableUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open delivery
+              </a>
+            )}
+            {canMessageSeller && (
               <button
-                type="submit"
+                type="button"
+                className="gi-order-btn gi-order-btn-secondary"
+                onClick={() => onOpenChat!(sellerId!, order.gig?.freelancer?.displayName ?? undefined)}
+              >
+                Message {sellerName}
+              </button>
+            )}
+            {canMessageBuyer && (
+              <button
+                type="button"
+                className="gi-order-btn gi-order-btn-secondary"
+                onClick={() => onOpenChat!(order.clientId, order.client?.displayName ?? undefined)}
+              >
+                Message {buyerName}
+              </button>
+            )}
+            {canFund && (
+              <button
+                type="button"
                 className="gi-order-btn gi-order-btn-primary"
                 disabled={actionBusy}
+                onClick={() => void handleFund()}
               >
-                {actionBusy ? "Sending..." : "Send revision request"}
+                {actionBusy ? "Funding..." : "Pay from wallet"}
               </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
+            )}
+            {canReviewDelivery && (
+              <>
+                <button
+                  type="button"
+                  className="gi-order-btn gi-order-btn-primary"
+                  disabled={actionBusy}
+                  onClick={() => void handleAccept()}
+                >
+                  {actionBusy ? "Releasing..." : "Accept & release escrow"}
+                </button>
+                <button
+                  type="button"
+                  className="gi-order-btn gi-order-btn-secondary"
+                  disabled={actionBusy}
+                  onClick={() => setRevisionOpen((v) => !v)}
+                >
+                  {revisionOpen ? "Cancel revision" : "Request revision"}
+                </button>
+              </>
+            )}
+          </div>
 
-      {isSeller && (order.status === "ESCROW_HELD" || order.status === "WORK_IN_PROGRESS") ? (
-        <div className="gi-order-action-box">
-          <form className="gi-order-action-form" noValidate onSubmit={(e) => void handleSubmitDelivery(e)}>
-            <label className="gi-order-field">
-              <span>Deliverable link (URL)</span>
-              <input
-                type="url"
-                required
-                value={deliverableUrl}
-                onChange={(e) => setDeliverableUrl(e.target.value)}
-                onBlur={() => setDeliveryTouched(true)}
-                placeholder="https://drive.google.com/... or https://github.com/..."
-                aria-invalid={showDeliveryError}
-              />
-            </label>
-            {showDeliveryError ? (
-              <p className="form-error" role="alert">
-                Enter a valid http:// or https:// deliverable URL.
-              </p>
-            ) : null}
-            <div>
-              <button
-                type="submit"
-                className="gi-order-btn gi-order-btn-primary"
-                disabled={actionBusy}
-              >
-                {actionBusy ? "Submitting..." : "Submit delivery"}
-              </button>
+          {canReviewDelivery && revisionOpen ? (
+            <div className="gi-order-action-box">
+              <form className="gi-order-action-form" noValidate onSubmit={(e) => void handleRequestRevision(e)}>
+                <label className="gi-order-field">
+                  <span>What should the freelancer revise?</span>
+                  <textarea
+                    rows={3}
+                    minLength={5}
+                    maxLength={2000}
+                    required
+                    value={revisionNote}
+                    onChange={(e) => setRevisionNote(e.target.value)}
+                    onBlur={() => setRevisionTouched(true)}
+                    placeholder="Describe the changes needed (at least 5 characters)"
+                    aria-invalid={showRevisionError}
+                  />
+                </label>
+                {showRevisionError ? (
+                  <p className="form-error" role="alert">
+                    Please enter at least 5 characters explaining what needs revision.
+                  </p>
+                ) : null}
+                <div>
+                  <button
+                    type="submit"
+                    className="gi-order-btn gi-order-btn-primary"
+                    disabled={actionBusy}
+                  >
+                    {actionBusy ? "Sending..." : "Send revision request"}
+                  </button>
+                </div>
+              </form>
             </div>
-          </form>
-        </div>
-      ) : null}
+          ) : null}
 
-      {isBuyer && order.status === "COMPLETED" && !order.review ? (
-        <ReviewForm orderId={order.id} onSaved={onUpdated} />
+          {canSubmitDelivery ? (
+            <div className="gi-order-action-box">
+              <form className="gi-order-action-form" noValidate onSubmit={(e) => void handleSubmitDelivery(e)}>
+                <label className="gi-order-field">
+                  <span>Deliverable link (URL)</span>
+                  <input
+                    type="url"
+                    required
+                    value={deliverableUrl}
+                    onChange={(e) => setDeliverableUrl(e.target.value)}
+                    onBlur={() => setDeliveryTouched(true)}
+                    placeholder="https://drive.google.com/... or https://github.com/..."
+                    aria-invalid={showDeliveryError}
+                  />
+                </label>
+                {showDeliveryError ? (
+                  <p className="form-error" role="alert">
+                    Enter a valid http:// or https:// deliverable URL.
+                  </p>
+                ) : null}
+                <div>
+                  <button
+                    type="submit"
+                    className="gi-order-btn gi-order-btn-primary"
+                    disabled={actionBusy}
+                  >
+                    {actionBusy ? "Submitting..." : "Submit delivery"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : null}
+
+          {canReviewOrder ? <ReviewForm orderId={order.id} onSaved={onUpdated} /> : null}
+        </section>
       ) : null}
     </div>
   );

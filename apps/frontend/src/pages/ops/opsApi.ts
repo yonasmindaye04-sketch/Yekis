@@ -72,6 +72,7 @@ import type {
   ReconSummary,
   ReportsBundle,
   ReportResolution,
+  RetentionMetrics,
   RiskFlag,
   StaffMember,
   StaffRole,
@@ -102,6 +103,7 @@ import type {
   RawReconSummary,
   RawReportsSummary,
   RawRiskFlag,
+  RawRetentionMetrics,
   RawStaffRow,
   RawSystemHealth,
   RawTopUpPage,
@@ -315,6 +317,16 @@ const rDisputes = () =>
   }>;
 const rFlags = () =>
   api.getTmsQueue({ pageSize: TABLE_LIMIT }) as Promise<{ items: RawRiskFlag[]; total?: number }>;
+/**
+ * Staff-only funnel and retention metrics (Phase E).
+ *
+ * The response is already in the console's domain shape — the backend owns the
+ * threshold rule and the aggregate-only rule — so the adapter maps it straight
+ * across. Errors are NOT swallowed: a broken query must show as an error, not
+ * as an empty console that reads like "nobody has signed up".
+ */
+const rRetentionMetrics = () =>
+  api.adminEngagementMetrics() as Promise<RawRetentionMetrics>;
 const rProfileReports = (params?: { status?: string; reason?: string; search?: string }) =>
   api.getProfileReports({ limit: TABLE_LIMIT, ...params }) as Promise<RawProfileReportPage>;
 const rTopUps = (status: string) =>
@@ -1382,6 +1394,21 @@ export const opsApi = {
   setStaffStatus: (id: string, suspended: boolean, reason?: string) => api.setStaffStatus(id, suspended, reason),
 
   reports: () => loadReports(),
+
+  /** Staff-only funnel and retention metrics. */
+  retentionMetrics: async (): Promise<RetentionMetrics> => {
+    const r = await rRetentionMetrics();
+    return {
+      asOf: r.asOf,
+      thresholds: r.thresholds,
+      coverage: r.coverage,
+      journeys: r.journeys ?? [],
+      cohorts: r.cohorts ?? [],
+      suppressedCohorts: r.suppressedCohorts ?? 0,
+      notes: r.notes ?? [],
+    };
+  },
+
   riskFlags: async () => {
     const r = await soft(rFlags(), null);
     return r ? r.items.map(toRiskFlag) : [];

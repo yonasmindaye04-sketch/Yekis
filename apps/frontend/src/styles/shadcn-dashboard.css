@@ -5964,6 +5964,49 @@ dialog.sh-kanban-dialog::backdrop {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* ── Proof statistics ───────────────────────────────────────────────────
+   The platform's own figures. The strip only exists when there is a figure
+   worth showing: below the publication threshold the component renders
+   nothing at all, so there is never an empty card to explain away.
+   Every rule here is theme-invariant — only colours come from variables,
+   and no theme block changes the layout. */
+.sh-proof-strip {
+  gap: 12px;
+}
+
+.sh-proof-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.sh-proof-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--sh-radius);
+  background: var(--color-bg-elevated);
+}
+
+.sh-proof-value {
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-text);
+  letter-spacing: -0.01em;
+}
+
+.sh-proof-label {
+  font-size: 0.8rem;
+  color: var(--color-neutral-text, #64748b);
+}
+
 @keyframes sh-insights-chev-hint {
   0%,
   100% {

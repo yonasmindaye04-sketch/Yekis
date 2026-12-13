@@ -111,6 +111,9 @@ const APP_TARGETS: Record<string, AppView> = {
   "gig-rejected": "my-gigs",
   "new-message": "chat",
   "kyc-periodic-review-due": "verification",
+  // A lifecycle reminder (an onboarding nudge or a win-back note). It has no
+  // record to open, so it lands on the overview the member can act from.
+  "lifecycle-message": "overview",
 };
 
 /**

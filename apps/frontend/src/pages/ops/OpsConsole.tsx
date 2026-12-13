@@ -78,6 +78,7 @@ import Ledger from "./pages/Ledger";
 import UsersPage from "./pages/Users";
 import StaffPage from "./pages/Staff";
 import Reports from "./pages/Reports";
+import Retention from "./pages/Retention";
 import Risk from "./pages/Risk";
 import Monitoring from "./pages/Monitoring";
 import ProfilePage from "./pages/Profile";
@@ -97,6 +98,7 @@ const PAGE_MAP: Record<OpsPageId, ComponentType<{ focusId?: string }>> = {
   ledger: Ledger,
   reconciliation: Reconciliation,
   reports: Reports,
+  retention: Retention,
   contracts: Contracts,
   payments: Payments,
   escrow: EscrowPage,
@@ -109,7 +111,7 @@ const PAGE_MAP: Record<OpsPageId, ComponentType<{ focusId?: string }>> = {
 };
 
 /* ── Sidebar sections ────────────────────────────────────────────────────
-   The console has 23 pages in 6 groups — more than one screen of links. The
+   The console has 24 pages in 6 groups — more than one screen of links. The
    sidebar used to stack every item, so the sections below the fold (Users,
    Staff, Audit Logs, System Health, the account) were only reachable by a
    scroll with no visible hint, and the list looked packed on any laptop.

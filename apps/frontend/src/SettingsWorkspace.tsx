@@ -41,6 +41,7 @@ import {
   AccountTypeCard,
   type AccountRole,
 } from "./components/settings/AccountTypeCard";
+import { LifecyclePreferencesCard } from "./components/settings/LifecyclePreferencesCard";
 import { useOptionalGuide } from "./components/guide/GuideContext";
 import { MODULE_TOURS } from "./components/guide/guideConfig";
 import { PushNotificationToggle } from "./components/PushNotificationToggle";
@@ -1449,6 +1450,13 @@ export function SettingsWorkspace({
             </div>
             <PushNotificationToggle />
           </GlassCard>
+
+          {/* The behavioural reminders. A separate card from the category
+              toggles above, because it is a different thing: those switches
+              choose WHICH transactional events reach you, this one chooses
+              whether the occasional setup and win-back notes are sent at all,
+              and where they arrive. */}
+          <LifecyclePreferencesCard />
 
           <GlassCard>
             <div className="sh-card-header">

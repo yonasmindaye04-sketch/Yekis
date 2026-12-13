@@ -116,7 +116,7 @@ describe("P5 redesign CI guards & parity", () => {
     );
 
     expect(html).toContain("Under review");
-    expect(html).toContain("Verify identity to unlock");
+    expect(html.match(/Verify identity to unlock/g)).toHaveLength(1);
     expect(html).not.toContain("sh-first-run-done-label");
   });
 

@@ -200,16 +200,6 @@ export function FirstRunChecklist({
               <p className="sh-first-run-step-hint">
                 {step.hint}
               </p>
-              {step.locked && step.unlockLabel && step.onUnlock && (
-                <button
-                  type="button"
-                  className="sh-btn sh-btn-secondary sh-unlock-btn"
-                  onClick={step.onUnlock}
-                >
-                  <ShieldCheck size={14} aria-hidden="true" />
-                  <span>{step.unlockLabel}</span>
-                </button>
-              )}
             </div>
             {(!step.done || (step.locked && step.unlockLabel && step.onUnlock)) && (
               <div className="sh-first-run-step-actions">

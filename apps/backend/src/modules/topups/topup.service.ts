@@ -297,8 +297,17 @@ export async function getTopUpQueue(params?: {
 }
 
 /** Powers the EvidenceViewer for the receipt photo â€” same short-lived-URL pattern as KYC documents. */
-export async function getReceiptViewUrl(topUpId: string) {
-  const topUp = await prisma.walletTopUp.findUnique({ where: { id: topUpId } });
+export async function getReceiptViewUrl(
+  topUpId: string,
+  viewerUserId: string,
+  canReviewReceipts: boolean,
+) {
+  const topUp = await prisma.walletTopUp.findFirst({
+    where: {
+      id: topUpId,
+      ...(canReviewReceipts ? {} : { userId: viewerUserId }),
+    },
+  });
   if (!topUp) throw new TopUpNotFoundError();
 
   // Automatic Telebirr checkout top-ups (providerTransactionId set) have no

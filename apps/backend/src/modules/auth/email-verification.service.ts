@@ -4,6 +4,7 @@ import { prisma } from "../../lib/prisma.js";
 import { logger } from "../../lib/logger.js";
 import { env, isDevCodeDisclosureAllowed } from "../../config/env.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import { track } from "../../lib/engagement/events.js";
 import { isUniqueConstraintViolation } from "./identity.js";
 import {
   isEmailTransportConfigured,
@@ -335,6 +336,11 @@ export async function verifyEmailCode(params: {
       });
     }
   });
+
+  // After the transaction: the account's address is now proven.
+  if (params.userId) {
+    track({ userId: params.userId, eventName: "email.verified" });
+  }
 
   return { verified: true };
 }

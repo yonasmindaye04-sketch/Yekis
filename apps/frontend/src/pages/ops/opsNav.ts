@@ -14,6 +14,7 @@ import {
   MessageSquare,
   Scale,
   Shield,
+  TrendingUp,
   TriangleAlert,
   UserCheck,
   UserRound,
@@ -42,7 +43,12 @@ export interface OpsNavGroup {
 export const OPS_NAV: OpsNavGroup[] = [
   {
     label: "Overview",
-    items: [{ id: "overview", name: "Command Center", icon: LayoutDashboard }],
+    items: [
+      { id: "overview", name: "Command Center", icon: LayoutDashboard },
+      /* Staff-only funnel and retention metrics (Phase E). No public page
+         shows these figures. */
+      { id: "retention", name: "Member Retention", icon: TrendingUp },
+    ],
   },
   {
     label: "Cases",

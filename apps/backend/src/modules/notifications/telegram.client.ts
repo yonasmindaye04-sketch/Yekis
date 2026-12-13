@@ -2,6 +2,7 @@
 import { logger } from "../../lib/logger.js";
 import { getBot } from "../bot/bot.service.js";
 import { prisma } from "../../lib/prisma.js";
+import { InlineKeyboard } from "grammy";
 
 /**
  * Uses the Grammy bot instance to push notifications directly to users
@@ -48,6 +49,54 @@ export async function sendVerificationCodeViaTelegram(
       "Failed to deliver verification code via Telegram bot",
     );
     return { sent: false };
+  }
+}
+
+/**
+ * Sends a message to a member's linked Telegram chat, with an optional
+ * inline keyboard.
+ *
+ * The lifecycle sender needs a keyboard (a "stop these messages" button) and
+ * the transactional path does not, so both go through here rather than each
+ * opening its own bot handle.
+ */
+export async function sendTelegramMessage(params: {
+  userId: string;
+  text: string;
+  replyMarkup?: InlineKeyboard;
+}): Promise<{ sent: boolean; messageId?: string; reason?: string }> {
+  const bot = getBot();
+  if (!bot) {
+    logger.warn(
+      { userId: params.userId },
+      "Telegram bot is not initialized. Skipping Telegram message.",
+    );
+    return { sent: false, reason: "bot_not_initialized" };
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: params.userId },
+      select: { telegramChatId: true },
+    });
+
+    if (!user?.telegramChatId) {
+      return { sent: false, reason: "no_telegram_chat" };
+    }
+
+    const sent = await bot.api.sendMessage(
+      user.telegramChatId,
+      params.text,
+      params.replyMarkup ? { reply_markup: params.replyMarkup } : undefined,
+    );
+
+    return { sent: true, messageId: String(sent.message_id) };
+  } catch (error) {
+    logger.error(
+      { error, userId: params.userId },
+      "Failed to send a Telegram message",
+    );
+    return { sent: false, reason: "telegram_error" };
   }
 }
 

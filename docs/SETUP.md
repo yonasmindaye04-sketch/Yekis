@@ -164,6 +164,71 @@ message twice. Reading or replying in the thread starts a fresh streak. Email
 still reaches the mail host through `SMTP_*` or `BREVO_API_KEY`; with neither,
 the reminder is logged and skipped.
 
+### Engagement events and lifecycle (`LIFECYCLE_*`, `ENGAGEMENT_*`)
+
+Phase A records post-commit member events and recomputes lifecycle state daily.
+Phase B adds the behaviour-triggered reminder sender and the member's
+preferences for it. The master switch is **off by default** and gates **only**
+lifecycle traffic — transactional notifications are never controlled by it.
+Defaults:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LIFECYCLE_MESSAGING_ENABLED` | `false` | Lifecycle-delivery master switch. With it off, the platform still knows who is lapsing but sends nothing. Transactional notifications are never controlled by it. **Leave it off until counsel confirms the SERVICE/PROMOTIONAL split under the PDPP and the Amharic copy has been reviewed by a native speaker** |
+| `LIFECYCLE_SCAN_CRON` | `15 1 * * *` | Daily lifecycle recomputation schedule (01:15 UTC) |
+| `LIFECYCLE_DISPATCH_CRON` | `*/15 * * * *` | How often the lifecycle dispatch tick runs. It is the only thing that can send a lifecycle message; running it often means a message deferred by quiet hours goes out shortly after the quiet window closes |
+| `ENGAGEMENT_ACTIVITY_THROTTLE_MINUTES` | `15` | Minimum interval between `User.lastActiveAt` mirror writes per user |
+| `ENGAGEMENT_EVENT_RETENTION_MONTHS` | `13` | Age at which the daily 04:30 UTC sweep deletes raw engagement events |
+| `LIFECYCLE_DORMANT_AFTER_DAYS` | `30` | Idle days before `DORMANT` |
+| `LIFECYCLE_DORMANT_FOLLOWUP_AFTER_DAYS` | `45` | Idle days before the second dormant note. The win-back sequence is: first dormant note, its follow-up, then the lapsed note — three messages, then the journey is sunset |
+| `LIFECYCLE_LAPSED_AFTER_DAYS` | `60` | Idle days before `LAPSED` |
+| `LIFECYCLE_SUNSET_AFTER_DAYS` | `180` | Hard idle-age ceiling before `SUNSET` |
+| `LIFECYCLE_MAX_MESSAGES_PER_LAPSE` | `3` | Lapse budget. Only PROMOTIONAL messages spend it; a service nudge never retires a member |
+| `LIFECYCLE_MIN_HOURS_BETWEEN_MESSAGES` | `24` | Minimum spacing between two lifecycle messages to the same member, across both of their journeys |
+| `LIFECYCLE_QUIET_START_HOUR` / `LIFECYCLE_QUIET_END_HOUR` | `21` / `7` | Quiet-hours window, evaluated in the member's own `User.timezone`. A message inside the window is deferred, not sent: it consumes no allowance |
+| `LIFECYCLE_TIMEZONE` | `Africa/Addis_Ababa` | Fallback zone used when a member's stored timezone is not a valid IANA zone |
+
+### Proof statistics (`PROOF_STATS_*`)
+
+Phase C adds the platform's own publishable figures — money currently held in
+escrow, money refunded to clients, milestones completed. One backend service
+computes them from the double-entry ledger, and these are the knobs that
+decide whether a figure may be published at all. Defaults:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROOF_STATS_ESCROW_HELD_MIN_ETB` | `100000` | Minimum escrow balance before "currently held in escrow" is published. Below it the figure is not returned and the surface hides it |
+| `PROOF_STATS_REFUNDS_MIN_ETB` | `10000` | Minimum refunded amount before the refund figure is published |
+| `PROOF_STATS_COMPLETED_MIN` | `5` | Minimum completed milestones before the completion count is published |
+| `PROOF_STATS_ETB_BUCKET_ETB` | `50000` | The coarse bucket an ETB amount is rounded **down** to before it is published, so a single large payment cannot be reconstructed from the figure |
+| `PROOF_STATS_SNAPSHOT_CRON` | `45 2 * * *` | When the daily snapshot runs (UTC). It writes at most one row per statistic per day |
+
+Raising a threshold makes the platform publish **less**, never more. There is
+no switch that turns a figure on while it is still below its threshold: the
+threshold is the gate.
+
+### Staff funnel & retention metrics (`RETENTION_METRICS_*`)
+
+Phase E adds the staff-only funnel and cohort-retention metrics. One backend
+service computes them, and these are the knobs that decide whether a figure
+may be shown at all. Defaults:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `RETENTION_METRICS_MIN_BASE` | `20` | Minimum eligible members in a journey before its funnel ladder is published. Below it the console explains the gap instead of showing a figure |
+| `RETENTION_METRICS_MIN_COHORT` | `20` | Minimum members registered in a month before that cohort's retention is published. Smaller months are withheld entirely |
+| `RETENTION_METRICS_COHORT_MONTHS` | `6` | How many registration months the cohort table covers |
+| `RETENTION_METRICS_RETENTION_MONTHS` | `3` | How many months after registration the cohort table reports (month 0 to month N) |
+
+These figures are **internal**. They are served only by
+`GET /api/v1/admin/engagement/metrics` (staff, `reports.view`) and read only by
+the Operations Console's **Member Retention** page. No public page, landing
+page or member-facing surface displays them, and there is no switch that
+publishes them outside the console.
+
+See `docs/ENGAGEMENT_RETENTION.md` for implemented scope, privacy rules and the
+claims that deliberately remain unsourced.
+
 ### Demo accounts (`SEED_DEMO_PASSWORD`)
 
 Seeding creates the local demo staff and seller accounts (`admin@yekis.et`,

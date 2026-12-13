@@ -57,3 +57,17 @@ export const chatReminderQueue = new Queue("chat-reminders", {
 export const telegramBroadcastQueue = new Queue("telegram-broadcasts", {
   connection: redis,
 });
+// Engagement lifecycle scan (Phase A). Recomputes the derived stage and message
+// budget for every real member, one row per (user, role). Kept off every other
+// queue because it is a full-table walk, not a per-event task.
+export const lifecycleQueue = new Queue("lifecycle", { connection: redis });
+// Retention sweep for the append-only engagement event log. Separate from the
+// audit purge on purpose: this table is analytics, not AML evidence, and its
+// retention period is measured in months rather than years.
+export const engagementRetentionQueue = new Queue("engagement-retention", {
+  connection: redis,
+});
+// Proof-stat snapshots (Phase C). One dated, aggregate-only row per
+// publishable statistic, computed from the double-entry ledger. Its own queue
+// because it is a full ledger read, not a per-event task.
+export const proofStatsQueue = new Queue("proof-stats", { connection: redis });

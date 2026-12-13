@@ -306,8 +306,8 @@ const FEES_COPY: Record<
     rowWithholding: string;
     clientDepositLabel: string;
     freelancerPayoutLabel: string;
-    clientTaxInvoiceBtn: string;
-    payoutVoucherBtn: string;
+    clientEstimateBtn: string;
+    freelancerEstimateBtn: string;
     railsKicker: string;
     comparisonKicker: string;
     readFaqLink: string;
@@ -349,7 +349,7 @@ const FEES_COPY: Record<
       { id: "cbebirr", name: "CBE Birr", speed: "< 90 sec" },
       { id: "mpesa", name: "M-Pesa ET", speed: "< 60 sec" },
     ],
-    vatToggle: "15% Ethiopian VAT",
+    vatToggle: "Illustrative 15% VAT (not applied)",
     whtToggle: "Statutory withholding tax (deferred)",
     railPrefix: "RAIL:",
     dossierTitle: "Settlement Dossier",
@@ -364,8 +364,8 @@ const FEES_COPY: Record<
     rowWithholding: "ERCA Withholding",
     clientDepositLabel: "CLIENT DEPOSIT",
     freelancerPayoutLabel: "FREELANCER PAYOUT",
-    clientTaxInvoiceBtn: "Client Tax Invoice ↗",
-    payoutVoucherBtn: "Payout Voucher ↗",
+    clientEstimateBtn: "Client funding estimate ↗",
+    freelancerEstimateBtn: "Freelancer payout estimate ↗",
     railsKicker: "{ RAILS }",
     comparisonKicker: "COMPARISON",
     readFaqLink: "Read escrow & tax FAQ ↗",
@@ -406,7 +406,7 @@ const FEES_COPY: Record<
       { id: "cbebirr", name: "ሲቢኢ ብር", speed: "< 90 ሰከንድ" },
       { id: "mpesa", name: "ኤም-ፔሳ", speed: "< 60 ሰከንድ" },
     ],
-    vatToggle: "15% ተጨማሪ እሴት ታክስ (VAT)",
+    vatToggle: "ምሳሌያዊ 15% VAT (አይተገበርም)",
     whtToggle: "ሕጋዊ የዊዝሆልዲንግ ታክስ (በክፍያ ጊዜ)",
     railPrefix: "መስመር:",
     dossierTitle: "የክፍያ ሰነድ",
@@ -421,8 +421,8 @@ const FEES_COPY: Record<
     rowWithholding: "የገቢዎች ዊዝሆልዲንግ",
     clientDepositLabel: "ደንበኛው የሚያስይዘው",
     freelancerPayoutLabel: "ባለሙያው የሚቀበለው",
-    clientTaxInvoiceBtn: "የደንበኛ ደረሰኝ ↗",
-    payoutVoucherBtn: "የባለሙያ ሰነድ ↗",
+    clientEstimateBtn: "የደንበኛ ክፍያ ግምት ↗",
+    freelancerEstimateBtn: "የባለሙያ ክፍያ ግምት ↗",
     railsKicker: "{ መስመሮች }",
     comparisonKicker: "ንጽጽር",
     readFaqLink: "የኤስክሮ ደንቦችን ያንብቡ ↗",
@@ -463,7 +463,7 @@ const FEES_COPY: Record<
       { id: "cbebirr", name: "CBE Birr", speed: "< sekondii 90" },
       { id: "mpesa", name: "M-Pesa ET", speed: "< sekondii 60" },
     ],
-    vatToggle: "VAT Itoophiyaa 15%",
+    vatToggle: "Tilmaama VAT 15% (hin hojiirra oolu)",
     whtToggle: "Gibira seeraan qabamu (yeroo kaffaltii)",
     railPrefix: "SARARA:",
     dossierTitle: "Galmee Kaffaltii",
@@ -478,8 +478,8 @@ const FEES_COPY: Record<
     rowWithholding: "Gibira Qabamu ERCA",
     clientDepositLabel: "KUUSAA MAAMILAA",
     freelancerPayoutLabel: "KAFFALTII OGEESSAA",
-    clientTaxInvoiceBtn: "Nagahee Gibira Maamilaa ↗",
-    payoutVoucherBtn: "Boocharii Kaffaltii ↗",
+    clientEstimateBtn: "Tilmaama maallaqa maamilaa ↗",
+    freelancerEstimateBtn: "Tilmaama kaffaltii ogeessaa ↗",
     railsKicker: "{ SARAROOTA }",
     comparisonKicker: "MADAALLII",
     readFaqLink: "Gaaffilee iskuuroo & gibiraa dubbisi ↗",
@@ -520,7 +520,7 @@ const FEES_COPY: Record<
       { id: "cbebirr", name: "CBE ብር", speed: "< 90 ካልኢት" },
       { id: "mpesa", name: "M-Pesa ET", speed: "< 60 ካልኢት" },
     ],
-    vatToggle: "15% ተወሳኺ እሴት ታክስ (VAT)",
+    vatToggle: "ግምታዊ 15% VAT (ኣይትግበርን)",
     whtToggle: "ሕጋዊ ዝተሓዝ ግብሪ (ኣብ ግዜ ክፍሊት)",
     railPrefix: "መስመር:",
     dossierTitle: "ሰነድ ክፍሊት",
@@ -535,8 +535,8 @@ const FEES_COPY: Record<
     rowWithholding: "ዝተሓዝ ግብሪ ERCA",
     clientDepositLabel: "ተቐማጢ ዓሚል",
     freelancerPayoutLabel: "ክፍሊት ክኢላ",
-    clientTaxInvoiceBtn: "ደረሰኝ ግብሪ ዓሚል ↗",
-    payoutVoucherBtn: "ወረቐት ክፍሊት ክኢላ ↗",
+    clientEstimateBtn: "ግምት ክፍሊት ዓሚል ↗",
+    freelancerEstimateBtn: "ግምት ክፍሊት ክኢላ ↗",
     railsKicker: "{ መስመራት }",
     comparisonKicker: "ምንጽጻር",
     readFaqLink: "ሕቶታት ኤስክሮን ግብርን ኣንብብ ↗",
@@ -1138,7 +1138,7 @@ export function FeesPage({ onNavigate, onStart }: FeesPageProps) {
                   style={{ flex: 1, justifyContent: "center", fontSize: 15 }}
                   onClick={() => setActiveDocPreview((prev) => (prev === "CLIENT_INVOICE" ? null : "CLIENT_INVOICE"))}
                 >
-                  {copy.clientTaxInvoiceBtn}
+                  {copy.clientEstimateBtn}
                 </button>
                 <button
                   type="button"
@@ -1148,7 +1148,7 @@ export function FeesPage({ onNavigate, onStart }: FeesPageProps) {
                     setActiveDocPreview((prev) => (prev === "FREELANCER_VOUCHER" ? null : "FREELANCER_VOUCHER"))
                   }
                 >
-                  {copy.payoutVoucherBtn}
+                  {copy.freelancerEstimateBtn}
                 </button>
               </div>
             </div>
@@ -1158,24 +1158,13 @@ export function FeesPage({ onNavigate, onStart }: FeesPageProps) {
             <div style={{ marginTop: 28 }}>
               <FiscalDocumentSheet
                 data={{
+                  documentMode: "FEE_ESTIMATE",
                   docType: activeDocPreview,
                   principalEtb: amount,
-                  rail:
-                    selectedRail === "telebirr"
-                      ? "TELEBIRR"
-                      : selectedRail === "cbebirr"
-                        ? "CBE_BIRR"
-                        : "M_PESA",
-                  includeVat15: includeVat,
-                  includeWithholding,
-                  hasVerifiedTin: true,
+                  freelancerFeeRate: 0.075,
+                  language: lang,
                 }}
                 mode="embedded"
-                interactiveControls={true}
-                onClose={() => setActiveDocPreview(null)}
-                onChangeDocType={(doc) => setActiveDocPreview(doc)}
-                onToggleVat={(next) => setIncludeVat(next)}
-                onToggleWithholding={(next) => setIncludeWithholding(next)}
               />
             </div>
           )}

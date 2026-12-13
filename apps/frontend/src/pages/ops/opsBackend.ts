@@ -725,6 +725,55 @@ export interface RawPermissionMatrix {
   roles: Record<string, readonly string[]>;
 }
 
+/* ── engagement funnel & retention metrics (Phase E) ── */
+/**
+ * Staff-only funnel and retention metrics.
+ *
+ * Every figure is an aggregate over a population of real members. A figure
+ * that is below its publication threshold arrives as `null` with the reason
+ * attached — the console explains the gap rather than showing a number it
+ * cannot support. No member id, name or address is ever present.
+ */
+export interface RawRetentionFunnelStep {
+  key: string;
+  label: string;
+  members: number | null;
+  rate: number | null;
+}
+export interface RawRetentionJourney {
+  role: "CLIENT" | "FREELANCER";
+  label: string;
+  published: boolean;
+  members: number | null;
+  steps: RawRetentionFunnelStep[];
+  suppressionReason: string | null;
+}
+export interface RawRetentionCohortMonth {
+  offset: number;
+  month: string;
+  active: number | null;
+  rate: number | null;
+  reason: string | null;
+}
+export interface RawRetentionCohort {
+  cohortMonth: string;
+  members: number;
+  months: RawRetentionCohortMonth[];
+}
+export interface RawRetentionMetrics {
+  asOf: string;
+  thresholds: { minBase: number; minCohort: number };
+  coverage: {
+    eventLogFrom: string | null;
+    cohortMonths: number;
+    retentionMonths: number;
+  };
+  journeys: RawRetentionJourney[];
+  cohorts: RawRetentionCohort[];
+  suppressedCohorts: number;
+  notes: string[];
+}
+
 export interface RawGigModeration {
   id: string;
   title: string;

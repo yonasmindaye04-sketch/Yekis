@@ -44,6 +44,9 @@ import "./queue/auditPurge.worker.js";
 import "./queue/broadcast.worker.js";
 import "./queue/pushReminders.worker.js";
 import "./queue/chatReminder.worker.js";
+import "./queue/lifecycle.worker.js";
+import "./queue/engagementRetention.worker.js";
+import "./queue/proofStats.worker.js";
 import { scheduleRecurringJobs } from "./queue/kycRefresh.worker.js";
 import { scheduleWithholdingRemittanceJob } from "./queue/withholdingRemittance.worker.js";
 import { schedulePaymentReconcileJob } from "./queue/paymentReconcile.worker.js";
@@ -53,6 +56,9 @@ import { scheduleTmsScanJob } from "./queue/tmsScan.worker.js";
 import { scheduleAuditPurgeJob } from "./queue/auditPurge.worker.js";
 import { schedulePushRemindersJob } from "./queue/pushReminders.worker.js";
 import { scheduleChatReminderJob } from "./queue/chatReminder.worker.js";
+import { scheduleLifecycleJob } from "./queue/lifecycle.worker.js";
+import { scheduleEngagementRetentionJob } from "./queue/engagementRetention.worker.js";
+import { scheduleProofStatsJob } from "./queue/proofStats.worker.js";
 
 // T2-K: PEP stub safety guard — structurally impossible to run production with the mock.
 // A silent mock PEP check in production is a real AML/CTF regulatory violation, not
@@ -267,6 +273,15 @@ schedulePushRemindersJob().catch((err) =>
 );
 scheduleChatReminderJob().catch((err) =>
   logger.error({ err }, "Failed to schedule chat reminder job"),
+);
+scheduleLifecycleJob().catch((err) =>
+  logger.error({ err }, "Failed to schedule lifecycle scan job"),
+);
+scheduleEngagementRetentionJob().catch((err) =>
+  logger.error({ err }, "Failed to schedule engagement retention job"),
+);
+scheduleProofStatsJob().catch((err) =>
+  logger.error({ err }, "Failed to schedule proof stat snapshot job"),
 );
 
 // === MAIN FUNCTIONS ===

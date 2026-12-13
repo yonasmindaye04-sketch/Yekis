@@ -32,6 +32,7 @@ import { staffProfileRouter } from "./modules/profiles/staff-profile.routes.js";
 import { financeRouter } from "./modules/finance/finance.routes.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
 import { remindersRouter } from "./modules/reminders/reminders.routes.js";
+import { proofRouter } from "./modules/proof/proof.routes.js";
 import botRouter from "./modules/bot/bot.routes.js";
 import { broadcastRouter } from "./modules/bot/broadcast.routes.js";
 import { emailRouter } from "./modules/email/email.routes.js";
@@ -260,6 +261,10 @@ export function buildApp() {
   app.use("/api/v1/broadcasts", broadcastRouter);
   app.use("/api/v1/email", emailRouter);
   app.use("/api/v1/reminders", remindersRouter);
+  // The proof statistics are for signed-in members only: the figures describe
+  // how the platform behaves for the people inside it, and an anonymous
+  // visitor has no business reading them.
+  app.use("/api/v1/proof", proofRouter);
 
   // The built frontend, when this deployment serves it. Mounted after the
   // API routes so an unknown API path still falls through to the JSON 404

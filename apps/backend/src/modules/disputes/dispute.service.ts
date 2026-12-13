@@ -7,6 +7,7 @@ import { prisma } from "../../lib/prisma.js";
 import { Prisma } from "@prisma/client";
 import { notifyStaffOfEvent } from "../../lib/staffAlerts.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import { track } from "../../lib/engagement/events.js";
 import { autoReleaseQueue, notificationQueue } from "../../queue/queues.js";
 import {
   releaseMilestoneFunds,
@@ -316,6 +317,16 @@ export async function raiseDispute(params: {
     eventType: "dispute-raised-staff",
     message: `New dispute ${dispute.id} raised on milestone ${milestone.id}. Mediation queue updated.`,
     metadata: { disputeId: dispute.id, milestoneId: milestone.id },
+  });
+
+  track({
+    userId: params.raisedByUserId,
+    eventName: "dispute.raised",
+    metadata: {
+      disputeId: dispute.id,
+      milestoneId: milestone.id,
+      category: params.category,
+    },
   });
 
   return dispute;
@@ -964,6 +975,19 @@ try {
     userId: contract.freelancerId,
     disputeId: dispute.id,
     message: "Your dispute has been resolved.",
+  });
+
+  track({
+    userId: contract.clientId,
+    role: "CLIENT",
+    eventName: "dispute.resolved",
+    metadata: { disputeId: dispute.id, outcome: params.outcome },
+  });
+  track({
+    userId: contract.freelancerId,
+    role: "FREELANCER",
+    eventName: "dispute.resolved",
+    metadata: { disputeId: dispute.id, outcome: params.outcome },
   });
 
   logger.info(

@@ -78,6 +78,57 @@ export function broadcastUnsubscribeUrl(userId: string): string {
   return `${base}/#/unsubscribe?token=${encodeURIComponent(token)}`;
 }
 
+// === LIFECYCLE UNSUBSCRIBE TOKEN ========================================
+//
+// A SECOND, SEPARATE TOKEN
+//
+// The broadcast token and the lifecycle token are signed over different
+// messages, so one cannot be replayed as the other. A broadcast opt-out
+// removes the member from product announcements; a lifecycle opt-out pauses
+// the behavioural reminders. They are different decisions and the member
+// makes them in different places, so the tokens are different too.
+//
+// The lifecycle token only ever sets `NotificationPreference.lifecycleMutedAt`.
+// It cannot touch the broadcast opt-out, the marketing consent or anything
+// else on the account.
+// ==========================================================================
+
+export function createLifecycleUnsubscribeToken(userId: string): string {
+  const payload = `v1.${userId}`;
+  const signature = createHmac("sha256", env.JWT_ACCESS_SECRET)
+    .update(`email-lifecycle-unsubscribe:${payload}`)
+    .digest("base64url");
+  return `${payload}.${signature}`;
+}
+
+/** The user id inside a valid lifecycle token, or null for anything tampered with. */
+export function verifyLifecycleUnsubscribeToken(token: string): string | null {
+  const parts = token.trim().split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") return null;
+  const [, userId, supplied] = parts;
+  if (!userId || !supplied) return null;
+  const expected = createHmac("sha256", env.JWT_ACCESS_SECRET)
+    .update(`email-lifecycle-unsubscribe:v1.${userId}`)
+    .digest("base64url");
+  const a = Buffer.from(supplied);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  return userId;
+}
+
+/**
+ * The link at the bottom of a lifecycle email.
+ *
+ * `scope=lifecycle` tells the public unsubscribe page which decision is
+ * being made, so the page can say the right thing and the API can verify the
+ * right token.
+ */
+export function lifecycleUnsubscribeUrl(userId: string): string {
+  const token = createLifecycleUnsubscribeToken(userId);
+  const base = env.FRONTEND_URL.replace(/\/+$/, "");
+  return `${base}/#/unsubscribe?scope=lifecycle&token=${encodeURIComponent(token)}`;
+}
+
 // === RENDERING ===
 function escapeHtml(value: string): string {
   return String(value)

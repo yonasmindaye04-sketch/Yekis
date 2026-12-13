@@ -1,12 +1,20 @@
 # Yekis_jobs Completeness Checklist
 
-Last reviewed: 2026-12-11
+Last reviewed: 2026-12-13
 
 > **2026-12-01 Phase B Operations Console Hardening:** `Overview`, `Reports`, `Reconciliation`, and Action Center now share `getReconciliationSummary()` + `classifyPaymentTransaction()` and live GL `4000` / `4010` / `2050` `LedgerEntry` totals; legacy `CHAPA` rolls into `"CHAPA (legacy)"` while `demoActivity.ts` uses active rails only; `WithholdingReports` binds `res.items` & `withholdingEnabled` (`Account 2050`); `ledgerIntegrity` is scoped to `ledger.view || monitoring.view` without changing `ROLE_PERMISSIONS`; `Users` KYC/suspension detail hydration and `Payouts` terminal button locks are fixed; `/telegram/health` & `/telegram/info` return non-500 5-state diagnostics; and `notifyStaffOfEvent()` routes alerts strictly by queue permission.
 
 > **2026-11-27 Operations Console Real-Data & Workspace Parity:** Replaced mock fallbacks and synthetic fee/tax/evidence placeholders across `OpsConsole`, `Overview`, `Reports`, `Ledger`, `Contracts`, `Escrow`, `Payments`, `Payouts`, `Reconciliation`, `DisputeQueue`, `ReportsQueue`, `WithholdingReports`, and `EvidenceViewer` with real API/DB aggregates (`feeConfiguration`, real GL `entries`, trailing-6-month DB report series, server-side `recStatus` filtering, and real KYC/reporter/exposure metadata); aligned `tms`, `topups`, `finance`, `featured`, `bot`, and `staff/reports` onto `requirePermission(...)`; and unified `OpsConsole` / `Overview` / chart styling and tokens with the Client & Freelancer workspace UI.
 
 `[x]` means implemented and verified locally. `[ ]` means production work, broader test coverage, or external validation is still required. This is the authoritative project checklist; `EXTENDED_COMPLETENESS_CHECKLIST.md` points here to prevent status drift.
+
+## Customer Document Surfaces (2026-12-13)
+
+- [x] **Gig-order receipt is a branded, printable document** — `OrderReceipt` in `GigOrders.tsx` renders brand header, receipt meta, billed-to/provider parties, an order summary (package line, additional charges only when the charged total exceeds the package price, prominent total), a six-step progress rail with `aria-current="step"`, an order-details ledger, and a non-invoice footer. Buyer wording switches from **Amount due** (`PENDING_PAYMENT`) to **Charged from wallet**; lifecycle actions live outside the paper. Styles and print rules are in `GigOrders.css`.
+- [x] **Print / Save PDF produces exactly the document** — both the order receipt and the wallet statement render a body-level copy with `createPortal` + `flushSync` only for printing, so the app shell cannot add blank pages; `@page` margins, print colour overrides and a white paper background produce a one-page A4 PDF. Ctrl+P is covered by `beforeprint`/`afterprint`. Verified in Chrome: 1 page for each surface.
+- [x] **Wallet statement and fee estimate stay separate from tax documents** — `FiscalDocumentModal.tsx` keeps `WALLET_STATEMENT` (movement ledger) distinct from `FEE_ESTIMATE` (checkout estimate) and both state their limits. Status is bold bordered text, not a low-opacity pill; the net amount uses a solid primary background.
+- [x] **Uploaded-receipt viewer is explained and consistent** — `BrowserWallet.tsx` gives the evidence dialog a titled header, a description of the time-limited preview, a secure iframe and a footer link, with the dialog title/description wired through `aria-labelledby` / `aria-describedby`.
+- [ ] **Contract PDF typography and legal review** — still a separate scope; the customer receipt/statement surfaces above do not change the contract template or its legal wording.
 
 ## Job Editing & Milestone Plans (2026-12-10)
 

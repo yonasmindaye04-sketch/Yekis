@@ -9,6 +9,7 @@ import type {
 } from "../../schemas";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import { track } from "../../lib/engagement/events.js";
 import { calculateFees, type FeeBreakdown } from "../escrow/fees.js";
 import {
   recordEscrowFundingLedger,
@@ -128,6 +129,13 @@ export async function createGig(params: {
 
   // Search index upsert â€” no-op unless OPENSEARCH_URL is configured.
   await indexGig(gig);
+
+  track({
+    userId: params.freelancerId,
+    role: "FREELANCER",
+    eventName: "gig.created",
+    metadata: { gigId: gig.id, category: gig.category },
+  });
 
   return gig;
 }
@@ -438,6 +446,13 @@ export async function createGigOrder(params: {
     metadata: { gigId: packageItem.gigId, packageId: packageItem.id },
   });
 
+  track({
+    userId: params.clientId,
+    role: "CLIENT",
+    eventName: "gig.ordered",
+    metadata: { gigOrderId: order.id, gigId: packageItem.gigId },
+  });
+
   return order;
 }
 
@@ -602,6 +617,13 @@ export async function submitGigDelivery(params: {
     message: "Your gig delivery is ready for review.",
   });
 
+  track({
+    userId: order.gig.freelancerId,
+    role: "FREELANCER",
+    eventName: "gig.delivered",
+    metadata: { gigOrderId: order.id },
+  });
+
   return updated;
 }
 
@@ -757,6 +779,19 @@ export async function acceptGigOrder(params: {
         "Failed to recalculate user stats after gig order acceptance",
       );
     }
+
+    track({
+      userId: order.clientId,
+      role: "CLIENT",
+      eventName: "gig.accepted",
+      metadata: { gigOrderId: order.id },
+    });
+    track({
+      userId: order.gig.freelancerId,
+      role: "FREELANCER",
+      eventName: "gig.accepted",
+      metadata: { gigOrderId: order.id },
+    });
   }
 
   return prisma.gigOrder.findUniqueOrThrow({ where: { id: order.id } });

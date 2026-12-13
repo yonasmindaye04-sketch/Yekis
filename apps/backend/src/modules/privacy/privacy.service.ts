@@ -39,7 +39,7 @@ import { notificationQueue } from "../../queue/queues.js";
  *   - Email (replaced by a non-routable placeholder), password, OAuth ids,
  *     Telegram id
  *   - Notification preferences, notifications, analytics (profile views),
- *     featured-placement logs
+ *     featured-placement logs, behavioural events and lifecycle state
  *   - Support chat and direct-message content the user wrote, and the
  *     attachments they uploaded (bytes included)
  *   - Portfolio items, skill claims, and the copy on their gigs, jobs,
@@ -102,6 +102,10 @@ export interface ErasureResult {
     profileViewsDeleted: number;
     featuredLogsDeleted: number;
     authArtefactsDeleted: number;
+    engagementEventsDeleted: number;
+    lifecycleRowsDeleted: number;
+    messageSendsDeleted: number;
+    notificationPreferencesDeleted: number;
   };
   retained: readonly string[];
   accountClosed: boolean;
@@ -170,6 +174,10 @@ export async function buildUserDataExport(userId: string) {
       payouts: true,
       transactionFlags: true,
       featuredLogs: true,
+      engagementEvents: { orderBy: { occurredAt: "asc" } },
+      lifecycleStates: { orderBy: { role: "asc" } },
+      messageSends: { orderBy: { createdAt: "asc" } },
+      notificationPreference: true,
     },
   });
 
@@ -267,6 +275,19 @@ export async function buildUserDataExport(userId: string) {
       directThreadsAsClient: user.directThreadsAsClient,
       directThreadsAsFreelancer: user.directThreadsAsFreelancer,
       directMessages: user.sentDirectMessages,
+    },
+
+    // Behavioural analytics the platform derived about the person. Included
+    // because a data-subject access request must cover derived data too, not
+    // only the content they typed.
+    engagement: {
+      lastActiveAt: user.lastActiveAt,
+      events: user.engagementEvents,
+      lifecycleStates: user.lifecycleStates,
+      // The reminders the member received, and the choices they made about
+      // receiving them. Both are derived data about the person.
+      messageSends: user.messageSends,
+      notificationPreference: user.notificationPreference,
     },
 
     compliance: {
@@ -407,6 +428,10 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
     profileViewsDeleted: 0,
     featuredLogsDeleted: 0,
     authArtefactsDeleted: 0,
+    engagementEventsDeleted: 0,
+    lifecycleRowsDeleted: 0,
+    messageSendsDeleted: 0,
+    notificationPreferencesDeleted: 0,
     avatarsDeleted: 0,
   };
 
@@ -593,6 +618,31 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
     where: { userId },
   });
   counts.featuredLogsDeleted += featuredDeleted.count;
+
+  // Behavioural analytics: the event log and the lifecycle rows derived from
+  // it are personal data about the person, not compliance evidence. They go.
+  const engagementDeleted = await prisma.engagementEvent.deleteMany({
+    where: { userId },
+  });
+  counts.engagementEventsDeleted += engagementDeleted.count;
+
+  const lifecycleDeleted = await prisma.userLifecycle.deleteMany({
+    where: { userId },
+  });
+  counts.lifecycleRowsDeleted += lifecycleDeleted.count;
+
+  // The lifecycle send log and the member's channel/mute choice are personal
+  // data about the person, not compliance evidence. They go with the rest of
+  // the behavioural data.
+  const messageSendsDeleted = await prisma.messageSend.deleteMany({
+    where: { userId },
+  });
+  counts.messageSendsDeleted += messageSendsDeleted.count;
+
+  const notificationPreferencesDeleted = await prisma.notificationPreference.deleteMany({
+    where: { userId },
+  });
+  counts.notificationPreferencesDeleted += notificationPreferencesDeleted.count;
 
   // --- 4. Credentials and auth artefacts ---------------------------------
   const [resetTokens, telegramCodes, phoneCodes] = await Promise.all([

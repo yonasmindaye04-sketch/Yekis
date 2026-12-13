@@ -132,6 +132,7 @@ import {
   LayoutCustomizerTrigger,
 } from "./components/dashboard/ShadcnLayoutContext";
 import { MarketplaceShadcnDashboard } from "./components/dashboard/MarketplaceShadcnDashboard";
+import { ProofStatsStrip } from "./components/proof/ProofStatsStrip";
 import { WorkspaceCommandPalette } from "./components/dashboard/WorkspaceCommandPalette";
 import "./components/guide/guide.css";
 import {
@@ -3618,6 +3619,12 @@ const loadWorkspace = async () => {
               onSelectProfile={(id) => openProfileOf(id)}
               onOpenChat={(id, name) => void openChatWithUser(id, name)}
             />
+
+            {/* The platform's own figures — escrow held, refunds, milestones
+                completed. The strip renders nothing at all unless the server
+                published a figure, so it never sits there as an empty card
+                waiting to be explained. */}
+            <ProofStatsStrip />
           </div>
         )}
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MilestonePlanItem } from "../../schemas";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import { track } from "../../lib/engagement/events.js";
 import { env } from "../../config/env.js";
 import { logger } from "../../lib/logger.js";
 import { getSignedObjectUrl } from "../../lib/objectStore.js";
@@ -219,6 +220,19 @@ export async function createContractFromProposal(proposalId: string) {
       cancellableUntil: contract.cancellableUntil,
       coolingOffDays: env.COOLING_OFF_DAYS,
     },
+  });
+
+  track({
+    userId: contract.clientId,
+    role: "CLIENT",
+    eventName: "contract.created",
+    metadata: { contractId: contract.id, jobId: proposal.jobId },
+  });
+  track({
+    userId: contract.freelancerId,
+    role: "FREELANCER",
+    eventName: "contract.created",
+    metadata: { contractId: contract.id, jobId: proposal.jobId },
   });
 
   return contract;
@@ -491,6 +505,19 @@ export async function acceptContract(userId: string, contractId: string) {
       userId: updated.freelancerId,
       type: "contract-executed",
       message: `The contract for "${updated.job.title}" has been signed by both parties. Wait for the client to fund the first milestone before beginning work.`,
+      metadata: { contractId },
+    });
+
+    track({
+      userId: updated.clientId,
+      role: "CLIENT",
+      eventName: "contract.executed",
+      metadata: { contractId },
+    });
+    track({
+      userId: updated.freelancerId,
+      role: "FREELANCER",
+      eventName: "contract.executed",
       metadata: { contractId },
     });
   }
