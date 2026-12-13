@@ -174,6 +174,29 @@ jobs:
           GUEST_SUPPORT_JWT_SECRET: ci-guest-support-secret-at-least-32-chars-long
           PEP_PROVIDER: real
 
+      # The suite uploads to the object store — a KYC document, a payout
+      # receipt — and a refused connection there surfaces as a 500 that reads
+      # like an application bug rather than a missing dependency. The store is
+      # the one the dev stack already uses: s3rver, a dev dependency of the
+      # backend, so there is no image to pull and no second container.
+      - name: Start the object store (s3rver)
+        working-directory: apps/backend
+        env:
+          OBJECT_STORE_BUCKET: ci
+          OBJECT_STORE_ACCESS_KEY: S3RVER
+        run: |
+          nohup pnpm run s3:dev > /tmp/s3rver.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:9000/ci"; then
+              echo "Object store is listening on 127.0.0.1:9000 (bucket: ci)."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "The object store did not start." >&2
+          cat /tmp/s3rver.log >&2
+          exit 1
+
       - name: Test
         run: pnpm test
         env:
@@ -185,10 +208,14 @@ jobs:
           REDIS_URL_TEST: redis://localhost:6379/1
           JWT_ACCESS_SECRET: ci-access-secret-at-least-32-characters-long
           JWT_REFRESH_SECRET: ci-refresh-secret-at-least-32-characters-long
-          OBJECT_STORE_ENDPOINT: http://localhost:9000
+          # s3rver binds 127.0.0.1 only, and it is addressed path-style.
+          OBJECT_STORE_ENDPOINT: http://127.0.0.1:9000
           OBJECT_STORE_BUCKET: ci
-          OBJECT_STORE_ACCESS_KEY: ci
-          OBJECT_STORE_SECRET_KEY: ci
+          # s3rver knows exactly one access key ("S3RVER"); the secret is never
+          # checked, but it must not be empty.
+          OBJECT_STORE_ACCESS_KEY: S3RVER
+          OBJECT_STORE_SECRET_KEY: S3RVER
+          OBJECT_STORE_FORCE_PATH_STYLE: "true"
           FRONTEND_URL: http://localhost:5173
           GUEST_SUPPORT_JWT_SECRET: ci-guest-support-secret-distinct-32-chars
 
