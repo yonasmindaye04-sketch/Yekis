@@ -134,6 +134,15 @@ jobs:
           TELEGRAM_WEBHOOK_SECRET: ci-webhook-secret
           TELEGRAM_WEBHOOK_URL: https://example.invalid/api/v1/telegram/webhook
           FRONTEND_URL: https://example.invalid
+          # env.ts additionally refuses to start under NODE_ENV=production
+          # without these three. They are placeholders, exactly like
+          # FRONTEND_URL above: the point of the production-mode steps is to
+          # prove the app rejects an unsafe production configuration, not to
+          # reach a real origin. GUEST_SUPPORT_JWT_SECRET must also differ
+          # from JWT_ACCESS_SECRET, so it gets its own value.
+          API_PUBLIC_URL: https://example.invalid
+          STAFF_CONSOLE_URL: https://example.invalid
+          GUEST_SUPPORT_JWT_SECRET: ci-guest-support-secret-at-least-32-chars-long
           PEP_PROVIDER: real
           TRUST_PROXY_HOPS: "1"
 
@@ -154,6 +163,15 @@ jobs:
           TELEGRAM_WEBHOOK_SECRET: ci-webhook-secret
           TELEGRAM_WEBHOOK_URL: https://example.invalid/api/v1/telegram/webhook
           FRONTEND_URL: https://example.invalid
+          # env.ts additionally refuses to start under NODE_ENV=production
+          # without these three. They are placeholders, exactly like
+          # FRONTEND_URL above: the point of the production-mode steps is to
+          # prove the app rejects an unsafe production configuration, not to
+          # reach a real origin. GUEST_SUPPORT_JWT_SECRET must also differ
+          # from JWT_ACCESS_SECRET, so it gets its own value.
+          API_PUBLIC_URL: https://example.invalid
+          STAFF_CONSOLE_URL: https://example.invalid
+          GUEST_SUPPORT_JWT_SECRET: ci-guest-support-secret-at-least-32-chars-long
           PEP_PROVIDER: real
 
       - name: Test
