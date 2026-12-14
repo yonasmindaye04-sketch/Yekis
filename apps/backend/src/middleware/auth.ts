@@ -11,6 +11,7 @@ import {
   AUTH_ERROR_CODES,
   isStrongMethod,
 } from "../modules/auth/auth-methods.js";
+import { recordSessionHeartbeat } from "../lib/engagement/sessionHeartbeat.js";
 
 const accessSecret = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
 
@@ -271,10 +272,30 @@ try {
     }
 
     applyAuthClaims(req, payload as Record<string, unknown>);
+    noteSessionPresence(id);
     next();
   } catch {
     return res.status(401).json({ error: "Invalid or expired token" });
   }
+}
+
+/**
+ * Records that an authenticated member is present.
+ *
+ * The tracked events only cover what a member DID, so a member who browses
+ * without acting used to look dormant - and was then mailed a win-back
+ * message. The heartbeat says "present" and nothing else; it is throttled to
+ * one event per member per day and it never blocks the request.
+ *
+ * Fired from the member-session doors only. `optionalAuth` is not a session
+ * (the token may be absent, expired or for a guest), and a guest support
+ * token is not a member at all.
+ */
+function noteSessionPresence(userId: string): void {
+  void recordSessionHeartbeat(userId).catch(() => {
+    // The heartbeat never rejects; this keeps a broken Redis from surfacing
+    // as an unhandled rejection in the request path.
+  });
 }
 
 /**
@@ -411,6 +432,7 @@ export async function requireMemberSession(
     }
 
     applyAuthClaims(req, payload as Record<string, unknown>);
+    noteSessionPresence(id);
     return next();
   } catch {
     return res.status(401).json({ error: "Invalid or expired token" });

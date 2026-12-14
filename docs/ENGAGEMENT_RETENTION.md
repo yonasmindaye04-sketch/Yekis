@@ -29,12 +29,45 @@ contains the schema and migration.
   and freelancer journeys; client history must not silently activate its
   freelancer journey.
 - `User.lastActiveAt` is mirrored through a Redis NX throttle (15 minutes by
-  default). The event log remains the fallback recency signal.
+  default) and only for an **activity** event (see below). The event log
+  remains the fallback recency signal.
 - Raw events are exported and erased with the account and are retained for 13
   months by default. Derived lifecycle rows are exported and erased too, but
   are not removed by the raw-event age sweep.
 
 Phase A exposes no new routes and displays no new member-facing claim.
+
+### Activity: what counts, and what does not
+
+**Activity means the member did something.** One vocabulary decides it
+(`ACTIVITY_EVENT_NAMES` in `lib/engagement/eventNames.ts`), and three surfaces
+read it: the `User.lastActiveAt` mirror, the retention cohorts and the
+lifecycle stage.
+
+- **Counted** — the member's own action: `auth.login`, `session.active`,
+  `email.verified`, `phone.verified`, `profile.updated`, `kyc.started`,
+  `kyc.submitted`, `kyc.verified`, `job.posted`, `proposal.submitted`,
+  `proposal.accepted`, `contract.executed`, `milestone.funded`,
+  `milestone.submitted`, `milestone.accepted`, `dispute.raised`,
+  `gig.created`, `gig.ordered`, `gig.delivered`, `review.submitted`,
+  `wallet.topup`, `wallet.withdrawal`.
+- **Not counted** — something that happened *to* the member: `proposal.received`
+  (the client did not apply), `contract.created` (the other side signed),
+  `gig.accepted` (the other side accepted), `dispute.resolved` (staff
+  resolved it). These events are still recorded — the journey logic needs them
+  — but they never move the activity clock.
+- **Not counted** — `account.registered`: registration is the start of the
+  journey, not activity within it. Counting it would make every cohort look
+  fully retained in its first month.
+
+**The heartbeat.** A member who opens the app, browses and leaves produces no
+tracked event. Without a heartbeat their account looks dormant, the lifecycle
+scan files them as DORMANT and the win-back sequence mails someone who was
+there yesterday. The authenticated middleware therefore records a
+`session.active` event — at most **one per member per day**, gated by a Redis
+`SET NX PX` key. A Redis outage means **no write**: without the gate the only
+safe fallback would be one event per request, which is the flood the gate
+exists to prevent. The heartbeat never blocks a request.
 
 ## Phase B — behaviour-triggered lifecycle messaging (implemented, switch off)
 

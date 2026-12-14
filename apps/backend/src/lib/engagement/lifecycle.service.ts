@@ -27,6 +27,7 @@ import {
   isActiveStage,
   shouldSunset,
 } from "./lifecycle.js";
+import { isActivityEvent } from "./events.js";
 
 /** Events that mean onboarding has been started. */
 const ONBOARDING_EVENTS: ReadonlySet<string> = new Set([
@@ -195,9 +196,18 @@ export function computeLifecycle(params: {
     eventBelongsToRole(event.role, params.role),
   );
 
+  // "Last seen" means the member did something, not that something happened
+  // to them. A proposal they received or a contract the other side signed is
+  // recorded (the value checks below need it) but must not keep a member who
+  // has not shown up looking active - that is what drives dormancy, the
+  // win-back sequence and the sunset decision.
+  const activityEvents = roleEvents.filter((event) =>
+    isActivityEvent(event.eventName),
+  );
+
   // The mirrored column survives the event log's retention sweep, so it is the
   // only recency signal an older account still has once its raw events age out.
-  const lastEventAt = roleEvents.reduce<Date | null>((latest, event) => {
+  const lastEventAt = activityEvents.reduce<Date | null>((latest, event) => {
     if (!latest || event.occurredAt > latest) return event.occurredAt;
     return latest;
   }, null);

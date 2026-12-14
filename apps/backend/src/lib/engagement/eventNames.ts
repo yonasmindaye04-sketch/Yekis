@@ -10,6 +10,13 @@
 // A role-specific event MUST name the side it happened under. Stored as
 // "BOTH" it counts for both journeys, which is how a client's hire ends up
 // in the freelancer funnel.
+//
+// THE ACTIVITY AXIS
+//
+// Whether the event was caused by the member's own action. The two axes
+// are independent: a contract the member EXECUTED is role-specific and
+// is activity; a contract the other side CREATED is role-specific and is
+// not.
 // ==========================================================================
 
 /** The side an event happened under. "BOTH" is an account-level role. */
@@ -78,6 +85,7 @@ export const ROLE_SPECIFIC_EVENT_ROLES: Readonly<
 export const SHARED_EVENT_NAMES = [
   "account.registered",
   "auth.login",
+  "session.active",
   "email.verified",
   "phone.verified",
   "profile.updated",
@@ -101,4 +109,57 @@ export function isEngagementEventName(
   value: string,
 ): value is EngagementEventName {
   return EVENT_NAME_SET.has(value);
+}
+
+// === THE ACTIVITY AXIS ====================================================
+//
+// Being on the platform and doing something are different questions, and
+// only the second one is activity.
+//
+// An event that happened TO a member - a proposal they received, a contract
+// the other side signed, a gig the other side accepted, a dispute staff
+// resolved - is recorded (the journey logic needs it) but it is NOT activity.
+// Counting it would let a member who has not touched the platform for a
+// month look busy because other people were busy around them.
+//
+// `account.registered` is absent on purpose: registration is the START of
+// the journey, not activity within it. Counting it would make every cohort
+// look fully retained in its first month.
+//
+// One vocabulary decides it, and three surfaces read it: the
+// `User.lastActiveAt` mirror, the retention cohorts and the lifecycle stage.
+
+/**
+ * Events caused by the MEMBER'S OWN action.
+ */
+export const ACTIVITY_EVENT_NAMES: readonly EngagementEventName[] = [
+  "auth.login",
+  "session.active",
+  "email.verified",
+  "phone.verified",
+  "profile.updated",
+  "kyc.started",
+  "kyc.submitted",
+  "kyc.verified",
+  "job.posted",
+  "proposal.submitted",
+  "proposal.accepted",
+  "contract.executed",
+  "milestone.funded",
+  "milestone.submitted",
+  "milestone.accepted",
+  "dispute.raised",
+  "gig.created",
+  "gig.ordered",
+  "gig.delivered",
+  "review.submitted",
+  "wallet.topup",
+  "wallet.withdrawal",
+];
+
+export const ACTIVITY_EVENTS: ReadonlySet<string> = new Set(ACTIVITY_EVENT_NAMES);
+
+/** Whether the event was caused by the member's own action. */
+export function isActivityEvent(eventName: string): boolean {
+  return ACTIVITY_EVENTS.has(eventName);
 }

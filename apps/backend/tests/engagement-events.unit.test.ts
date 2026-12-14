@@ -128,6 +128,20 @@ describe("recordEvent", () => {
     });
   });
 
+  it("does not move the activity clock for an event that happened TO the member", async () => {
+    const ok = await recordEvent({
+      userId: "user_1",
+      role: "CLIENT",
+      eventName: "proposal.received",
+    });
+
+    expect(ok).toBe(true);
+    // The event is recorded - the journey logic needs it - but a member who
+    // received a proposal has not done anything.
+    expect(mockPrisma.engagementEvent.create).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.user.update).not.toHaveBeenCalled();
+  });
+
   it("skips staff accounts", async () => {
     mockPrisma.user.findUnique.mockResolvedValue({
       ...REAL_MEMBER,

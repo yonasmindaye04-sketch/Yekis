@@ -24,6 +24,13 @@
 // role-specific event MUST name the side it happened under. An event stored
 // as "BOTH" counts for both journeys, which is wrong for anything only one
 // side can do - a client's hire showing up in the freelancer funnel.
+//
+// THE ACTIVITY AXIS
+//
+// Whether the event was caused by the member's own action. A proposal
+// RECEIVED by a client is something that happened to them; it is recorded
+// (the journey logic needs it) but it is not activity, and it must not keep
+// their retention clock running.
 // ==========================================================================
 
 import type { Prisma, UserRole } from "@prisma/client";
@@ -36,10 +43,13 @@ import { type MembershipFacts, isEligibleMember } from "./eligibility.js";
 // The vocabulary itself lives in a dependency-free module so that tests and
 // the call-site guard can read it without opening a database connection.
 export {
+  ACTIVITY_EVENTS,
+  ACTIVITY_EVENT_NAMES,
   ENGAGEMENT_EVENT_NAMES,
   ROLE_SPECIFIC_EVENT_NAMES,
   ROLE_SPECIFIC_EVENT_ROLES,
   SHARED_EVENT_NAMES,
+  isActivityEvent,
   isEngagementEventName,
 } from "./eventNames.js";
 export type {
@@ -51,6 +61,7 @@ export type {
 
 import {
   ROLE_SPECIFIC_EVENT_ROLES,
+  isActivityEvent,
   isEngagementEventName,
   type EngagementEventName,
   type EventRole,
@@ -161,7 +172,12 @@ export async function recordEvent(input: TrackInput): Promise<boolean> {
       },
     });
 
-    await touchLastActive(input.userId, occurredAt);
+    // Only the member's own actions move the activity clock. A passive event
+    // is still recorded (the journey logic needs it), but it must not keep a
+    // member who has not shown up looking active.
+    if (isActivityEvent(input.eventName)) {
+      await touchLastActive(input.userId, occurredAt);
+    }
     return true;
   } catch (error) {
     logger.warn(

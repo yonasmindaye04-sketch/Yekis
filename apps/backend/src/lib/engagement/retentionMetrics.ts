@@ -45,6 +45,7 @@ import { prisma } from "../prisma.js";
 import { logger } from "../logger.js";
 import { env } from "../../config/env.js";
 import { eligibleMemberWhere, lifecycleRolesFor, type LifecycleRole } from "./eligibility.js";
+import { ACTIVITY_EVENT_NAMES } from "./events.js";
 import { hasMarketplaceValueFacts } from "./lifecycle.js";
 
 // === THE CATALOGUE =======================================================
@@ -602,9 +603,12 @@ export async function computeRetentionMetrics(
       where: {
         userId: { in: plans.flatMap((plan) => plan.memberIds) },
         occurredAt: { gte: earliestStart, lt: now },
-        // Registration is not "coming back" — it is the start of the journey.
-        // Counting it would make every cohort look fully retained in month 0.
-        eventName: { not: "account.registered" },
+        // Activity is what the MEMBER did. An event that happened to them (a
+        // proposal they received, a contract the other side signed, a dispute
+        // staff resolved) is not activity and must not keep their retention
+        // clock running - and registration is not "coming back" either, it is
+        // the start of the journey.
+        eventName: { in: [...ACTIVITY_EVENT_NAMES] },
       },
       select: { userId: true, occurredAt: true },
     }),
