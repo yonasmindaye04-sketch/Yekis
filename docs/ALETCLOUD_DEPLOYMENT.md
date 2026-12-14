@@ -923,9 +923,12 @@ frontend)` ran with no environment, `config/env.ts` exits at import when a
 required variable is missing, and 16 of 66 files could not be collected (`474`
 tests passed; the failing files never started). The step had never run before,
 because the integration step above it always failed first. The environment it
-needs was added in the commit after that one; with those values the step
-collects **66/66 files** locally. CI on the final commit of the batch is the
-authoritative gate.
+needs was added in `0a4ea43`, and CI on that commit is fully green: **133/133
+integration files / 1408 tests**, **66/66 unit files / 680 tests**, and every
+other step including the fresh-database migration check. The deploy branch
+advanced to `0a4ea43`; the host rebuilt it at `2026-12-14T09:06:34Z` and still
+serves `index-CqFa4lNx.js` / `index-Bc_YB6O7.css`, because nothing after
+`f042a0f` changes runtime code.
 
 **Verified against the live host:**
 
