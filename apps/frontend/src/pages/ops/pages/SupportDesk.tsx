@@ -453,7 +453,7 @@ export default function SupportDesk({ focusId }: { focusId?: string }) {
                   {!active.assignedStaff ? (
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm rounded-lg"
+                      className="btn btn-tone-info btn-sm rounded-lg"
                       disabled={busy}
                       onClick={() => void claim()}
                     >
@@ -463,7 +463,7 @@ export default function SupportDesk({ focusId }: { focusId?: string }) {
                   {active.status === "OPEN" ? (
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm rounded-lg"
+                      className="btn btn-tone-success btn-sm rounded-lg"
                       disabled={busy}
                       onClick={() => void setStatus("CLOSED")}
                     >
@@ -472,7 +472,7 @@ export default function SupportDesk({ focusId }: { focusId?: string }) {
                   ) : (
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm rounded-lg"
+                      className="btn btn-tone-warning btn-sm rounded-lg"
                       disabled={busy}
                       onClick={() => void setStatus("OPEN")}
                     >

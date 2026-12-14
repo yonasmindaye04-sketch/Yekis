@@ -1048,12 +1048,12 @@ export default function BroadcastCenter() {
               ) : null}
 
               <div className="bc-actions">
-                <button type="submit" className="btn btn-primary" disabled={busy !== null || !editable}>
+                <button type="submit" className="btn btn-tone-success" disabled={busy !== null || !editable}>
                   <Save size={14} /> {editingId ? "Save changes" : "Save draft"}
                 </button>
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-tone-info btn-subtle"
                   disabled={busy !== null}
                   onClick={() => void handleTest()}
                 >
@@ -1062,7 +1062,7 @@ export default function BroadcastCenter() {
                 {editable ? (
                   <button
                     type="button"
-                    className="btn btn-red"
+                    className="btn btn-tone-danger"
                     disabled={busy !== null || overLimit}
                     onClick={() => void handleSendRequest()}
                   >
@@ -1350,7 +1350,7 @@ export default function BroadcastCenter() {
             {selected.status === "SENDING" ? (
               <button
                 type="button"
-                className="btn btn-red"
+                className="btn btn-tone-warning"
                 disabled={busy !== null}
                 onClick={() => setConfirm({ kind: "cancel", id: selected.id })}
               >
@@ -1368,7 +1368,7 @@ export default function BroadcastCenter() {
             {canDelete(selected.status) ? (
               <button
                 type="button"
-                className="btn btn-ghost"
+                className="btn btn-tone-danger btn-subtle"
                 disabled={busy !== null}
                 onClick={() => setConfirm({ kind: "delete", id: selected.id })}
               >
@@ -1474,7 +1474,7 @@ export default function BroadcastCenter() {
                   <td className="cell-main">
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="btn btn-tone-info btn-subtle btn-sm"
                       style={{
                         maxWidth: 240,
                         overflow: "hidden",
@@ -1528,7 +1528,7 @@ export default function BroadcastCenter() {
                     <span className="bc-row-actions">
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
+                        className="btn btn-tone-info btn-subtle btn-sm"
                         onClick={() => void openBroadcast(broadcast.id)}
                       >
                         Open
@@ -1544,7 +1544,7 @@ export default function BroadcastCenter() {
                       {canDelete(broadcast.status) ? (
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
+                          className="btn btn-tone-danger btn-subtle btn-sm"
                           disabled={busy !== null}
                           onClick={() => setConfirm({ kind: "delete", id: broadcast.id })}
                         >
@@ -1565,7 +1565,7 @@ export default function BroadcastCenter() {
         title={confirmView?.title ?? ""}
         description={confirmView?.description}
         confirmLabel={confirmView?.confirmLabel ?? "Confirm"}
-        tone={confirm?.kind === "send" ? "primary" : "danger"}
+        tone={confirm?.kind === "cancel" ? "warning" : "danger"}
         busy={busy === "send" || busy === "cancel" || busy === "delete"}
         onConfirm={() => void handleConfirm()}
         onCancel={() => {

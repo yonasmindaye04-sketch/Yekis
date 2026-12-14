@@ -295,14 +295,14 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <button
                     type="button"
-                    className="btn btn-ghost btn-sm"
+                    className="btn btn-tone-info btn-subtle btn-sm"
                     onClick={() => ui.navigate("ledger")}
                   >
                     <ExternalLink size={13} /> Account 2050 Ledger
                   </button>
                   <button
                     type="button"
-                    className="btn btn-ghost btn-sm"
+                    className="btn btn-tone-info btn-subtle btn-sm"
                     onClick={() => ui.navigate("payouts")}
                   >
                     <ExternalLink size={13} /> Source Payouts
@@ -380,7 +380,7 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
                   {!sel.filedAt ? (
                     <button
                       type="button"
-                      className="btn btn-success"
+                      className="btn btn-tone-success"
                       disabled={busy || eraRefInput.trim().length < 4}
                       onClick={openConfirmFile}
                     >
@@ -444,7 +444,7 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
             : undefined
         }
         confirmLabel="Mark Period as Filed"
-        tone="primary"
+        tone="success"
         loading={busy}
         onConfirm={() => void fileWithEra()}
         onCancel={() => !busy && setConfirmFileOpen(false)}

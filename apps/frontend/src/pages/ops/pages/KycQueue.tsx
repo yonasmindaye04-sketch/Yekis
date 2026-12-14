@@ -478,7 +478,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                           </button>
                         ))}
                       </div>
-                      <Button variant="outline" size="sm" onClick={() => openDocs(previewIdx)}>
+                      <Button variant="info" subtle size="sm" onClick={() => openDocs(previewIdx)}>
                         <Maximize2 size={13} /> Zoom / Rotate
                       </Button>
                     </div>
@@ -528,7 +528,8 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                       </strong>
                       {selCanReview ? (
                         <Button
-                          variant="outline"
+                          variant="info"
+                          subtle
                           size="sm"
                           disabled={busy}
                           onClick={() => {
@@ -645,16 +646,16 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                 {/* Was `disabled={busy || !(sel.pep || sel.dup)}`, which meant a
                     reviewer could only reject PEP and duplicate cases — a plain
                     blurry-photo rejection was impossible from the queue. */}
-                <Button variant="destructive" disabled={busy || !selCanReview} onClick={() => setConfirmDecision("REJECTED")}>
+                <Button variant="danger" disabled={busy || !selCanReview} onClick={() => setConfirmDecision("REJECTED")}>
                   Reject{" "}
                   <span className="kbd" style={{ background: "rgba(255,255,255,.25)", borderColor: "rgba(255,255,255,.4)", color: "#fff" }}>
                     R
                   </span>
                 </Button>
-                <Button variant="outline" disabled={busy || !selCanReview} onClick={() => setConfirmDecision("CLEARER")}>
+                <Button variant="warning" disabled={busy || !selCanReview} onClick={() => setConfirmDecision("CLEARER")}>
                   Ask for Clearer Photo
                 </Button>
-                <Button disabled={busy || !selCanReview} title="Press A" onClick={() => setConfirmDecision("VERIFIED")}>
+                <Button variant="success" disabled={busy || !selCanReview} title="Press A" onClick={() => setConfirmDecision("VERIFIED")}>
                   <Check size={15} /> Approve{" "}
                   <span className="kbd" style={{ background: "rgba(255,255,255,.25)", borderColor: "rgba(255,255,255,.4)", color: "#fff" }}>
                     A
@@ -705,7 +706,13 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
             ? `${editingAccuracy && verifiedFullName.trim() ? verifiedFullName.trim() : detail.name || detail.email} (${detail.email}) · ${detail.tier.replace("_", " ")} · Card/Fayda No: ${editingAccuracy && verifiedDocNumber.trim() ? verifiedDocNumber.trim() : detail.doc}`
             : undefined
         }
-        tone={confirmDecision === "REJECTED" ? "danger" : "primary"}
+        tone={
+          confirmDecision === "REJECTED"
+            ? "danger"
+            : confirmDecision === "CLEARER"
+              ? "warning"
+              : "success"
+        }
         confirmLabel={
           confirmDecision === "VERIFIED"
             ? "Confirm Approval"

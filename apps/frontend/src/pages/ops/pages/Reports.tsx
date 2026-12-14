@@ -430,7 +430,7 @@ export default function Reports() {
 
               <button
                 type="button"
-                className="btn btn-outline btn-sm"
+                className="btn btn-tone-info btn-sm"
                 onClick={() => ui.navigate(selCohort.targetTab)}
               >
                 <ExternalLink size={13} /> Open Authoritative Workbench

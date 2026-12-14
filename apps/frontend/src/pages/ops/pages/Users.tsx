@@ -235,6 +235,7 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             {detail.suspended ? (
               <Button
+                variant="success"
                 size="sm"
                 disabled={modBusy || !canSuspend || isStaffAccount}
                 title={
@@ -250,7 +251,7 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
               </Button>
             ) : (
               <Button
-                variant="destructive"
+                variant="danger"
                 size="sm"
                 disabled={modBusy || !canSuspend || isStaffAccount}
                 title={
@@ -266,7 +267,7 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
               </Button>
             )}
             <Button
-              variant="outline"
+              variant="warning"
               size="sm"
               disabled={modBusy || !canForceKyc}
               title={!canForceKyc ? "Requires kyc.review permission" : undefined}
@@ -291,7 +292,7 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
                 onChange={(e) => setSuspendReason(e.target.value)}
               />
               <Button
-                variant="destructive"
+                variant="danger"
                 size="sm"
                 disabled={modBusy}
                 onClick={() => void moderate(detail, "suspend")}

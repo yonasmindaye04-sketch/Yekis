@@ -726,7 +726,61 @@
   margin-top: 2px;
 }
 
-/* Buttons */
+/* ── Buttons ───────────────────────────────────────────────────────────────
+   Every button in the console names the kind of change it makes, and the hue
+   is the same on every tab, so the meaning is learned once and read at a
+   glance:
+
+     green   commits    approve · release · credit · confirm · save · reactivate
+     amber   restricts  hold · pause · escalate a stage · flag · ask for a fix
+     red     destroys   reject · suspend · ban · delete · fail · cancel a send
+     blue    reads      inspect · zoom · open a linked workbench · jump
+     violet  mediates   claim a case · attach evidence · arbitrate
+     plain   chrome     refresh · export · cancel · dismiss · search
+
+   Two skins per tone:
+
+     .btn-tone-<tone>              solid fill — the decisive action of its group
+     .btn-tone-<tone>.btn-subtle   tone-coloured bold label on a tone border —
+                                   the secondary actions of the same tone, so a
+                                   row of four buttons stays readable instead of
+                                   shouting in four solid fills.
+
+   Only colour differs between themes: each fill keeps its white label at
+   ≥4.5:1 in both, and dark mode lifts the subtle skin's label colour so it
+   stays readable on the dark panel. Geometry is defined once, here.
+   ────────────────────────────────────────────────────────────────────────── */
+.ops-root {
+  --tone-success-fill: #047857;
+  --tone-success-hover: #065f46;
+  --tone-success-edge: #10b981;
+  --tone-success-ink: #047857;
+  --tone-warning-fill: #b45309;
+  --tone-warning-hover: #92400e;
+  --tone-warning-edge: #f59e0b;
+  --tone-warning-ink: #b45309;
+  --tone-danger-fill: #b91c1c;
+  --tone-danger-hover: #991b1b;
+  --tone-danger-edge: #ef4444;
+  --tone-danger-ink: #b91c1c;
+  --tone-info-fill: #1d4ed8;
+  --tone-info-hover: #1e40af;
+  --tone-info-edge: #3b82f6;
+  --tone-info-ink: #1d4ed8;
+  --tone-accent-fill: #6d28d9;
+  --tone-accent-hover: #5b21b6;
+  --tone-accent-edge: #8b5cf6;
+  --tone-accent-ink: #6d28d9;
+}
+
+:root[data-theme="dark"] .ops-root {
+  --tone-success-ink: #34d399;
+  --tone-warning-ink: #fbbf24;
+  --tone-danger-ink: #f87171;
+  --tone-info-ink: #60a5fa;
+  --tone-accent-ink: #a78bfa;
+}
+
 .ops-root .btn,
 .ops-root .ui-button {
   display: inline-flex;
@@ -791,45 +845,187 @@
   color: var(--ops-text);
 }
 
+/* Solid skins — one per tone. `.btn-green`/`.btn-amber`/`.btn-red` and the
+   `.ui-button-*` variants are the older spellings of the same three tones and
+   keep working, so no page had to be rewritten to gain the colours. */
+.ops-root .btn-tone-success,
+.ops-root .btn-success,
 .ops-root .btn-green,
-.ops-root .btn-success {
-  background: #059669;
-  border-color: #10b981;
+.ops-root .ui-button-success {
+  --ops-btn-ring: var(--tone-success-edge);
+  background: var(--tone-success-fill);
+  border-color: var(--tone-success-edge);
   color: #ffffff;
 }
 
+.ops-root .btn-tone-success:hover,
+.ops-root .btn-success:hover,
 .ops-root .btn-green:hover,
-.ops-root .btn-success:hover {
-  background: #047857;
-  border-color: #059669;
+.ops-root .ui-button-success:hover {
+  background: var(--tone-success-hover);
+  border-color: var(--tone-success-hover);
+  color: #ffffff;
 }
 
+.ops-root .btn-tone-warning,
+.ops-root .btn-warn,
 .ops-root .btn-amber,
-.ops-root .btn-warn {
-  background: #d97706;
-  border-color: #f59e0b;
+.ops-root .ui-button-warning {
+  --ops-btn-ring: var(--tone-warning-edge);
+  background: var(--tone-warning-fill);
+  border-color: var(--tone-warning-edge);
   color: #ffffff;
 }
 
+.ops-root .btn-tone-warning:hover,
+.ops-root .btn-warn:hover,
 .ops-root .btn-amber:hover,
-.ops-root .btn-warn:hover {
-  background: #b45309;
-  border-color: #d97706;
-}
-
-.ops-root .btn-red,
-.ops-root .btn-danger,
-.ops-root .ui-button-destructive {
-  background: #dc2626;
-  border-color: #ef4444;
+.ops-root .ui-button-warning:hover {
+  background: var(--tone-warning-hover);
+  border-color: var(--tone-warning-hover);
   color: #ffffff;
 }
 
-.ops-root .btn-red:hover,
+.ops-root .btn-tone-danger,
+.ops-root .btn-danger,
+.ops-root .btn-red,
+.ops-root .ui-button-danger,
+.ops-root .ui-button-destructive {
+  --ops-btn-ring: var(--tone-danger-edge);
+  background: var(--tone-danger-fill);
+  border-color: var(--tone-danger-edge);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-danger:hover,
 .ops-root .btn-danger:hover,
+.ops-root .btn-red:hover,
+.ops-root .ui-button-danger:hover,
 .ops-root .ui-button-destructive:hover {
-  background: #b91c1c;
-  border-color: #dc2626;
+  background: var(--tone-danger-hover);
+  border-color: var(--tone-danger-hover);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-info,
+.ops-root .ui-button-info {
+  --ops-btn-ring: var(--tone-info-edge);
+  background: var(--tone-info-fill);
+  border-color: var(--tone-info-edge);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-info:hover,
+.ops-root .ui-button-info:hover {
+  background: var(--tone-info-hover);
+  border-color: var(--tone-info-hover);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-accent,
+.ops-root .ui-button-accent {
+  --ops-btn-ring: var(--tone-accent-edge);
+  background: var(--tone-accent-fill);
+  border-color: var(--tone-accent-edge);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-accent:hover,
+.ops-root .ui-button-accent:hover {
+  background: var(--tone-accent-hover);
+  border-color: var(--tone-accent-hover);
+  color: #ffffff;
+}
+
+/* Subtle skins — same tone, quiet weight. The label and border carry the
+   colour, so a secondary action still reads as its tone without competing
+   with the solid button beside it. Hover promotes it to the solid fill. */
+.ops-root .btn-subtle {
+  background: transparent;
+}
+
+.ops-root .btn-tone-success.btn-subtle,
+.ops-root .btn-success.btn-subtle,
+.ops-root .btn-green.btn-subtle,
+.ops-root .ui-button-success.btn-subtle {
+  background: transparent;
+  border-color: var(--tone-success-edge);
+  color: var(--tone-success-ink);
+}
+
+.ops-root .btn-tone-warning.btn-subtle,
+.ops-root .btn-warn.btn-subtle,
+.ops-root .btn-amber.btn-subtle,
+.ops-root .ui-button-warning.btn-subtle {
+  background: transparent;
+  border-color: var(--tone-warning-edge);
+  color: var(--tone-warning-ink);
+}
+
+.ops-root .btn-tone-danger.btn-subtle,
+.ops-root .btn-danger.btn-subtle,
+.ops-root .btn-red.btn-subtle,
+.ops-root .ui-button-danger.btn-subtle,
+.ops-root .ui-button-destructive.btn-subtle {
+  background: transparent;
+  border-color: var(--tone-danger-edge);
+  color: var(--tone-danger-ink);
+}
+
+.ops-root .btn-tone-info.btn-subtle,
+.ops-root .ui-button-info.btn-subtle {
+  background: transparent;
+  border-color: var(--tone-info-edge);
+  color: var(--tone-info-ink);
+}
+
+.ops-root .btn-tone-accent.btn-subtle,
+.ops-root .ui-button-accent.btn-subtle {
+  background: transparent;
+  border-color: var(--tone-accent-edge);
+  color: var(--tone-accent-ink);
+}
+
+.ops-root .btn-tone-success.btn-subtle:hover,
+.ops-root .btn-success.btn-subtle:hover,
+.ops-root .btn-green.btn-subtle:hover,
+.ops-root .ui-button-success.btn-subtle:hover {
+  background: var(--tone-success-fill);
+  border-color: var(--tone-success-fill);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-warning.btn-subtle:hover,
+.ops-root .btn-warn.btn-subtle:hover,
+.ops-root .btn-amber.btn-subtle:hover,
+.ops-root .ui-button-warning.btn-subtle:hover {
+  background: var(--tone-warning-fill);
+  border-color: var(--tone-warning-fill);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-danger.btn-subtle:hover,
+.ops-root .btn-danger.btn-subtle:hover,
+.ops-root .btn-red.btn-subtle:hover,
+.ops-root .ui-button-danger.btn-subtle:hover,
+.ops-root .ui-button-destructive.btn-subtle:hover {
+  background: var(--tone-danger-fill);
+  border-color: var(--tone-danger-fill);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-info.btn-subtle:hover,
+.ops-root .ui-button-info.btn-subtle:hover {
+  background: var(--tone-info-fill);
+  border-color: var(--tone-info-fill);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-accent.btn-subtle:hover,
+.ops-root .ui-button-accent.btn-subtle:hover {
+  background: var(--tone-accent-fill);
+  border-color: var(--tone-accent-fill);
+  color: #ffffff;
 }
 
 .ops-root .btn-sm,
@@ -868,9 +1064,11 @@
   padding: 0;
 }
 
+/* The ring follows the button's own tone, so a focused red "Reject" is not
+   outlined in the brand green of an unrelated action. */
 .ops-root .btn:focus-visible,
 .ops-root .ui-button:focus-visible {
-  outline: 2px solid var(--ops-primary);
+  outline: 2px solid var(--ops-btn-ring, var(--ops-primary));
   outline-offset: 2px;
 }
 
@@ -2475,6 +2673,14 @@
 }
 .ops-root .outcome-btn:hover { border-color: var(--ops-primary); }
 .ops-root .outcome-btn.active { border-color: var(--ops-primary); color: var(--ops-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ops-primary) 16%, transparent); }
+
+/* A mediation outcome takes the colour of the side it pays: the freelancer's
+   release is the commit green, the client's refund the read-only blue, and the
+   split sits between them in amber. Only the selected outcome shows its hue,
+   so the row still reads as one choice rather than three alarms. */
+.ops-root .outcome-btn.outcome-success.active { border-color: var(--tone-success-edge); color: var(--tone-success-ink); box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone-success-edge) 20%, transparent); }
+.ops-root .outcome-btn.outcome-warning.active { border-color: var(--tone-warning-edge); color: var(--tone-warning-ink); box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone-warning-edge) 20%, transparent); }
+.ops-root .outcome-btn.outcome-info.active { border-color: var(--tone-info-edge); color: var(--tone-info-ink); box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone-info-edge) 20%, transparent); }
 
 .ops-root .calc { border: 1px solid var(--ops-border); border-radius: var(--ops-radius); padding: 14px 16px; background: var(--ops-head-bg); margin: 12px 0; }
 .ops-root .calc h5 { font-size: 11px; font-weight: 800; color: var(--ops-text-3); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 8px; }

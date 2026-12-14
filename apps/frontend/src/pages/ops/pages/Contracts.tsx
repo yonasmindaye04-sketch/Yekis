@@ -394,7 +394,7 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                   {ui.can("escrow") ? (
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="btn btn-tone-info btn-subtle btn-sm"
                       onClick={() => ui.navigate("escrow")}
                       title="Inspect milestones in Escrow tab"
                     >
@@ -404,7 +404,7 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                   {ui.can("users") ? (
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="btn btn-tone-info btn-subtle btn-sm"
                       onClick={() => ui.navigate("users")}
                       title="Inspect party profiles"
                     >
@@ -636,7 +636,7 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                   {ui.can("escrow") ? (
                     <button
                       type="button"
-                      className="btn btn-outline"
+                      className="btn btn-tone-success"
                       onClick={() => ui.navigate("escrow")}
                     >
                       <ExternalLink size={14} /> Release or Hold Milestone in Escrow
@@ -645,7 +645,7 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                   {ui.can("dispute-queue") ? (
                     <button
                       type="button"
-                      className="btn btn-outline"
+                      className="btn btn-tone-info btn-subtle"
                       onClick={() => ui.navigate("dispute-queue")}
                     >
                       <Scale size={14} /> Open Dispute Mediation
@@ -654,7 +654,7 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                   {ui.can("payments") ? (
                     <button
                       type="button"
-                      className="btn btn-outline"
+                      className="btn btn-tone-info btn-subtle"
                       onClick={() => ui.navigate("payments")}
                     >
                       <ExternalLink size={14} /> Inspect Inbound Funding
@@ -663,7 +663,7 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                   {ui.can("users") ? (
                     <button
                       type="button"
-                      className="btn btn-outline"
+                      className="btn btn-tone-info btn-subtle"
                       onClick={() => ui.navigate("users")}
                     >
                       <ExternalLink size={14} /> Review Parties in User Directory

@@ -423,10 +423,10 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                 </div>
 
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button className="btn btn-ghost btn-sm" onClick={() => ui.navigate("contracts")}>
+                  <button className="btn btn-tone-info btn-subtle btn-sm" onClick={() => ui.navigate("contracts")}>
                     <ExternalLink size={13} /> Open Contract
                   </button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => ui.navigate("dispute-queue")}>
+                  <button className="btn btn-tone-info btn-subtle btn-sm" onClick={() => ui.navigate("dispute-queue")}>
                     <ExternalLink size={13} /> Mediation Queue
                   </button>
                 </div>
@@ -599,7 +599,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                     <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
                       <button
                         type="button"
-                        className="btn btn-success"
+                        className="btn btn-tone-success"
                         disabled={busy || !canRelease || !canReleaseState}
                         title={
                           !canRelease
@@ -616,7 +616,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                       </button>
                       <button
                         type="button"
-                        className="btn btn-warn"
+                        className="btn btn-tone-warning"
                         disabled={busy || !canFreeze || !canHoldOrUnholdState}
                         title={
                           !canFreeze
@@ -632,7 +632,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                       </button>
                       {ui.can("dispute-queue") ? (
                         <button
-                          className="btn btn-outline"
+                          className="btn btn-tone-info btn-subtle"
                           type="button"
                           onClick={() => ui.navigate("dispute-queue")}
                         >
@@ -682,7 +682,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
               ? "Confirm Admin Hold"
               : "Confirm Remove Hold"
         }
-        tone={confirmAction === "HOLD" ? "warning" : "primary"}
+        tone={confirmAction === "HOLD" ? "warning" : "success"}
         loading={busy}
         onConfirm={() => {
           if (confirmAction) void executeEscrowTask(confirmAction);

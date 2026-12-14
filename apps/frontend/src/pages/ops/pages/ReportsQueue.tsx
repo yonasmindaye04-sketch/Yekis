@@ -461,7 +461,7 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
                 {ui.can("users") ? (
                   <button
                     type="button"
-                    className="btn btn-ghost btn-sm"
+                    className="btn btn-tone-info btn-subtle btn-sm"
                     onClick={() => ui.navigate("users", sel.reportedUserId)}
                     title="Inspect reported user in Users directory"
                   >
@@ -635,7 +635,7 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
                 </Button>
 
                 <Button
-                  variant="outline"
+                  variant="warning"
                   size="sm"
                   disabled={busy}
                   title="Hide profile & gigs until user remediates violation (Press H)"
@@ -645,7 +645,7 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
                 </Button>
 
                 <Button
-                  variant="destructive"
+                  variant="danger"
                   size="sm"
                   disabled={busy}
                   title="Permanently ban profile & suspend account (Press B)"
@@ -701,7 +701,13 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
             ? `${sel.reported} (${sel.reportedEmail}) · ${sel.reason.replace(/_/g, " ")}`
             : undefined
         }
-        tone={confirmAction === "RESOLVED_PROFILE_BANNED" ? "danger" : "primary"}
+        tone={
+          confirmAction === "RESOLVED_PROFILE_BANNED"
+            ? "danger"
+            : confirmAction === "RESOLVED_PROFILE_HIDDEN"
+              ? "warning"
+              : "primary"
+        }
         confirmLabel={
           confirmAction === "RESOLVED_PROFILE_BANNED"
             ? "Confirm Ban & Suspend"
