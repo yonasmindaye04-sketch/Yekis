@@ -915,9 +915,17 @@ two failures were the withdrawal 2FA tests, and the defect was in the fixture,
 not the release: `makeUser` invented a wallet balance with no ledger inflow, so
 the payout credited the settlement asset account below zero and
 `LedgerAccount_balance_check` refused it (`23514`) - the database doing its job.
-A follow-up test-only commit seeds the top-up journal (the fixture
-`payout-atomicity.test.ts` already uses), passes **9/9** locally and ships the
-same runtime code; CI on that commit is the authoritative gate.
+A follow-up commit (`86e198d`) seeds the top-up journal (the fixture
+`payout-atomicity.test.ts` already uses) and passes **9/9** locally; its CI run
+reported the whole integration suite green for the first time - **133/133
+files** - and then failed on the next step: `Unit tests (backend unit +
+frontend)` ran with no environment, `config/env.ts` exits at import when a
+required variable is missing, and 16 of 66 files could not be collected (`474`
+tests passed; the failing files never started). The step had never run before,
+because the integration step above it always failed first. The environment it
+needs was added in the commit after that one; with those values the step
+collects **66/66 files** locally. CI on the final commit of the batch is the
+authoritative gate.
 
 **Verified against the live host:**
 
