@@ -17,6 +17,13 @@
 // Event names are a closed union. Adding one is a code change, which is the
 // point: an unknown free-text event name makes every later aggregate
 // uncountable.
+//
+// THE ROLE AXIS
+//
+// An event either belongs to one side of the marketplace or to neither. A
+// role-specific event MUST name the side it happened under. An event stored
+// as "BOTH" counts for both journeys, which is wrong for anything only one
+// side can do - a client's hire showing up in the freelancer funnel.
 // ==========================================================================
 
 import type { Prisma, UserRole } from "@prisma/client";
@@ -26,58 +33,33 @@ import { logger } from "../logger.js";
 import { env } from "../../config/env.js";
 import { type MembershipFacts, isEligibleMember } from "./eligibility.js";
 
-export const ENGAGEMENT_EVENT_NAMES = [
-  // Account and onboarding
-  "account.registered",
-  "auth.login",
-  "email.verified",
-  "phone.verified",
-  "profile.updated",
-  "kyc.started",
-  "kyc.submitted",
-  "kyc.verified",
-  // Marketplace demand side
-  "job.posted",
-  "proposal.received",
-  "proposal.accepted",
-  "contract.created",
-  "contract.executed",
-  "milestone.funded",
-  "milestone.submitted",
-  "milestone.accepted",
-  "dispute.raised",
-  "dispute.resolved",
-  // Marketplace supply side
-  "proposal.submitted",
-  "gig.created",
-  "gig.ordered",
-  "gig.delivered",
-  "gig.accepted",
-  "review.submitted",
-  // Money
-  "wallet.topup",
-  "wallet.withdrawal",
-] as const;
+// The vocabulary itself lives in a dependency-free module so that tests and
+// the call-site guard can read it without opening a database connection.
+export {
+  ENGAGEMENT_EVENT_NAMES,
+  ROLE_SPECIFIC_EVENT_NAMES,
+  ROLE_SPECIFIC_EVENT_ROLES,
+  SHARED_EVENT_NAMES,
+  isEngagementEventName,
+} from "./eventNames.js";
+export type {
+  EngagementEventName,
+  EventRole,
+  RoleSpecificEventName,
+  SharedEventName,
+} from "./eventNames.js";
 
-export type EngagementEventName = (typeof ENGAGEMENT_EVENT_NAMES)[number];
+import {
+  ROLE_SPECIFIC_EVENT_ROLES,
+  isEngagementEventName,
+  type EngagementEventName,
+  type EventRole,
+  type RoleSpecificEventName,
+  type SharedEventName,
+} from "./eventNames.js";
 
-const EVENT_NAME_SET: ReadonlySet<string> = new Set(ENGAGEMENT_EVENT_NAMES);
-
-export function isEngagementEventName(
-  value: string,
-): value is EngagementEventName {
-  return EVENT_NAME_SET.has(value);
-}
-
-export interface TrackInput {
+interface TrackInputBase {
   userId: string;
-  /**
-   * The role the action happened under. A BOTH account passes the acting side.
-   * Omit it for events that are not role-specific (an email verification);
-   * the account's stored role is read once.
-   */
-  role?: UserRole;
-  eventName: EngagementEventName;
   /**
    * Small, non-PII context (ids, enums). Keys that look like personal data are
    * dropped before the write; see `sanitizeMetadata`.
@@ -86,11 +68,48 @@ export interface TrackInput {
   occurredAt?: Date;
 }
 
+/**
+ * The role-specific events name the side they happened under; the shared
+ * events may carry the account's role (including "BOTH") or none at all.
+ */
+export type TrackInput =
+  | (TrackInputBase & {
+      eventName: RoleSpecificEventName;
+      role: EventRole;
+    })
+  | (TrackInputBase & {
+      eventName: SharedEventName;
+      role?: UserRole;
+    });
+
 const ELIGIBILITY_CACHE_TTL_SECONDS = 60 * 60;
 const METADATA_KEY_LIMIT = 20;
 const METADATA_STRING_LIMIT = 200;
 const PII_KEY_PATTERN =
   /(email|phone|token|password|secret|fullname|firstname|lastname|displayname|bio|address|document|otp|code)/i;
+
+/** Counter keys read by the ops console and by alerts. */
+export const ENGAGEMENT_COUNTERS = {
+  roleRejected: "engagement:counter:role-rejected",
+} as const;
+
+const COUNTER_TTL_SECONDS = 24 * 60 * 60;
+
+/**
+ * Counts a failure that would otherwise disappear.
+ *
+ * The counter is a Redis key so the number can be read without a log search;
+ * the log line is the record that survives when Redis is the thing that is
+ * broken.
+ */
+async function incrementCounter(key: string): Promise<void> {
+  try {
+    const total = await redis.incr(key);
+    if (total === 1) await redis.expire(key, COUNTER_TTL_SECONDS);
+  } catch {
+    // Best effort: the log line below is the fallback record.
+  }
+}
 
 /**
  * Fire-and-forget entry point. Safe to call from any handler; the promise is
@@ -114,15 +133,21 @@ export async function recordEvent(input: TrackInput): Promise<boolean> {
     if (!input.userId || !isEngagementEventName(input.eventName)) return false;
     if (!(await isTrackable(input.userId))) return false;
 
-    const role =
-      input.role ??
-      (
-        await prisma.user.findUnique({
-          where: { id: input.userId },
-          select: { role: true },
-        })
-      )?.role;
-    if (!role) return false;
+    const resolved = await resolveEventRole(input);
+    if (!resolved.ok) {
+      await incrementCounter(ENGAGEMENT_COUNTERS.roleRejected);
+      logger.warn(
+        {
+          userId: input.userId,
+          eventName: input.eventName,
+          role: input.role ?? null,
+          reason: resolved.reason,
+        },
+        "Engagement event refused: the role does not match the event",
+      );
+      return false;
+    }
+    const role = resolved.role;
 
     const occurredAt = input.occurredAt ?? new Date();
 
@@ -145,6 +170,43 @@ export async function recordEvent(input: TrackInput): Promise<boolean> {
     );
     return false;
   }
+}
+
+/**
+ * Decides which role the event is stored under.
+ *
+ * A role-specific event MUST name the side it happened under. "BOTH" is
+ * refused: an event that belongs to one side and is stored as "BOTH" counts
+ * for both journeys, which is how a client's hire shows up in the
+ * freelancer funnel.
+ */
+async function resolveEventRole(
+  input: TrackInput,
+): Promise<{ ok: true; role: UserRole } | { ok: false; reason: string }> {
+  const spec = (ROLE_SPECIFIC_EVENT_ROLES as Record<string, readonly EventRole[]>)[
+    input.eventName
+  ];
+
+  if (spec) {
+    const role = input.role;
+    if (!role) return { ok: false, reason: "role_missing" };
+    if (role === "BOTH") return { ok: false, reason: "role_both" };
+    if (!spec.includes(role)) return { ok: false, reason: "role_wrong_side" };
+    return { ok: true, role };
+  }
+
+  if (input.role) return { ok: true, role: input.role };
+
+  // A shared event without an explicit role is stored under the account's
+  // own role, which may be "BOTH".
+  const stored = (
+    await prisma.user.findUnique({
+      where: { id: input.userId },
+      select: { role: true },
+    })
+  )?.role;
+
+  return stored ? { ok: true, role: stored } : { ok: false, reason: "account_unknown" };
 }
 
 /**
@@ -171,18 +233,17 @@ export function sanitizeMetadata(
       out[key] = value;
     } else if (Array.isArray(value)) {
       out[key] = value
-        .filter(
-          (item) =>
-            typeof item === "string" ||
-            typeof item === "number" ||
-            typeof item === "boolean",
+        .filter((item) =>
+          typeof item === "string" ||
+          typeof item === "number" ||
+          typeof item === "boolean",
         )
         .slice(0, 20)
         .map((item) =>
           typeof item === "string" ? item.slice(0, METADATA_STRING_LIMIT) : item,
         );
     } else {
-      // Nested objects are deliberately not stored: they are where a caller
+      // Nested objects are deliberately not stored: that is where a caller
       // would accidentally pass a whole Prisma row.
       continue;
     }

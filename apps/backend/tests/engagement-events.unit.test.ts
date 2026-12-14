@@ -2,7 +2,8 @@
 //   * `track()` never rejects, even when Postgres or Redis is down;
 //   * staff, guest, suspended and demo accounts are skipped;
 //   * metadata cannot smuggle personal data or a whole row into the table;
-//   * the event-name union rejects free text.
+//   * the event-name union rejects free text;
+//   * a role-specific event has to say which side it happened under.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockPrisma, mockRedis, mockLogger } = vi.hoisted(() => ({
@@ -10,7 +11,7 @@ const { mockPrisma, mockRedis, mockLogger } = vi.hoisted(() => ({
     user: { findUnique: vi.fn(), update: vi.fn() },
     engagementEvent: { create: vi.fn() },
   },
-  mockRedis: { get: vi.fn(), set: vi.fn() },
+  mockRedis: { get: vi.fn(), set: vi.fn(), incr: vi.fn(), expire: vi.fn() },
   mockLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
@@ -22,6 +23,7 @@ vi.mock("../src/lib/redis.js", () => ({ redis: mockRedis }));
 vi.mock("../src/lib/logger.js", () => ({ logger: mockLogger }));
 
 import {
+  ENGAGEMENT_COUNTERS,
   ENGAGEMENT_EVENT_NAMES,
   isEngagementEventName,
   sanitizeMetadata,
@@ -41,6 +43,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockRedis.get.mockResolvedValue(null);
   mockRedis.set.mockResolvedValue("OK");
+  mockRedis.incr.mockResolvedValue(1);
+  mockRedis.expire.mockResolvedValue(1);
   mockPrisma.user.findUnique.mockResolvedValue(REAL_MEMBER);
   mockPrisma.user.update.mockResolvedValue({});
   mockPrisma.engagementEvent.create.mockResolvedValue({});
@@ -205,5 +209,72 @@ describe("recordEvent", () => {
     ).not.toThrow();
     // Let the floating promise settle.
     await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+});
+
+// === THE ROLE OF THE EVENT ================================================
+//
+// A role-specific event says which side of the marketplace it happened
+// under. Stored as "BOTH" it counts for both journeys, which is how a
+// client's hire ends up in the freelancer funnel.
+
+describe("the role of a role-specific event", () => {
+  it("refuses an event that names no side", async () => {
+    const ok = await recordEvent({
+      userId: "user_1",
+      eventName: "proposal.submitted",
+      // The type forbids it; the runtime has to refuse it too, because the
+      // event log is also written by jobs and scripts.
+    } as never);
+
+    expect(ok).toBe(false);
+    expect(mockPrisma.engagementEvent.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses an event stored as BOTH", async () => {
+    const ok = await recordEvent({
+      userId: "user_1",
+      role: "BOTH",
+      eventName: "proposal.submitted",
+    } as never);
+
+    expect(ok).toBe(false);
+    expect(mockPrisma.engagementEvent.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses an event recorded against the wrong side", async () => {
+    const ok = await recordEvent({
+      userId: "user_1",
+      role: "FREELANCER",
+      eventName: "job.posted",
+    } as never);
+
+    expect(ok).toBe(false);
+    expect(mockPrisma.engagementEvent.create).not.toHaveBeenCalled();
+  });
+
+  it("counts and logs a refused event instead of dropping it silently", async () => {
+    await recordEvent({
+      userId: "user_1",
+      role: "BOTH",
+      eventName: "proposal.submitted",
+    } as never);
+
+    expect(mockRedis.incr).toHaveBeenCalledWith(
+      ENGAGEMENT_COUNTERS.roleRejected,
+    );
+    expect(mockLogger.warn).toHaveBeenCalled();
+  });
+
+  it("keeps a shared event account-level, so BOTH is allowed there", async () => {
+    const ok = await recordEvent({
+      userId: "user_1",
+      role: "BOTH",
+      eventName: "auth.login",
+    });
+
+    expect(ok).toBe(true);
+    const data = mockPrisma.engagementEvent.create.mock.calls[0][0].data;
+    expect(data.role).toBe("BOTH");
   });
 });

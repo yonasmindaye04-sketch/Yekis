@@ -307,6 +307,14 @@ export async function raiseDispute(params: {
       ? milestone.contract.freelancerId
       : milestone.contract.clientId;
 
+  // The side that raised the dispute is the side the event belongs to.
+  // Without it the event was stored under the account's own role, so a
+  // dual-role account's dispute counted for both journeys.
+  const raiserRole =
+    milestone.contract.clientId === params.raisedByUserId
+      ? ("CLIENT" as const)
+      : ("FREELANCER" as const);
+
   await notificationQueue.add("dispute-raised", {
     userId: otherPartyId,
     disputeId: dispute.id,
@@ -321,6 +329,7 @@ export async function raiseDispute(params: {
 
   track({
     userId: params.raisedByUserId,
+    role: raiserRole,
     eventName: "dispute.raised",
     metadata: {
       disputeId: dispute.id,

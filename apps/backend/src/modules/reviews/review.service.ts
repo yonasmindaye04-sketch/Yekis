@@ -95,6 +95,10 @@ export async function submitReview(
 
   track({
     userId: authorId,
+    // The side that wrote the review is the side the event belongs to.
+    // Without it the event was stored under the account's own role, so a
+    // dual-role account's review counted for both journeys.
+    role: contract.clientId === authorId ? "CLIENT" : "FREELANCER",
     eventName: "review.submitted",
     metadata: { reviewId: review.id, contractId, rating },
   });
