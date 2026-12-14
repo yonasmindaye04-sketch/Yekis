@@ -457,6 +457,17 @@ rolled-back scenario, keep the assertions inside the transaction and throw a
 sentinel to roll it back deliberately; do not point the suite at another
 database to avoid cleanup.
 
+The settlement asset accounts (`1000-ASSET-TELEBIRR`, `1010-ASSET-CBE`,
+`1020-ASSET-MPESA`) and the platform accounts of the chart of accounts are
+**shared** by every suite in the database. A suite that deletes a journal which
+posted to one of them must re-derive that account's cached balance from the
+entries that remain - `recomputeCachedBalances` in
+`apps/backend/tests/helpers/ledgerInvariants.ts` does exactly that. Subtracting
+the suite's own movement from the cached balance instead is order-dependent:
+another suite may have posted or removed entries on the same account in
+between, and the resulting write can drive the account below zero, which the
+`LedgerAccount_balance_check` constraint rejects with `23514`.
+
 To populate a fresh database with the local demo accounts (requires
 `SEED_DEMO_PASSWORD`, see [Demo accounts](#demo-accounts-seed_demo_password)):
 

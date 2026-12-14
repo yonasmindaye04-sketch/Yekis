@@ -25,6 +25,12 @@ export default defineConfig({
     // killing workers with native out-of-memory errors. A failed assertion is
     // useful; a worker crash that marks dozens of unrelated files failed is
     // not. Unit/frontend suites use vitest.unit.config.ts instead.
+    //
+    // Serial execution also removes the one race this suite cannot tolerate:
+    // every file shares one database, and the settlement accounts of the chart
+    // of accounts are shared by all of them. Two files adjusting the same
+    // account's cached balance at the same time deadlock, and a file that
+    // restores that balance from a snapshot clobbers the other's movement.
     maxForks: 1,
     minForks: 1,
     testTimeout: 30000,
