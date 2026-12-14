@@ -100,6 +100,33 @@ describe("the activity signal", () => {
     expect(refreshed.lastActiveAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);
   });
 
+  it("never moves the activity clock backwards", async () => {
+    const user = await createTestUser(prisma as never, { role: "CLIENT" });
+    createdIds.push(user.id);
+
+    const now = new Date();
+    const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { lastActiveAt: now },
+    });
+
+    const recorded = await recordEvent({
+      userId: user.id,
+      role: "CLIENT",
+      eventName: "job.posted",
+      occurredAt: twoDaysAgo,
+    });
+    expect(recorded).toBe(true);
+
+    const refreshed = await prisma.user.findUniqueOrThrow({
+      where: { id: user.id },
+      select: { lastActiveAt: true },
+    });
+    expect(refreshed.lastActiveAt?.getTime()).toBe(now.getTime());
+  });
+
   it("keeps a member who only browses active, with one heartbeat a day", async () => {
     const user = await createTestUser(prisma as never, { role: "CLIENT" });
     createdIds.push(user.id);

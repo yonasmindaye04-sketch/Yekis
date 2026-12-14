@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockPrisma, mockRedis, mockLogger } = vi.hoisted(() => ({
   mockPrisma: {
-    user: { findUnique: vi.fn(), update: vi.fn() },
+    user: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     engagementEvent: { create: vi.fn() },
   },
   mockRedis: { get: vi.fn(), set: vi.fn(), incr: vi.fn(), expire: vi.fn() },
@@ -47,6 +47,7 @@ beforeEach(() => {
   mockRedis.expire.mockResolvedValue(1);
   mockPrisma.user.findUnique.mockResolvedValue(REAL_MEMBER);
   mockPrisma.user.update.mockResolvedValue({});
+  mockPrisma.user.updateMany.mockResolvedValue({ count: 1 });
   mockPrisma.engagementEvent.create.mockResolvedValue({});
 });
 
@@ -122,8 +123,16 @@ describe("recordEvent", () => {
     expect(data.role).toBe("FREELANCER");
     expect(data.eventName).toBe("proposal.submitted");
     expect(data.metadata).toEqual({ jobId: "job_1" });
-    expect(mockPrisma.user.update).toHaveBeenCalledWith({
-      where: { id: "user_1" },
+    // The stamp only moves FORWARD: the update carries the comparison, so a
+    // late event cannot make an active member look dormant.
+    expect(mockPrisma.user.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: "user_1",
+        OR: [
+          { lastActiveAt: null },
+          { lastActiveAt: { lt: new Date("2026-12-12T10:00:00.000Z") } },
+        ],
+      },
       data: { lastActiveAt: new Date("2026-12-12T10:00:00.000Z") },
     });
   });
@@ -139,7 +148,7 @@ describe("recordEvent", () => {
     // The event is recorded - the journey logic needs it - but a member who
     // received a proposal has not done anything.
     expect(mockPrisma.engagementEvent.create).toHaveBeenCalledTimes(1);
-    expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    expect(mockPrisma.user.updateMany).not.toHaveBeenCalled();
   });
 
   it("skips staff accounts", async () => {
@@ -203,7 +212,7 @@ describe("recordEvent", () => {
 
     // Two events are recorded; only the first wins the NX lock for lastActiveAt.
     expect(mockPrisma.engagementEvent.create).toHaveBeenCalledTimes(2);
-    expect(mockPrisma.user.update).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.user.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it("returns false instead of throwing when the event write fails", async () => {

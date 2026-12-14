@@ -322,6 +322,10 @@ async function isTrackable(userId: string): Promise<boolean> {
  * performed unthrottled: a Procrustean fix that turns a cache outage into an
  * UPDATE per click is worse than a slightly stale timestamp, and the lifecycle
  * scan also reads the event log directly.
+ *
+ * The stamp never moves BACKWARDS. A late-arriving event (a delayed write, an
+ * import) must not make an active member look dormant; the update therefore
+ * only fires when the stored value is older than the event.
  */
 async function touchLastActive(userId: string, occurredAt: Date): Promise<void> {
   const throttleMs =
@@ -341,8 +345,11 @@ async function touchLastActive(userId: string, occurredAt: Date): Promise<void> 
   }
 
   try {
-    await prisma.user.update({
-      where: { id: userId },
+    await prisma.user.updateMany({
+      where: {
+        id: userId,
+        OR: [{ lastActiveAt: null }, { lastActiveAt: { lt: occurredAt } }],
+      },
       data: { lastActiveAt: occurredAt },
     });
   } catch (error) {

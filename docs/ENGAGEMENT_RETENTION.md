@@ -69,6 +69,10 @@ there yesterday. The authenticated middleware therefore records a
 safe fallback would be one event per request, which is the flood the gate
 exists to prevent. The heartbeat never blocks a request.
 
+**The activity clock never moves backwards.** The mirror is written with a
+comparison (`lastActiveAt IS NULL OR lastActiveAt < occurredAt`), so a
+late-arriving event cannot make an active member look dormant.
+
 ## Phase B — behaviour-triggered lifecycle messaging (implemented, switch off)
 
 - **What may be sent, and why it is not marketing.** Only three things, and
