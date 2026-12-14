@@ -230,8 +230,33 @@ jobs:
       # outside apps/backend and are therefore invisible to `pnpm test`.
       # They had a config but no script that ran it, so they were never
       # executed by anything.
+      #
+      # The backend files still import `config/env.ts`, and that module
+      # validates at import time and exits when a required variable is absent
+      # (`Invalid environment configuration ... process.exit(1)`). The values
+      # below are the same test placeholders the integration step uses; this
+      # step never connects to the database, Redis or the object store, it only
+      # lets the configuration module load so the unit files can be collected.
+      # The step ran for the first time on 2026-12-14 (until then the
+      # integration step failed before it), which is how the gap surfaced.
       - name: Unit tests (backend unit + frontend)
         run: pnpm run test:unit
+        env:
+          NODE_ENV: test
+          TELEGRAM_ENV: dev
+          DATABASE_URL: postgresql://marketplace:marketplace_dev_only@localhost:5433/marketplace_test
+          DATABASE_URL_TEST: postgresql://marketplace:marketplace_dev_only@localhost:5433/marketplace_test
+          REDIS_URL: redis://localhost:6379/1
+          REDIS_URL_TEST: redis://localhost:6379/1
+          JWT_ACCESS_SECRET: ci-access-secret-at-least-32-characters-long
+          JWT_REFRESH_SECRET: ci-refresh-secret-at-least-32-characters-long
+          OBJECT_STORE_ENDPOINT: http://127.0.0.1:9000
+          OBJECT_STORE_BUCKET: ci
+          OBJECT_STORE_ACCESS_KEY: S3RVER
+          OBJECT_STORE_SECRET_KEY: S3RVER
+          OBJECT_STORE_FORCE_PATH_STYLE: "true"
+          FRONTEND_URL: http://localhost:5173
+          GUEST_SUPPORT_JWT_SECRET: ci-guest-support-secret-distinct-32-chars
 
       # `prisma migrate deploy` succeeding does not mean the schema is correct:
       # a migration can omit an object schema.prisma declares, and that is
