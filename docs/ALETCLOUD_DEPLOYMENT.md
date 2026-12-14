@@ -885,6 +885,65 @@ signed-in buyer and seller with a funded order, which this run did not create;
 the 401 answers prove the routes are registered and guarded, not that the
 transaction completes.
 
+### The engagement, lifecycle and retention release went live (2026-12-14)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `b291027` to
+`f042a0f`; the host rebuilds `fix/code-only-compliance-gaps`. The range is five
+commits: `654d232` (engagement and retention - append-only `EngagementEvent`
+with post-commit `track()`, a derived `UserLifecycle`, privacy export and
+erasure, behaviour-triggered lifecycle messaging behind
+`LIFECYCLE_MESSAGING_ENABLED` (default off) with per-member mute/channel
+preferences, the member's own quiet hours, a 24 h cap, a `MessageSend` log and
+locale fallback, proof-statistic snapshots with an authenticated
+`GET /api/v1/proof/stats`, and the staff-only
+`GET /api/v1/admin/engagement/metrics` behind the Member Retention page), plus
+`9fe1aa1` (the previous deployment record), `8e5fe0c` (the gig-order test loads
+its components past the old 5 s timeout), `64d2ddf` (CI supplies the production
+variables the route audit reads) and `f042a0f` (CI starts s3rver, the object
+store the integration suite uploads to). Three migrations ship:
+`20261212120000_engagement_events_and_lifecycle`,
+`20261212130000_lifecycle_preferences_and_message_sends` and
+`20261212140000_proof_stat_snapshots`.
+
+**Build.** The first build of `f042a0f` FAILED. A `redeployApp` retry succeeded;
+the push that carries a commit does not reliably start a build on this host, so
+the redeploy is the trigger. Live at `2026-12-14T07:15:48Z`.
+
+**Gates.** CI on `f042a0f` passed the typecheck, route audit, migration and
+object-store steps and reported **132 of 133 files / 1406 of 1408 tests**. The
+two failures were the withdrawal 2FA tests, and the defect was in the fixture,
+not the release: `makeUser` invented a wallet balance with no ledger inflow, so
+the payout credited the settlement asset account below zero and
+`LedgerAccount_balance_check` refused it (`23514`) - the database doing its job.
+A follow-up test-only commit seeds the top-up journal (the fixture
+`payout-atomicity.test.ts` already uses), passes **9/9** locally and ships the
+same runtime code; CI on that commit is the authoritative gate.
+
+**Verified against the live host:**
+
+- `/health` 200 (`status: ok`, `version: 0.1.0`); the served build is
+  `index-CqFa4lNx.js` / `index-Bc_YB6O7.css` (the previous release served
+  `index-CYeVsJNj.js` / `index-D1hE8_Wc.css`); the page title is `Yekis Jobs`.
+- `GET /api/v1/gigs/orders` and `GET /api/v1/gigs/mine/orders` answer 401; an
+  unknown API path answers 404;
+  `GET /api/v1/auth/verification/channels` reports
+  `phone.label: "SMS via textbee"`; `GET /api/v1/auth/oauth/providers` reports
+  Google and Telegram enabled for `@ye_kis_bot`.
+- The new staff routes are registered and guarded:
+  `GET /api/v1/admin/engagement/metrics` and
+  `GET /api/v1/admin/retention/metrics` both answer **401** unauthenticated.
+- The runtime log shows **59** migrations with the three new ones applied, the
+  API on 8080, the database, the bucket and the Telegram bot, and **no**
+  `level:50`/`level:60` entries after startup.
+
+**Not claimed:**
+
+- An SMS delivery. No send was made; that needs a real handset number and
+  consumes a TextBee credit, and TextBee's sent-message log is empty.
+- Lifecycle messaging delivery. It ships **off** by default, so the host
+  dispatches nothing; those paths are covered by tests only.
+- Email. Brevo remains blocked on sender and domain verification.
+
 ### The gig-order list route was shadowed, not undeployed (2026-12-11, evening)
 
 `main` and `fix/code-only-compliance-gaps` were fast-forwarded from `dd80ba5`
