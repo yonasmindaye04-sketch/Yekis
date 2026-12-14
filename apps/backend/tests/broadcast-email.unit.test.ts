@@ -74,6 +74,13 @@ describe("renderBroadcastEmail", () => {
     expect(rendered.text).toContain("A new version of Yekis");
   });
 
+  it("uses the hosted PNG mark in the header", () => {
+    const rendered = renderBroadcastEmail(content);
+    expect(rendered.html).toContain("/yj-logo.png");
+    expect(rendered.html).toContain('alt="Yekis"');
+    expect(rendered.html).not.toContain(">YJ<");
+  });
+
   it("escapes admin copy instead of accepting HTML", () => {
     const rendered = renderBroadcastEmail({
       ...content,
@@ -102,6 +109,6 @@ describe("renderBroadcastEmail", () => {
       linkUrl: "http://localhost/secret",
     });
     expect(rendered.html).not.toContain("javascript:");
-    expect(rendered.html).not.toContain("http://localhost");
+    expect(rendered.html).not.toContain("http://localhost/secret");
   });
 });

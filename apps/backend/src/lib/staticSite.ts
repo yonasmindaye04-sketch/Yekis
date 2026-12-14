@@ -175,6 +175,16 @@ export function mountStaticSite(app: Express): boolean {
           res.setHeader("Service-Worker-Allowed", "/");
           return;
         }
+        if (base === "yj-logo.png") {
+          // This is the mark embedded in transactional email. Mail clients
+          // load it from their own origin, so the SPA's same-origin CORP
+          // policy would block it in clients that enforce CORP. It is a public
+          // brand asset, not user data. Cache it for a week rather than a year
+          // so a rebrand reaches inboxes without a filename change.
+          res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+          res.setHeader("Cache-Control", "public, max-age=604800");
+          return;
+        }
         res.setHeader(
           "Cache-Control",
           base === "index.html" || base === "site.webmanifest"

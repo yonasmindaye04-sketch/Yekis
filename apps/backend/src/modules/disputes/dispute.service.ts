@@ -196,7 +196,7 @@ const SETTLEABLE_ESCROW_STATES = [
   "WORK_IN_PROGRESS",
 ] as const;
 
-const NEGOTIATION_WINDOW_DAYS = 7; // Stage 1 â€” matches the roadmap's dispute-flow design
+const NEGOTIATION_WINDOW_DAYS = 7; // Stage 1 — matches the roadmap's dispute-flow design
 const MEDIATION_WINDOW_DAYS = 5; // Stage 3 target SLA (3-5 business days)
 
 function daysFromNow(days: number): Date {
@@ -1042,7 +1042,7 @@ export async function escalateToArbitration(params: {
 
   logger.warn(
     { disputeId: dispute.id },
-    "Dispute escalated to arbitration â€” a human must now actually file with AACCSA; this is not automated.",
+    "Dispute escalated to arbitration — a human must now actually file with AACCSA; this is not automated.",
   );
 
   return updated;
@@ -1310,7 +1310,7 @@ export async function withdrawDisputeMutually(params: {
     disputeId: dispute.id,
     outcome: params.proposedOutcome,
     recommendation:
-      "Mutual settlement agreed by both parties â€” no staff mediation required.",
+      "Mutual settlement agreed by both parties — no staff mediation required.",
     freelancerShareMinor: params.proposedFreelancerShareMinor,
   });
 

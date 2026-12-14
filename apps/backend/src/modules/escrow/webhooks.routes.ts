@@ -44,7 +44,7 @@ function buildWebhookHandler(
     if (!isValid) {
       logger.warn(
         { provider },
-        "Webhook signature verification failed â€” rejecting.",
+        "Webhook signature verification failed — rejecting.",
       );
       return res.status(401).json({ error: "INVALID_SIGNATURE" });
     }
@@ -103,7 +103,7 @@ async function handleTelebirrWebhook(
   });
 
   if (!isValid) {
-    logger.warn("Telebirr webhook signature verification failed â€” rejecting.");
+    logger.warn("Telebirr webhook signature verification failed — rejecting.");
     return res.status(401).json({ code: -1, msg: "INVALID_SIGNATURE" });
   }
 
@@ -149,7 +149,7 @@ async function handleTelebirrWebhook(
       !expected || expected.provider !== "TELEBIRR" || currency !== "ETB" ||
       !Number.isSafeInteger(callbackMinor) || callbackMinor !== expected.amountMinor
     ) {
-      logger.error({ merchOrderId, currency, totalAmount }, "Telebirr success callback does not match a local ETB order â€” rejecting.");
+      logger.error({ merchOrderId, currency, totalAmount }, "Telebirr success callback does not match a local ETB order — rejecting.");
       return res.status(400).json({ code: -1, msg: "PAYMENT_DETAILS_MISMATCH" });
     }
   }
