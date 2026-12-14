@@ -33,11 +33,46 @@ export const AUTOMATED_TEST_EMAIL_PATTERN = "%@example.com";
 /** Never deleted and never counted as a member. */
 export const PROTECTED_EMAILS: readonly string[] = ["admin@yekis.et"];
 
-/** Real-member domains that must never match the demo/test selector. */
-export const NEVER_TARGET_SUFFIXES: readonly string[] = [
+/**
+ * Domains whose accounts are NOT members.
+ *
+ * Two families live here and they are not the same thing:
+ *
+ *   * `@guest.invalid` - the signed-out support widget's synthetic identity.
+ *     It is not routable and it never signs in.
+ *   * `@erased.invalid` - the PDPP erasure tombstone. The person asked to be
+ *     forgotten; the row survives for the AML join keys only.
+ */
+export const NON_MEMBER_EMAIL_SUFFIXES: readonly string[] = [
   "@guest.invalid",
   "@erased.invalid",
+];
+
+/**
+ * Domains that hold REAL members whose address is a placeholder.
+ *
+ * A Telegram sign-up has no mailbox, so the platform stores
+ * `telegram+<id>@yekis.local`. The account behind it is a member: it bids,
+ * it holds escrow, it is paid out. The placeholder only means "not reachable
+ * by email", which the lifecycle channel rules decide, one channel at a time.
+ *
+ * Treating this domain as "not a member" would silently drop those people
+ * from the event log, the retention cohorts and the proof figures - the
+ * exact undercounting the engagement work is supposed to remove.
+ */
+export const PLACEHOLDER_MEMBER_EMAIL_SUFFIXES: readonly string[] = [
   "@yekis.local",
+];
+
+/**
+ * Real-member domains that must never match the demo/test selector.
+ *
+ * This is the CLEANUP rule: none of these addresses may ever be deleted by
+ * the demo sweeper, whatever else they are.
+ */
+export const NEVER_TARGET_SUFFIXES: readonly string[] = [
+  ...NON_MEMBER_EMAIL_SUFFIXES,
+  ...PLACEHOLDER_MEMBER_EMAIL_SUFFIXES,
 ];
 
 /**
@@ -52,7 +87,7 @@ export function isNonMemberEmail(email: string): boolean {
   if (PROTECTED_EMAILS.includes(normalised)) return true;
   if (SEEDED_DEMO_EMAILS.includes(normalised)) return true;
   if (normalised.endsWith("@example.com")) return true;
-  if (NEVER_TARGET_SUFFIXES.some((suffix) => normalised.endsWith(suffix))) {
+  if (NON_MEMBER_EMAIL_SUFFIXES.some((suffix) => normalised.endsWith(suffix))) {
     return true;
   }
   return false;

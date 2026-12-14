@@ -73,6 +73,90 @@ exists to prevent. The heartbeat never blocks a request.
 comparison (`lastActiveAt IS NULL OR lastActiveAt < occurredAt`), so a
 late-arriving event cannot make an active member look dormant.
 
+### Eligibility: one rule, two answers
+
+`isEligibleMember()` (the pure predicate) and `eligibleMemberWhere()` (the
+Prisma filter) must classify every account the same way. They are two answers
+to one question, and `tests/eligibility-parity.test.ts` runs both over every
+shape of account against a real Postgres.
+
+- Staff, guest contacts and suspended accounts are never members.
+- The seeded demo identities and the protected administrator are never
+  members — **case-insensitively**, in both answers.
+- `@example.com` (the RFC 2606 documentation domain) is never a member.
+- `@guest.invalid` (the support widget) and `@erased.invalid` (the erasure
+  tombstone) are never members.
+- **`@yekis.local` IS a member.** A Telegram sign-up has no mailbox, so the
+  platform stores `telegram+<id>@yekis.local`. The account behind it bids,
+  holds escrow and is paid out; excluding it silently dropped real people from
+  the event log, the retention cohorts and the proof figures. What it is not
+  is reachable **by email** — that is a channel question, answered by the
+  messaging rules (`EMAIL` is unavailable for a placeholder address), not a
+  question about whether the person counts.
+- A member with **no address at all** is a member. `User.email` is a NOT NULL
+  column today (the parity test asserts the constraint), and the predicate is
+  null-safe regardless, so the day the column becomes nullable the in-code
+  answer is already right.
+
+**What the lists actually contain** (printed, so nobody has to read the code
+to know what a rule does):
+
+| List | Contents | Question it answers |
+| --- | --- | --- |
+| `SEEDED_DEMO_EMAILS` | `compliance@`, `support@`, `seller@`, `client@`, `freelancer@`, `newbie@yekis.et` | "Is this one of the accounts `prisma/seed.ts` creates?" |
+| `PROTECTED_EMAILS` | `admin@yekis.et` | "Is this the administrator, who must never be deleted or counted?" |
+| `NEVER_TARGET_SUFFIXES` | `@guest.invalid`, `@erased.invalid`, `@yekis.local` | **Cleanup only** — "may the demo sweeper delete accounts in this domain?" It is not a membership rule. |
+
+**How a sign-up without a mailbox is stored.** `User.email` is `NOT NULL` and
+`User.phone` is `NOT NULL` (schema.prisma:210-211), and the two "missing"
+facts are therefore stored as sentinels rather than as NULL:
+
+- **Telegram-only**: `email = telegram+<telegramId>@yekis.local`
+  (`modules/auth/telegram.service.ts:104-106`). The phone is a reserved
+  `+2510…` placeholder when the person has no number
+  (`modules/auth/identity.ts:36-57`).
+- **Phone-only**: there is no phone-only *registration*. `registerUser` takes
+  an email (`modules/auth/auth.service.ts:225-262`); the login form accepts a
+  phone number as an identifier for an account that already has one
+  (`normalizeLoginIdentifier`). The email column is never null, so the
+  `NOT (email LIKE …)` null trap cannot fire today — and the predicate is
+  null-safe anyway, for the day the column changes.
+
+### Proposal (not implemented): a stored `memberKind` column
+
+Every rule above is a pattern match on an address. That is fragile by
+construction: a demo address that does not end in a known suffix counts as a
+member, a placeholder that does is treated as one, and the rules can only
+change by changing code that runs on every request path.
+
+**Proposal.** Add `User.memberKind` (an enum: `MEMBER`, `STAFF`, `DEMO`,
+`GUEST_CONTACT`, `ERASED`, `TEST`) and decide it **once**, at the moment the
+account is created or changes state:
+
+- a sign-up through any real flow writes `MEMBER`;
+- the seeded demo world and the RFC 2606 test accounts write `DEMO` / `TEST`;
+- the support widget writes `GUEST_CONTACT`;
+- erasure writes `ERASED` and keeps the row for the AML join keys;
+- staff promotion/demotion writes `STAFF` / `MEMBER`.
+
+**Backfill.** `UPDATE "User" SET "memberKind" = ...` derived from the current
+rules, with the address patterns evaluated in the same order the predicate
+uses today — the backfill is the *current* rules, so it changes no figure. It
+runs as a separate, additive migration with the rule table in the migration
+comment, never as an edit to an applied migration.
+
+**Rollout.** Write the column, backfill it, keep reading the address rules,
+and compare the two answers in the parity test until they agree for every
+account. Only then switch the predicate and the filter to the column, in one
+change, and drop the address rules from the read path (the cleanup rule keeps
+its own list, which is a different question).
+
+**Why it is not done in this step.** The column changes the schema, the
+backfill has to run on every environment, and the switch has to be proven
+against live data. It is worth doing before the platform has real members:
+after that, the backfill has to run over accounts that were counted the
+other way.
+
 ## Phase B — behaviour-triggered lifecycle messaging (implemented, switch off)
 
 - **What may be sent, and why it is not marketing.** Only three things, and
