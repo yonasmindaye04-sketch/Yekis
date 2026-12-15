@@ -1900,8 +1900,16 @@ model UserLifecycle {
   lastActiveAt      DateTime?
   /// Lifecycle messages sent for the current lapse. Reset on return.
   lapseMessageCount Int            @default(0)
+  /// Which lapse this journey is in. Incremented when a member who had
+  /// lapsed or sunset returns, so a SECOND lapse can be win-back messaged:
+  /// the dedupe keys carry the episode instead of being lifetime-unique.
+  lapseEpisode      Int            @default(0)
   /// When the last lifecycle message went out. Drives the 24-hour cap.
   lastMessageAt     DateTime?
+  /// When a dispatch tick last evaluated this row, sent or not. The rotating
+  /// cursor: without it, a permanently rejected row pins the head of the
+  /// queue and starves every candidate behind it.
+  lastEvaluatedAt   DateTime?
   /// Set when the lapse sequence is finished; no further lifecycle mail.
   sunsetAt          DateTime?
   createdAt         DateTime       @default(now())
@@ -1910,6 +1918,7 @@ model UserLifecycle {
   @@unique([userId, role])
   @@index([stage, lastActiveAt])
   @@index([lastMessageAt])
+  @@index([stage, sunsetAt, stageChangedAt])
 }
 
 /// Where a lifecycle message can be delivered.
@@ -2004,6 +2013,9 @@ model MessageSend {
   /// Provider reference or the reason the attempt failed.
   providerMessageId String?  @db.VarChar(200)
   failureReason     String?  @db.VarChar(300)
+  /// Delivery attempts completed on this row. A FAILED row is retried only
+  /// while this is below the bounded retry limit, never on every tick.
+  attemptCount    Int      @default(0)
   sentAt            DateTime?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
