@@ -296,7 +296,8 @@ other way.
   `EngagementEvent` log and the same marketplace records the rest of the
   platform writes, so every figure traces back to a row.
 - **Staff only.** The route is `GET /api/v1/admin/engagement/metrics`, gated on
-  `reports.view`, and is read by one Operations Console page
+  the dedicated **`engagement.view`** permission (no longer the financial
+  `reports.view`), and is read by one Operations Console page
   (`Member Retention`). **No public marketing surface exposes these figures**,
   and no member-facing surface reads them.
 - **Real accounts only.** The same eligibility filter as the event log and the
@@ -304,25 +305,53 @@ other way.
   addresses, guest contacts and suspended accounts. A contract counts only
   when **both** parties are real members, and a proposal counts only when the
   job's client is a real member.
+- **Facts from the database, not from cached counters.** A posted job is a row
+  in `Job`, a published gig is a `Gig` with status `ACTIVE` (a DRAFT, PAUSED,
+  REJECTED or ARCHIVED gig is not an offer), and a completed job is a
+  completed contract. `User.totalJobsPosted`, `User.totalJobsCompleted` and an
+  unfiltered relation count are never read.
+- **Signed means both sides accepted.** `TRANSACTED` requires
+  `clientAcceptedAt` **and** `freelancerAcceptedAt`, and excludes
+  `CANCELLED`/`TERMINATED`. A contract row on its own is only an offer.
+- **Completed means fully paid out.** `COMPLETED` requires
+  `Contract.status = COMPLETED` **and every milestone `RELEASED`**. A
+  `PARTIAL_REFUND` or `REFUNDED` milestone means the client was refunded, so
+  the contract is not completed; one released milestone is not completion.
+  The step is labelled "Contract completed".
 - **Aggregate only.** No member id, name, email or transaction reference
   appears in the response.
-- **Threshold per figure.** A journey population below
-  `RETENTION_METRICS_MIN_BASE` publishes **nothing** — not a partial ladder,
-  not a zero. A registration month below `RETENTION_METRICS_MIN_COHORT` is
-  withheld entirely and the console says how many months were withheld. The
-  surface explains the gap in words instead of showing a figure it cannot
-  support.
+- **Threshold per figure, and "<5" for a small step.** A journey population
+  below `RETENTION_METRICS_MIN_BASE` publishes **nothing** - not a partial
+  ladder, not a zero. A registration month below
+  `RETENTION_METRICS_MIN_COHORT` is withheld entirely and the console says how
+  many months were withheld. Inside a published ladder, a step with one to
+  four members is shown as **`<5`**, with `members` and `rate` returned as
+  `null` so the exact small count cannot leak either. An exact zero stays
+  zero.
 - **A nested ladder.** Each step of the funnel requires every earlier step, so
   the counts can never run backwards: `Registered → Contact verified →
-  Identity verified → First marketplace action → Contract signed → Milestone
+  Identity verified → First marketplace action → Contract signed → Contract
   completed`. The ladder deliberately excludes "profile started", because a
   member may transact without completing a profile.
+- **Activity aggregated in SQL.** Cohort activity is grouped per member and
+  UTC month in one query that joins a cohort CTE instead of shipping every
+  event to the app, and it runs under a `statement_timeout`.
 - **Honest coverage.** A month that has not finished, a month the event log
-  did not cover, and a month whose records have passed the retention window
-  are all reported as **not measurable** — never as zero. "Not measurable" and
-  "nobody came back" are different facts.
-- **Dated.** Every response carries the moment it was computed, and the first
-  tracked activity on record.
+  did not cover, and a month whose records have passed **or straddle** the
+  retention window are all reported as **not measurable** - never as zero.
+  Tracking that began exactly at a month's first instant covered the whole
+  month (`>` not `>=`). Coverage is measured from the fixed tracking-start
+  constant `ENGAGEMENT_TRACKING_START`, so purging old events cannot move the
+  start forward. "Not measurable" and "nobody came back" are different facts.
+- **A UTC, batched event sweep.** The retention cutoff is computed by the
+  shared `lib/engagement/calendar.ts` helper, which clamps the day to the end
+  of the target month (2026-03-31 minus 13 months is 2025-02-28, not the
+  2025-03-03 that `setMonth()` overflow produced). Expired events are deleted
+  in batches of 5,000 instead of one unbounded `deleteMany`.
+- **Dated and briefly cached.** Every response carries `asOf` and
+  `computedAt`, and the answer is cached for five minutes so a console
+  refresh is not a full member scan. A cache failure recomputes; it never
+  fabricates.
 
 ## Approved rules for later phases
 

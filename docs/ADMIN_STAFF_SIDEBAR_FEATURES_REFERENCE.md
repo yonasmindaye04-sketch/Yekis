@@ -126,7 +126,7 @@ All 24 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 - **Permission Gate**: `reports.view`
   - **Admin & Finance Admin**: Full view.
   - **Operations Admin / Dispute Mediator / Compliance Admin / Compliance Officer / Support**: Hidden.
-- **Backend**: `GET /api/v1/admin/engagement/metrics` (`requirePermission("reports.view")`), served by the one shared service `apps/backend/src/lib/engagement/retentionMetrics.ts`. **Staff-only**: no public marketing page, landing page or member-facing surface displays these figures, and the Operations Console is their only reader.
+- **Backend**: `GET /api/v1/admin/engagement/metrics` (`requirePermission("engagement.view")`), served by the one shared service `apps/backend/src/lib/engagement/retentionMetrics.ts`. **Staff-only**: no public marketing page, landing page or member-facing surface displays these figures, and the Operations Console is their only reader.
 - **What It Shows**:
   - **Staff-only banner**: States plainly that the figures are internal and that no public page displays them.
   - **Journey funnels (Client / Freelancer)**: A nested ladder — `Registered → Contact verified → Identity verified → First marketplace action → Contract signed → Milestone completed` — with the member count and the share of registered members at each step. Each step requires every earlier step, so the counts can never run backwards.

@@ -616,7 +616,7 @@ The catalogue is deliberately short: `escrow_held` (money currently held in escr
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/admin/engagement/metrics` | Staff (`reports.view`) | The staff-only funnel and cohort-retention metrics. Returns `{ asOf, thresholds, coverage, journeys, cohorts, suppressedCohorts, notes }` |
+| `GET` | `/api/v1/admin/engagement/metrics` | Staff (`engagement.view`) | The staff-only funnel and cohort-retention metrics. Returns `{ asOf, computedAt, thresholds, coverage, journeys, cohorts, suppressedCohorts, notes }`. Each funnel step carries `displayMembers`, which is `"<5"` for a one-to-four-person step (with `members` and `rate` then `null`) |
 
 **This surface is staff-only.** There is no public marketing page, landing page or member-facing surface that reads these figures, and the Operations Console is their only reader. The response is aggregate-only: no member id, name, email or transaction reference.
 

@@ -221,7 +221,7 @@ may be shown at all. Defaults:
 | `RETENTION_METRICS_RETENTION_MONTHS` | `3` | How many months after registration the cohort table reports (month 0 to month N) |
 
 These figures are **internal**. They are served only by
-`GET /api/v1/admin/engagement/metrics` (staff, `reports.view`) and read only by
+`GET /api/v1/admin/engagement/metrics` (staff, `engagement.view`) and read only by
 the Operations Console's **Member Retention** page. No public page, landing
 page or member-facing surface displays them, and there is no switch that
 publishes them outside the console.
