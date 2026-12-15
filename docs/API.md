@@ -543,8 +543,7 @@ See `GIG_MODEL_PLAN.md` for the full design. Amounts are integer minor units (ET
 | `POST` | `/api/v1/gigs/orders/:orderId/submit` | Freelancer | Submit delivery (schedules auto-release) |
 | `POST` | `/api/v1/gigs/orders/:orderId/revision` | Client | Request a revision |
 | `POST` | `/api/v1/gigs/orders/:orderId/accept` | Client | Accept and release funds |
-| `POST` | `/api/v1/gigs/orders/:orderId/review` | Client | Submit category-rated gig review |
-| `GET` | `/api/v1/gigs/orders/:orderId` | Party | Get order status/history |
+| `POST` | `/api/v1/gigs/orders/:orderId/review` | Client | Submit category-rated gig review; recomputes `Gig.ratingAverage` / `ratingCount` |
 
 Gig orders reuse the existing `EscrowState` machine, `calculateFees`, `PlatformFeeCredit`, and a dedicated BullMQ auto-release worker (`gig-auto-release`).
 
@@ -643,6 +642,8 @@ The rules are enforced on the server:
 | `POST` | `/api/v1/chat/conversations/:conversationId/assistant/extract-deal` | Participant / Staff | YekisBot draft milestone terms (title, budget ETB, days, confidence). Same fallback rule |
 | `GET` | `/api/v1/chat/admin/conversations` | Staff | List `type: "SUPPORT"` queue (excludes private `DIRECT` member chats; scoped by `assignedStaffId` for non-admins). Each row carries a server-computed `sla` object |
 | `POST` | `/api/v1/chat/admin/conversations/:id/claim` | Staff | Claim an unassigned `SUPPORT` conversation (`403 FORBIDDEN` on `DIRECT` chats) |
+| `GET` | `/api/v1/chat/admin/users/:userId/thread` | Staff | The member's newest `SUPPORT` thread plus its visible messages (`conversation` is `null` when they have never written in). Case workspaces use it to read the existing exchange before asking the member to confirm a detail |
+| `POST` | `/api/v1/chat/admin/conversations/message-user` | Staff | Start or continue a `SUPPORT` conversation with one staff message (`{ userId, subject, body, flagId? }`). Reuses the newest thread so the exchange stays in one place (an existing assignee is kept; the officer is added as a participant and only an unassigned ticket is handed to them); a new thread is created when the member has none. The body goes through `sendMessage`, so participants, read cursors, the socket frame, the notification job and the first-response SLA are all stamped as usual. `reused` reports which happened |
 | `POST` | `/api/v1/chat/support` | Authenticated | Open a support ticket and notify the support desk immediately |
 
 ### Guest support access
@@ -963,6 +964,7 @@ Staff module routers enforce matching granular `requirePermission(...)` guards s
 - **Access:** `requireStaffRole("COMPLIANCE_OFFICER", "ADMIN", "SUPPORT", "SUPER_ADMIN", "OPERATIONS_ADMIN", "COMPLIANCE_ADMIN")`.
 - **Visibility & Isolation:** Returns `Conversation.type === "SUPPORT"` tickets only (`DIRECT` 1-on-1 member conversations are excluded from `/admin/conversations`, `openSupportTickets`, `sla/summary`, `getUserSummary`, `broadcastToStaff`, staff message/WebSocket access returns `403`, and staff claim/assign/status mutations refuse `DIRECT` threads). Full staff (`ADMIN`, `SUPER_ADMIN`, `OPERATIONS_ADMIN`, `SUPPORT`) can view all open support tickets or filter by `staffId`.
 - **Guest Inquiries (`POST /api/v1/chat/guest`):** Public entry point. Creates a guest account, assigns the ticket across active staff roles, adds assigned staff to participants, and triggers real-time fan-out notifications to staff via `notifyStaffOfEvent("SUPPORT_REQUEST_CREATED", ...)`.
+- **Staff-initiated member messages (`GET /api/v1/chat/admin/users/:userId/thread`, `POST /api/v1/chat/admin/conversations/message-user`):** support tickets normally begin with the member, but a compliance, dispute or KYC decision sometimes depends on the member confirming a detail first. The thread read returns the newest `SUPPORT` conversation and its visible messages even when it is closed; the send either continues that thread (reopening it and keeping an existing assignee, or assigning it when nobody owns it) or creates one with the member as creator. Both routes require the same `requireStaffRole(...)` set as the rest of `/chat/admin`, refuse a guest-contact identity, and record `STAFF_SUPPORT_MESSAGE_SENT` / `STAFF_SUPPORT_CONVERSATION_STARTED` with the member and originating `flagId` in the audit metadata. They cannot reach a `DIRECT` thread: the lookup is scoped to `type: "SUPPORT"`.
 
 
 

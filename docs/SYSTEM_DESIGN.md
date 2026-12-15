@@ -1736,6 +1736,35 @@ have accounts; those lookups are gone and the UI asks for a User ID. User cards 
 a conversation carry `id`, `role`, `displayName`, `firstName`, `lastName` and `avatarUrl`,
 but no `email`; staff message lists add the sender's email only for support work.
 
+#### Staff-initiated conversations from a case workspace
+
+A support ticket normally begins with the member. A risk flag does not: the compliance
+officer has to ask the member which payout account or phone number they used before deciding
+whether to file an STR, dismiss the flag or lift the hold. Making the officer leave the case
+for the Support Desk loses the flag, and asking them to open a ticket themselves would split
+one exchange across two threads.
+
+`POST /api/v1/chat/admin/conversations/message-user` therefore takes `{ userId, subject,
+body, flagId? }` and does three things in order: finds the member's newest `SUPPORT`
+conversation, reopens it (keeping whoever already owns it, adding the officer as a participant,
+and assigning it to them only when nobody owns it; otherwise creating one with the member as
+`creatorId` and both parties as participants), then sends the body through `sendMessage`.
+That last detail is the design: `sendMessage` already owns participant repair, unread
+cursors, the synchronous `chat:message` broadcast, the `new-message` notification job and the
+first-response SLA stamp. A second write path would drift from all five. The companion
+`GET /api/v1/chat/admin/users/:userId/thread` returns that thread and its messages even when
+it is closed, so the officer reads what has already been said before adding to it — `listMessages`
+still hides `STAFF_INTERNAL` notes from the member and shows them to staff.
+
+Both routes mirror the rest of `/chat/admin` with `requireStaffRole("COMPLIANCE_OFFICER",
+"ADMIN", "SUPPORT", "SUPER_ADMIN", "OPERATIONS_ADMIN", "COMPLIANCE_ADMIN")`, refuse an
+`isGuestContact` identity (`400`/`404` rather than silently creating a ticket for a widget
+visitor), are scoped to `type: "SUPPORT"` so they cannot reach a private `DIRECT` thread, and
+write `STAFF_SUPPORT_MESSAGE_SENT` or `STAFF_SUPPORT_CONVERSATION_STARTED` to the audit log
+with the member id, address and originating `flagId`. The Operations Console renders the
+panel inside the expanded risk flag (`CaseMessagePanel`), with the evidence and the
+conversation side by side.
+
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
 |---|---|---|---|
@@ -1746,6 +1775,8 @@ but no `email`; staff message lists add the sender's email only for support work
 | `POST` | `/api/v1/chat/upload` | Authenticated | Upload a chat attachment; returns the canonical attachment URL and key |
 | `GET` | `/api/v1/chat/attachments/:key(*)` | Authenticated participant / staff | Stream an attachment after re-checking the canonical key shape and the message's conversation membership |
 | `POST` | `/api/v1/chat/direct` | Authenticated | Start or fetch a 1-on-1 direct thread by `recipientId` (user id only) |
+| `GET` | `/api/v1/chat/admin/users/:userId/thread` | Staff (`requireStaffRole`) | Newest `SUPPORT` thread and its visible messages for a case workspace (`conversation: null` if the member has never written) |
+| `POST` | `/api/v1/chat/admin/conversations/message-user` | Staff (`requireStaffRole`) | Start or reopen a member's `SUPPORT` thread and send the staff message through `sendMessage` in one call |
 | `GET` | `/api/v1/chat/admin/conversations` | Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | List all support conversations with load-balancing views |
 | `PATCH` | `/api/v1/chat/admin/conversations/:id/status` | Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | Close or reopen support ticket |
 | `POST` | `/api/v1/chat/guest/conversations` | Public (Guest Session) | Allow unauthenticated users to open support tickets |
@@ -3425,6 +3456,7 @@ There are two distinct fallback mechanisms:
 - **Staff module permission & query alignment**: Backend guards on `tms`, `topups`, `finance`, `featured`, `bot`, and `staff/reports` were aligned onto `requirePermission(...)`, `profiles.moderate` was added to `COMPLIANCE_SET`, `listReconciliation` filters `recStatus` prior to pagination slicing, `listPayouts` & `getContractDetail` return real KYC tier/status fields, and `monitoring/health` reports `cbeConfigured` & `mpesaConfigured` checks alongside Telebirr.
 - **Phase B Ops Integrity, GL Truth & Queue Alert Routing (`OPS-03`, `OPS-05`, `OPS-09`, `OPS-10`, `OPS-11`, `OPS-13b`, `OPS-14`, `OPS-16`)**: `getDashboardSummary()` and `getReportsSummary()` compute platform fees (`4000-REVENUE-PLATFORM-FEES`), disbursement fees (`4010-REVENUE-DISBURSEMENT-FEES`), and withholding (`2050-LIABILITY-WITHHOLDING-ERA`) live from `LedgerEntry` with zero percentage fallbacks, share `getReconciliationSummary()` with `Overview`, `Reports`, `Reconciliation`, and `actionCenter.tsx`, and gate `ledgerIntegrity` strictly on `ledger.view || monitoring.view` (rendering `"Restricted"` for unauthorized roles while keeping `topups.review` Compliance-only and `FINANCE_ADMIN` without `monitoring.view`). `WithholdingReports` reads `res.items`, binds `withholdingEnabled` from `GET /api/v1/finance/withholding`, and references `Account 2050`; `Contracts` displays live `${feePctLabel} combined fee · Withholding deferred (0%)`; legacy `CHAPA` records roll into `legacy` / `"CHAPA (legacy)"` while `demoActivity.ts` uses active rails only; `Users.tsx` + `withUserDetail` preserve live KYC/suspension state without stale `[rows]` closures; `Payouts.tsx` disables settlement actions on `CONFIRMED | FAILED | REVERSED`; `/telegram/health` & `/telegram/info` share `probeBotDiagnostics()` returning HTTP `200` 5-state diagnostics (`not_configured | invalid_token | unreachable | degraded | ok`, never `500`); and `notifyStaffOfEvent()` (`staffAlerts.ts`) routes queue notifications strictly by `STAFF_ALERT_PERMISSIONS`.
 - **Native accessible dialogs (`OpsActionModal`, `CommandPalette`)**: Replaced all 9 `window.prompt()` / `window.confirm()` calls (`Risk`, `Receipts`, `DisputeQueue`, `Staff`, `BotOperations`) and `CommandPalette` with native `<dialog>` elements (`showModal()`, `closedby="any"` + pointer-bounds light-dismiss fallback, `overscroll-behavior: contain`), `scrollbar-gutter: stable`, interactive `<button type="button">` queue rows, and labeled inputs.
+- **Risk & Fraud asks the member before deciding (`CaseMessagePanel.tsx`, `Risk.tsx`, `ui.tsx`, `ops-console.css`)**: the expanded flag now places the rule evidence beside the member's existing support thread, and the officer writes from a rule-aware draft (`WALLET_MISMATCH` asks which phone and payout account were used; every other rule names itself). The first message calls `POST /chat/admin/conversations/message-user`; later ones reuse the thread id. The panel marks the thread and composer as a labelled `role="log"`/`aria-live` region, submits on Enter only when the IME is not composing, and offers **Open in Support Desk** when a follow-up needs the full inbox. The four KPI cards carry tone (`info`, `warn`, `danger`, `violet`) and a bare icon: only the label, value and icon are coloured, the surface and geometry stay identical in both themes (`.kv-tone-*`), and the label/value gained `kv-hint` lines and an explicit `role="button"` keyboard path.
 - **Rule-compliant styling & Workspace parity**: Status indicators across all 23 console pages and `EvidenceViewer.tsx` render bold colored text via `<Pill>` (no translucent pill backgrounds), dark-mode rules remain color-only (with `.ev-bubble.internal` dark-safe variables), and `Overview.tsx` shares the `.sh-subnav-bar`, `.sh-kpi-card`, `.sh-card`, and smooth SVG Bezier chart visual language of `MarketplaceShadcnDashboard.tsx`.
 - **Member display-name synchronization (`userDisplayName.ts`, `memberDisplayName.ts`)**: `updateProfile()` (`PATCH /api/v1/users/me/profile`) updates `User.displayName` alongside `firstName` / `lastName`; `resolveUserDisplayName()` & `resolveMemberDisplayName()` prioritize filled `firstName` + `lastName` over blank strings or `"Telegram Member"` placeholders across `/api/v1/auth/me`, `/api/v1/users/:userId/profile`, `/api/v1/admin/users*` (also searching `firstName`, `lastName`, and `kyc.fullName`), `/api/v1/admin/contracts*`, `/api/v1/admin/staff`, `/api/v1/admin/gigs`, `FullPlatformApp.tsx`, and `Users.tsx` (`u.name.trim() || u.email`), with migration `20261202170000_backfill_user_display_names` backfilling existing accounts.
 - **Full 24-page Ops Console UI, structure & wiring alignment**: Fixed all UI, accessibility, permission-gating, and backend-wiring gaps across every Operations Console page and shared component: `client.ts` (`isStaffApiPath()` covers `/api/v1/telegram/`, `/wallet/topups/:id/*`, `/disputes/:id/*` for interactive step-up auth), `opsList.ts` single-fetch debounced search, `opsApi.ts` / `financeAdmin.service.ts` / `operational.service.ts` / `featured.service.ts` / `topup.service.ts` query & enum alignment (`?q=` on reconciliation and audit logs, `status=ALL` on top-ups, `SkillCategory` + UCID/`404 USER_NOT_FOUND` on `/featured/staff/pin`, GL `4000`/`4010` ordering in `Ledger.tsx`, `rawWebhookPayload` + `deliverableUrl` + `staffRole` preservation), `EvidenceViewer` real signed URL fetches without synthetic `DEL-SHA256`/`PDF-SHA256`/`92.5%` strings, `OpsActionModal`/`ConfirmActionModal` `useId()` field IDs and confirmation dialogs across `DisputeQueue` (adding Stage 4 `awardDispute`), `Payouts`, `Escrow`, and `WithholdingReports`, plus rule-compliant iconless alert banners, dark-mode contrast tokens, and `focusId` deep-linking.

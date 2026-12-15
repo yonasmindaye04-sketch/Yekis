@@ -17,6 +17,8 @@ import {
   createConversation,
   createGuestConversation,
   createDirectConversation,
+  getStaffUserSupportThread,
+  messageUserAsStaff,
   listConversations,
   listMessages,
   sendMessage,
@@ -74,6 +76,12 @@ const SupportRequestInput = z.object({ subject: z.string().min(3).max(160) });
 const DirectConversationInput = z.object({
   recipientId: z.string().min(1),
   subject: z.string().min(2).max(160),
+});
+const StaffMessageUserInput = z.object({
+  userId: z.string().min(1),
+  subject: z.string().min(2).max(160),
+  body: z.string().min(1).max(5000),
+  flagId: z.string().min(1).optional(),
 });
 const MessageInput = z.object({
   body: z.string().min(1).max(5000),
@@ -467,6 +475,67 @@ chatRouter.get(
       );
     } catch (err) {
       logger.error({ err }, "Failed to list staff chat queue");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
+chatRouter.get(
+  "/admin/users/:userId/thread",
+  requireAuth,
+  requireStaffRole(
+    "COMPLIANCE_OFFICER",
+    "ADMIN",
+    "SUPPORT",
+    "SUPER_ADMIN",
+    "OPERATIONS_ADMIN",
+    "COMPLIANCE_ADMIN",
+  ),
+  async (req: AuthedRequest, res) => {
+    try {
+      return res.json(
+        await getStaffUserSupportThread({
+          userId: req.params.userId as string,
+        }),
+      );
+    } catch (err) {
+      if (handleError(err, res)) return;
+      logger.error({ err }, "Failed to load member support thread");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
+chatRouter.post(
+  "/admin/conversations/message-user",
+  requireAuth,
+  requireStaffRole(
+    "COMPLIANCE_OFFICER",
+    "ADMIN",
+    "SUPPORT",
+    "SUPER_ADMIN",
+    "OPERATIONS_ADMIN",
+    "COMPLIANCE_ADMIN",
+  ),
+  async (req: AuthedRequest, res) => {
+    const parsed = StaffMessageUserInput.safeParse(req.body);
+    if (!parsed.success)
+      return res
+        .status(400)
+        .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+    try {
+      return res.status(201).json(
+        await messageUserAsStaff({
+          staffId: req.user!.id,
+          userId: parsed.data.userId,
+          subject: parsed.data.subject,
+          body: parsed.data.body,
+          flagId: parsed.data.flagId,
+        }),
+      );
+    } catch (err) {
+      if (handleError(err, res)) return;
+      logger.error({ err }, "Failed to message member from case workspace");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
     }
   },

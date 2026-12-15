@@ -1540,6 +1540,21 @@ export const opsApi = {
   setConversationStatus: (id: string, status: "OPEN" | "CLOSED") =>
     api.setConversationStatus(id, status),
   claimConversation: (id: string) => api.claimConversation(id),
+
+  /* ── case workspaces: talk to the member before deciding a flag ── */
+  userSupportThread: async (userId: string) => {
+    const thread = await api.getStaffUserSupportThread(userId);
+    // Staff thread payloads always include the sender's email; the shared
+    // ChatMessage type marks it optional because member-to-member threads
+    // deliberately omit it. The case panel renders staff/support messages.
+    return { ...thread, messages: thread.messages as unknown as RawChatMessage[] };
+  },
+  messageMember: (input: {
+    userId: string;
+    subject: string;
+    body: string;
+    flagId?: string;
+  }) => api.messageMemberAsStaff(input),
   refreshFeaturedCarousel: () => api.refreshFeaturedCarousel(),
   pinFeaturedUser: (userId: string, category: string, notes?: string) => api.pinFeaturedUser(userId, category, notes),
   botHealth: () => api.getBotHealth(),
