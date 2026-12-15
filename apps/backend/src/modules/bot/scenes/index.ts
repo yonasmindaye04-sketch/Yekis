@@ -25,6 +25,20 @@ import { submitProposal, DuplicateProposalError, SelfBidError } from "../../jobs
 import { ForbiddenRoleError, InvalidJobStateError } from "../../jobs/jobs.service.js";
 import { raiseDispute, InvalidEscrowStateForDisputeError } from "../../disputes/dispute.service.js";
 import { submitTopUp, TopUpDuplicateReferenceError } from "../../topups/topup.service.js";
+import {
+  withdrawFromWallet,
+  ActiveContractWithdrawalBlockedError,
+  InsufficientBalanceError,
+  WithdrawalComplianceHoldError,
+} from "../../escrow/escrow.service.js";
+import {
+  requestWithdrawalOtp,
+  WithdrawalOtpInvalidError,
+  WithdrawalOtpRequiredError,
+  WithdrawalPhoneMissingError,
+} from "../../escrow/withdrawalOtp.service.js";
+import { WithdrawalHeldForReviewError } from "../../tms/tms.service.js";
+import { PhoneCodeRateLimitedError } from "../../auth/phone-verification.service.js";
 
 type TelegramClient = Api;
 
@@ -272,7 +286,29 @@ export async function proposeScene(conversation: MyConversation, ctx: MyContext)
 }
 
 export async function withdrawScene(conversation: MyConversation, ctx: MyContext) {
-  if (ctx.session.kycTier !== "TIER_2" && ctx.session.kycTier !== "TIER_3") {
+  // The tier check used to read `ctx.session.kycTier`, which nothing ever sets:
+  // every member was asked to complete Tier 2 and no withdrawal was possible,
+  // so the fake success below was unreachable. The real tier lives on the KYC
+  // record, and the gate mirrors `requireKycVerified` on
+  // `POST /escrow/wallet/withdraw`.
+  if (!ctx.session.userId) {
+    await ctx.reply(ctx.t("errors_generic"));
+    clearScene(ctx);
+    return;
+  }
+
+  const kyc = await prisma.kycRecord.findUnique({
+    where: { userId: ctx.session.userId },
+    select: { tier: true, status: true },
+  });
+
+  // Mirrors `requireKycVerified` in middleware/hardBlock.ts: no record or a
+  // record that is not VERIFIED is refused outright, and only then is the tier
+  // compared. `tier` is a non-nullable KycTier, so there is no null case.
+  const requiredTier = env.TIN_FEATURE_ENABLED ? "TIER_2" : "TIER_1";
+  const tierOrder = { TIER_1: 1, TIER_2: 2, TIER_3: 3 } as const;
+
+  if (!kyc || kyc.status !== "VERIFIED" || tierOrder[kyc.tier] < tierOrder[requiredTier]) {
     await ctx.reply(ctx.t("errors_tier2_required"));
     clearScene(ctx);
     return;
@@ -280,7 +316,7 @@ export async function withdrawScene(conversation: MyConversation, ctx: MyContext
 
   await ctx.reply(ctx.t("wallet_withdraw_amount"));
   const amountMsg = await conversation.waitFor("message:text");
-  const amount = parseFloat(amountMsg.message.text);
+  const amount = parseFloat(amountMsg.message.text.replace(/,/g, ""));
 
   if (isNaN(amount) || amount < 100) {
     await ctx.reply(ctx.t("wallet_invalid_amount"));
@@ -288,42 +324,57 @@ export async function withdrawScene(conversation: MyConversation, ctx: MyContext
     return;
   }
 
-  advanceScene(ctx, { amount });
+  const amountMinor = Math.round(amount * 100);
+  advanceScene(ctx, { amountMinor });
 
   await ctx.reply(ctx.t("wallet_withdraw_destination"), {
     reply_markup: {
       inline_keyboard: [
         [
-          { text: "Telebirr", callback_data: "withdraw:dest:telebirr" },
-          { text: "CBE Birr", callback_data: "withdraw:dest:cbe" },
+          { text: "Telebirr", callback_data: "withdraw:dest:TELEBIRR" },
+          { text: "CBE Birr", callback_data: "withdraw:dest:CBE_BIRR" },
         ],
-        [{ text: ctx.t("confirm_no"), callback_data: "menu:wallet" }],
+        [{ text: ctx.t("confirm_no"), callback_data: "withdraw:dest:cancel" }],
       ],
     },
   });
 
   const destMsg = await conversation.waitFor("callback_query:data");
-  const destination = destMsg.callbackQuery.data.split(":")[2] || "";
+  const chosen = destMsg.callbackQuery.data.split(":")[2] || "";
 
-  if (destination === "menu") {
+  if (chosen === "cancel") {
     await ctx.reply(ctx.t("propose_cancelled"));
     clearScene(ctx);
     return;
   }
 
-  advanceScene(ctx, { destination });
+  const provider = chosen === "CBE_BIRR" ? "CBE_BIRR" : "TELEBIRR";
+  advanceScene(ctx, { provider });
+
+  // The payout destination is the verified number on the account, and the SMS
+  // code goes to that same number. Asking for the number here would let a
+  // member type someone else's, which the wallet-mismatch check would then
+  // flag as a compliance event — so the scene quotes the number on file and
+  // only asks for the code.
+  const account = await prisma.user.findUnique({
+    where: { id: ctx.session.userId },
+    select: { phone: true, phoneVerifiedAt: true },
+  });
+
+  if (!account?.phone || !account.phoneVerifiedAt) {
+    await ctx.reply(ctx.t("wallet_withdraw_phone_required"));
+    clearScene(ctx);
+    return;
+  }
 
   await ctx.reply(
-    ctx.t("wallet_withdraw_confirm", { amount: amount || 0, destination }),
+    ctx.t("wallet_withdraw_confirm", { amount: amountMinor / 100, provider }),
     {
       reply_markup: {
         inline_keyboard: [
           [
-            {
-              text: ctx.t("confirm_yes"),
-              callback_data: "withdraw:confirm:yes",
-            },
-            { text: ctx.t("confirm_no"), callback_data: "menu:wallet" },
+            { text: ctx.t("confirm_yes"), callback_data: "withdraw:confirm:yes" },
+            { text: ctx.t("confirm_no"), callback_data: "withdraw:dest:cancel" },
           ],
         ],
       },
@@ -331,22 +382,84 @@ export async function withdrawScene(conversation: MyConversation, ctx: MyContext
   );
 
   const confirmMsg = await conversation.waitFor("callback_query:data");
-  const confirmed = confirmMsg.callbackQuery.data === "withdraw:confirm:yes";
-
-  if (!confirmed) {
+  if (confirmMsg.callbackQuery.data !== "withdraw:confirm:yes") {
     await ctx.reply(ctx.t("propose_cancelled"));
     clearScene(ctx);
     return;
   }
 
   try {
+    // Two-factor approval, the same order the SPA uses: the code is requested
+    // AFTER the amount and destination are settled, so it approves this payout
+    // and not a hypothetical one.
+    const challenge = await requestWithdrawalOtp(ctx.session.userId);
+
+    await ctx.reply(
+      ctx.t("wallet_withdraw_otp_prompt", { phone: maskPhone(account.phone) }),
+    );
+
+    // The local development client cannot read an SMS; `devCode` is only ever
+    // returned when config/env.ts says disclosure is allowed, never on a
+    // reachable host.
+    if (challenge.devCode) {
+      await ctx.reply(ctx.t("wallet_withdraw_otp_dev", { code: challenge.devCode }));
+    }
+
+    const otpMsg = await conversation.waitFor("message:text");
+    const otpCode = otpMsg.message.text.trim();
+
+    if (!/^\d{6}$/.test(otpCode)) {
+      await ctx.reply(ctx.t("wallet_withdraw_otp_invalid"));
+      clearScene(ctx);
+      return;
+    }
+
+    // The service re-checks the phone, the in-flight contract, the open
+    // dispute, the compliance hold, the balance, the identity match and the
+    // code, in that order, and does the debit, the audit row and the payout
+    // record in one transaction. This scene adds no rule of its own.
+    await withdrawFromWallet({
+      userId: ctx.session.userId,
+      amountMinor,
+      provider: provider === "CBE_BIRR" ? "CBE_BIRR" : "TELEBIRR",
+      payoutAccountIdentifier: account.phone,
+      otpCode,
+    });
+
     await ctx.reply(ctx.t("wallet_withdraw_success"));
-    clearScene(ctx);
   } catch (error) {
-    logger.error({ error }, "Withdrawal failed");
-    await ctx.reply(ctx.t("errors_generic"));
-    clearScene(ctx);
+    // Each refusal is something the member can act on, so each gets its own
+    // message instead of "something went wrong".
+    if (error instanceof WithdrawalOtpInvalidError) {
+      await ctx.reply(ctx.t("wallet_withdraw_otp_invalid"));
+    } else if (error instanceof WithdrawalOtpRequiredError) {
+      await ctx.reply(ctx.t("wallet_withdraw_otp_required"));
+    } else if (error instanceof WithdrawalPhoneMissingError) {
+      await ctx.reply(ctx.t("wallet_withdraw_phone_required"));
+    } else if (error instanceof ActiveContractWithdrawalBlockedError) {
+      await ctx.reply(ctx.t("wallet_withdraw_blocked"));
+    } else if (error instanceof WithdrawalComplianceHoldError) {
+      await ctx.reply(ctx.t("wallet_withdraw_compliance_hold"));
+    } else if (error instanceof InsufficientBalanceError) {
+      await ctx.reply(ctx.t("wallet_insufficient_balance"));
+    } else if (error instanceof WithdrawalHeldForReviewError) {
+      await ctx.reply(ctx.t("wallet_withdraw_held"));
+    } else if (error instanceof PhoneCodeRateLimitedError) {
+      await ctx.reply(ctx.t("wallet_withdraw_otp_rate_limited"));
+    } else {
+      logger.error({ error }, "Withdrawal failed");
+      await ctx.reply(ctx.t("errors_generic"));
+    }
   }
+
+  clearScene(ctx);
+}
+
+/** `+251911223344` -> `+251911•••44`: enough to recognise, not to leak. */
+function maskPhone(phone: string): string {
+  const digits = phone.replace(/\s+/g, "");
+  if (digits.length < 8) return digits;
+  return `${digits.slice(0, 6)}${"•".repeat(Math.max(0, digits.length - 8))}${digits.slice(-2)}`;
 }
 
 export async function topupScene(conversation: MyConversation, ctx: MyContext) {

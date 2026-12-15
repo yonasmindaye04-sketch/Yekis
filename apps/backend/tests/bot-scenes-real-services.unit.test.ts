@@ -40,6 +40,27 @@ vi.mock("../src/modules/topups/topup.service.js", () => ({
   TopUpDuplicateReferenceError: class TopUpDuplicateReferenceError extends Error {},
 }));
 
+const withdrawFromWallet = vi.fn();
+const requestWithdrawalOtp = vi.fn();
+vi.mock("../src/modules/escrow/escrow.service.js", () => ({
+  withdrawFromWallet,
+  ActiveContractWithdrawalBlockedError: class ActiveContractWithdrawalBlockedError extends Error {},
+  InsufficientBalanceError: class InsufficientBalanceError extends Error {},
+  WithdrawalComplianceHoldError: class WithdrawalComplianceHoldError extends Error {},
+}));
+vi.mock("../src/modules/escrow/withdrawalOtp.service.js", () => ({
+  requestWithdrawalOtp,
+  WithdrawalOtpInvalidError: class WithdrawalOtpInvalidError extends Error {},
+  WithdrawalOtpRequiredError: class WithdrawalOtpRequiredError extends Error {},
+  WithdrawalPhoneMissingError: class WithdrawalPhoneMissingError extends Error {},
+}));
+vi.mock("../src/modules/tms/tms.service.js", () => ({
+  WithdrawalHeldForReviewError: class WithdrawalHeldForReviewError extends Error {},
+}));
+vi.mock("../src/modules/auth/phone-verification.service.js", () => ({
+  PhoneCodeRateLimitedError: class PhoneCodeRateLimitedError extends Error {},
+}));
+
 vi.mock("../src/modules/jobs/jobs.service.js", () => ({
   ForbiddenRoleError: class ForbiddenRoleError extends Error {},
   InvalidJobStateError: class InvalidJobStateError extends Error {},
@@ -88,13 +109,19 @@ function fakeContext(options: {
   texts?: string[];
   callbacks?: string[];
   photoFileId?: string;
+  /** Only read by the pre-fix withdrawScene; harmless everywhere else. */
+  legacySessionTier?: string;
 }) {
   const texts = [...(options.texts ?? [])];
   const callbacks = [...(options.callbacks ?? [])];
   const replies: string[] = [];
 
   const ctx = {
-    session: { userId: USER_ID, sceneData: options.sceneData },
+    session: {
+      userId: USER_ID,
+      sceneData: options.sceneData,
+      kycTier: options.legacySessionTier,
+    },
     t: (key: string, params?: Record<string, unknown>) =>
       params ? `${key}:${JSON.stringify(params)}` : key,
     reply: vi.fn(async (text: string) => {
@@ -242,8 +269,126 @@ describe("dispute scene raises a real dispute", () => {
   });
 });
 
-describe("topup scene records the member's own transfer", () => {
-  it("submits the amount and reference the member typed", async () => {
+describe("withdraw scene moves money or says why it did not", () => {
+  // The old scene gated on `ctx.session.kycTier`, a field nothing ever sets, so
+  // it bailed at the first line for every real member and its fake success was
+  // unreachable. Setting it here too means these tests reach the end of the
+  // scene under BOTH versions: the old one replies success no matter what the
+  // service says, and that is exactly the defect being asserted away.
+  function verifiedMember() {
+    prisma.kycRecord.findUnique.mockResolvedValue({ tier: "TIER_2", status: "VERIFIED" });
+    prisma.user.findUnique.mockResolvedValue({
+      phone: "+251911223344",
+      phoneVerifiedAt: new Date(),
+    });
+  }
+
+  it("runs the SMS approval and calls withdrawFromWallet", async () => {
+    verifiedMember();
+    requestWithdrawalOtp.mockResolvedValue({
+      expiresAt: new Date(Date.now() + 600_000),
+      retryAfterSec: 60,
+    });
+    withdrawFromWallet.mockResolvedValue({ payoutId: "payout_1" });
+
+    const { ctx, conversation, replies } = fakeContext({
+      sceneData: {},
+      legacySessionTier: "TIER_2",
+      texts: ["1500", "123456"],
+      callbacks: ["withdraw:dest:TELEBIRR", "withdraw:confirm:yes"],
+    });
+
+    const { withdrawScene } = await import("../src/modules/bot/scenes/index.js");
+    await withdrawScene(conversation as never, ctx as never);
+
+    // The code is requested only after the member confirmed the amount and
+    // destination, so it approves this payout and not a hypothetical one.
+    expect(requestWithdrawalOtp).toHaveBeenCalledWith(USER_ID);
+    expect(withdrawFromWallet).toHaveBeenCalledWith({
+      userId: USER_ID,
+      amountMinor: 150_000,
+      provider: "TELEBIRR",
+      // The verified number on file, not one the member typed.
+      payoutAccountIdentifier: "+251911223344",
+      otpCode: "123456",
+    });
+    expect(replies).toContain("wallet_withdraw_success");
+  });
+
+  it("never replies success when the service refuses", async () => {
+    verifiedMember();
+    requestWithdrawalOtp.mockResolvedValue({
+      expiresAt: new Date(Date.now() + 600_000),
+      retryAfterSec: 60,
+    });
+    const { ActiveContractWithdrawalBlockedError } = await import(
+      "../src/modules/escrow/escrow.service.js"
+    );
+    withdrawFromWallet.mockRejectedValue(
+      new ActiveContractWithdrawalBlockedError("client holds escrow"),
+    );
+
+    const { ctx, conversation, replies } = fakeContext({
+      sceneData: {},
+      legacySessionTier: "TIER_2",
+      texts: ["1500", "123456"],
+      callbacks: ["withdraw:dest:TELEBIRR", "withdraw:confirm:yes"],
+    });
+
+    const { withdrawScene } = await import("../src/modules/bot/scenes/index.js");
+    await withdrawScene(conversation as never, ctx as never);
+
+    // This is the whole finding: the scene used to reply success from inside a
+    // try that could not throw, whatever the service would have said.
+    expect(replies).not.toContain("wallet_withdraw_success");
+    expect(replies).toContain("wallet_withdraw_blocked");
+  });
+
+  it("rejects a member whose KYC is not verified, before asking for anything", async () => {
+    // `requireKycVerified` refuses any record that is not VERIFIED regardless
+    // of tier, so this assertion does not depend on which tier is required.
+    prisma.kycRecord.findUnique.mockResolvedValue({ tier: "TIER_3", status: "UNDER_REVIEW" });
+
+    const { ctx, conversation, replies } = fakeContext({ sceneData: {} });
+
+    const { withdrawScene } = await import("../src/modules/bot/scenes/index.js");
+    await withdrawScene(conversation as never, ctx as never);
+
+    expect(withdrawFromWallet).not.toHaveBeenCalled();
+    expect(replies).toEqual(["errors_tier2_required"]);
+  });
+
+  it("rejects a member with no KYC record at all", async () => {
+    prisma.kycRecord.findUnique.mockResolvedValue(null);
+
+    const { ctx, conversation, replies } = fakeContext({ sceneData: {} });
+
+    const { withdrawScene } = await import("../src/modules/bot/scenes/index.js");
+    await withdrawScene(conversation as never, ctx as never);
+
+    expect(withdrawFromWallet).not.toHaveBeenCalled();
+    expect(replies).toEqual(["errors_tier2_required"]);
+  });
+
+  it("stops before the OTP when the phone is unverified", async () => {
+    prisma.kycRecord.findUnique.mockResolvedValue({ tier: "TIER_2", status: "VERIFIED" });
+    prisma.user.findUnique.mockResolvedValue({ phone: "+251911223344", phoneVerifiedAt: null });
+
+    const { ctx, conversation, replies } = fakeContext({
+      sceneData: {},
+      texts: ["1500"],
+      callbacks: ["withdraw:dest:TELEBIRR"],
+    });
+
+    const { withdrawScene } = await import("../src/modules/bot/scenes/index.js");
+    await withdrawScene(conversation as never, ctx as never);
+
+    expect(requestWithdrawalOtp).not.toHaveBeenCalled();
+    expect(replies).toContain("wallet_withdraw_phone_required");
+  });
+});
+
+describe("topup scene records the member's own transfer", () => {  it("submits the amount and reference the member typed", async () => {
     submitTopUp.mockResolvedValue({ id: "topup_1" });
 
     const { ctx, conversation, replies } = fakeContext({
