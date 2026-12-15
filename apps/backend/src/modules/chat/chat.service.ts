@@ -386,13 +386,23 @@ export async function messageUserAsStaff(params: {
     orderBy: { updatedAt: "desc" },
   });
 
+  // Prove access BEFORE joining the thread. `sendMessage` re-checks
+  // `getConversationAccess`, but it does so after upserting the sender, so a
+  // staff member who adds themselves as a participant is authorised by the
+  // very insert this function is about to perform. Asserting first keeps the
+  // guard independent: adding an officer to a ticket is a deliberate,
+  // separately-checked act, not the thing that grants them the right to reply.
+  if (existing) {
+    await getConversationAccess(existing.id, params.staffId);
+  }
+
   let conversationId: string;
   let reused = Boolean(existing);
   if (existing) {
     conversationId = existing.id;
     // Reopening is deliberate; stealing an assigned ticket is not. The officer
-    // joins the thread as a participant through `sendMessage`, and only an
-    // unassigned ticket is handed to them.
+    // joins the thread as a participant below, and only an unassigned ticket
+    // is handed to them.
     await prisma.conversation.update({
       where: { id: existing.id },
       data: {
@@ -402,10 +412,11 @@ export async function messageUserAsStaff(params: {
           : { assignedStaffId: params.staffId }),
       },
     });
-    // `sendMessage` proves access before it upserts the sender, so the officer
-    // has to be a participant already when the ticket belongs to somebody
-    // else. Adding them here keeps the existing assignee while letting the
-    // reply through.
+    // `getConversationAccess` above already proved this officer may
+    // participate in the ticket (full-staff role, current assignee, or an
+    // existing participant). `sendMessage` re-checks, and that re-check only
+    // passes because this upsert has run — hence the assertion happening
+    // first.
     await prisma.conversationParticipant.upsert({
       where: {
         conversationId_userId: {
