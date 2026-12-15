@@ -2032,7 +2032,9 @@ model ProofStatSnapshot {
   unit String @db.VarChar(12)
   /// The publishable value. For ETB this is already rounded DOWN to a coarse
   /// bucket, so a single large transaction cannot be reconstructed from it.
-  value Int
+  /// NULL means the statistic was withheld (below its threshold); it is not a
+  /// zero and must never be published as one.
+  value Int?
   /// The exact computed value, kept so staff can audit the bucket. Never
   /// published.
   rawValue Int
