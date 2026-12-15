@@ -1,0 +1,46 @@
+meta {
+  name: File STR on TMS Flag
+  type: http
+  seq: 41
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tms/:flagId/file-str
+  body: json
+  auth: bearer
+}
+
+params:path {
+  flagId: {{tmsFlagId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "reviewNotes": "Confirmed suspicious structuring pattern across withdrawals.",
+    "strReferenceNumber": "FIC-STR-2026-001",
+    "suspendAccount": false
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/tms/:flagId/file-str`
+  Auth: `staff`
+  Permission: `tms.review`
+
+  Records FIC STR filing against a transaction flag.
+}

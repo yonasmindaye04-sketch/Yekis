@@ -1,0 +1,33 @@
+meta {
+  name: List My Milestones
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/v1/escrow/milestones
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/escrow/milestones`
+  Auth: `member`
+
+  Lists milestones across caller's contracts.
+}

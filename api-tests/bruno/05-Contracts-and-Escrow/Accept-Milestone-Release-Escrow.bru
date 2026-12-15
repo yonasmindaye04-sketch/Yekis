@@ -1,0 +1,37 @@
+meta {
+  name: Accept Milestone & Release Escrow
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/api/v1/escrow/milestones/:milestoneId/accept
+  body: none
+  auth: bearer
+}
+
+params:path {
+  milestoneId: {{milestoneId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409,423]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/escrow/milestones/:milestoneId/accept`
+  Auth: `member`
+
+  Client accepts delivery and releases escrow to freelancer wallet.
+}

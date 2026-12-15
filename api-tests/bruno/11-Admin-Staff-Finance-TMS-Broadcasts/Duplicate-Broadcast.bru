@@ -1,0 +1,42 @@
+meta {
+  name: Duplicate Broadcast
+  type: http
+  seq: 50
+}
+
+post {
+  url: {{baseUrl}}/api/v1/broadcasts/:id/duplicate
+  body: none
+  auth: bearer
+}
+
+params:path {
+  id: {{broadcastId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+script:post-response {
+  if (res.getStatus() === 201 && res.getBody()?.id) bru.setEnvVar("broadcastDuplicateId", res.getBody().id);
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/broadcasts/:id/duplicate`
+  Auth: `staff`
+  Permission: `bot.manage`
+
+  Duplicates an existing broadcast into a new draft.
+}

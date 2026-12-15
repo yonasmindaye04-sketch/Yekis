@@ -1,0 +1,29 @@
+meta {
+  name: OAuth Provider Availability
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/v1/auth/oauth/providers
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/auth/oauth/providers`
+  Auth: `public`
+
+  Returns configured OAuth provider booleans.
+}

@@ -326,7 +326,11 @@ docker compose ps
 pnpm --filter backend test
 pnpm --filter backend build
 pnpm --filter frontend build
+pnpm api:parity
+pnpm api:verify:ephemeral
 ```
+
+For interactive Postman/Newman or Bruno testing across all 232 backend routes, see `api-tests/README.md`.
 
 To populate a fresh database with the local demo accounts (requires
 `SEED_DEMO_PASSWORD`, see [Demo accounts](#demo-accounts-seed_demo_password)):

@@ -1,0 +1,43 @@
+meta {
+  name: Submit Gig Dispute Evidence
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/api/v1/gigs/disputes/:disputeId/evidence
+  body: json
+  auth: bearer
+}
+
+params:path {
+  disputeId: {{gigDisputeId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "statement": "Attached commit logs and specification checklist showing discrepancy."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/gigs/disputes/:disputeId/evidence`
+  Auth: `member`
+
+  Submits evidence statement to a gig dispute.
+}

@@ -1,0 +1,48 @@
+meta {
+  name: Create Broadcast Draft
+  type: http
+  seq: 47
+}
+
+post {
+  url: {{baseUrl}}/api/v1/broadcasts
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "name": "API Test Broadcast Draft",
+    "heading": "Platform Maintenance Notice",
+    "body": "Scheduled verification draft message.",
+    "audience": "ALL",
+    "sendToUsers": true
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201 && res.getBody()?.id) bru.setEnvVar("broadcastId", res.getBody().id);
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/broadcasts`
+  Auth: `staff`
+  Permission: `bot.manage`
+
+  Creates a new Telegram broadcast draft.
+}

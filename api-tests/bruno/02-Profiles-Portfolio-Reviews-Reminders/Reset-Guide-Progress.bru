@@ -1,0 +1,33 @@
+meta {
+  name: Reset Guide Progress
+  type: http
+  seq: 8
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/users/me/guide-progress
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `DELETE /api/v1/users/me/guide-progress`
+  Auth: `member`
+
+  Resets all onboarding and product tour progress.
+}

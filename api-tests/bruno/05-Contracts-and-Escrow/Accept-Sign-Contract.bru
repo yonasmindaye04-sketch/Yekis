@@ -1,0 +1,37 @@
+meta {
+  name: Accept / Sign Contract
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/contracts/:contractId/accept
+  body: none
+  auth: bearer
+}
+
+params:path {
+  contractId: {{contractId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,402,403,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/contracts/:contractId/accept`
+  Auth: `member`
+
+  Records party acceptance/signature on contract.
+}

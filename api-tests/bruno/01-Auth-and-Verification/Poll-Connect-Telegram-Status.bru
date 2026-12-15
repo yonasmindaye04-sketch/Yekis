@@ -1,0 +1,37 @@
+meta {
+  name: Poll Connect Telegram Status
+  type: http
+  seq: 32
+}
+
+get {
+  url: {{baseUrl}}/api/v1/auth/telegram/link/:sid/status
+  body: none
+  auth: bearer
+}
+
+params:path {
+  sid: {{telegramLinkSid}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/auth/telegram/link/:sid/status`
+  Auth: `member`
+
+  Polls Telegram account link status.
+}

@@ -1,0 +1,43 @@
+meta {
+  name: Set Gig Status (Owner)
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/gigs/:gigId/status
+  body: json
+  auth: bearer
+}
+
+params:path {
+  gigId: {{gigId}}
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+body:json {
+  {
+    "status": "PAUSED"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/gigs/:gigId/status`
+  Auth: `member`
+
+  Owner can pause or archive a gig (ACTIVE/REJECTED requires staff moderation).
+}

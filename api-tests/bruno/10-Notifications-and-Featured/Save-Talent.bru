@@ -1,0 +1,39 @@
+meta {
+  name: Save Talent
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/featured/saved
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "talentId": "{{freelancerId}}"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/featured/saved`
+  Auth: `member`
+
+  Bookmarks a freelancer ID.
+}

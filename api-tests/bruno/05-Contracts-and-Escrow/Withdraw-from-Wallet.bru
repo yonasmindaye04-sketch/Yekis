@@ -1,0 +1,44 @@
+meta {
+  name: Withdraw from Wallet
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{baseUrl}}/api/v1/escrow/wallet/withdraw
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+body:json {
+  {
+    "provider": "TELEBIRR",
+    "amountMinor": 10000,
+    "payoutAccountIdentifier": "+251910011823",
+    "otpCode": "{{withdrawalOtpCode}}"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,202,400,403,409,422,502,503]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/escrow/wallet/withdraw`
+  Auth: `member`
+  Step-up auth: `requireFreshAuth(300)`
+  KYC gate: `TIER_2_OR_1`
+
+  Initiates wallet withdrawal (requires step-up auth, KYC, verified phone, and OTP).
+}

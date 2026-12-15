@@ -1,0 +1,39 @@
+meta {
+  name: Queue Broadcast Send
+  type: http
+  seq: 52
+}
+
+post {
+  url: {{baseUrl}}/api/v1/broadcasts/:id/send
+  body: none
+  auth: bearer
+}
+
+params:path {
+  id: {{broadcastId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,404,409,503]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/broadcasts/:id/send`
+  Auth: `staff`
+  Permission: `bot.manage`
+  Step-up auth: `requireFreshAuth(600)`
+
+  Queues broadcast delivery (requires fresh auth + bot.manage).
+}

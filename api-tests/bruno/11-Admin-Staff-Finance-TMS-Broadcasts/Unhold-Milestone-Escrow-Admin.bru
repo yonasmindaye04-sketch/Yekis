@@ -1,0 +1,45 @@
+meta {
+  name: Unhold Milestone Escrow (Admin)
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/api/v1/admin/escrows/:milestoneId/unhold
+  body: json
+  auth: bearer
+}
+
+params:path {
+  milestoneId: {{milestoneId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "reason": "Releasing compliance hold after verification."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/admin/escrows/:milestoneId/unhold`
+  Auth: `staff`
+  Permission: `escrow.freeze`
+  Step-up auth: `requireFreshAuth(300)`
+
+  Removes active admin hold from milestone escrow.
+}

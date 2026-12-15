@@ -1,0 +1,47 @@
+meta {
+  name: Register Account
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/register
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "{{registerEmail}}",
+    "phone": "{{registerPhone}}",
+    "password": "{{demoPassword}}",
+    "languagePreference": "en",
+    "role": "CLIENT",
+    "dateOfBirth": "1994-05-15",
+    "consents": {
+      "kycDataProcessing": true,
+      "financialDataProcessing": true,
+      "platformNotifications": true,
+      "marketingCommunications": false,
+      "analytics": false
+    }
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([202,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/auth/register`
+  Auth: `public`
+
+  Registers a new CLIENT/FREELANCER/BOTH account with PDPP consents.
+}

@@ -1,0 +1,39 @@
+meta {
+  name: Update Guide Progress
+  type: http
+  seq: 7
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/users/me/guide-progress
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "completeTour": "overview"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `PATCH /api/v1/users/me/guide-progress`
+  Auth: `member`
+
+  Updates completed/skipped tours or dismissed prompts.
+}

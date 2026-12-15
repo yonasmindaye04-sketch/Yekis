@@ -1,0 +1,38 @@
+meta {
+  name: Send Test Broadcast to Self
+  type: http
+  seq: 51
+}
+
+post {
+  url: {{baseUrl}}/api/v1/broadcasts/:id/test
+  body: none
+  auth: bearer
+}
+
+params:path {
+  id: {{broadcastId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,404,503]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/broadcasts/:id/test`
+  Auth: `staff`
+  Permission: `bot.manage`
+
+  Sends a test copy of the broadcast to the acting staff member's linked Telegram.
+}

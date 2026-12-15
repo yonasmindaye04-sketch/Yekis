@@ -1,0 +1,43 @@
+meta {
+  name: Dispute Review
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/api/v1/reviews/:reviewId/dispute
+  body: json
+  auth: bearer
+}
+
+params:path {
+  reviewId: {{reviewId}}
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+body:json {
+  {
+    "reason": "Inaccurate statement regarding milestone timeline."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/reviews/:reviewId/dispute`
+  Auth: `member`
+
+  Flags a review for moderation.
+}

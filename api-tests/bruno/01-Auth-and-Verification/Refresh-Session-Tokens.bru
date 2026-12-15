@@ -1,0 +1,42 @@
+meta {
+  name: Refresh Session Tokens
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/refresh
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "refreshToken": "{{refreshToken}}"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 200 && res.getBody()?.accessToken) {
+    bru.setEnvVar("clientToken", res.getBody().accessToken);
+    bru.setEnvVar("refreshToken", res.getBody().refreshToken || "");
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,401]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/auth/refresh`
+  Auth: `public`
+
+  Exchanges a valid refreshToken for a fresh access/refresh pair.
+}

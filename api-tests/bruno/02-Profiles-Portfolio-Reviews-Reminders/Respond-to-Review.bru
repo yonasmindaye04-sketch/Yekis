@@ -1,0 +1,43 @@
+meta {
+  name: Respond to Review
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{baseUrl}}/api/v1/reviews/:reviewId/respond
+  body: json
+  auth: bearer
+}
+
+params:path {
+  reviewId: {{reviewId}}
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+body:json {
+  {
+    "response": "Thank you for the great collaboration!"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/reviews/:reviewId/respond`
+  Auth: `member`
+
+  Allows the reviewed user to reply.
+}

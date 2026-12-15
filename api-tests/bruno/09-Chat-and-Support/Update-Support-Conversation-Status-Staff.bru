@@ -1,0 +1,44 @@
+meta {
+  name: Update Support Conversation Status (Staff)
+  type: http
+  seq: 17
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/chat/admin/conversations/:conversationId/status
+  body: json
+  auth: bearer
+}
+
+params:path {
+  conversationId: {{conversationId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "status": "OPEN"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `PATCH /api/v1/chat/admin/conversations/:conversationId/status`
+  Auth: `staff`
+  Permission: `support.handle`
+
+  Sets support conversation status to OPEN or CLOSED.
+}

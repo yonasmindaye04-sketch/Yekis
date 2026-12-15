@@ -1,0 +1,43 @@
+meta {
+  name: Create Guest Support Ticket
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/guest
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "guest-visitor@example.com",
+    "body": "Hello, I have a question about onboarding."
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201 && res.getBody()?.id) {
+    bru.setEnvVar("guestConversationId", res.getBody().id);
+    if (res.getBody().accessToken) bru.setEnvVar("guestToken", res.getBody().accessToken);
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/chat/guest`
+  Auth: `public`
+
+  Unauthenticated visitor opens support ticket and receives scoped guest token.
+}

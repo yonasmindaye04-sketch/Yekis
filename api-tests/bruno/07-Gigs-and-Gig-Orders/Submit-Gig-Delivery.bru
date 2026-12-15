@@ -1,0 +1,43 @@
+meta {
+  name: Submit Gig Delivery
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/v1/gigs/orders/:orderId/submit
+  body: json
+  auth: bearer
+}
+
+params:path {
+  orderId: {{gigOrderId}}
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+body:json {
+  {
+    "deliverableUrl": "https://example.com/deliverables/build.zip"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/gigs/orders/:orderId/submit`
+  Auth: `member`
+
+  Freelancer submits gig delivery.
+}

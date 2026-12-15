@@ -1,0 +1,39 @@
+meta {
+  name: Finance Withholding Tax Reports
+  type: http
+  seq: 37
+}
+
+get {
+  url: {{baseUrl}}/api/v1/finance/withholding?page=1&limit=20
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/finance/withholding`
+  Auth: `staff`
+  Permission: `reports.view`
+
+  Lists 2% withholding tax reports.
+}

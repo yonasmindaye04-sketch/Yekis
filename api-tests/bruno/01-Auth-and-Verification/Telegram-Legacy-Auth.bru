@@ -1,0 +1,35 @@
+meta {
+  name: Telegram Legacy Auth
+  type: http
+  seq: 26
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/telegram
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "initData": "query_id=test&auth_date=1700000000&hash=invalid"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,401,409,503]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/auth/telegram`
+  Auth: `public`
+
+  Legacy Telegram Mini App / Login Widget sign-in.
+}

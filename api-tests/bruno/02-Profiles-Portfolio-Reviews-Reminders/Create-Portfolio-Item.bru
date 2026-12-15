@@ -1,0 +1,46 @@
+meta {
+  name: Create Portfolio Item
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/api/v1/portfolio/me
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+body:json {
+  {
+    "title": "E-Commerce Redesign",
+    "description": "Full UI/UX and React implementation for an Ethiopian merchant.",
+    "projectUrl": "https://example.com/portfolio/ecommerce",
+    "displayOrder": 1
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201 && res.getBody()?.id) bru.setEnvVar("portfolioId", res.getBody().id);
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/portfolio/me`
+  Auth: `member`
+
+  Adds a portfolio item (strict schema, max 200 title).
+}

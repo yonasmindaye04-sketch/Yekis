@@ -1,0 +1,48 @@
+meta {
+  name: Submit Contract Review
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/api/v1/reviews/contracts/:contractId/review
+  body: json
+  auth: bearer
+}
+
+params:path {
+  contractId: {{contractId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "rating": 5,
+    "comment": "Excellent delivery and clear communication."
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201 && res.getBody()?.id) bru.setEnvVar("reviewId", res.getBody().id);
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201,400,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/reviews/contracts/:contractId/review`
+  Auth: `member`
+
+  Submits a review on a completed contract.
+}

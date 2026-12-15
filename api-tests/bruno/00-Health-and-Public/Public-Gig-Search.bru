@@ -1,0 +1,34 @@
+meta {
+  name: Public Gig Search
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/v1/gigs/search?page=1&pageSize=20
+  body: none
+  auth: none
+}
+
+params:query {
+  page: 1
+  pageSize: 20
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/gigs/search`
+  Auth: `public`
+
+  Public search over ACTIVE gigs.
+}

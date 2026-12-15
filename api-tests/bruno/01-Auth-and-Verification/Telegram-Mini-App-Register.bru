@@ -1,0 +1,36 @@
+meta {
+  name: Telegram Mini App Register
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/telegram/miniapp/register
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "initData": "query_id=test&auth_date=1700000000&hash=invalid",
+    "role": "CLIENT"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,401,503]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/auth/telegram/miniapp/register`
+  Auth: `public`
+
+  Mini App onboarding registration.
+}

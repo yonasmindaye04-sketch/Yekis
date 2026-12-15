@@ -1,0 +1,73 @@
+meta {
+  name: Create Gig
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/gigs
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+body:json {
+  {
+    "title": "Custom React & Node.js Web Application",
+    "category": "WEB_APP_DEVELOPMENT",
+    "description": "Production-grade web application built with TypeScript, React 19, and Express.",
+    "tags": [
+      "react",
+      "typescript",
+      "nodejs"
+    ],
+    "requirements": [
+      {
+        "label": "Project brief",
+        "type": "textarea",
+        "required": true
+      }
+    ],
+    "autoAcceptOrders": true,
+    "maxRevisions": 2,
+    "packages": [
+      {
+        "tier": "BASIC",
+        "title": "Starter Landing & API",
+        "description": "Responsive landing page with contact API integration.",
+        "deliveryDays": 5,
+        "revisionsIncluded": 1,
+        "priceMinor": 50000
+      }
+    ]
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201 && res.getBody()?.id) {
+    bru.setEnvVar("gigId", res.getBody().id);
+    if (res.getBody().packages?.[0]?.id) bru.setEnvVar("gigPackageId", res.getBody().packages[0].id);
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/gigs`
+  Auth: `member`
+  KYC gate: `TIER_1`
+
+  Freelancer creates a new service gig (starts as DRAFT).
+}

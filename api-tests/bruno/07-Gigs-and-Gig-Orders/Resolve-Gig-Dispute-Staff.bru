@@ -1,0 +1,46 @@
+meta {
+  name: Resolve Gig Dispute (Staff)
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/api/v1/gigs/disputes/:disputeId/resolve
+  body: json
+  auth: bearer
+}
+
+params:path {
+  disputeId: {{gigDisputeId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "outcome": "RELEASE_TO_FREELANCER",
+    "recommendation": "Deliverables match the package specification."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/gigs/disputes/:disputeId/resolve`
+  Auth: `staff`
+  Permission: `disputes.resolve`
+  Step-up auth: `requireFreshAuth(300)`
+
+  Settles gig dispute escrow (requires step-up + disputes.resolve).
+}

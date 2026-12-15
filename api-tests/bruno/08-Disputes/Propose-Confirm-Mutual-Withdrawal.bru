@@ -1,0 +1,43 @@
+meta {
+  name: Propose / Confirm Mutual Withdrawal
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/v1/disputes/:disputeId/withdraw
+  body: json
+  auth: bearer
+}
+
+params:path {
+  disputeId: {{disputeId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "proposedOutcome": "REFUND_TO_CLIENT"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,403,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/disputes/:disputeId/withdraw`
+  Auth: `member`
+
+  First party proposes settlement; second party matching it closes dispute.
+}

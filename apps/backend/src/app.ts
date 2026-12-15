@@ -159,6 +159,20 @@ export function buildApp() {
   // Keep browser access explicit so future cookie-based flows cannot silently
   // become cross-origin readable.
   app.use("/api", cors({ origin: env.FRONTEND_URL, credentials: false }));
+
+  // API responses are user-specific or machine-specific and must never be
+  // written to a shared cache. Mounted before /api/v1/webhooks and
+  // /api/v1/telegram so every /api route (including /telegram/info and
+  // /telegram/health) receives Cache-Control: no-store without touching body.
+  app.use("/api", (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
+  app.use("/health", (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
+
   app.use(pinoHttp({ logger })); // doesn't touch the body, safe to run before the raw-body webhook routes
 
   // Payment webhooks MUST be mounted before express.json() â€” their routes
@@ -177,25 +191,6 @@ export function buildApp() {
   app.use("/api/v1/telegram", botRouter);
 
   app.use(express.json({ limit: "1mb" }));
-
-  // API responses are user-specific or machine-specific and must never be
-  // written to a shared cache. Without an explicit Cache-Control a proxy or
-  // corporate cache is free to keep a copy of one user's balance, profile or
-  // wallet response and hand it to the next person who asks for the same URL
-  // — which is the "Re-examine Cache-control Directives" finding, and a real
-  // account-mixing risk rather than a cosmetic one.
-  //
-  // Scoped to the API for the same reason as the security headers above: the
-  // built frontend has to be cacheable, or a deploy is invisible to anyone
-  // holding a cached copy of index.html.
-  app.use("/api", (_req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    next();
-  });
-  app.use("/health", (_req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    next();
-  });
 
   // Generic API rate limit â€” payment webhook routes get their own, stricter
   // limit defined alongside the webhook handlers themselves.

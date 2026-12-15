@@ -1,0 +1,40 @@
+meta {
+  name: CBE Birr Payment Webhook
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/webhooks/cbe
+  body: json
+  auth: none
+}
+
+headers {
+  x-cbe-signature: {{cbeWebhookSignature}}
+}
+
+body:json {
+  {
+    "transaction_id": "CBE-TX-001",
+    "status": "SUCCESS"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,401]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/webhooks/cbe`
+  Auth: `webhook`
+
+  Receives CBE Birr payment callback (HMAC header signature over raw bytes).
+}

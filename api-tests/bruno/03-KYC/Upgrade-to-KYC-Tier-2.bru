@@ -1,0 +1,40 @@
+meta {
+  name: Upgrade to KYC Tier 2
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/kyc/upgrade-tier2
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "tin": "TIN-00112233",
+    "businessRegNumber": "BIZ-998877"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/kyc/upgrade-tier2`
+  Auth: `member`
+
+  Submits TIN/business registration for Tier 2 upgrade.
+}

@@ -1,0 +1,38 @@
+meta {
+  name: Approve Manual Top-Up (Staff)
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/v1/wallet/topups/:topUpId/approve
+  body: none
+  auth: bearer
+}
+
+params:path {
+  topUpId: {{topUpId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/wallet/topups/:topUpId/approve`
+  Auth: `staff`
+  Permission: `topups.review`
+
+  Approves manual top-up and credits user wallet.
+}

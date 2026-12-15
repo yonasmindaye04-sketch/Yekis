@@ -1,0 +1,44 @@
+meta {
+  name: Login (Client)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "identifier": "{{clientEmail}}",
+    "password": "{{demoPassword}}"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 200 && res.getBody()?.accessToken) {
+    bru.setEnvVar("clientToken", res.getBody().accessToken);
+    bru.setEnvVar("refreshToken", res.getBody().refreshToken || "");
+    if (res.getBody().user?.id) bru.setEnvVar("clientId", res.getBody().user.id);
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/auth/login`
+  Auth: `public`
+
+  Authenticates with email/phone/identifier and stores accessToken.
+}

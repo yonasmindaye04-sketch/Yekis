@@ -1,0 +1,37 @@
+meta {
+  name: Mark Notification Read
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/notifications/:notificationId/read
+  body: none
+  auth: bearer
+}
+
+params:path {
+  notificationId: {{notificationId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,403,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/notifications/:notificationId/read`
+  Auth: `member`
+
+  Marks a single notification as read.
+}

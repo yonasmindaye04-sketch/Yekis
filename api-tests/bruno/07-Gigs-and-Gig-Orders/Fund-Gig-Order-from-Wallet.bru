@@ -1,0 +1,39 @@
+meta {
+  name: Fund Gig Order from Wallet
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/gigs/orders/:orderId/fund
+  body: none
+  auth: bearer
+}
+
+params:path {
+  orderId: {{gigOrderId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409,422]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/gigs/orders/:orderId/fund`
+  Auth: `member`
+  Step-up auth: `requireFreshAuth(300)`
+  KYC gate: `TIER_1`
+
+  Debits client wallet to fund gig order escrow (step-up auth).
+}

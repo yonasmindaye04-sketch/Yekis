@@ -1,0 +1,37 @@
+meta {
+  name: Submit Milestone Delivery
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/api/v1/escrow/milestones/:milestoneId/submit
+  body: none
+  auth: bearer
+}
+
+params:path {
+  milestoneId: {{milestoneId}}
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/escrow/milestones/:milestoneId/submit`
+  Auth: `member`
+
+  Freelancer marks milestone as SUBMITTED_FOR_REVIEW.
+}

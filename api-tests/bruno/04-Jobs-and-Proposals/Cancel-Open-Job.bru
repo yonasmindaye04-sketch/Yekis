@@ -1,0 +1,37 @@
+meta {
+  name: Cancel Open Job
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/v1/jobs/:jobId/cancel
+  body: none
+  auth: bearer
+}
+
+params:path {
+  jobId: {{jobId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/jobs/:jobId/cancel`
+  Auth: `member`
+
+  Cancels an open job owned by caller.
+}

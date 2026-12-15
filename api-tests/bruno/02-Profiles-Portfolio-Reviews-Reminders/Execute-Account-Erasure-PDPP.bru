@@ -1,0 +1,34 @@
+meta {
+  name: Execute Account Erasure (PDPP)
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/v1/users/me/erasure
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/users/me/erasure`
+  Auth: `member`
+  Step-up auth: `requireFreshAuth(300)`
+
+  PDPP Art. 15 erasure (step-up auth, blocked if active obligations exist).
+}

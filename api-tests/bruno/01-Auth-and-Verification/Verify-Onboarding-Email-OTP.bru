@@ -1,0 +1,36 @@
+meta {
+  name: Verify Onboarding Email OTP
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/email/verify
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "{{registerEmail}}",
+    "code": "{{emailOtpCode}}"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,410]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/auth/email/verify`
+  Auth: `public`
+
+  Verifies a 6-digit onboarding email OTP.
+}

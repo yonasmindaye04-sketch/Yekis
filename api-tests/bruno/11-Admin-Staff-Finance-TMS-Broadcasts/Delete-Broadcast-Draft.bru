@@ -1,0 +1,38 @@
+meta {
+  name: Delete Broadcast Draft
+  type: http
+  seq: 54
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/broadcasts/:id
+  body: none
+  auth: bearer
+}
+
+params:path {
+  id: {{broadcastId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `DELETE /api/v1/broadcasts/:id`
+  Auth: `staff`
+  Permission: `bot.manage`
+
+  Deletes a draft broadcast.
+}

@@ -1,0 +1,46 @@
+meta {
+  name: Settle Payout (Admin)
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{baseUrl}}/api/v1/admin/payouts/:payoutId/settle
+  body: json
+  auth: bearer
+}
+
+params:path {
+  payoutId: {{payoutId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "decision": "CONFIRMED",
+    "providerPayoutId": "SIM-PAYOUT-001"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/admin/payouts/:payoutId/settle`
+  Auth: `staff`
+  Permission: `payouts.settle`
+  Step-up auth: `requireFreshAuth(300)`
+
+  Confirms or fails a pending payout.
+}

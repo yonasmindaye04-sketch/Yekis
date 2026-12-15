@@ -1,0 +1,43 @@
+meta {
+  name: Update Portfolio Item
+  type: http
+  seq: 14
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/portfolio/me/:itemId
+  body: json
+  auth: bearer
+}
+
+params:path {
+  itemId: {{portfolioId}}
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+body:json {
+  {
+    "title": "E-Commerce Redesign v2"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `PATCH /api/v1/portfolio/me/:itemId`
+  Auth: `member`
+
+  Updates an owned portfolio item.
+}
