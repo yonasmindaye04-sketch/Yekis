@@ -37,6 +37,7 @@ import {
   proofStatDefinition,
   publishableValue,
   snapshotDateFor,
+  snapshotWritesFor,
   type ProofStatDefinition,
 } from "../src/lib/proof/proofStats.js";
 import { proofEscrowLine } from "../src/lib/engagement/lifecycle.copy.js";
@@ -188,14 +189,24 @@ describe("the daily snapshot", () => {
 // === THE MESSAGE FALLBACK ===============================================
 
 describe("the proof line in a message", () => {
-  it("quotes the published figure when there is one", () => {
-    const line = proofEscrowLine("en", "ETB 500,000");
+  const AS_OF = "2026-12-10T12:00:00.000Z";
+
+  it("quotes the published figure with the date it was true", () => {
+    const line = proofEscrowLine("en", "ETB 500,000", AS_OF);
     expect(line).toContain("ETB 500,000");
+    expect(line).toContain("2026-12-10");
+    expect(line).toMatch(/escrow/i);
+  });
+
+  it("does not quote an undated figure", () => {
+    const line = proofEscrowLine("en", "ETB 500,000");
+    expect(line).not.toContain("ETB 500,000");
+    expect(line).not.toMatch(/\d/);
     expect(line).toMatch(/escrow/i);
   });
 
   it("describes the mechanism when the figure is below its threshold", () => {
-    const line = proofEscrowLine("en", null);
+    const line = proofEscrowLine("en", null, AS_OF);
     expect(line).not.toMatch(/\d/);
     expect(line).toMatch(/escrow/i);
     expect(line.length).toBeGreaterThan(0);
@@ -204,26 +215,75 @@ describe("the proof line in a message", () => {
   it("is never blank, in either case", () => {
     for (const amount of [null, "ETB 500,000"]) {
       for (const locale of ["en", "am", "om", "ti"]) {
-        expect(proofEscrowLine(locale, amount).trim().length).toBeGreaterThan(0);
+        expect(proofEscrowLine(locale, amount, AS_OF).trim().length).toBeGreaterThan(0);
       }
     }
   });
 
   it("falls back to English for a locale with no copy of its own", () => {
-    expect(proofEscrowLine("om", "ETB 500,000")).toBe(
-      proofEscrowLine("en", "ETB 500,000"),
+    expect(proofEscrowLine("om", "ETB 500,000", AS_OF)).toBe(
+      proofEscrowLine("en", "ETB 500,000", AS_OF),
     );
-    expect(proofEscrowLine("ti", null)).toBe(proofEscrowLine("en", null));
+    expect(proofEscrowLine("ti", null, AS_OF)).toBe(
+      proofEscrowLine("en", null, AS_OF),
+    );
   });
 
   it("has its own Amharic copy", () => {
-    expect(proofEscrowLine("am", "ETB 500,000")).not.toBe(
-      proofEscrowLine("en", "ETB 500,000"),
+    expect(proofEscrowLine("am", "ETB 500,000", AS_OF)).not.toBe(
+      proofEscrowLine("en", "ETB 500,000", AS_OF),
     );
   });
 
   it("makes no claim about saving anybody money", () => {
-    const line = `${proofEscrowLine("en", null)} ${proofEscrowLine("en", "ETB 500,000")}`;
+    const line = `${proofEscrowLine("en", null, AS_OF)} ${proofEscrowLine(
+      "en",
+      "ETB 500,000",
+      AS_OF,
+    )}`;
     expect(line).not.toMatch(/saved|saving|avoided|non-payer/i);
+  });
+});
+
+// === THE WITHHELD VALUE ==================================================
+
+describe("the snapshot row", () => {
+  it("stores NULL, not zero, when a statistic is below threshold", () => {
+    const writes = snapshotWritesFor([
+      { key: "escrow_held", unit: "ETB", rawValue: 4_000_000 },
+      { key: "refunds_processed", unit: "ETB", rawValue: 0 },
+      { key: "milestones_completed", unit: "COUNT", rawValue: 2 },
+    ]);
+
+    const completed = writes.find((entry) => entry.key === "milestones_completed");
+    expect(completed?.value).toBeNull();
+    expect(writes.find((entry) => entry.key === "refunds_processed")?.value).toBeNull();
+  });
+
+  it("still stores the exact value for audit", () => {
+    const writes = snapshotWritesFor([
+      { key: "milestones_completed", unit: "COUNT", rawValue: 2 },
+    ]);
+    expect(writes[0].rawValue).toBe(2);
+    expect(writes[0].value).toBeNull();
+  });
+});
+
+// === THE DEFINITION ======================================================
+
+describe("the published definition", () => {
+  it("states what every statistic counts", () => {
+    for (const entry of proofStatCatalogue()) {
+      expect(entry.definition.length).toBeGreaterThan(20);
+    }
+  });
+
+  it("says that a completed milestone was fully released and not refunded", () => {
+    expect(proofStatDefinition("milestones_completed")?.definition).toMatch(
+      /released/i,
+    );
+    expect(proofStatDefinition("milestones_completed")?.definition).toMatch(
+      /refund/i,
+    );
   });
 });

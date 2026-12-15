@@ -24,23 +24,34 @@
 //   * REAL MEMBERS ONLY. Staff, demo/seed accounts, automated test
 //     addresses, guest contacts and suspended accounts are excluded before
 //     anything is counted.
+//   * FAIL CLOSED. A negative holder balance, or escrow money the
+//     per-holder ledger cannot account for, means the day's snapshot is
+//     NOT written. The previous snapshot stays published. The job logs a
+//     structured anomaly and fails so the queue and its alerting see it.
 //   * AGGREGATE ONLY. A snapshot row identifies nobody.
 //   * THRESHOLD PER STATISTIC. A statistic below its threshold is not
-//     published at all: the web hides it, and a message falls back to
-//     describing the mechanism instead of quoting a number.
+//     published at all: the row stores NULL (not a misleading zero), the web
+//     hides it, and a message falls back to describing the mechanism instead
+//     of quoting a number.
 //   * COARSE BUCKETS FOR MONEY. An ETB amount is rounded DOWN, so a published
 //     figure cannot be used to reconstruct one person's payment.
 //   * DATED. Every published figure carries the moment the ledger was true.
-//   * AT MOST ONE SNAPSHOT PER STATISTIC PER DAY.
+//   * AT MOST ONE SNAPSHOT PER STATISTIC PER DAY. A Redis single-flight lock
+//     keeps two workers from computing the same day at once.
+//   * A STALE FIGURE IS NOT PUBLISHED. A snapshot older than three days is
+//     hidden rather than presented as current.
 //
 // See docs/SYSTEM_DESIGN.md §3.23 and docs/ENGAGEMENT_RETENTION.md.
 // ==========================================================================
 
+import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../prisma.js";
 import { logger } from "../logger.js";
 import { env } from "../../config/env.js";
 import { eligibleMemberWhere } from "../engagement/eligibility.js";
 import { CHART_OF_ACCOUNTS } from "../../modules/finance/ledger.service.js";
+import { redis } from "../redis.js";
 
 // === THE CATALOGUE =======================================================
 
@@ -61,6 +72,11 @@ export interface ProofStatDefinition {
    * bucket is 1.
    */
   bucket: number;
+  /**
+   * The exact definition shown next to the figure. It is part of the
+   * catalogue so the answer cannot drift away from what is counted.
+   */
+  definition: string;
 }
 
 /**
@@ -77,18 +93,24 @@ export function proofStatCatalogue(): ProofStatDefinition[] {
       unit: "ETB",
       minValue: env.PROOF_STATS_ESCROW_HELD_MIN_ETB * 100,
       bucket: env.PROOF_STATS_ETB_BUCKET_ETB * 100,
+      definition:
+        "Money currently held in escrow for milestones whose client and freelancer are both members in good standing. Milestones involving staff, demo, test, guest or suspended accounts are excluded.",
     },
     {
       key: "refunds_processed",
       unit: "ETB",
       minValue: env.PROOF_STATS_REFUNDS_MIN_ETB * 100,
       bucket: env.PROOF_STATS_ETB_BUCKET_ETB * 100,
+      definition:
+        "Money returned to clients after a dispute, for milestones whose client and freelancer are both members in good standing.",
     },
     {
       key: "milestones_completed",
       unit: "COUNT",
       minValue: env.PROOF_STATS_COMPLETED_MIN,
       bucket: 1,
+      definition:
+        "Milestones fully released to the freelancer: the released amount equals the funded amount and no part was refunded.",
     },
   ];
 }
@@ -146,6 +168,50 @@ export function formatProofCount(count: number): string {
   return Math.floor(count).toLocaleString("en-US");
 }
 
+// === STALENESS AND CACHE =================================================
+
+/**
+ * A snapshot older than this is not presented as current. The daily job is
+ * expected to run every day; three missed days is an outage, not a rounding
+ * difference, and showing the last known figure as "now" would mislead the
+ * reader.
+ */
+export const PROOF_STATS_STALE_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** The published figures are cached briefly; the daily snapshot is the source. */
+export const PROOF_STATS_CACHE_TTL_SECONDS = 60;
+
+const PUBLISHED_CACHE_KEY = "proof:stats:published:v1";
+const LAST_SUCCESS_KEY = "proof:stats:last-success";
+const SNAPSHOT_LOCK_PREFIX = "proof:stats:snapshot-lock:";
+// Long enough for the 60-second snapshot transaction and a queue retry, short
+// enough that a worker crash cannot block the whole day's snapshot. The
+// (statKey, snapshotDate) unique key remains the real duplicate guard.
+const SNAPSHOT_LOCK_TTL_MS = 15 * 60 * 1000;
+
+/** Removes the short-lived read cache (called after a snapshot is written). */
+export async function invalidateProofStatsCache(): Promise<void> {
+  try {
+    await redis.del(PUBLISHED_CACHE_KEY);
+  } catch (error) {
+    logger.warn({ err: error }, "Proof stat cache could not be invalidated");
+  }
+}
+
+/**
+ * The moment the last successful snapshot finished, or null when there has
+ * never been one (or Redis is unavailable). Ops uses this to distinguish
+ * "no statistics yet" from "the job stopped running".
+ */
+export async function getProofStatsLastSuccess(): Promise<string | null> {
+  try {
+    return await redis.get(LAST_SUCCESS_KEY);
+  } catch (error) {
+    logger.warn({ err: error }, "Proof stat last-success timestamp unavailable");
+    return null;
+  }
+}
+
 // === THE PUBLISHED SHAPE =================================================
 
 export interface PublishedProofStat {
@@ -155,6 +221,8 @@ export interface PublishedProofStat {
   value: number;
   /** A ready-to-render figure, e.g. "ETB 500,000". */
   displayValue: string;
+  /** Exactly what was counted, from the catalogue. */
+  definition: string;
   /** When the ledger was true. */
   asOf: string;
 }
@@ -163,6 +231,39 @@ export interface ProofStatsResult {
   stats: PublishedProofStat[];
   /** When the underlying snapshot was taken, for the "as of" line. */
   asOf: string | null;
+}
+
+// === FAIL-CLOSED ANOMALIES ===============================================
+
+export type ProofStatsAnomalyCode =
+  | "NEGATIVE_HELD"
+  | "NEGATIVE_REFUNDED"
+  | "ESCROW_RECONCILIATION_DRIFT"
+  | "ESCROW_REFERENCE_TYPE_UNKNOWN"
+  | "ESCROW_REFERENCE_NOT_A_HOLDER";
+
+export interface ProofStatsAnomaly {
+  code: ProofStatsAnomalyCode;
+  message: string;
+  detail: Record<string, unknown>;
+}
+
+/**
+ * The ledger cannot be published. Callers must not write a snapshot: the
+ * previous day's figures stay, and the job fails loudly.
+ */
+export class ProofStatsAnomalyError extends Error {
+  readonly anomalies: ProofStatsAnomaly[];
+
+  constructor(anomalies: ProofStatsAnomaly[]) {
+    super(
+      `Proof statistics are not publishable: ${anomalies
+        .map((entry) => entry.code)
+        .join(", ")}`,
+    );
+    this.name = "ProofStatsAnomalyError";
+    this.anomalies = anomalies;
+  }
 }
 
 // === COMPUTATION ========================================================
@@ -174,29 +275,44 @@ const ESCROW_REFERENCE_TYPES = [
   "DISPUTE_REFUND",
 ] as const;
 
-/** How many milestone ids are asked for at once. */
-const MILESTONE_ID_CHUNK = 500;
+type EscrowReferenceType = (typeof ESCROW_REFERENCE_TYPES)[number];
 
-interface MilestoneLedgerTotals {
-  /** Money currently in the escrow pool for this milestone. */
-  heldMinor: number;
-  /** Money refunded to the client for this milestone. */
+function isEscrowReferenceType(value: string): value is EscrowReferenceType {
+  return (ESCROW_REFERENCE_TYPES as readonly string[]).includes(value);
+}
+
+/** How many escrow-holder ids are asked for at once. */
+const HOLDER_ID_CHUNK = 500;
+
+/**
+ * One escrow holder's movement through the pool. A holder is a milestone or a
+ * gig order: both fund, release and refund through the same three journal
+ * types and the same `2000-LIABILITY-ESCROW` account. The published figures
+ * are milestone-only, but the pool can only be reconciled if every holder is
+ * summed.
+ */
+interface EscrowHolderTotals {
+  /** Money put into escrow for this holder. */
+  fundedMinor: number;
+  /** Money released from escrow to the freelancer. */
+  releasedMinor: number;
+  /** Money refunded from escrow to the client. */
   refundedMinor: number;
-  /** True when the milestone was released to the freelancer. */
-  released: boolean;
+  /** funded - released - refunded. Negative means the ledger disagrees. */
+  heldMinor: number;
 }
 
 /**
- * The milestones whose money may be counted.
- *
- * A milestone counts only when BOTH of its parties are real members. A
- * milestone whose client is a staff account, a seeded demo identity or an
- * automated test address is excluded even if the other party is a real
- * freelancer: the conservative direction is the one that cannot put a test
- * transaction into a published figure.
+ * The ids of milestones whose money may be published: BOTH parties are real
+ * members. A milestone whose client is a staff account, a seeded demo
+ * identity or an automated test address is excluded even if the other party
+ * is a real freelancer: the conservative direction is the one that cannot
+ * put a test transaction into a published figure.
  */
-async function eligibleMilestoneIds(): Promise<string[]> {
-  const rows = await prisma.milestone.findMany({
+async function eligibleMilestoneIds(
+  tx: Prisma.TransactionClient,
+): Promise<string[]> {
+  const rows = await tx.milestone.findMany({
     where: {
       contract: {
         AND: [
@@ -211,31 +327,97 @@ async function eligibleMilestoneIds(): Promise<string[]> {
 }
 
 /**
- * Sums the escrow-pool movement for a set of milestones.
+ * Reads every escrow holder and the escrow journals that name one.
  *
- * The ledger is the only source. A milestone that was funded before the
- * ledger existed, or whose journal was never posted, contributes nothing —
- * which is the honest answer, because there is no record to point at.
+ * A holder is a milestone or a gig order. The reconciliation is deliberately
+ * over ALL holders, not only the eligible milestones: the pool balance covers
+ * every journal, so a per-holder sum that silently dropped staff/demo
+ * milestones or gig orders would never balance. Eligibility is applied later,
+ * only to the published figures, which stay milestone-only.
  */
-async function ledgerTotalsForMilestones(
-  milestoneIds: string[],
+async function readEscrowLedger(
+  tx: Prisma.TransactionClient,
   escrowAccountId: string,
-): Promise<Map<string, MilestoneLedgerTotals>> {
-  const totals = new Map<string, MilestoneLedgerTotals>();
+) {
+  const [allMilestones, allGigOrders, escrowJournals] = await Promise.all([
+    tx.milestone.findMany({ select: { id: true } }),
+    tx.gigOrder.findMany({ select: { id: true } }),
+    tx.ledgerJournal.findMany({
+      where: { entries: { some: { accountId: escrowAccountId } } },
+      select: { id: true, referenceType: true, referenceId: true },
+    }),
+  ]);
 
-  const ensure = (id: string): MilestoneLedgerTotals => {
+  const holderIds = [
+    ...allMilestones.map((row) => row.id),
+    ...allGigOrders.map((row) => row.id),
+  ];
+  const holderIdSet = new Set(holderIds);
+  const anomalies: ProofStatsAnomaly[] = [];
+
+  for (const journal of escrowJournals) {
+    if (!isEscrowReferenceType(journal.referenceType)) {
+      anomalies.push({
+        code: "ESCROW_REFERENCE_TYPE_UNKNOWN",
+        message:
+          "An escrow-pool journal uses a reference type the proof statistics cannot account for.",
+        detail: {
+          journalId: journal.id,
+          referenceType: journal.referenceType,
+          referenceId: journal.referenceId,
+        },
+      });
+      continue;
+    }
+    if (!journal.referenceId || !holderIdSet.has(journal.referenceId)) {
+      anomalies.push({
+        code: "ESCROW_REFERENCE_NOT_A_HOLDER",
+        message:
+          "An escrow-pool journal does not reference an existing milestone or gig order.",
+        detail: {
+          journalId: journal.id,
+          referenceType: journal.referenceType,
+          referenceId: journal.referenceId,
+        },
+      });
+    }
+  }
+
+  return { holderIds, anomalies };
+}
+
+/**
+ * Sums the escrow-pool movement for every holder.
+ *
+ * The ledger is the only source. A holder that was funded before the ledger
+ * existed, or whose journal was never posted, contributes nothing — which is
+ * the honest answer, because there is no record to point at.
+ */
+async function ledgerTotalsForHolders(
+  tx: Prisma.TransactionClient,
+  holderIds: string[],
+  escrowAccountId: string,
+): Promise<Map<string, EscrowHolderTotals>> {
+  const totals = new Map<string, EscrowHolderTotals>();
+
+  const ensure = (id: string): EscrowHolderTotals => {
     let entry = totals.get(id);
     if (!entry) {
-      entry = { heldMinor: 0, refundedMinor: 0, released: false };
+      entry = {
+        fundedMinor: 0,
+        releasedMinor: 0,
+        refundedMinor: 0,
+        heldMinor: 0,
+      };
       totals.set(id, entry);
     }
     return entry;
   };
 
-  for (let offset = 0; offset < milestoneIds.length; offset += MILESTONE_ID_CHUNK) {
-    const chunk = milestoneIds.slice(offset, offset + MILESTONE_ID_CHUNK);
+  for (let offset = 0; offset < holderIds.length; offset += HOLDER_ID_CHUNK) {
+    const chunk = holderIds.slice(offset, offset + HOLDER_ID_CHUNK);
 
-    const journals = await prisma.ledgerJournal.findMany({
+    const journals = await tx.ledgerJournal.findMany({
       where: {
         referenceType: { in: [...ESCROW_REFERENCE_TYPES] },
         referenceId: { in: chunk },
@@ -257,19 +439,35 @@ async function ledgerTotalsForMilestones(
 
       for (const line of journal.entries) {
         if (journal.referenceType === "ESCROW_FUND") {
-          entry.heldMinor += line.creditMinor - line.debitMinor;
+          const movement = line.creditMinor - line.debitMinor;
+          entry.fundedMinor += movement;
+          entry.heldMinor += movement;
         } else if (journal.referenceType === "MILESTONE_RELEASE") {
-          entry.heldMinor -= line.debitMinor - line.creditMinor;
-          if (line.debitMinor > 0) entry.released = true;
+          const movement = line.debitMinor - line.creditMinor;
+          entry.releasedMinor += movement;
+          entry.heldMinor -= movement;
         } else if (journal.referenceType === "DISPUTE_REFUND") {
-          entry.heldMinor -= line.debitMinor - line.creditMinor;
-          entry.refundedMinor += line.debitMinor - line.creditMinor;
+          const movement = line.debitMinor - line.creditMinor;
+          entry.refundedMinor += movement;
+          entry.heldMinor -= movement;
         }
       }
     }
   }
 
   return totals;
+}
+
+/** The escrow pool's balance, read from the entries rather than a cache. */
+async function escrowPoolBalance(
+  tx: Prisma.TransactionClient,
+  escrowAccountId: string,
+): Promise<number> {
+  const aggregate = await tx.ledgerEntry.aggregate({
+    where: { accountId: escrowAccountId },
+    _sum: { debitMinor: true, creditMinor: true },
+  });
+  return (aggregate._sum.creditMinor ?? 0) - (aggregate._sum.debitMinor ?? 0);
 }
 
 export interface ComputedProofStat {
@@ -279,43 +477,171 @@ export interface ComputedProofStat {
   rawValue: number;
 }
 
+export interface ProofStatWrite {
+  key: ProofStatKey;
+  unit: ProofStatUnit;
+  /** NULL means withheld (below threshold); never a fabricated zero. */
+  value: number | null;
+  rawValue: number;
+}
+
+/**
+ * Maps computed values to the rows a snapshot stores. Kept pure so the
+ * "withheld is NULL, not 0" rule can be tested without a database.
+ */
+export function snapshotWritesFor(
+  computed: ComputedProofStat[],
+  catalogue: ProofStatDefinition[] = proofStatCatalogue(),
+): ProofStatWrite[] {
+  const computedByKey = new Map(computed.map((entry) => [entry.key, entry]));
+  const writes: ProofStatWrite[] = [];
+
+  for (const definition of catalogue) {
+    const value = computedByKey.get(definition.key);
+    if (!value) continue;
+    writes.push({
+      key: definition.key,
+      unit: definition.unit,
+      value: publishableValue(value.rawValue, definition),
+      rawValue: value.rawValue,
+    });
+  }
+
+  return writes;
+}
+
 /**
  * Computes the exact value of every statistic from the ledger.
  *
- * This is the expensive half: it reads the escrow movement of every eligible
- * milestone. It runs once a day, in the snapshot job, and nowhere else.
+ * Read inside one REPEATABLE READ transaction: the pool balance, the
+ * milestones and their journals are one consistent picture, not three reads
+ * that can straddle a posting. This is the expensive half; it runs once a
+ * day (and in the snapshot transaction), never per request.
  */
 export async function computeProofStats(): Promise<ComputedProofStat[]> {
-  const escrowAccount = await prisma.ledgerAccount.findUnique({
+  return prisma.$transaction(
+    (tx) => computeProofStatsInTransaction(tx),
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+      maxWait: 10_000,
+      timeout: 60_000,
+    },
+  );
+}
+
+async function computeProofStatsInTransaction(
+  tx: Prisma.TransactionClient,
+): Promise<ComputedProofStat[]> {
+  const escrowAccount = await tx.ledgerAccount.findUnique({
     where: { code: CHART_OF_ACCOUNTS.LIABILITY_ESCROW_POOL.code },
     select: { id: true },
   });
 
-  const milestoneIds = await eligibleMilestoneIds();
-
   // No escrow account means no escrow has ever been journaled. That is a
   // genuine zero, not an error: the statistics are simply below threshold.
-  const totals = escrowAccount
-    ? await ledgerTotalsForMilestones(milestoneIds, escrowAccount.id)
-    : new Map<string, MilestoneLedgerTotals>();
+  if (!escrowAccount) {
+    return [
+      { key: "escrow_held", unit: "ETB", rawValue: 0 },
+      { key: "refunds_processed", unit: "ETB", rawValue: 0 },
+      { key: "milestones_completed", unit: "COUNT", rawValue: 0 },
+    ];
+  }
 
+  const [{ holderIds, anomalies }, eligibleIds] = await Promise.all([
+    readEscrowLedger(tx, escrowAccount.id),
+    eligibleMilestoneIds(tx),
+  ]);
+
+  const totals = await ledgerTotalsForHolders(
+    tx,
+    holderIds,
+    escrowAccount.id,
+  );
+
+  for (const [holderId, entry] of totals) {
+    if (entry.heldMinor < 0) {
+      anomalies.push({
+        code: "NEGATIVE_HELD",
+        message:
+          "An escrow holder carries a negative balance; the ledger is internally inconsistent.",
+        detail: {
+          holderId,
+          fundedMinor: entry.fundedMinor,
+          releasedMinor: entry.releasedMinor,
+          refundedMinor: entry.refundedMinor,
+          heldMinor: entry.heldMinor,
+        },
+      });
+    }
+    if (entry.refundedMinor < 0) {
+      anomalies.push({
+        code: "NEGATIVE_REFUNDED",
+        message:
+          "An escrow holder records a negative refunded amount; the ledger is internally inconsistent.",
+        detail: {
+          holderId,
+          refundedMinor: entry.refundedMinor,
+        },
+      });
+    }
+  }
+
+  // The per-holder sum (ineligible milestones and gig orders included) must
+  // equal the pool balance. A difference means escrow money exists that no
+  // holder accounts for: an unknown journal type, a deleted milestone/order
+  // or a manual posting. Publishing a "held" figure from such a ledger would
+  // hide it. The published figure itself stays milestone-only.
+  const allHeldMinor = [...totals.values()].reduce(
+    (sum, entry) => sum + entry.heldMinor,
+    0,
+  );
+  const poolBalanceMinor = await escrowPoolBalance(tx, escrowAccount.id);
+
+  if (allHeldMinor !== poolBalanceMinor) {
+    anomalies.push({
+      code: "ESCROW_RECONCILIATION_DRIFT",
+      message:
+        "The per-holder escrow total does not equal the escrow pool balance.",
+      detail: {
+        perHolderHeldMinor: allHeldMinor,
+        escrowPoolBalanceMinor: poolBalanceMinor,
+        differenceMinor: poolBalanceMinor - allHeldMinor,
+      },
+    });
+  }
+
+  if (anomalies.length > 0) {
+    throw new ProofStatsAnomalyError(anomalies);
+  }
+
+  const eligibleIdSet = new Set(eligibleIds);
   let heldMinor = 0;
   let refundedMinor = 0;
-  let releasedCount = 0;
+  let completedCount = 0;
 
-  for (const entry of totals.values()) {
-    // A milestone can never hold a negative amount: an over-refund is a
-    // bookkeeping fault, and publishing a negative escrow balance would be
-    // nonsense. The exact value stays in the audit trail.
-    heldMinor += Math.max(0, entry.heldMinor);
-    refundedMinor += Math.max(0, entry.refundedMinor);
-    if (entry.released) releasedCount += 1;
+  for (const milestoneId of eligibleIdSet) {
+    const entry = totals.get(milestoneId);
+    if (!entry) continue;
+
+    heldMinor += entry.heldMinor;
+    refundedMinor += entry.refundedMinor;
+
+    // "Completed" means the milestone was fully released and nothing was
+    // refunded. A release of any size is not enough: a 2M release on a 6M
+    // milestone is a partial payment, not a completed milestone.
+    if (
+      entry.fundedMinor > 0 &&
+      entry.releasedMinor === entry.fundedMinor &&
+      entry.refundedMinor === 0
+    ) {
+      completedCount += 1;
+    }
   }
 
   return [
     { key: "escrow_held", unit: "ETB", rawValue: heldMinor },
     { key: "refunds_processed", unit: "ETB", rawValue: refundedMinor },
-    { key: "milestones_completed", unit: "COUNT", rawValue: releasedCount },
+    { key: "milestones_completed", unit: "COUNT", rawValue: completedCount },
   ];
 }
 
@@ -329,8 +655,10 @@ export function snapshotDateFor(now: Date): Date {
 }
 
 export interface ProofStatSnapshotSummary {
-  /** False when the job could not read the ledger. */
+  /** False when the job could not read or publish the ledger. */
   ok: boolean;
+  /** True when another worker already held the day's single-flight lock. */
+  skipped: boolean;
   /** One entry per statistic, with the value that was stored. */
   stats: Array<{
     key: ProofStatKey;
@@ -342,135 +670,248 @@ export interface ProofStatSnapshotSummary {
   /** The day the snapshot belongs to. */
   snapshotDate: string;
   errors: number;
+  /** Present when ok is false because the ledger failed closed. */
+  anomalies?: ProofStatsAnomaly[];
+  /** The previous successful snapshot time, when known. */
+  lastSuccessAt?: string | null;
+}
+
+async function acquireSnapshotLock(
+  snapshotDate: Date,
+): Promise<{ acquired: boolean; token: string; key: string }> {
+  const key = `${SNAPSHOT_LOCK_PREFIX}${snapshotDate.toISOString().slice(0, 10)}`;
+  const token = randomUUID();
+
+  try {
+    const result = await redis.set(
+      key,
+      token,
+      "PX",
+      SNAPSHOT_LOCK_TTL_MS,
+      "NX",
+    );
+    return { acquired: result === "OK", token, key };
+  } catch (error) {
+    // Redis is a throttle, not the source of truth. Without it, the unique
+    // (statKey, snapshotDate) key still prevents duplicate rows; proceed
+    // rather than skip a day's snapshot because the cache is down.
+    logger.warn(
+      { err: error, lockKey: key },
+      "Proof stat lock unavailable; continuing without single-flight",
+    );
+    return { acquired: true, token, key };
+  }
+}
+
+async function releaseSnapshotLock(key: string, token: string): Promise<void> {
+  try {
+    await redis.eval(
+      'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end',
+      1,
+      key,
+      token,
+    );
+  } catch (error) {
+    logger.warn({ err: error, lockKey: key }, "Proof stat lock could not be released");
+  }
 }
 
 /**
  * Writes the daily snapshot.
  *
- * One row per statistic per day. Re-running the job on the same day updates
- * that day's rows instead of adding a second, near-identical set — so a
- * retried job, a manual re-run and the scheduled run all agree.
+ * One transaction computes and writes: either every statistic for the day is
+ * stored from one consistent ledger read, or nothing is. A negative balance
+ * or an unreconciled pool aborts the write and leaves the previous snapshot
+ * untouched.
  */
 export async function snapshotProofStats(
   now: Date = new Date(),
 ): Promise<ProofStatSnapshotSummary> {
   const snapshotDate = snapshotDateFor(now);
   const catalogue = proofStatCatalogue();
+  const lock = await acquireSnapshotLock(snapshotDate);
 
-  let computed: ComputedProofStat[];
-  try {
-    computed = await computeProofStats();
-  } catch (error) {
-    logger.error({ err: error }, "Proof stat snapshot could not read the ledger");
+  if (!lock.acquired) {
+    logger.info(
+      { snapshotDate: snapshotDate.toISOString() },
+      "Proof stat snapshot already running; skipping",
+    );
     return {
-      ok: false,
+      ok: true,
+      skipped: true,
       stats: [],
       snapshotDate: snapshotDate.toISOString(),
-      errors: 1,
+      errors: 0,
+      lastSuccessAt: await getProofStatsLastSuccess(),
     };
   }
 
-  const computedByKey = new Map(computed.map((entry) => [entry.key, entry]));
-  const stats: ProofStatSnapshotSummary["stats"] = [];
-  let errors = 0;
+  try {
+    const written = await prisma.$transaction(
+      async (tx) => {
+        const computed = await computeProofStatsInTransaction(tx);
+        const writes = snapshotWritesFor(computed, catalogue);
 
-  for (const definition of catalogue) {
-    const value = computedByKey.get(definition.key);
-    if (!value) continue;
+        for (const write of writes) {
+          await tx.proofStatSnapshot.upsert({
+            where: {
+              statKey_snapshotDate: {
+                statKey: write.key,
+                snapshotDate,
+              },
+            },
+            create: {
+              statKey: write.key,
+              unit: write.unit,
+              // NULL, not 0: "withheld" and "zero" are different statements.
+              value: write.value,
+              rawValue: write.rawValue,
+              asOf: now,
+              snapshotDate,
+            },
+            update: {
+              unit: write.unit,
+              value: write.value,
+              rawValue: write.rawValue,
+              asOf: now,
+            },
+          });
+        }
 
-    const publishedValue = publishableValue(value.rawValue, definition);
+        return writes.map((write) => ({
+          key: write.key,
+          unit: write.unit,
+          rawValue: write.rawValue,
+          publishedValue: write.value,
+        }));
+      },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+        maxWait: 10_000,
+        timeout: 60_000,
+      },
+    );
 
+    await invalidateProofStatsCache();
+    let lastSuccessAt: string | null = null;
     try {
-      await prisma.proofStatSnapshot.upsert({
-        where: {
-          statKey_snapshotDate: {
-            statKey: definition.key,
-            snapshotDate,
-          },
-        },
-        create: {
-          statKey: definition.key,
-          unit: definition.unit,
-          value: publishedValue ?? 0,
-          rawValue: value.rawValue,
-          asOf: now,
-          snapshotDate,
-        },
-        update: {
-          unit: definition.unit,
-          value: publishedValue ?? 0,
-          rawValue: value.rawValue,
-          asOf: now,
-        },
-      });
+      lastSuccessAt = now.toISOString();
+      await redis.set(LAST_SUCCESS_KEY, lastSuccessAt);
     } catch (error) {
-      errors += 1;
-      logger.error(
-        { err: error, statKey: definition.key },
-        "Proof stat snapshot could not be stored",
-      );
+      logger.warn({ err: error }, "Proof stat last-success timestamp could not be stored");
+      lastSuccessAt = null;
     }
 
-    stats.push({
-      key: definition.key,
-      unit: definition.unit,
-      rawValue: value.rawValue,
-      publishedValue,
-    });
+    logger.info(
+      { snapshotDate: snapshotDate.toISOString(), stats: written },
+      "Proof stat snapshot written",
+    );
+
+    return {
+      ok: true,
+      skipped: false,
+      stats: written,
+      snapshotDate: snapshotDate.toISOString(),
+      errors: 0,
+      lastSuccessAt,
+    };
+  } catch (error) {
+    if (error instanceof ProofStatsAnomalyError) {
+      logger.error(
+        {
+          alert: "proof-stats-anomaly",
+          snapshotDate: snapshotDate.toISOString(),
+          anomalies: error.anomalies,
+        },
+        "Proof stat snapshot refused: the ledger is not publishable",
+      );
+      return {
+        ok: false,
+        skipped: false,
+        stats: [],
+        snapshotDate: snapshotDate.toISOString(),
+        errors: error.anomalies.length,
+        anomalies: error.anomalies,
+        lastSuccessAt: await getProofStatsLastSuccess(),
+      };
+    }
+
+    logger.error(
+      {
+        alert: "proof-stats-snapshot-failed",
+        err: error,
+        snapshotDate: snapshotDate.toISOString(),
+      },
+      "Proof stat snapshot could not read or write the ledger",
+    );
+    return {
+      ok: false,
+      skipped: false,
+      stats: [],
+      snapshotDate: snapshotDate.toISOString(),
+      errors: 1,
+      lastSuccessAt: await getProofStatsLastSuccess(),
+    };
+  } finally {
+    await releaseSnapshotLock(lock.key, lock.token);
   }
-
-  logger.info(
-    { snapshotDate: snapshotDate.toISOString(), stats, errors },
-    "Proof stat snapshot written",
-  );
-
-  return {
-    ok: errors === 0,
-    stats,
-    snapshotDate: snapshotDate.toISOString(),
-    errors,
-  };
 }
 
 // === READING ============================================================
 
+interface SnapshotRow {
+  statKey: string;
+  unit: string;
+  value: number | null;
+  rawValue: number;
+  asOf: Date;
+}
+
 /**
  * The statistics that may be published right now.
  *
- * A statistic appears only when its LATEST snapshot cleared its threshold.
- * The published value is the bucketed one; the exact value is never returned.
+ * DISTINCT ON reads one row per statistic instead of loading every snapshot
+ * ever written. The result is cached for a minute; a snapshot invalidates it.
+ * A row older than three days is hidden: a stale figure is not presented as
+ * current.
  */
-export async function getPublishedProofStats(): Promise<ProofStatsResult> {
+export async function getPublishedProofStats(
+  now: Date = new Date(),
+): Promise<ProofStatsResult> {
+  try {
+    const cached = await redis.get(PUBLISHED_CACHE_KEY);
+    if (cached) {
+      return JSON.parse(cached) as ProofStatsResult;
+    }
+  } catch (error) {
+    logger.warn({ err: error }, "Proof stat cache unavailable; reading the database");
+  }
+
   const catalogue = proofStatCatalogue();
   const keys = catalogue.map((entry) => entry.key);
 
-  const rows = await prisma.proofStatSnapshot.findMany({
-    where: { statKey: { in: keys } },
-    orderBy: { asOf: "desc" },
-    select: {
-      statKey: true,
-      unit: true,
-      value: true,
-      rawValue: true,
-      asOf: true,
-    },
-  });
-
-  const latestByKey = new Map<string, (typeof rows)[number]>();
-  for (const row of rows) {
-    if (!latestByKey.has(row.statKey)) latestByKey.set(row.statKey, row);
-  }
+  const rows = await prisma.$queryRaw<SnapshotRow[]>(Prisma.sql`
+    SELECT DISTINCT ON ("statKey")
+      "statKey", "unit", "value", "rawValue", "asOf"
+    FROM "ProofStatSnapshot"
+    WHERE "statKey" IN (${Prisma.join(keys)})
+      AND "asOf" <= ${now}
+    ORDER BY "statKey", "asOf" DESC
+  `);
 
   const stats: PublishedProofStat[] = [];
   let asOf: string | null = null;
 
   for (const definition of catalogue) {
-    const row = latestByKey.get(definition.key);
+    const row = rows.find((entry) => entry.statKey === definition.key);
     if (!row) continue;
 
-    // The threshold is checked against the exact value that was computed, so
-    // a later snapshot that fell below the threshold hides the statistic
-    // again rather than leaving a stale figure on screen.
+    // A NULL value was withheld at snapshot time; it is not a zero.
+    if (row.value === null) continue;
+
+    const age = now.getTime() - new Date(row.asOf).getTime();
+    if (age > PROOF_STATS_STALE_AFTER_MS) continue;
+
     if (!passesThreshold(row.rawValue, definition)) continue;
 
     const value = publishableValue(row.rawValue, definition);
@@ -484,24 +925,41 @@ export async function getPublishedProofStats(): Promise<ProofStatsResult> {
         definition.unit === "ETB"
           ? formatProofAmount(value)
           : formatProofCount(value),
-      asOf: row.asOf.toISOString(),
+      definition: definition.definition,
+      asOf: new Date(row.asOf).toISOString(),
     });
 
-    if (!asOf || row.asOf.toISOString() < asOf) asOf = row.asOf.toISOString();
+    if (!asOf || new Date(row.asOf).toISOString() < asOf) {
+      asOf = new Date(row.asOf).toISOString();
+    }
   }
 
-  return { stats, asOf };
+  const result: ProofStatsResult = { stats, asOf };
+
+  try {
+    await redis.set(
+      PUBLISHED_CACHE_KEY,
+      JSON.stringify(result),
+      "EX",
+      PROOF_STATS_CACHE_TTL_SECONDS,
+    );
+  } catch (error) {
+    logger.warn({ err: error }, "Proof stat result could not be cached");
+  }
+
+  return result;
 }
 
 /**
- * One published statistic, or null when it is below its threshold.
+ * One published statistic, or null when it is below its threshold or stale.
  *
  * The message surfaces use this: a number when there is a number, and a
  * mechanism-based sentence when there is not.
  */
 export async function getPublishedProofStat(
   key: ProofStatKey,
+  now: Date = new Date(),
 ): Promise<PublishedProofStat | null> {
-  const result = await getPublishedProofStats();
+  const result = await getPublishedProofStats(now);
   return result.stats.find((stat) => stat.key === key) ?? null;
 }
