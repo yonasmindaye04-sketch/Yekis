@@ -592,16 +592,21 @@ The API records a filing performed by a human; it does not submit to the FIC. A 
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/proof/stats` | Authenticated | The platform's own publishable figures. Returns `{ stats: [{ key, unit, value, displayValue, asOf }], asOf }` |
+| `GET` | `/api/v1/proof/stats` | Authenticated | The platform's own publishable figures. Returns `{ stats: [{ key, unit, value, displayValue, definition, asOf }], asOf }` |
 
 The statistics are computed by **one** backend service from the double-entry ledger, so a figure cannot be produced by two code paths and disagree. The rules are enforced on the server, not asked of the client:
 
 - **Authenticated only.** These describe how the platform behaves for the people inside it. There is no public route, and the demo/mock store is deliberately not allowed to answer this endpoint — a fabricated platform figure is exactly what the feature exists to prevent.
 - **Real accounts only.** Staff, demo/seed accounts, automated test addresses, guest contacts and suspended accounts are excluded before anything is counted. A milestone counts only when both of its parties are real members.
 - **Aggregate only.** No member id, no name, no transaction reference.
-- **Threshold per statistic.** A statistic below its threshold is **not returned at all**. The list is simply shorter; there is no `null` entry, no zero and no partial figure to explain.
+- **Threshold per statistic.** A statistic below its threshold is **not returned at all**. The list is simply shorter; there is no `null` entry, no zero and no partial figure to explain. On the stored side a withheld row has `value = NULL`, never `0`.
 - **Coarse buckets.** An ETB amount is rounded **down** to a bucket (`PROOF_STATS_ETB_BUCKET_ETB`, default 50,000 ETB), so a published figure cannot be used to reconstruct one person's payment. The exact value stays server-side for audit and is never returned.
-- **Dated.** Every figure carries the moment the ledger was true, and the daily snapshot writes at most one row per statistic per day.
+- **Every figure carries its definition.** `definition` is the catalogue's own text: `escrow_held` counts milestones whose client and freelancer are both members in good standing (staff, demo, test, guest and suspended accounts excluded); `refunds_processed` counts money returned after a dispute; `milestones_completed` counts milestones **fully released** (released equals funded, nothing refunded), not any milestone with a release.
+- **Fail closed.** A negative per-holder held/refunded balance, an unknown escrow-pool journal type, an escrow journal that names no existing milestone or gig order, or a per-holder total that does not equal the pool balance refuses the whole day's snapshot. The pool is shared by milestones and gig orders, so reconciliation sums both; the published figures stay milestone-only. No row is written, the previous snapshot keeps publishing, and the job fails with an anomaly alert.
+- **One consistent read.** The snapshot is computed and written in one `REPEATABLE READ` transaction, so the chunked per-milestone reads cannot straddle a posting.
+- **At most one snapshot per day.** A Redis single-flight lock keeps two workers from computing the same day at once; a worker that loses the race returns without writing. The read is cached for 60 seconds and invalidated by a snapshot.
+- **A stale figure is not returned.** A snapshot whose `asOf` is older than three days is hidden rather than presented as current.
+- **Dated.** Every figure carries the moment the ledger was true, and the daily snapshot writes at most one row per statistic per day. The lifecycle message quotes the figure only alongside that date; an amount without a date falls back to the mechanism sentence.
 
 `503 PROOF_STATS_UNAVAILABLE` is returned when the ledger cannot be read. The client treats that exactly like an empty list — the surface hides itself — and nothing is shown in its place.
 

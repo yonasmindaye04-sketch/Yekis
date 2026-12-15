@@ -230,18 +230,56 @@ other way.
   excludes staff, demo/seed accounts, automated test addresses, guest
   contacts and suspended accounts. A milestone is counted only when **both**
   of its parties are real members.
+- **Every figure has a written definition.** The catalogue is the only place
+  the definition lives, and the read API returns it beside the figure. The
+  definitions state the population, the direction of the money and what is
+  excluded:
+  - `escrow_held` — money currently held in escrow for milestones whose
+    client and freelancer are both members in good standing. Milestones
+    involving staff, demo, test, guest or suspended accounts are excluded.
+  - `refunds_processed` — money returned to clients after a dispute, for
+    milestones between members in good standing.
+  - `milestones_completed` — milestones **fully released** to the freelancer:
+    the released amount equals the funded amount and no part was refunded. A
+    partial release is not a completed milestone. (The old rule treated any
+    release debit as completion and counted a 2M release on a 6M milestone.)
+- **Fail closed.** A negative per-holder held or refunded balance, an
+  escrow-pool journal whose reference type the service does not know, an
+  escrow journal that names no existing milestone **or gig order**, or a
+  per-holder total that does not equal the pool balance all **refuse the
+  whole day's snapshot**. The pool is shared by milestones and gig orders, so
+  reconciliation sums both; the published figures stay milestone-only. No row
+  is written, the previous snapshot stays published, the job throws so the
+  queue marks it failed, and the structured log carries
+  `alert: "proof-stats-anomaly"`. A `Math.max(0, …)` clamp is not used: hiding
+  a negative balance would publish a figure the ledger does not support.
 - **Aggregate only.** A `ProofStatSnapshot` row has no member id, no name and
   no transaction reference, and the table has no foreign key to `User`.
 - **Threshold per statistic.** Below its threshold a statistic is **not
-  published**: the web hides it entirely and the message surfaces fall back
-  to describing the mechanism. A statistic is never rounded into existence and
-  never partially shown.
+  published**: the snapshot stores `value = NULL` (not `0`, because
+  "withheld" and "zero" are different statements), the web hides it entirely
+  and the message surfaces fall back to describing the mechanism. A statistic
+  is never rounded into existence and never partially shown.
 - **Coarse buckets.** An ETB amount is rounded **down** to a bucket (default
   50,000 ETB) before it is published, so a published figure cannot be used to
-  reconstruct one person's payment. The exact value stays server-side for
-  audit.
+  reconstruct one person's payment. The exact value stays server-side in
+  `rawValue` for audit.
+- **One consistent read.** The pool balance, the milestone ids and the chunked
+  journal reads all happen inside one `REPEATABLE READ` transaction, and the
+  snapshot writes happen in that same transaction. Chunking (500 milestone ids
+  per query) no longer means the chunks can straddle a posting.
 - **Dated and daily.** Every figure carries the moment the ledger was true,
-  and there is at most one snapshot per statistic per day.
+  and there is at most one snapshot per statistic per day. A Redis
+  single-flight lock (`proof:stats:snapshot-lock:<day>`, six-hour TTL) stops
+  two workers computing the same day at once; a worker that loses the race
+  skips without writing. A snapshot older than **three days** is not
+  presented as current: the read hides it rather than showing a stale figure.
+  The read is cached for 60 seconds and a successful snapshot invalidates the
+  cache.
+- **The date travels with the figure.** The lifecycle proof line quotes the
+  amount only together with its as-of date (`proof_escrow_as_of_line`). An
+  amount without a date falls back to the mechanism sentence, so an undated
+  number is never presented as current.
 - **Authenticated only.** `GET /api/v1/proof/stats` requires a session; there
   is no public route, and the demo/mock store is deliberately not allowed to
   answer it.
@@ -313,8 +351,11 @@ exists:
    Stats are aggregate-only, threshold-gated per statistic, timestamped, and
    snapshotted at most daily. ETB amounts are rounded down to coarse buckets.
    Below threshold, web hides the stat and message surfaces use an honest
-   mechanism explanation. No public landing-page numbers, invented urgency,
-   testimonials, user counts, earnings or “saved from non-payers” claims.
+   mechanism explanation. A ledger that does not reconcile refuses the
+   snapshot instead of being clamped or published as zero, and a snapshot
+   older than three days is hidden. No public landing-page numbers, invented
+   urgency, testimonials, user counts, earnings or “saved from non-payers”
+   claims.
 6. Referral work and A/B experiments are on hold. A later referral design may
    use normalised phone, `faydaPsut` and KYC duplicate checks, never device
    fingerprinting.
