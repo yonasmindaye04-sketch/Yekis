@@ -13,7 +13,7 @@
 // service writes and decides whether to send.
 // ==========================================================================
 
-import type { Prisma, UserRole } from "@prisma/client";
+import { Prisma, type UserRole } from "@prisma/client";
 import { prisma } from "../prisma.js";
 import { logger } from "../logger.js";
 import { env } from "../../config/env.js";
@@ -121,6 +121,8 @@ export interface LifecycleRefreshSummary {
   updated: number;
   byStage: Record<LifecycleStageName, number>;
   errors: number;
+  /** True when the page cap stopped the scan with members still unread. */
+  truncated: boolean;
 }
 
 const USER_SELECT = {
@@ -166,6 +168,8 @@ interface ComputedLifecycle {
   stageChangedAt: Date;
   lastActiveAt: Date | null;
   lapseMessageCount: number;
+  /** Which lapse this journey is in; a return starts the next one. */
+  lapseEpisode: number;
   sunsetAt: Date | null;
 }
 
@@ -181,6 +185,7 @@ export function computeLifecycle(params: {
     stage: LifecycleStageName;
     stageChangedAt: Date;
     lapseMessageCount: number;
+    lapseEpisode: number;
     sunsetAt: Date | null;
   } | null;
   now: Date;
@@ -258,6 +263,13 @@ export function computeLifecycle(params: {
     : (params.previous?.lapseMessageCount ?? 0);
   let sunsetAt = returned ? null : (params.previous?.sunsetAt ?? null);
 
+  // A return also opens a NEW LAPSE EPISODE. The win-back dedupe keys carry
+  // the episode, so the member who lapses a second time is not silenced by
+  // the sends of the first lapse. Onboarding keys deliberately have no
+  // episode: they stay one nudge per step, ever.
+  const lapseEpisode =
+    (params.previous?.lapseEpisode ?? 0) + (returned ? 1 : 0);
+
   if (
     shouldSunset({
       stage,
@@ -280,6 +292,7 @@ export function computeLifecycle(params: {
     stageChangedAt: stageChanged ? now : params.previous!.stageChangedAt,
     lastActiveAt: lastSeenAt,
     lapseMessageCount,
+    lapseEpisode,
     sunsetAt,
   };
 }
@@ -297,19 +310,40 @@ export async function refreshLifecyclesForUsers(
 
   const userIds = users.map((user) => user.id);
 
+  // The event log is aggregated IN SQL: one row per (member, role, event
+  // name) carrying the latest occurrence, instead of every event the member
+  // ever wrote. `computeLifecycle` only ever asks "did this event happen"
+  // and "when was the most recent activity", so the grouped rows answer both
+  // with a fraction of the transfer.
   const [events, existing] = await Promise.all([
-    prisma.engagementEvent.findMany({
-      where: { userId: { in: userIds } },
-      select: { userId: true, role: true, eventName: true, occurredAt: true },
-    }),
+    prisma.$queryRaw<
+      Array<{
+        userId: string;
+        role: UserRole;
+        eventName: string;
+        occurredAt: Date | string;
+      }>
+    >(Prisma.sql`
+      SELECT e."userId" AS "userId", e."role" AS "role",
+             e."eventName" AS "eventName", MAX(e."occurredAt") AS "occurredAt"
+      FROM "EngagementEvent" e
+      WHERE e."userId" IN (${Prisma.join(userIds)})
+      GROUP BY e."userId", e."role", e."eventName"
+    `),
     prisma.userLifecycle.findMany({ where: { userId: { in: userIds } } }),
   ]);
 
   const eventsByUser = new Map<string, LifecycleEventRow[]>();
   for (const event of events) {
+    const row: LifecycleEventRow = {
+      userId: event.userId,
+      role: event.role,
+      eventName: event.eventName,
+      occurredAt: new Date(event.occurredAt),
+    };
     const list = eventsByUser.get(event.userId);
-    if (list) list.push(event);
-    else eventsByUser.set(event.userId, [event]);
+    if (list) list.push(row);
+    else eventsByUser.set(event.userId, [row]);
   }
 
   const existingByKey = new Map<string, (typeof existing)[number]>();
@@ -320,6 +354,14 @@ export async function refreshLifecyclesForUsers(
   const thresholds = lifecycleThresholds();
   let updated = 0;
   let errors = 0;
+
+  // Compute first, write second. The writes are batched into short
+  // transactions rather than one upsert per (user, role) round trip.
+  const writes: Array<{
+    userId: string;
+    role: LifecycleRole;
+    computed: ComputedLifecycle;
+  }> = [];
 
   for (const user of users) {
     for (const role of lifecycleRolesFor(user.role)) {
@@ -334,35 +376,14 @@ export async function refreshLifecyclesForUsers(
                 stage: previousRow.stage as LifecycleStageName,
                 stageChangedAt: previousRow.stageChangedAt,
                 lapseMessageCount: previousRow.lapseMessageCount,
+                lapseEpisode: previousRow.lapseEpisode,
                 sunsetAt: previousRow.sunsetAt,
               }
             : null,
           now,
           thresholds,
         });
-
-        await prisma.userLifecycle.upsert({
-          where: { userId_role: { userId: user.id, role } },
-          create: {
-            userId: user.id,
-            role,
-            stage: computed.stage,
-            stageChangedAt: computed.stageChangedAt,
-            lastActiveAt: computed.lastActiveAt,
-            lapseMessageCount: computed.lapseMessageCount,
-            sunsetAt: computed.sunsetAt,
-          },
-          update: {
-            stage: computed.stage,
-            stageChangedAt: computed.stageChangedAt,
-            lastActiveAt: computed.lastActiveAt,
-            lapseMessageCount: computed.lapseMessageCount,
-            sunsetAt: computed.sunsetAt,
-          },
-        });
-
-        byStage[computed.stage] += 1;
-        updated += 1;
+        writes.push({ userId: user.id, role, computed });
       } catch (error) {
         errors += 1;
         logger.error(
@@ -373,8 +394,54 @@ export async function refreshLifecyclesForUsers(
     }
   }
 
+  for (let offset = 0; offset < writes.length; offset += UPSERT_BATCH_SIZE) {
+    const chunk = writes.slice(offset, offset + UPSERT_BATCH_SIZE);
+    try {
+      await prisma.$transaction(
+        chunk.map(({ userId, role, computed }) =>
+          prisma.userLifecycle.upsert({
+            where: { userId_role: { userId, role } },
+            create: {
+              userId,
+              role,
+              stage: computed.stage,
+              stageChangedAt: computed.stageChangedAt,
+              lastActiveAt: computed.lastActiveAt,
+              lapseMessageCount: computed.lapseMessageCount,
+              lapseEpisode: computed.lapseEpisode,
+              sunsetAt: computed.sunsetAt,
+            },
+            update: {
+              stage: computed.stage,
+              stageChangedAt: computed.stageChangedAt,
+              lastActiveAt: computed.lastActiveAt,
+              lapseMessageCount: computed.lapseMessageCount,
+              lapseEpisode: computed.lapseEpisode,
+              sunsetAt: computed.sunsetAt,
+              // lastEvaluatedAt is the DISPATCH cursor, not scan state: the
+              // scan deliberately leaves it alone.
+            },
+          }),
+        ),
+      );
+      for (const { computed } of chunk) {
+        byStage[computed.stage] += 1;
+        updated += 1;
+      }
+    } catch (error) {
+      errors += chunk.length;
+      logger.error(
+        { err: error, batchSize: chunk.length },
+        "Lifecycle refresh batch could not be written",
+      );
+    }
+  }
+
   return { updated, byStage, errors };
 }
+
+/** How many lifecycle upserts share one short transaction. */
+const UPSERT_BATCH_SIZE = 100;
 
 /** Recomputes one account (both journeys when the account is BOTH). */
 export async function refreshLifecycleForUser(
@@ -403,9 +470,12 @@ const MAX_PAGES = 200;
 export async function refreshAllLifecycles(options: {
   now?: Date;
   pageSize?: number;
+  /** Test hook for the truncation alarm; production uses MAX_PAGES. */
+  maxPages?: number;
 } = {}): Promise<LifecycleRefreshSummary> {
   const now = options.now ?? new Date();
   const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
+  const maxPages = options.maxPages ?? MAX_PAGES;
   const baseWhere = eligibleMemberWhere();
 
   const summary: LifecycleRefreshSummary = {
@@ -413,6 +483,7 @@ export async function refreshAllLifecycles(options: {
     updated: 0,
     byStage: emptyStageCounts(),
     errors: 0,
+    truncated: false,
   };
 
   let cursor: string | undefined;
@@ -439,7 +510,18 @@ export async function refreshAllLifecycles(options: {
 
     cursor = users[users.length - 1]?.id;
     pages += 1;
-    if (users.length < pageSize || pages >= MAX_PAGES) break;
+    if (users.length < pageSize) break;
+    if (pages >= maxPages) {
+      // Stopping here is NOT a complete scan. Say so, loudly: the members
+      // past this page keep their old stages until the next run, and a silent
+      // cap would read exactly like "everyone was recomputed".
+      summary.truncated = true;
+      logger.error(
+        { pages, pageSize, scanned: summary.scanned, maxPages },
+        "Lifecycle scan truncated at the page cap; the remaining members were not recomputed",
+      );
+      break;
+    }
   }
 
   logger.info(summary, "Lifecycle scan complete");
