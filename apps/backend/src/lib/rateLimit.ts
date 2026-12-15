@@ -10,6 +10,14 @@ export interface RateLimitRule {
   scope: string;
   windowSec: number;
   limit: number;
+  /**
+   * Optional bucket derivation beyond the client IP. A public token endpoint
+   * (an unsubscribe link) needs the limit keyed on the token hash as well as
+   * the address, or one person behind a shared NAT can spend everyone else's
+   * allowance, and one attacker can rotate addresses to spend a single
+   * token's.
+   */
+  deriveKey?: (req: Request) => string;
 }
 
 /**
@@ -88,7 +96,7 @@ export function rateLimit(rule: RateLimitRule): RequestHandler {
     }
     let result: RateLimitResult;
     try {
-      result = await consumeRateLimit(rule, clientIp(req));
+      result = await consumeRateLimit(rule, rule.deriveKey ? rule.deriveKey(req) : clientIp(req));
     } catch (err) {
       logger.error({ err, scope: rule.scope }, "Rate limiter unavailable; failing open");
       return next();

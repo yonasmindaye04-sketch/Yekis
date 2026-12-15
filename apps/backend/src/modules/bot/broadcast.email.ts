@@ -49,27 +49,69 @@ export function broadcastEmailSubject(input: {
  * token carries only the user id and an HMAC, so it can be verified without a
  * database read before the user is loaded.
  */
-export function createBroadcastUnsubscribeToken(userId: string): string {
-  const payload = `v1.${userId}`;
+/** How long an unsubscribe link stays valid. A link is not a lifetime key. */
+export const UNSUBSCRIBE_TOKEN_TTL_DAYS = 90;
+const DAY_SECONDS = 86_400;
+/** Clock-skew allowance when checking "issued in the future". */
+const TOKEN_CLOCK_SKEW_SECONDS = 300;
+
+function signUnsubscribeToken(
+  scope: "broadcast" | "lifecycle",
+  userId: string,
+  now: Date,
+): string {
+  const issuedAt = Math.floor(now.getTime() / 1000).toString(36);
+  const payload = `v2.${userId}.${issuedAt}`;
   const signature = createHmac("sha256", env.JWT_ACCESS_SECRET)
-    .update(`email-broadcast-unsubscribe:${payload}`)
+    .update(`email-${scope}-unsubscribe:${payload}`)
     .digest("base64url");
   return `${payload}.${signature}`;
 }
 
-/** The user id inside a valid token, or null for anything tampered with. */
-export function verifyBroadcastUnsubscribeToken(token: string): string | null {
+function verifyUnsubscribeToken(
+  scope: "broadcast" | "lifecycle",
+  token: string,
+  now: Date,
+): string | null {
   const parts = token.trim().split(".");
-  if (parts.length !== 3 || parts[0] !== "v1") return null;
-  const [, userId, supplied] = parts;
-  if (!userId || !supplied) return null;
+  if (parts.length !== 4 || parts[0] !== "v2") return null;
+  const [, userId, issuedRaw, supplied] = parts;
+  if (!userId || !issuedRaw || !supplied) return null;
+
+  const issuedSeconds = Number.parseInt(issuedRaw, 36);
+  if (!Number.isFinite(issuedSeconds)) return null;
+  const ageSeconds = now.getTime() / 1000 - issuedSeconds;
+  // Expired, or stamped in the future: not honoured. A v1 token had no issue
+  // time at all, so it cannot be honoured either.
+  if (
+    ageSeconds < -TOKEN_CLOCK_SKEW_SECONDS ||
+    ageSeconds > UNSUBSCRIBE_TOKEN_TTL_DAYS * DAY_SECONDS
+  ) {
+    return null;
+  }
+
   const expected = createHmac("sha256", env.JWT_ACCESS_SECRET)
-    .update(`email-broadcast-unsubscribe:v1.${userId}`)
+    .update(`email-${scope}-unsubscribe:v2.${userId}.${issuedRaw}`)
     .digest("base64url");
   const a = Buffer.from(supplied);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   return userId;
+}
+
+export function createBroadcastUnsubscribeToken(
+  userId: string,
+  now: Date = new Date(),
+): string {
+  return signUnsubscribeToken("broadcast", userId, now);
+}
+
+/** The user id inside a valid, unexpired token, or null otherwise. */
+export function verifyBroadcastUnsubscribeToken(
+  token: string,
+  now: Date = new Date(),
+): string | null {
+  return verifyUnsubscribeToken("broadcast", token, now);
 }
 
 export function broadcastUnsubscribeUrl(userId: string): string {
@@ -93,27 +135,19 @@ export function broadcastUnsubscribeUrl(userId: string): string {
 // else on the account.
 // ==========================================================================
 
-export function createLifecycleUnsubscribeToken(userId: string): string {
-  const payload = `v1.${userId}`;
-  const signature = createHmac("sha256", env.JWT_ACCESS_SECRET)
-    .update(`email-lifecycle-unsubscribe:${payload}`)
-    .digest("base64url");
-  return `${payload}.${signature}`;
+export function createLifecycleUnsubscribeToken(
+  userId: string,
+  now: Date = new Date(),
+): string {
+  return signUnsubscribeToken("lifecycle", userId, now);
 }
 
-/** The user id inside a valid lifecycle token, or null for anything tampered with. */
-export function verifyLifecycleUnsubscribeToken(token: string): string | null {
-  const parts = token.trim().split(".");
-  if (parts.length !== 3 || parts[0] !== "v1") return null;
-  const [, userId, supplied] = parts;
-  if (!userId || !supplied) return null;
-  const expected = createHmac("sha256", env.JWT_ACCESS_SECRET)
-    .update(`email-lifecycle-unsubscribe:v1.${userId}`)
-    .digest("base64url");
-  const a = Buffer.from(supplied);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-  return userId;
+/** The user id inside a valid, unexpired lifecycle token, or null otherwise. */
+export function verifyLifecycleUnsubscribeToken(
+  token: string,
+  now: Date = new Date(),
+): string | null {
+  return verifyUnsubscribeToken("lifecycle", token, now);
 }
 
 /**

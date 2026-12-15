@@ -98,9 +98,9 @@ function rejection(reason: LifecycleGateRejection): LifecycleGateDecision {
  * Applies the gates in the fixed order.
  *
  * An explicit channel choice is honoured without fallback. A member who
- * chose Telegram and has no linked chat gets nothing on that attempt — the
- * attempt is recorded as failed rather than being quietly rerouted to email
- * they did not ask for.
+ * chose Telegram and has no linked chat gets nothing on that attempt — no
+ * message is sent and no MessageSend row is written, rather than the member
+ * being quietly rerouted to email they did not ask for.
  */
 export function evaluateLifecycleGates(
   facts: LifecycleGateFacts,

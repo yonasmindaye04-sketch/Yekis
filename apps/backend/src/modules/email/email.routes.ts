@@ -1,7 +1,8 @@
 // === IMPORTS ===
+import { createHash } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import { rateLimit } from "../../lib/rateLimit.js";
+import { clientIp, rateLimit } from "../../lib/rateLimit.js";
 import { prisma } from "../../lib/prisma.js";
 import { logger } from "../../lib/logger.js";
 import { recordAuditEvent } from "../../lib/audit.js";
@@ -14,10 +15,26 @@ import { muteLifecycleMessages } from "../../lib/engagement/lifecycle.preference
 // === ROUTER ===
 export const emailRouter = Router();
 
+/**
+ * The rate-limit bucket for a public unsubscribe call: the token's hash AND
+ * the client address. Keying on the address alone would let one person behind
+ * a shared NAT spend everyone else's allowance, and keying on the token alone
+ * would let one attacker rotate addresses against a single link. The raw
+ * token never appears in the key.
+ */
+export function unsubscribeRateLimitKey(token: unknown, ip: string): string {
+  const hash = createHash("sha256")
+    .update(String(token ?? ""))
+    .digest("hex")
+    .slice(0, 32);
+  return `${ip}:${hash}`;
+}
+
 const unsubscribeLimiter = rateLimit({
   scope: "email-unsubscribe",
   windowSec: 60,
   limit: 20,
+  deriveKey: (req) => unsubscribeRateLimitKey(req.body?.token, clientIp(req)),
 });
 
 const unsubscribeSchema = z.object({
