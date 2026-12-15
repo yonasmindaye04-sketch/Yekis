@@ -31,9 +31,11 @@
 // mail, which go through the notification pipeline.
 // ==========================================================================
 
+import { randomUUID } from "node:crypto";
 import { Prisma, type UserRole } from "@prisma/client";
 import { InlineKeyboard } from "grammy";
 import { prisma } from "../prisma.js";
+import { redis } from "../redis.js";
 import { logger } from "../logger.js";
 import { env } from "../../config/env.js";
 import { sendEmail } from "../email/email.service.js";
@@ -50,6 +52,7 @@ import {
   type LifecycleChannelChoice,
 } from "./lifecycle.preferences.js";
 import {
+  getLifecycleTemplate,
   lifecycleEmailFooter,
   lifecycleMuteLabel,
   lifecycleStepLabel,
@@ -154,6 +157,8 @@ interface LifecycleRowView {
   stageChangedAt: Date;
   lastActiveAt: Date | null;
   lapseMessageCount: number;
+  lapseEpisode: number;
+  lastEvaluatedAt: Date | null;
   sunsetAt: Date | null;
   user: {
     id: string;
@@ -169,6 +174,8 @@ interface LifecycleRowView {
     cachedKycStatus: string;
     cachedKycTier: string | null;
     createdAt: Date;
+    /** The account-wide mirror, so recency is not only the daily scan's. */
+    lastActiveAt: Date | null;
   };
 }
 
@@ -180,6 +187,8 @@ const LIFECYCLE_ROW_SELECT = {
   stageChangedAt: true,
   lastActiveAt: true,
   lapseMessageCount: true,
+  lapseEpisode: true,
+  lastEvaluatedAt: true,
   sunsetAt: true,
   user: {
     select: {
@@ -196,6 +205,7 @@ const LIFECYCLE_ROW_SELECT = {
       cachedKycStatus: true,
       cachedKycTier: true,
       createdAt: true,
+      lastActiveAt: true,
     },
   },
 } as const;
@@ -207,9 +217,15 @@ export function pendingOnboardingStep(
 ): OnboardingStep | null {
   // Identity verification first: it blocks escrow funding and withdrawals,
   // so it is the step whose absence costs the member the most.
+  //
+  // UNDER_REVIEW is deliberately NOT nudged: the member already submitted
+  // and is waiting on a person, so "finish verification" would be untrue.
+  // REJECTED still returns the step, but with its own copy (see
+  // candidatesForRow). PENDING means the step is genuinely unfinished.
   if (
     startedSteps.has("kyc") &&
     row.user.cachedKycStatus !== "VERIFIED" &&
+    row.user.cachedKycStatus !== "UNDER_REVIEW" &&
     row.user.cachedKycTier !== "TIER_2"
   ) {
     return "kyc";
@@ -234,6 +250,7 @@ export function candidatesForRow(
     idleDays: number;
     followupAfterDays: number;
     dormantAfterDays: number;
+    lapsedAfterDays: number;
     startedSteps: ReadonlySet<string>;
   },
 ): LifecycleCandidate[] {
@@ -241,10 +258,20 @@ export function candidatesForRow(
     row.role === "FREELANCER" ? "FREELANCER" : "CLIENT";
 
   if (row.stage === "ONBOARDING") {
+    // A member who was active in the last 24 hours is not stuck. Nudging
+    // them now would be noise, and for the KYC step it would be untrue.
+    if (options.idleDays < 1) return [];
+
     const step = pendingOnboardingStep(row, options.startedSteps);
     if (!step) return [];
 
-    const template = onboardingTemplateFor(row.user.role);
+    // A rejected verification needs different copy from an unfinished one:
+    // the member did finish the submission and was told no. The template
+    // says to review the decision and try again, not to "finish" anything.
+    const template =
+      step === "kyc" && row.user.cachedKycStatus === "REJECTED"
+        ? getLifecycleTemplate("onboarding.kyc.rejected")!
+        : onboardingTemplateFor(row.user.role);
     return [
       {
         userId: row.userId,
@@ -271,6 +298,15 @@ export function candidatesForRow(
   }
 
   if (row.stage === "DORMANT") {
+    // Recency is checked AGAIN here, at dispatch time: the daily scan's
+    // stage is a day old, and a member who came back this morning is not
+    // dormant any more.
+    if (options.idleDays < options.dormantAfterDays) return [];
+
+    // Episode 0 keeps the ORIGINAL key, so a member who was already sent the
+    // first note is not sent it again after this ships. Only a NEW episode
+    // gets a fresh key - which is exactly the second-lapse case.
+    const episodeSuffix = row.lapseEpisode > 0 ? `:e${row.lapseEpisode}` : "";
     const first = winbackTemplateFor(journeyRole, "first");
     const followup = winbackTemplateFor(journeyRole, "followup");
     const candidates: LifecycleCandidate[] = [];
@@ -284,7 +320,7 @@ export function candidatesForRow(
       dedupeKey: lifecycleDedupeKey({
         userId: row.userId,
         journeyRole,
-        part: "dormant",
+        part: `dormant${episodeSuffix}`,
       }),
       variables: { actionUrl: lifecycleActionUrl("/app/overview") },
       lifecycleRowId: row.id,
@@ -302,7 +338,7 @@ export function candidatesForRow(
         dedupeKey: lifecycleDedupeKey({
           userId: row.userId,
           journeyRole,
-          part: "dormant-followup",
+          part: `dormant-followup${episodeSuffix}`,
         }),
         variables: { actionUrl: lifecycleActionUrl("/app/overview") },
         lifecycleRowId: row.id,
@@ -315,6 +351,9 @@ export function candidatesForRow(
   }
 
   if (row.stage === "LAPSED") {
+    if (options.idleDays < options.lapsedAfterDays) return [];
+
+    const episodeSuffix = row.lapseEpisode > 0 ? `:e${row.lapseEpisode}` : "";
     return [
       {
         userId: row.userId,
@@ -325,7 +364,7 @@ export function candidatesForRow(
         dedupeKey: lifecycleDedupeKey({
           userId: row.userId,
           journeyRole,
-          part: "lapsed",
+          part: `lapsed${episodeSuffix}`,
         }),
         variables: { actionUrl: lifecycleActionUrl("/app/overview") },
         lifecycleRowId: row.id,
@@ -545,6 +584,91 @@ function safeTimeZone(timezone: string): string {
   }
 }
 
+// === RETRY AND LOCK POLICY ===============================================
+
+/** A FAILED send may be attempted at most this many times, ever. */
+export const FAILED_RETRY_LIMIT = 3;
+/** ...and never more than once in this many hours. */
+export const FAILED_RETRY_DELAY_HOURS = 24;
+
+export interface ExistingSend {
+  status: "SENDING" | "SENT" | "FAILED";
+  attemptCount: number;
+  updatedAt: Date;
+}
+
+/**
+ * The explicit, bounded FAILED retry policy.
+ *
+ * A failed row is not a duplicate to be hidden from, and it is not a reason
+ * to retry on every tick. It may be tried again only while it is below the
+ * attempt limit AND its last attempt is at least a day old. SENT and SENDING
+ * rows are never retried.
+ */
+export function failedRetryAllowed(existing: ExistingSend, now: Date): boolean {
+  if (existing.status !== "FAILED") return false;
+  if (existing.attemptCount >= FAILED_RETRY_LIMIT) return false;
+  const earliest = now.getTime() - FAILED_RETRY_DELAY_HOURS * 3_600_000;
+  return existing.updatedAt.getTime() <= earliest;
+}
+
+const MEMBER_SEND_LOCK_PREFIX = "lifecycle:send-lock:";
+const MEMBER_SEND_LOCK_TTL_MS = 60_000;
+
+/**
+ * One in-flight send per member across ticks and workers. Without it, two
+ * overlapping ticks each compute their own "no send in the last 24h" answer
+ * and deliver two different messages to the same person.
+ *
+ * Redis is a throttle, not the source of truth: the dedupe re-read and the
+ * unique key still decide correctness if Redis is down, so an outage logs a
+ * warning and continues rather than stopping all lifecycle mail.
+ */
+async function acquireMemberSendLock(
+  userId: string,
+): Promise<{ acquired: boolean; key: string; token: string }> {
+  const key = `${MEMBER_SEND_LOCK_PREFIX}${userId}`;
+  const token = randomUUID();
+  try {
+    const result = await redis.set(key, token, "PX", MEMBER_SEND_LOCK_TTL_MS, "NX");
+    return { acquired: result === "OK", key, token };
+  } catch (error) {
+    logger.warn({ err: error, lockKey: key }, "Lifecycle member lock unavailable");
+    return { acquired: true, key, token };
+  }
+}
+
+async function releaseMemberSendLock(key: string, token: string): Promise<void> {
+  try {
+    await redis.eval(
+      'if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end',
+      1,
+      key,
+      token,
+    );
+  } catch (error) {
+    logger.warn({ err: error, lockKey: key }, "Lifecycle member lock could not be released");
+  }
+}
+
+/**
+ * The freshest recency signal for a row.
+ *
+ * The lifecycle row's mirror is written by the DAILY scan; the account mirror
+ * is written by the heartbeat and by track() as events happen. Taking the
+ * newer of the two means a member who returned this morning is not mailed as
+ * dormant this afternoon.
+ */
+export function lastSeenForRow(row: LifecycleRowView): Date {
+  const stamps = [row.lastActiveAt, row.user.lastActiveAt].filter(
+    (value): value is Date => value != null,
+  );
+  if (stamps.length > 0) {
+    return new Date(Math.max(...stamps.map((value) => value.getTime())));
+  }
+  return row.stageChangedAt ?? row.user.createdAt;
+}
+
 /**
  * Runs one lifecycle dispatch tick.
  *
@@ -572,30 +696,94 @@ export async function dispatchLifecycleMessages(
     return summary;
   }
 
-  let rows: LifecycleRowView[];
-  try {
-    rows = (await prisma.userLifecycle.findMany({
-      where: {
-        stage: { in: MESSAGEABLE_STAGES },
-        sunsetAt: null,
-        user: eligibleMemberWhere(),
+  // --- candidate selection, split by category ----------------------------
+  //
+  // Muted members and non-consenting members are filtered OUT IN SQL, so a
+  // row that can never be sent does not occupy a slot in the batch. SERVICE
+  // (onboarding) and PROMOTIONAL (win-back) are read separately, so a
+  // non-consenting win-back population cannot starve the onboarding nudges.
+  // The order is the rotating lastEvaluatedAt cursor: a row that was looked
+  // at and rejected moves to the back instead of pinning the head.
+  const memberWhere: Prisma.UserWhereInput = {
+    AND: [
+      eligibleMemberWhere(),
+      {
+        OR: [
+          // An existing preference row that is not muted…
+          { notificationPreference: { is: { lifecycleMutedAt: null } } },
+          // …and a member with no preference row at all. Filtering this in
+          // SQL is what stops a permanently rejected row owning the batch.
+          { notificationPreference: { is: null } },
+        ],
       },
+    ],
+  };
+  const rotationOrder: Prisma.UserLifecycleOrderByWithRelationInput[] = [
+    { lastEvaluatedAt: { sort: "asc", nulls: "first" } },
+    { stageChangedAt: "asc" },
+  ];
+
+  let consentingUserIds: string[] = [];
+  try {
+    // The LATEST consent record per (member, purpose) decides. ConsentRecord
+    // is append-only history, so "any granted row" would still match a member
+    // who withdrew after granting.
+    const consenting = await prisma.$queryRaw<Array<{ userId: string }>>(Prisma.sql`
+      SELECT "userId" FROM (
+        SELECT "userId", "granted",
+               ROW_NUMBER() OVER (
+                 PARTITION BY "userId", "purpose"
+                 ORDER BY "grantedAt" DESC, "id" DESC
+               ) AS rn
+        FROM "ConsentRecord"
+        WHERE "purpose" = ${MARKETING_CONSENT_PURPOSE}
+      ) latest
+      WHERE rn = 1 AND "granted" = true
+    `);
+    consentingUserIds = consenting.map((row) => row.userId);
+  } catch (error) {
+    logger.error({ err: error }, "Lifecycle dispatch could not read marketing consent");
+    summary.errors += 1;
+    return summary;
+  }
+
+  const consented = new Set(consentingUserIds);
+  let serviceRows: LifecycleRowView[] = [];
+  let promotionalRows: LifecycleRowView[] = [];
+  try {
+    serviceRows = (await prisma.userLifecycle.findMany({
+      where: { stage: "ONBOARDING", sunsetAt: null, user: memberWhere },
       select: LIFECYCLE_ROW_SELECT,
-      orderBy: { stageChangedAt: "asc" },
+      orderBy: rotationOrder,
       take: MAX_CANDIDATES_PER_TICK,
     })) as LifecycleRowView[];
+
+    if (consentingUserIds.length > 0) {
+      promotionalRows = (await prisma.userLifecycle.findMany({
+        where: {
+          stage: { in: ["DORMANT", "LAPSED"] },
+          sunsetAt: null,
+          userId: { in: consentingUserIds },
+          user: memberWhere,
+        },
+        select: LIFECYCLE_ROW_SELECT,
+        orderBy: rotationOrder,
+        take: MAX_CANDIDATES_PER_TICK,
+      })) as LifecycleRowView[];
+    }
   } catch (error) {
     logger.error({ err: error }, "Lifecycle dispatch could not read the lifecycle table");
     summary.errors += 1;
     return summary;
   }
 
+  // SERVICE first, so the onboarding nudge is never the one that gets starved.
+  const rows = [...serviceRows, ...promotionalRows];
   summary.journeysScanned = rows.length;
+  const evaluatedRowIds = rows.map((row) => row.id);
   if (rows.length === 0) return summary;
 
   const userIds = [...new Set(rows.map((row) => row.userId))];
-
-  // --- facts, in four batched queries rather than one per member ---------
   const capWindowStart = new Date(
     now.getTime() - Math.max(1, env.LIFECYCLE_MIN_HOURS_BETWEEN_MESSAGES) * 3_600_000,
   );
@@ -605,11 +793,9 @@ export async function dispatchLifecycleMessages(
     lifecycleMutedAt: Date | null;
     lifecycleChannel: string | null;
   }> = [];
-  let consents: Array<{ userId: string }> = [];
   let recentSends: Array<{ userId: string; dedupeKey: string }> = [];
-
   try {
-    [preferences, consents, recentSends] = await Promise.all([
+    [preferences, recentSends] = await Promise.all([
       prisma.notificationPreference.findMany({
         where: { userId: { in: userIds } },
         select: {
@@ -617,14 +803,6 @@ export async function dispatchLifecycleMessages(
           lifecycleMutedAt: true,
           lifecycleChannel: true,
         },
-      }),
-      prisma.consentRecord.findMany({
-        where: {
-          userId: { in: userIds },
-          purpose: MARKETING_CONSENT_PURPOSE,
-          granted: true,
-        },
-        select: { userId: true },
       }),
       prisma.messageSend.findMany({
         where: { userId: { in: userIds }, sentAt: { gte: capWindowStart } },
@@ -638,24 +816,24 @@ export async function dispatchLifecycleMessages(
   }
 
   const preferenceByUser = new Map(preferences.map((row) => [row.userId, row]));
-  const consented = new Set(consents.map((row) => row.userId));
   const recentlySentTo = new Set(recentSends.map((row) => row.userId));
-  const sentDedupeKeys = new Set(recentSends.map((row) => row.dedupeKey));
 
-  // The onboarding step is derived from the event log. It is read once for
-  // every candidate member, not once per member.
+  // --- the onboarding step, from the event log ---------------------------
   let onboardingEvents: Array<{ userId: string; eventName: string }> = [];
-  try {
-    onboardingEvents = await prisma.engagementEvent.findMany({
-      where: {
-        userId: { in: userIds },
-        eventName: { in: ["profile.updated", "kyc.started", "kyc.submitted"] },
-      },
-      select: { userId: true, eventName: true },
-    });
-  } catch (error) {
-    logger.error({ err: error }, "Lifecycle dispatch could not read onboarding events");
-    summary.errors += 1;
+  const serviceUserIds = [...new Set(serviceRows.map((row) => row.userId))];
+  if (serviceUserIds.length > 0) {
+    try {
+      onboardingEvents = await prisma.engagementEvent.findMany({
+        where: {
+          userId: { in: serviceUserIds },
+          eventName: { in: ["profile.updated", "kyc.started", "kyc.submitted"] },
+        },
+        select: { userId: true, eventName: true },
+      });
+    } catch (error) {
+      logger.error({ err: error }, "Lifecycle dispatch could not read onboarding events");
+      summary.errors += 1;
+    }
   }
 
   const startedStepsByUser = new Map<string, Set<string>>();
@@ -667,11 +845,6 @@ export async function dispatchLifecycleMessages(
   }
 
   // --- the proof line ----------------------------------------------------
-  //
-  // One shared service, one read per tick. The win-back messages may quote
-  // the escrow figure; when the figure is below its threshold — or the
-  // service cannot be reached — the message falls back to describing the
-  // mechanism instead of quoting a number it cannot support.
   let escrowAmount: string | null = null;
   let escrowAsOf: string | null = null;
   try {
@@ -689,26 +862,66 @@ export async function dispatchLifecycleMessages(
 
   const followupAfterDays = env.LIFECYCLE_DORMANT_FOLLOWUP_AFTER_DAYS;
   const dormantAfterDays = env.LIFECYCLE_DORMANT_AFTER_DAYS;
+  const lapsedAfterDays = env.LIFECYCLE_LAPSED_AFTER_DAYS;
 
+  // --- every candidate, before any send ----------------------------------
+  //
+  // Computing the list first is what lets the existing sends be loaded by
+  // dedupe key (any status, any age) in ONE query, instead of the unique
+  // constraint doing the dedupe with a failed insert per member per tick.
+  const pending: Array<{ row: LifecycleRowView; candidate: LifecycleCandidate }> = [];
   for (const row of rows) {
-    const lastSeen = row.lastActiveAt ?? row.stageChangedAt ?? row.user.createdAt;
-    const idleDays = daysBetween(lastSeen, now);
-    const startedSteps = startedStepsByUser.get(row.userId) ?? new Set<string>();
-
+    const idleDays = daysBetween(lastSeenForRow(row), now);
     const candidates = candidatesForRow(row, {
       now,
       idleDays,
       followupAfterDays,
       dormantAfterDays,
-      startedSteps,
+      lapsedAfterDays,
+      startedSteps: startedStepsByUser.get(row.userId) ?? new Set<string>(),
     });
+    for (const candidate of candidates) pending.push({ row, candidate });
+  }
 
-    for (const candidate of candidates) {
-      summary.candidates += 1;
+  const dedupeKeys = [...new Set(pending.map(({ candidate }) => candidate.dedupeKey))];
+  let existingSends: Array<{
+    dedupeKey: string;
+    status: "SENDING" | "SENT" | "FAILED";
+    attemptCount: number;
+    updatedAt: Date;
+  }> = [];
+  if (dedupeKeys.length > 0) {
+    try {
+      existingSends = (await prisma.messageSend.findMany({
+        where: { dedupeKey: { in: dedupeKeys } },
+        select: { dedupeKey: true, status: true, attemptCount: true, updatedAt: true },
+      })) as typeof existingSends;
+    } catch (error) {
+      logger.error({ err: error }, "Lifecycle dispatch could not read previous sends");
+      summary.errors += 1;
+      return summary;
+    }
+  }
+  const sendByKey = new Map(existingSends.map((row) => [row.dedupeKey, row]));
 
+  const closedRows = new Set<string>();
+  const messagedUsers = new Set<string>();
+
+  for (const { row, candidate } of pending) {
+    // One message per member per tick, and a rejected/deferred/failed row
+    // does not get a second attempt at another step in the same tick.
+    if (messagedUsers.has(candidate.userId) || closedRows.has(row.id)) continue;
+    summary.candidates += 1;
+
+    try {
       const preferenceRow = preferenceByUser.get(candidate.userId);
+      const previousSend = sendByKey.get(candidate.dedupeKey);
       const facts: LifecycleGateFacts = {
-        duplicate: sentDedupeKeys.has(candidate.dedupeKey),
+        // A FAILED row is not automatically a duplicate: it may be retried
+        // under the bounded policy. SENT, SENDING and an exhausted or
+        // too-recent FAILED row are duplicates.
+        duplicate:
+          previousSend != null && !failedRetryAllowed(previousSend, now),
         muted: preferenceRow?.lifecycleMutedAt != null,
         broadcastOptOut: row.user.emailBroadcastOptOutAt !== null,
         marketingConsent: consented.has(candidate.userId),
@@ -727,18 +940,13 @@ export async function dispatchLifecycleMessages(
       });
 
       if (!decision.allowed) {
-        // A duplicate means this exact message has already been attempted; the
-        // next step of the sequence may still be due.
-        if (decision.reason === "DUPLICATE") {
-          summary.skipped += 1;
-          summary.skippedByReason.DUPLICATE =
-            (summary.skippedByReason.DUPLICATE ?? 0) + 1;
-          continue;
-        }
         summary.skipped += 1;
         summary.skippedByReason[decision.reason!] =
           (summary.skippedByReason[decision.reason!] ?? 0) + 1;
-        break;
+        // A duplicate only retires this exact message; another step of the
+        // sequence may still be due. Anything else closes the row for today.
+        if (decision.reason !== "DUPLICATE") closedRows.add(row.id);
+        continue;
       }
 
       // --- quiet hours ---------------------------------------------------
@@ -749,7 +957,6 @@ export async function dispatchLifecycleMessages(
       });
 
       if (quiet.quiet) {
-        // Deferred, not sent: no row, no budget, no allowance spent.
         summary.deferred += 1;
         logger.info(
           {
@@ -760,7 +967,8 @@ export async function dispatchLifecycleMessages(
           },
           "Lifecycle message deferred by quiet hours",
         );
-        break;
+        closedRows.add(row.id);
+        continue;
       }
 
       // --- render ---------------------------------------------------------
@@ -770,158 +978,246 @@ export async function dispatchLifecycleMessages(
         variables: candidate.variables,
       });
 
-      // The win-back messages carry a proof line. It is never a bare number
-      // with no explanation: either the published figure or a sentence about
-      // what escrow does.
       const body =
         candidate.template.category === "PROMOTIONAL"
-          ? `${copy.body}\n\n${proofEscrowLine(
-              copy.locale,
-              escrowAmount,
-              escrowAsOf,
-            )}`
+          ? `${copy.body}\n\n${proofEscrowLine(copy.locale, escrowAmount, escrowAsOf)}`
           : copy.body;
 
-      // --- record BEFORE sending ------------------------------------------
-      let messageSendId: string;
+      // --- one in-flight send per member ----------------------------------
+      const lock = await acquireMemberSendLock(candidate.userId);
+      if (!lock.acquired) {
+        // Another tick is sending to this member right now. Not an error and
+        // not a rejection: it is simply not our turn.
+        summary.skipped += 1;
+        summary.skippedByReason.RATE_LIMITED =
+          (summary.skippedByReason.RATE_LIMITED ?? 0) + 1;
+        closedRows.add(row.id);
+        continue;
+      }
+
       try {
-        const created = await prisma.messageSend.create({
-          data: {
-            userId: candidate.userId,
-            role: candidate.journeyRole,
-            dedupeKey: candidate.dedupeKey,
-            templateKey: candidate.template.key,
-            stage: candidate.stage,
-            category: candidate.template.category,
-            channel: decision.channel!,
-            status: "SENDING",
-            requestedLocale: copy.requestedLocale,
-            locale: copy.locale,
-            localeFallback: copy.localeFallback,
-          },
+        // The cap is re-checked INSIDE the lock: the set loaded at the start
+        // of the tick is already stale by the time we get here.
+        const recentInsideLock = await prisma.messageSend.findFirst({
+          where: { userId: candidate.userId, sentAt: { gte: capWindowStart } },
           select: { id: true },
         });
-        messageSendId = created.id;
-      } catch (error) {
-        if (
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          error.code === "P2002"
-        ) {
-          // Another worker got there first. The unique key did its job.
+        if (recentInsideLock) {
+          summary.skipped += 1;
+          summary.skippedByReason.RATE_LIMITED =
+            (summary.skippedByReason.RATE_LIMITED ?? 0) + 1;
+          closedRows.add(row.id);
+          continue;
+        }
+
+        // --- record BEFORE sending ----------------------------------------
+        //
+        // The row is read again by dedupe key inside the lock. A SENT or
+        // SENDING row stops the attempt; a FAILED row is either retried under
+        // the bounded policy or left alone. The unique constraint is now only
+        // a race safety net, not the dedupe mechanism.
+        let messageSendId: string;
+        const existing = await prisma.messageSend.findUnique({
+          where: { dedupeKey: candidate.dedupeKey },
+          select: { id: true, status: true, attemptCount: true, updatedAt: true },
+        });
+
+        if (existing && (existing.status !== "FAILED" || !failedRetryAllowed(existing, now))) {
           summary.skipped += 1;
           summary.skippedByReason.DUPLICATE =
             (summary.skippedByReason.DUPLICATE ?? 0) + 1;
           continue;
         }
-        summary.errors += 1;
-        logger.error(
-          { err: error, userId: candidate.userId },
-          "Lifecycle message could not be recorded",
-        );
-        break;
-      }
 
-      // --- deliver --------------------------------------------------------
-      let delivery: DeliveryResult;
-      try {
-        if (decision.channel === "TELEGRAM") {
-          delivery = await deliverTelegram(candidate, body, copy.locale);
-        } else if (decision.channel === "EMAIL") {
-          delivery = await deliverEmail(
-            candidate,
-            copy.subject,
-            body,
-            copy.locale,
-            row.user.email!,
-          );
+        if (existing) {
+          messageSendId = existing.id;
+          await prisma.messageSend.update({
+            where: { id: existing.id },
+            data: {
+              status: "SENDING",
+              channel: decision.channel!,
+              templateKey: candidate.template.key,
+              stage: candidate.stage,
+              category: candidate.template.category,
+              requestedLocale: copy.requestedLocale,
+              locale: copy.locale,
+              localeFallback: copy.localeFallback,
+              failureReason: null,
+              providerMessageId: null,
+              sentAt: null,
+            },
+          });
         } else {
-          delivery = await deliverInApp(candidate, body);
+          try {
+            const created = await prisma.messageSend.create({
+              data: {
+                userId: candidate.userId,
+                role: candidate.journeyRole,
+                dedupeKey: candidate.dedupeKey,
+                templateKey: candidate.template.key,
+                stage: candidate.stage,
+                category: candidate.template.category,
+                channel: decision.channel!,
+                status: "SENDING",
+                requestedLocale: copy.requestedLocale,
+                locale: copy.locale,
+                localeFallback: copy.localeFallback,
+              },
+              select: { id: true },
+            });
+            messageSendId = created.id;
+          } catch (error) {
+            if (
+              error instanceof Prisma.PrismaClientKnownRequestError &&
+              error.code === "P2002"
+            ) {
+              // A worker we did not see got there first. This is the race
+              // safety net only; ordinary duplicates never reach the insert.
+              summary.skipped += 1;
+              summary.skippedByReason.DUPLICATE =
+                (summary.skippedByReason.DUPLICATE ?? 0) + 1;
+              continue;
+            }
+            throw error;
+          }
         }
-      } catch (error) {
-        delivery = {
-          ok: false,
-          failureReason:
-            error instanceof Error ? error.message.slice(0, 300) : "delivery_failed",
-        };
-      }
 
-      try {
-        await prisma.messageSend.update({
-          where: { id: messageSendId },
-          data: {
-            status: delivery.ok ? "SENT" : "FAILED",
-            sentAt: delivery.ok ? now : null,
-            providerMessageId: delivery.providerMessageId ?? null,
-            failureReason: delivery.ok ? null : (delivery.failureReason ?? "failed"),
-          },
-        });
-      } catch (error) {
-        summary.errors += 1;
-        logger.error(
-          { err: error, messageSendId },
-          "Lifecycle message bookkeeping failed",
-        );
-      }
+        // --- deliver --------------------------------------------------------
+        let delivery: DeliveryResult;
+        try {
+          if (decision.channel === "TELEGRAM") {
+            delivery = await deliverTelegram(candidate, body, copy.locale);
+          } else if (decision.channel === "EMAIL") {
+            delivery = await deliverEmail(
+              candidate,
+              copy.subject,
+              body,
+              copy.locale,
+              row.user.email!,
+            );
+          } else {
+            delivery = await deliverInApp(candidate, body);
+          }
+        } catch (error) {
+          delivery = {
+            ok: false,
+            failureReason:
+              error instanceof Error ? error.message.slice(0, 300) : "delivery_failed",
+          };
+        }
 
-      if (!delivery.ok) {
-        summary.failed += 1;
-        logger.warn(
+        // The stamp is the moment the channel answered, not the tick start.
+        const deliveredAt = new Date();
+        try {
+          await prisma.messageSend.update({
+            where: { id: messageSendId },
+            data: {
+              status: delivery.ok ? "SENT" : "FAILED",
+              sentAt: delivery.ok ? deliveredAt : null,
+              providerMessageId: delivery.providerMessageId ?? null,
+              failureReason: delivery.ok ? null : (delivery.failureReason ?? "failed"),
+              attemptCount: { increment: 1 },
+            },
+          });
+        } catch (error) {
+          summary.errors += 1;
+          logger.error(
+            { err: error, messageSendId },
+            "Lifecycle message bookkeeping failed",
+          );
+        }
+
+        if (!delivery.ok) {
+          summary.failed += 1;
+          logger.warn(
+            {
+              userId: candidate.userId,
+              role: candidate.journeyRole,
+              channel: decision.channel,
+              reason: delivery.failureReason,
+            },
+            "Lifecycle message delivery failed",
+          );
+          closedRows.add(row.id);
+          continue;
+        }
+
+        // --- bookkeeping ----------------------------------------------------
+        // The in-memory counters and suppression sets move ONLY after the
+        // database write succeeded; otherwise the tick would claim work it
+        // did not persist, and the next tick would repeat it.
+        try {
+          await prisma.userLifecycle.update({
+            where: { id: candidate.lifecycleRowId },
+            data: {
+              lastMessageAt: deliveredAt,
+              ...(candidate.template.category === "PROMOTIONAL"
+                ? { lapseMessageCount: { increment: 1 } }
+                : {}),
+            },
+          });
+        } catch (error) {
+          summary.errors += 1;
+          logger.error(
+            { err: error, userId: candidate.userId },
+            "Lifecycle counters could not be updated",
+          );
+          closedRows.add(row.id);
+          continue;
+        }
+
+        recentlySentTo.add(candidate.userId);
+        messagedUsers.add(candidate.userId);
+        closedRows.add(row.id);
+        summary.sent += 1;
+
+        logger.info(
           {
             userId: candidate.userId,
             role: candidate.journeyRole,
+            templateKey: candidate.template.key,
             channel: decision.channel,
-            reason: delivery.failureReason,
+            locale: copy.locale,
+            localeFallback: copy.localeFallback,
           },
-          "Lifecycle message delivery failed",
+          "Lifecycle message sent",
         );
-        break;
+      } finally {
+        await releaseMemberSendLock(lock.key, lock.token);
       }
-
-      // --- bookkeeping ----------------------------------------------------
-      // The counters move only for a message that actually went out.
-      try {
-        await prisma.userLifecycle.update({
-          where: { id: candidate.lifecycleRowId },
-          data: {
-            lastMessageAt: now,
-            ...(candidate.template.category === "PROMOTIONAL"
-              ? { lapseMessageCount: { increment: 1 } }
-              : {}),
-          },
-        });
-      } catch (error) {
-        summary.errors += 1;
-        logger.error(
-          { err: error, userId: candidate.userId },
-          "Lifecycle counters could not be updated",
-        );
-      }
-
-      // The member has now had a message inside the cap window.
-      recentlySentTo.add(candidate.userId);
-      sentDedupeKeys.add(candidate.dedupeKey);
-      summary.sent += 1;
-
-      logger.info(
-        {
-          userId: candidate.userId,
-          role: candidate.journeyRole,
-          templateKey: candidate.template.key,
-          channel: decision.channel,
-          locale: copy.locale,
-          localeFallback: copy.localeFallback,
-        },
-        "Lifecycle message sent",
+    } catch (error) {
+      // A row-local failure must not break the whole tick: log it, count it,
+      // and let the next row have its turn.
+      summary.errors += 1;
+      logger.error(
+        { err: error, userId: candidate.userId, dedupeKey: candidate.dedupeKey },
+        "Lifecycle candidate failed",
       );
+      closedRows.add(row.id);
+    }
+  }
 
-      // One message per member per tick, whatever the journeys say.
-      break;
+  // --- the rotating cursor ----------------------------------------------
+  //
+  // Every row that was LOOKED AT moves to the back of the queue, whether it
+  // was sent, rejected or deferred. A permanently rejected row therefore
+  // cannot pin the head of the next tick.
+  if (evaluatedRowIds.length > 0) {
+    try {
+      await prisma.userLifecycle.updateMany({
+        where: { id: { in: evaluatedRowIds } },
+        data: { lastEvaluatedAt: now },
+      });
+    } catch (error) {
+      summary.errors += 1;
+      logger.error({ err: error }, "Lifecycle dispatch cursor could not be advanced");
     }
   }
 
   logger.info(summary, "Lifecycle dispatch complete");
   return summary;
 }
+
 
 /**
  * The member's lifecycle preference, for the settings screen.

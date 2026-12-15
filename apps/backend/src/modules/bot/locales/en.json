@@ -344,6 +344,8 @@
   "lifecycle_onboarding_freelancer_subject": "Finish your Yekis setup",
   "lifecycle_onboarding_freelancer_body": "Hello \u2014 you started {{step}} on Yekis but it is not finished yet. Completing it is what lets you get paid for the work you take on. Pick up where you stopped: {{actionUrl}}",
   "lifecycle_onboarding_account_subject": "Finish your Yekis setup",
+  "lifecycle_onboarding_kyc_rejected_subject": "Review your verification decision",
+  "lifecycle_onboarding_kyc_rejected_body": "Hello \u2014 your identity verification on Yekis was not approved. Open the verification page to see the reason, and submit corrected documents when you are ready: {{actionUrl}}",
   "lifecycle_onboarding_account_body": "Hello \u2014 you started {{step}} on Yekis but it is not finished yet. Completing it is what lets you hire, get paid and work with escrow. Pick up where you stopped: {{actionUrl}}",
   "lifecycle_dormant_client_subject": "Your Yekis account is ready when you are",
   "lifecycle_dormant_client_body": "Hello \u2014 your Yekis account is still set up and waiting. When you come back, you can post a job, review proposals and keep escrow moving without doing the setup again. Open Yekis: {{actionUrl}}",

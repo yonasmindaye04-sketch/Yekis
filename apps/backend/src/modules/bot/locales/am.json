@@ -344,6 +344,8 @@
   "lifecycle_onboarding_freelancer_subject": "የYekis ዝግጁነትዎን ያስቀርጡ",
   "lifecycle_onboarding_freelancer_body": "ሰላም — በYekis ላይ {{step}} ጀምርዋል ግን ገና አልተጠናቀቀም። ይህን ማጠናቀቅ ለሚሰሩ ሥራ ክፍያ መቀበል ያስችልዎታል። የተረዋውን ቀጥሎ ይቀጥሉ: {{actionUrl}}",
   "lifecycle_onboarding_account_subject": "የYekis ዝግጁነትዎን ያስቀርጡ",
+  "lifecycle_onboarding_kyc_rejected_subject": "የማረጋገጫውን ውሳኔ ይገልገሉ",
+  "lifecycle_onboarding_kyc_rejected_body": "ሰላም — የYekis የማንነት ማረጋገጫዎ አልተፈቀደም። ምክንያቱን በማረጋገጫ ገጹ ላይ ተመልከቱ፣ አስተካክለው ከወጡ በኋላ ድጋሚ ይላኩ፦ {{actionUrl}}",
   "lifecycle_onboarding_account_body": "ሰላም — በYekis ላይ {{step}} ጀምርዋል ግን ገና አልተጠናቀቀም። ይህን ማጠናቀቅ ለሥራ መግዢት፣ ለሥራ መቀበል እንዲሁም ለእስክሮ አጠቃቀም ያስችልዎታል። የተረዋውን ቀጥሎ ይቀጥሉ: {{actionUrl}}",
   "lifecycle_dormant_client_subject": "የYekis ሂሳብዎ ዘጋቢ ሲሆን ተዘጋጅቷል",
   "lifecycle_dormant_client_body": "ሰላም — የYekis ሂሳብዎ አሁንም ተዘጋጅቶ ይጠብቃል። ሲመለሱ ስራ መላክ፣ ፕሮፖዣል ማየት እና እስክሮን ማስቀጠል ያለምን ማድረግ ይችላሉ። Yekis ይክፈቱ: {{actionUrl}}",

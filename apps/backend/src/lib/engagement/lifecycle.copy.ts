@@ -73,6 +73,10 @@ export const LIFECYCLE_TEMPLATES: readonly LifecycleTemplate[] = [
   // A dual-role account has one profile and one verification, so it gets one
   // neutral onboarding note rather than two near-identical ones.
   template("onboarding.account", "ONBOARDING", "SERVICE"),
+  // A REJECTED verification is not an unfinished one: the member already
+  // submitted and was told no, so the copy asks them to review and resubmit
+  // instead of telling them to "finish verification".
+  template("onboarding.kyc.rejected", "ONBOARDING", "SERVICE"),
   // PROMOTIONAL: win-back and "come back" traffic.
   template("dormant.client", "DORMANT", "PROMOTIONAL"),
   template("dormant.freelancer", "DORMANT", "PROMOTIONAL"),
