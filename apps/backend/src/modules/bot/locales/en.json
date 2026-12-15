@@ -145,6 +145,7 @@
   "wallet_withdraw": "Withdraw",
   "wallet_topup": "Top Up",
   "wallet_history": "Transaction History",
+  "wallet_withdraw_step_up_required": "For your security, withdrawals need a recent identity check. Open Settings → Connect Telegram in the app and use the link it gives you (or finish a withdrawal here), then start this again within 15 minutes. Telegram alone cannot authorise a payout — it does not prove you own the account.",
   "wallet_withdraw_amount": "Amount to withdraw (ETB):",
   "wallet_withdraw_destination": "Select destination:",
   "wallet_withdraw_confirm": "Withdraw {amount} ETB to {destination}?",

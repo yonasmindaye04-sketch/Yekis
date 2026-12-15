@@ -145,6 +145,7 @@
   "wallet_withdraw": "Maallaqa Baasi",
   "wallet_topup": "Maallaqa Galchi",
   "wallet_history": "Seenaa Daldalaa",
+  "wallet_withdraw_step_up_required": "Nageenyaaf, baasuu mirkaneessa eenyummaa dhihoo barbaada. Appii keessatti Settings → Connect Telegram baniitii liinkii inni kennu fayyadami, sana booda daqiiqaa 15 keessatti irra deebi'ii jalqabi. Telegram qofti kaffaltii mirkaneessuu hin danda'u.",
   "wallet_withdraw_amount": "Hanga baafachuu barbaaddan (ETB):",
   "wallet_withdraw_destination": "Karaa maallaqa baafachuu filadhaa:",
   "wallet_withdraw_confirm": "ETB {amount} gara {destination} tti baasuu barbaadduu?",

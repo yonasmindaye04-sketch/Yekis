@@ -314,6 +314,37 @@ export async function withdrawScene(conversation: MyConversation, ctx: MyContext
     return;
   }
 
+  // ── Step-up freshness ────────────────────────────────────────────────────
+  //
+  // Telegram does not prove account ownership: the Bot API hands `from.id` to
+  // anyone who opens the bot. `STRONG_AUTH_METHODS` in modules/auth/
+  // auth-methods.ts therefore excludes Telegram, and the web's
+  // `requireFreshAuth` on `POST /escrow/wallet/withdraw` demands BOTH recency
+  // AND a strong factor — so that gate is unsatisfiable from a bot session.
+  //
+  // The two protections are therefore applied separately here. The SMS code
+  // below is this path's strong factor: it lands on the number on file, and
+  // `withdrawFromWallet` verifies and consumes it in the same transaction as
+  // the debit. This check supplies the other half — recency — from a proof of
+  // ownership we could observe (BotSession.ownerVerifiedAt). Without it a
+  // payout could be approved on a session left open for days, which is exactly
+  // what the web's 300-second window exists to prevent.
+  //
+  // This is NOT `requireFreshAuth` and must not be described as if it were:
+  // it is strictly weaker, because it can only ever be as strong as the code
+  // that follows it.
+  const OWNER_VERIFICATION_MAX_AGE_MS = 15 * 60 * 1000;
+  const ownerVerifiedAge =
+    typeof ctx.session.ownerVerifiedAt === "number"
+      ? Date.now() - ctx.session.ownerVerifiedAt
+      : Number.POSITIVE_INFINITY;
+
+  if (ownerVerifiedAge > OWNER_VERIFICATION_MAX_AGE_MS) {
+    await ctx.reply(ctx.t("wallet_withdraw_step_up_required"));
+    clearScene(ctx);
+    return;
+  }
+
   await ctx.reply(ctx.t("wallet_withdraw_amount"));
   const amountMsg = await conversation.waitFor("message:text");
   const amount = parseFloat(amountMsg.message.text.replace(/,/g, ""));
@@ -425,6 +456,11 @@ export async function withdrawScene(conversation: MyConversation, ctx: MyContext
       payoutAccountIdentifier: account.phone,
       otpCode,
     });
+
+    // The code was verified against the number on file, so ownership was just
+    // proved for the second time on this session. Record it, so a member who
+    // withdraws twice in a row does not have to re-link.
+    ctx.session.ownerVerifiedAt = Date.now();
 
     await ctx.reply(ctx.t("wallet_withdraw_success"));
   } catch (error) {

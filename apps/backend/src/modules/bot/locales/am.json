@@ -145,6 +145,7 @@
   "wallet_withdraw": "ገንዘብ ያውጡ",
   "wallet_topup": "ገንዘብ ያስገቡ",
   "wallet_history": "የግብይት ታሪክ",
+  "wallet_withdraw_step_up_required": "ለደህንነትዎ ማውጣት በቅርብ ጊዜ የተደረገ የማንነት ማረጋገጫ ይፈልጋል። በአፑ ውስጥ Settings → Connect Telegram ን ይክፈቱና የሚሰጠውን ሊንክ ይጠቀሙ፣ ከዚያ በ15 ደቂቃ ውስጥ እንደገና ይጀምሩ። ቴሌግራም ብቻውን ክፍያ ማፅደቅ አይችልም።",
   "wallet_withdraw_amount": "የሚያወጡት መጠን (ETB):",
   "wallet_withdraw_destination": "የማውጫ መንገድ ይምረጡ:",
   "wallet_withdraw_confirm": "{amount} ETB ወደ {destination} ማውጣት ይፈልጋሉ?",

@@ -111,6 +111,8 @@ function fakeContext(options: {
   photoFileId?: string;
   /** Only read by the pre-fix withdrawScene; harmless everywhere else. */
   legacySessionTier?: string;
+  /** BotSession.ownerVerifiedAt — the step-up freshness proof. */
+  ownerVerifiedAt?: number;
 }) {
   const texts = [...(options.texts ?? [])];
   const callbacks = [...(options.callbacks ?? [])];
@@ -121,6 +123,7 @@ function fakeContext(options: {
       userId: USER_ID,
       sceneData: options.sceneData,
       kycTier: options.legacySessionTier,
+      ownerVerifiedAt: options.ownerVerifiedAt,
     },
     t: (key: string, params?: Record<string, unknown>) =>
       params ? `${key}:${JSON.stringify(params)}` : key,
@@ -294,6 +297,7 @@ describe("withdraw scene moves money or says why it did not", () => {
     const { ctx, conversation, replies } = fakeContext({
       sceneData: {},
       legacySessionTier: "TIER_2",
+      ownerVerifiedAt: Date.now(),
       texts: ["1500", "123456"],
       callbacks: ["withdraw:dest:TELEBIRR", "withdraw:confirm:yes"],
     });
@@ -331,6 +335,7 @@ describe("withdraw scene moves money or says why it did not", () => {
     const { ctx, conversation, replies } = fakeContext({
       sceneData: {},
       legacySessionTier: "TIER_2",
+      ownerVerifiedAt: Date.now(),
       texts: ["1500", "123456"],
       callbacks: ["withdraw:dest:TELEBIRR", "withdraw:confirm:yes"],
     });
@@ -370,12 +375,84 @@ describe("withdraw scene moves money or says why it did not", () => {
     expect(replies).toEqual(["errors_tier2_required"]);
   });
 
+  it("refuses a session that never proved account ownership", async () => {
+    verifiedMember();
+
+    // Telegram's `from.id` is not proof of ownership (STRONG_AUTH_METHODS in
+    // modules/auth/auth-methods.ts), so a bot session with no ownership proof
+    // must not be able to start a payout at all.
+    const { ctx, conversation, replies } = fakeContext({ sceneData: {} });
+
+    const { withdrawScene } = await import("../src/modules/bot/scenes/index.js");
+    await withdrawScene(conversation as never, ctx as never);
+
+    expect(requestWithdrawalOtp).not.toHaveBeenCalled();
+    expect(withdrawFromWallet).not.toHaveBeenCalled();
+    expect(replies).toEqual(["wallet_withdraw_step_up_required"]);
+  });
+
+  it("refuses a stale ownership proof", async () => {
+    verifiedMember();
+
+    const { ctx, conversation, replies } = fakeContext({
+      sceneData: {},
+      // 16 minutes old: past the 15-minute window.
+      ownerVerifiedAt: Date.now() - 16 * 60 * 1000,
+    });
+
+    const { withdrawScene } = await import("../src/modules/bot/scenes/index.js");
+    await withdrawScene(conversation as never, ctx as never);
+
+    expect(requestWithdrawalOtp).not.toHaveBeenCalled();
+    expect(replies).toEqual(["wallet_withdraw_step_up_required"]);
+  });
+
+  it("refuses BEFORE collecting the amount, so no SMS is ever sent", async () => {
+    verifiedMember();
+
+    const { ctx, conversation } = fakeContext({ sceneData: {} });
+
+    const { withdrawScene } = await import("../src/modules/bot/scenes/index.js");
+    await withdrawScene(conversation as never, ctx as never);
+
+    // waitFor must never have been called: the member is told to step up
+    // instead of being walked through a flow that was never going to pay out.
+    expect(conversation.waitFor).not.toHaveBeenCalled();
+  });
+
+  it("records a fresh ownership proof after a verified code", async () => {
+    verifiedMember();
+    requestWithdrawalOtp.mockResolvedValue({
+      expiresAt: new Date(Date.now() + 600_000),
+      retryAfterSec: 60,
+    });
+    withdrawFromWallet.mockResolvedValue({ payoutId: "payout_1" });
+
+    const { ctx, conversation } = fakeContext({
+      sceneData: {},
+      legacySessionTier: "TIER_2",
+      ownerVerifiedAt: Date.now(),
+      texts: ["1500", "123456"],
+      callbacks: ["withdraw:dest:TELEBIRR", "withdraw:confirm:yes"],
+    });
+
+    const { withdrawScene } = await import("../src/modules/bot/scenes/index.js");
+    await withdrawScene(conversation as never, ctx as never);
+
+    // A member withdrawing twice in a row should not have to re-link: the
+    // verified code proves ownership a second time.
+    expect(typeof ctx.session.ownerVerifiedAt).toBe("number");
+    expect(Date.now() - ctx.session.ownerVerifiedAt!).toBeLessThan(5_000);
+  });
+
   it("stops before the OTP when the phone is unverified", async () => {
     prisma.kycRecord.findUnique.mockResolvedValue({ tier: "TIER_2", status: "VERIFIED" });
     prisma.user.findUnique.mockResolvedValue({ phone: "+251911223344", phoneVerifiedAt: null });
 
     const { ctx, conversation, replies } = fakeContext({
       sceneData: {},
+      legacySessionTier: "TIER_2",
+      ownerVerifiedAt: Date.now(),
       texts: ["1500"],
       callbacks: ["withdraw:dest:TELEBIRR"],
     });

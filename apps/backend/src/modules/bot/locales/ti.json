@@ -145,6 +145,7 @@
   "wallet_withdraw": "ገንዘብ ኣውጽእ",
   "wallet_topup": "ገንዘብ ኣእቱ",
   "wallet_history": "ናይ ንግዲ ምንቅስቓስ",
+  "wallet_withdraw_step_up_required": "ንድሕነትካ፣ ምስዓብ ቀረባ መረጋገጺ መንነት የድሊ። ኣብ ኣፕ Settings → Connect Telegram ክፈት፣ ዝህቦ ሊንክ ተጠቐም፣ ደሓር ኣብ 15 ደቓይቕ እንደገና ጀምር። ቴለግራም ጥራይ ክፍሊት ክፈቅድ ኣይክእልን።",
   "wallet_withdraw_amount": "እተውጽእዎ መጠን (ETB):",
   "wallet_withdraw_destination": "ናይ ምውጻእ መገዲ ምረጹ:",
   "wallet_withdraw_confirm": "{amount} ETB ናብ {destination} ከተውጽኡ ትደልዩ ዲኹም?",

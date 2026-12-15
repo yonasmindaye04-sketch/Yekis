@@ -30,6 +30,20 @@ export interface BotSession {
   // Rate-limit bookkeeping for /login so a member cannot orphan a stream of
   // outstanding codes. Epoch seconds.
   codeIssuedAt?: number;
+  /**
+   * When this member last proved account OWNERSHIP to the platform, as epoch
+   * milliseconds. Telegram does not prove ownership — the Bot API hands
+   * `from.id` to anyone who opens the bot (see STRONG_AUTH_METHODS in
+   * modules/auth/auth-methods.ts) — so a bot session has no strong factor of
+   * its own.
+   *
+   * Recorded when the member completes an ownership proof we can observe:
+   * a `/start lk_…` link from an account already signed in on the web, or a
+   * verified `WITHDRAWAL` SMS code (which lands on the phone on file). The
+   * withdraw scene requires it to be recent, so the pre-existing "Telegram
+   * alone can never move money" rule holds inside the bot too.
+   */
+  ownerVerifiedAt?: number;
   role?: "CLIENT" | "FREELANCER" | "BOTH" | "STAFF";
   kycTier?: "TIER_1" | "TIER_2" | "TIER_3";
   kycStatus?: "VERIFIED" | "PENDING" | "REJECTED" | "UNDER_REVIEW";
