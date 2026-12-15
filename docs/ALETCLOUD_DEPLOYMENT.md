@@ -662,7 +662,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `05da9d4` (2026-12-11); `main` also carries these records |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `7121c92` (2026-12-15); `main` also carries these records |
 
 > **Redeploy state corrected (2026-12-11, evening).** An earlier note here said
 > the host was serving a build older than `7307ffc` because
@@ -953,7 +953,70 @@ serves `index-CqFa4lNx.js` / `index-Bc_YB6O7.css`, because nothing after
   consumes a TextBee credit, and TextBee's sent-message log is empty.
 - Lifecycle messaging delivery. It ships **off** by default, so the host
   dispatches nothing; those paths are covered by tests only.
-- Email. Brevo remains blocked on sender and domain verification.
+- Email. Brevo was still blocked on sender and domain verification at this
+  point; the 2026-12-15 entry above records the first live delivery.
+
+### The transactional email redesign went live (2026-12-15)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded to `7121c92`
+(17 files, no migration). Live at `2026-12-15T03:44:03Z`. The old pod kept
+serving until the new one passed its checks.
+
+**What changed.** All six transactional templates now share one 600 px card: a
+dark branded header with the Yekis mark, a category badge, a preheader, a green
+accent button, a monospace value box and a security callout, with mobile rules
+and `prefers-color-scheme` / `[data-ogsc]` overrides on top of the inline light
+values. The six are password reset, email-address change notice, invoice
+receipt, platform movement, chat reminder and verification code; the broadcast
+header uses the same mark. The logo is a **hosted PNG** (`/yj-logo.png`,
+256×256, 6,298 bytes) because Gmail and Outlook reject SVG and strip data URIs;
+the SVG source ships beside it. `emailBrand.ts` builds the URL from
+`FRONTEND_URL`, and `staticSite.ts` serves the PNG with
+`Cross-Origin-Resource-Policy: cross-origin` and `max-age=604800`, so
+CORP-enforcing clients can load it. Text alternatives use the raw name
+(`Dawit & Liya`, not `&amp;`), which a unit assertion covers. The `â€”` mojibake
+was repaired in non-comment strings across seven services, and
+`formatNotificationTitle` gained cases for gig, payout, top-up, dispute, KYC,
+job and payment events.
+
+**Gates.** CI on `7121c92` (run `49335723863`) passed every job. Locally:
+20/20 focused template and notification tests, 39/39 existing email integration
+tests against a scratch database, backend type-check, doc parity, lockfile
+parity, and a clean secret scan.
+
+**Build.** Four attempts failed before a new pod started. The log for
+`build-yekis-test-28eabb` shows the failure was the platform's **repository
+clone**, before the Dockerfile ran: `RPC failed; curl 92 HTTP/2 stream 7 was
+not closed cleanly: CANCEL (err 8)`, `error: 279 bytes of body are still
+expected` and `fatal: early EOF`. The repo is private and about 135 MB packed
+(31 tracked files exceed 1 MB, mostly the motion-design renders); GitHub
+reported all systems operational, and the code had already passed CI on Linux.
+This was the builder's link to GitHub, not the release; the next attempt
+cloned and went live in about four minutes.
+
+**Verified against the live host:**
+
+- `/health` 200 on a new pod (`uptimeSec` reset). The SPA still serves
+  `index-CqFa4lNx.js` / `index-Bc_YB6O7.css` and the title `Yekis Jobs` —
+  expected, because no frontend source changed and the new files are static.
+- `/yj-logo.png` answers 200 `image/png`,
+  `Cross-Origin-Resource-Policy: cross-origin`,
+  `Cache-Control: public, max-age=604800`, 6,298 bytes, and its SHA-256
+  (`8a8f2d40…2168c`) matches the committed file byte for byte.
+- `/api/v1/auth/verification/channels` reports `email.available: true` and
+  `phone.available: true` (`SMS via textbee`); `/gigs/orders` and
+  `/gigs/mine/orders` answer 401; an unknown API path answers 404; OAuth
+  reports Google and Telegram (`@ye_kis_bot`).
+- Startup logs: **59** migrations found with none pending, the API on 8080, the
+  database connected, the bucket ready and the Telegram bot started, with no
+  `level:50`/`level:60` entries.
+- A live `POST /api/v1/auth/reset-password-request` for the account's own
+  address answered `200 {"success":true}`, and the host logged
+  `Email delivered via the Brevo API` at `03:46:13Z`.
+
+**Not claimed:** rendering in a specific mail client; the six templates were
+reviewed in local light and dark previews, and the live proof is that Brevo
+accepted the message. No SMS was sent.
 
 ### The gig-order list route was shadowed, not undeployed (2026-12-11, evening)
 
