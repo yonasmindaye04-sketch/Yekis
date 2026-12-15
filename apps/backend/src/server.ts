@@ -53,6 +53,7 @@ import { scheduleTmsScanJob } from "./queue/tmsScan.worker.js";
 import { scheduleAuditPurgeJob } from "./queue/auditPurge.worker.js";
 import { schedulePushRemindersJob } from "./queue/pushReminders.worker.js";
 import { scheduleChatReminderJob } from "./queue/chatReminder.worker.js";
+import { describeSmsConfiguration } from "./modules/notifications/sms.client.js";
 
 // T2-K: PEP stub safety guard — structurally impossible to run production with the mock.
 // A silent mock PEP check in production is a real AML/CTF regulatory violation, not
@@ -98,7 +99,13 @@ const app = buildApp();
 // it to IPv4 only, and `http://localhost:4000` resolves to `::1` first on
 // several systems, so a local `fetch` would start failing with ECONNREFUSED.
 const server = app.listen(env.PORT, async () => {
-  logger.info(`🚀 API listening on port ${env.PORT} (${env.NODE_ENV})`);
+  logger.info(`API listening on port ${env.PORT} (${env.NODE_ENV})`);
+
+  // Which SMS transport phone verification will use, or that there is none.
+  // A deployment with no transport is not "broken" -- dev and test hosts rely
+  // on the disclosed dev code -- but it must be visible here rather than
+  // discovered by a member who never receives a code.
+  logger.info(describeSmsConfiguration());
 
   // Initialize Real-Time WebSocket Server
   try {
@@ -111,12 +118,12 @@ const server = app.listen(env.PORT, async () => {
   prisma
     .$connect()
     .then(() => {
-      logger.info("🐘 Database connected to PostgreSQL");
+      logger.info("Database connected to PostgreSQL");
     })
     .catch((err) => {
       logger.error(
         { err },
-        "❌ PostgreSQL is unreachable at localhost:5433! Make sure Docker is running ('docker compose up -d').",
+        "PostgreSQL is unreachable at localhost:5433. Make sure Docker is running ('docker compose up -d').",
       );
     });
 
@@ -177,7 +184,7 @@ const server = app.listen(env.PORT, async () => {
   startBotDetailed()
     .then((outcome) => {
       if (outcome.ok) {
-        logger.info("🤖 Telegram bot started");
+        logger.info("Telegram bot started");
         return;
       }
       if (outcome.reason === "unreachable") scheduleBotStartRetry();
@@ -214,7 +221,7 @@ function scheduleBotStartRetry(): void {
     try {
       const outcome = await startBotDetailed();
       if (outcome.ok) {
-        logger.info("🤖 Telegram bot started (background retry)");
+        logger.info("Telegram bot started (background retry)");
         return;
       }
       if (outcome.reason !== "unreachable") {

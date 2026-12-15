@@ -7,6 +7,9 @@
 
 import { Fragment, useEffect, useState } from "react";
 import {
+  ClipboardList,
+  Clock3,
+  FileCheck2,
   RefreshCw,
   Search,
   ShieldAlert,
@@ -19,6 +22,7 @@ import { useListPage } from "../opsList";
 import { FLAG_STATUSES, FLAG_TYPES } from "../opsConst";
 import { RISK_LEVEL } from "../opsTypes";
 import type { RiskFlag } from "../opsTypes";
+import { CaseMessagePanel } from "../components/CaseMessagePanel";
 import {
   Banner,
   Card,
@@ -54,6 +58,34 @@ function latePaymentTopUpId(flag: RiskFlag): string | null {
   if (flag.details?.source !== "topup_late_success") return null;
   const id = flag.details?.topUpId;
   return typeof id === "string" && id ? id : null;
+}
+
+/**
+ * A message that asks for the one fact the officer cannot see, instead of an
+ * empty compose box. It is only a starting draft: the officer edits it, and
+ * nothing is sent until they submit.
+ */
+function memberMessageDraft(flag: RiskFlag): string {
+  if (flag.type === "WALLET_MISMATCH") {
+    return [
+      "Hello,",
+      "",
+      "We are reviewing a wallet top-up where the payment account did not match the phone number registered on your profile.",
+      "Could you confirm which phone number and payout account you used for the top-up, and share the transaction reference if you have it?",
+      "",
+      "Thank you,",
+      "Yekis Compliance",
+    ].join("\n");
+  }
+  return [
+    "Hello,",
+    "",
+    `Our compliance team is reviewing a ${flag.type.replace(/_/g, " ").toLowerCase()} alert on your account.`,
+    "Could you confirm the details of the recent activity and share any supporting reference so we can complete the review?",
+    "",
+    "Thank you,",
+    "Yekis Compliance",
+  ].join("\n");
 }
 
 export default function Risk({ focusId }: { focusId?: string }) {
@@ -140,6 +172,7 @@ export default function Risk({ focusId }: { focusId?: string }) {
 
   const open = rows.filter((f) => f.status === "OPEN");
   const critical = open.filter((f) => (RISK_LEVEL[f.type] ?? "LOW") === "CRITICAL").length;
+  const strFiled = rows.filter((f) => f.status === "REVIEWING").length;
 
   return (
     <div className="fade">
@@ -156,6 +189,9 @@ export default function Risk({ focusId }: { focusId?: string }) {
         <Kv
           k="Matching flags"
           v={total.toLocaleString()}
+          tone="info"
+          icon={ClipboardList}
+          hint="Every rule in this queue"
           active={status === "" && flagType === ""}
           title="Show all compliance risk flags"
           onClick={() => {
@@ -166,7 +202,9 @@ export default function Risk({ focusId }: { focusId?: string }) {
         <Kv
           k="Awaiting review"
           v={String(open.length)}
-          warn={open.length > 0}
+          tone="warn"
+          icon={Clock3}
+          hint="Open flags on this page"
           active={status === "PENDING_REVIEW"}
           title="Filter to open risk flags"
           onClick={() =>
@@ -176,7 +214,9 @@ export default function Risk({ focusId }: { focusId?: string }) {
         <Kv
           k="Critical (on page)"
           v={String(critical)}
-          warn={critical > 0}
+          tone="danger"
+          icon={TriangleAlert}
+          hint="WALLET_MISMATCH needs a hold decision"
           active={flagType === "WALLET_MISMATCH"}
           title="Filter to critical WALLET_MISMATCH flags"
           onClick={() =>
@@ -185,7 +225,10 @@ export default function Risk({ focusId }: { focusId?: string }) {
         />
         <Kv
           k="STR filed"
-          v={String(rows.filter((f) => f.status === "REVIEWING").length)}
+          v={String(strFiled)}
+          tone="violet"
+          icon={FileCheck2}
+          hint="Under STR review on this page"
           active={status === "STR_FILED"}
           title="Filter to flags under STR review"
           onClick={() => setStatus((s) => (s === "STR_FILED" ? "" : "STR_FILED"))}
@@ -300,53 +343,69 @@ export default function Risk({ focusId }: { focusId?: string }) {
                             {JSON.stringify(f.details, null, 2)}
                           </div>
                         </div>
-                        <div className="grid g4" style={{ marginTop: 12 }}>
-                          <Kv k="Flags on this user" v={String(f.user.flagCount)} />
-                          <Kv k="STR reference" v={f.strRef ?? "—"} />
-                          <Kv k="KYC tier" v={f.user.kycTier ?? "—"} />
-                          <Kv k="Phone / KYC" v={f.user.phone ? `${f.user.phone} · ${f.user.kycStatus ?? "—"}` : f.user.kycStatus ?? "—"} />
-                        </div>
-                        {f.reviewNotes ? (
-                          <div className="kv" style={{ marginTop: 10 }}>
-                            <div className="kv-k">Compliance Review Notes</div>
-                            <div className="kv-v" style={{ fontSize: 12.5 }}>{f.reviewNotes}</div>
+                        <div className="case-detail-grid">
+                          <div className="case-detail-main">
+                            <div className="grid g2">
+                              <Kv k="Flags on this user" v={String(f.user.flagCount)} />
+                              <Kv k="STR reference" v={f.strRef ?? "—"} />
+                              <Kv k="KYC tier" v={f.user.kycTier ?? "—"} />
+                              <Kv k="Phone / KYC" v={f.user.phone ? `${f.user.phone} · ${f.user.kycStatus ?? "—"}` : f.user.kycStatus ?? "—"} />
+                            </div>
+                            {f.reviewNotes ? (
+                              <div className="kv" style={{ marginTop: 10 }}>
+                                <div className="kv-k">Compliance Review Notes</div>
+                                <div className="kv-v" style={{ fontSize: 12.5 }}>{f.reviewNotes}</div>
+                              </div>
+                            ) : null}
+                            <div className="action-bar" style={{ marginTop: 14 }}>
+                              {latePaymentTopUpId(f) && f.status === "OPEN" ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  onClick={() => setDialog({ kind: "credit", flag: f })}
+                                >
+                                  <ShieldCheck size={13} /> Credit client
+                                </button>
+                              ) : null}
+                              <button
+                                type="button"
+                                className="btn btn-red btn-sm"
+                                disabled={f.status !== "OPEN"}
+                                title={f.status !== "OPEN" ? "STR can only be filed on OPEN flags" : undefined}
+                                onClick={() => setDialog({ kind: "str", flag: f })}
+                              >
+                                <TriangleAlert size={13} /> File STR
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                disabled={f.status === "RESOLVED"}
+                                title={f.status === "RESOLVED" ? "Flag is already resolved" : undefined}
+                                onClick={() => setDialog({ kind: "dismiss", flag: f })}
+                              >
+                                {latePaymentTopUpId(f) ? "Dismiss without credit" : "Dismiss flag"}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => setDialog({ kind: "lift", flag: f })}
+                              >
+                                <Unlock size={13} /> Lift hold
+                              </button>
+                            </div>
                           </div>
-                        ) : null}
-                        <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
-                          {latePaymentTopUpId(f) && f.status === "OPEN" ? (
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              onClick={() => setDialog({ kind: "credit", flag: f })}
-                            >
-                              <ShieldCheck size={13} /> Credit client
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            className="btn btn-red btn-sm"
-                            disabled={f.status !== "OPEN"}
-                            title={f.status !== "OPEN" ? "STR can only be filed on OPEN flags" : undefined}
-                            onClick={() => setDialog({ kind: "str", flag: f })}
-                          >
-                            <TriangleAlert size={13} /> File STR
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            disabled={f.status === "RESOLVED"}
-                            title={f.status === "RESOLVED" ? "Flag is already resolved" : undefined}
-                            onClick={() => setDialog({ kind: "dismiss", flag: f })}
-                          >
-                            {latePaymentTopUpId(f) ? "Dismiss without credit" : "Dismiss flag"}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => setDialog({ kind: "lift", flag: f })}
-                          >
-                            <Unlock size={13} /> Lift hold
-                          </button>
+                          <CaseMessagePanel
+                            key={f.id}
+                            userId={f.user.id}
+                            email={f.user.email}
+                            caseRef={f.id}
+                            subject={`Compliance review: ${f.type.replace(/_/g, " ")}`}
+                            draft={memberMessageDraft(f)}
+                            onOpenSupportDesk={(conversationId) =>
+                              ui.navigate("support", conversationId)
+                            }
+                            onSent={reload}
+                          />
                         </div>
                       </Card>
                     </td>

@@ -131,8 +131,8 @@ export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy>
     kpiLiveGigsSub: "Active in marketplace",
     kpiActiveOrders: "Active Orders",
     kpiActiveOrdersSub: "In progress deliverables",
-    kpiTotalEarnings: "Total Earnings",
-    kpiTotalEarningsSub: "Net revenue settled",
+    kpiTotalEarnings: "Completed Orders",
+    kpiTotalEarningsSub: "Delivered and accepted by the client",
     kpiTotalGigs: "Total Gigs",
     kpiTotalGigsSub: "Created gig packages",
     summaryLine: (total, live, pending) =>
@@ -209,8 +209,8 @@ export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy>
     kpiLiveGigsSub: "በገበያ ላይ ንቁ የሆኑ",
     kpiActiveOrders: "ንቁ ትዕዛዞች",
     kpiActiveOrdersSub: "በሂደት ላይ ያሉ አቅርቦቶች",
-    kpiTotalEarnings: "ጠቅላላ ገቢ",
-    kpiTotalEarningsSub: "የተጣራ የተከፈለ ገቢ",
+    kpiTotalEarnings: "የተጠናቀቁ ትዕዛዞች",
+    kpiTotalEarningsSub: "የተረከቡ እና በደንበኛው የተቀበሉ",
     kpiTotalGigs: "ጠቅላላ ጊጎች",
     kpiTotalGigsSub: "የተፈጠሩ የጊግ ጥቅሎች",
     summaryLine: (total, live, pending) =>
@@ -292,8 +292,8 @@ export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy>
     kpiLiveGigsSub: "Gabaa keessatti hojjechaa kan jiran",
     kpiActiveOrders: "Ajajoota Banaa",
     kpiActiveOrdersSub: "Hojiiwwan adeemsa irra jiran",
-    kpiTotalEarnings: "Galii Waliigalaa",
-    kpiTotalEarningsSub: "Galii qulqulluu kaffalame",
+    kpiTotalEarnings: "Ajajoota Xumuraman",
+    kpiTotalEarningsSub: "Kan dhiyaatanii maamiltootaan fudhataman",
     kpiTotalGigs: "Giigota Waliigalaa",
     kpiTotalGigsSub: "Paakeejota giigii uumaman",
     summaryLine: (total, live, pending) =>
@@ -371,8 +371,8 @@ export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy>
     kpiLiveGigsSub: "ኣብ ዕዳጋ ንጡፋት",
     kpiActiveOrders: "ንጡፋት ትእዛዛት",
     kpiActiveOrdersSub: "ኣብ ከይዲ ዘለዉ ርኽክባት",
-    kpiTotalEarnings: "ጠቕላላ እቶት",
-    kpiTotalEarningsSub: "ዝተኸፍለ ጽሩይ እቶት",
+    kpiTotalEarnings: "ዝተዛዘሙ ትእዛዛት",
+    kpiTotalEarningsSub: "ዝተረኽቡን ብዓሚል ዝተቐበሉን",
     kpiTotalGigs: "ጠቕላላ ጊጋት",
     kpiTotalGigsSub: "ዝተፈጥሩ ፓኬጃት ጊግ",
     summaryLine: (total, live, pending) =>

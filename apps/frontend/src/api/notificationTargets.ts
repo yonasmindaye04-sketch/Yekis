@@ -37,6 +37,7 @@ type AppView =
   | "proposals"
   | "gigs"
   | "my-gigs"
+  | "orders"
   | "contracts"
   | "escrow"
   | "wallet"
@@ -94,10 +95,14 @@ const APP_TARGETS: Record<string, AppView> = {
   "proposal-received": "proposals",
   "proposal-accepted": "proposals",
   "proposal-rejected": "proposals",
-  "gig-order-funded": "gigs",
-  "gig-delivery-submitted": "gigs",
-  "gig-revision-requested": "gigs",
-  "gig-order-completed": "gigs",
+  // Order events open the Orders view. They used to open the marketplace,
+  // which lists other people's services and says nothing about this order.
+  "gig-order-funded": "orders",
+  "gig-delivery-submitted": "orders",
+  "gig-revision-requested": "orders",
+  "gig-order-completed": "orders",
+  "gig-order-acknowledged": "orders",
+  "gig-order-cancelled": "orders",
   // The moderation decision on a seller's own gig lands in their seller
   // dashboard, where the listing and its status live.
   "gig-approved": "my-gigs",
@@ -173,9 +178,12 @@ export function appTargetFor(n: NotificationItem): NotificationTarget | null {
               ? ["conversationId"]
               : page === "my-gigs"
                 ? ["gigId"]
-                : page === "gigs"
-                  ? ["gigOrderId"]
-                  : undefined;
+                : page === "orders"
+                  ? // Producers name it `gigOrderId`; the view reads `orderId`.
+                    ["orderId", "gigOrderId"]
+                  : page === "gigs"
+                    ? ["gigId"]
+                    : undefined;
   return target(page, keys, n.metadata);
 }
 

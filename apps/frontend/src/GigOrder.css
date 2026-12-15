@@ -1,0 +1,613 @@
+/*
+ * Gig order surfaces: the buy confirmation dialog and the Orders workspace.
+ *
+ * Colours come from the theme tokens in index.css, so there is no
+ * `[data-theme]` block here at all -- every rule below is geometry or a token
+ * reference, and the tokens already differ per theme. That is the strongest
+ * form of theme parity: there is nothing that can drift.
+ */
+
+/* === Confirmation dialog ================================================ */
+
+.gig-order-dialog {
+  padding: 0;
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(88vh, 780px);
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+}
+
+.gig-order-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.gig-order-dialog-body {
+  display: grid;
+  gap: 18px;
+  padding: 24px;
+}
+
+.gig-order-dialog-header {
+  display: grid;
+  gap: 6px;
+}
+
+.gig-order-dialog-header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.gig-order-dialog-subtitle {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.gig-order-dialog-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+}
+
+.gig-order-dialog-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--color-error-text);
+}
+
+.gig-order-dialog-summary {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg-subtle);
+}
+
+.gig-order-dialog-seller {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.gig-order-dialog-package {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.gig-order-dialog-tier {
+  padding: 2px 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+}
+
+.gig-order-dialog-specs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+.gig-order-dialog-specs span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gig-order-dialog-totals {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.gig-order-dialog-totals > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gig-order-dialog-totals dt {
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+}
+
+.gig-order-dialog-totals dd {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.gig-order-dialog-total-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+
+.gig-order-dialog-total-row dt {
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.gig-order-dialog-total-row dd {
+  font-size: 1.05rem;
+  color: var(--color-primary);
+}
+
+.gig-order-dialog-ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.gig-order-dialog-ack input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+}
+
+.gig-order-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gig-order-dialog-primary,
+.gig-order-dialog-secondary {
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.gig-order-dialog-primary {
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}
+
+.gig-order-dialog-primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+
+.gig-order-dialog-secondary {
+  border: 1px solid var(--color-border-strong);
+  background: transparent;
+  color: var(--color-text);
+}
+
+.gig-order-dialog-secondary:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+}
+
+.gig-order-dialog-primary:disabled,
+.gig-order-dialog-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.gig-order-dialog-pending {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 14px 16px;
+  border: 1px solid var(--color-warning);
+  border-radius: 12px;
+  background: var(--color-warning-light);
+  color: var(--color-warning-text);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.gig-order-dialog-pending p {
+  margin: 0;
+}
+
+/* === Orders workspace ================================================== */
+
+.gig-orders {
+  display: grid;
+  gap: 18px;
+}
+
+.gig-orders-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.gig-orders-title {
+  margin: 0;
+  font-size: 1.35rem;
+  letter-spacing: -0.01em;
+}
+
+.gig-orders-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+
+.gig-orders-filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gig-orders-filter {
+  padding: 7px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gig-orders-filter[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.gig-orders-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .gig-orders-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.gig-orders-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gig-orders-list-item {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg-elevated);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gig-orders-list-item[aria-current="true"] {
+  border-color: var(--color-primary);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.gig-orders-list-item:hover {
+  background: var(--color-bg-subtle);
+}
+
+.gig-orders-list-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gig-orders-list-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gig-orders-list-ref {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.72rem;
+  color: var(--color-text-tertiary);
+}
+
+.gig-orders-list-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+}
+
+.gig-orders-amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.gig-order-status {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.gig-order-status[data-tone="progress"] {
+  color: var(--color-warning-text);
+}
+
+.gig-order-status[data-tone="action"] {
+  color: var(--color-info-text);
+}
+
+.gig-order-status[data-tone="done"] {
+  color: var(--color-success-text);
+}
+
+.gig-order-status[data-tone="stopped"] {
+  color: var(--color-text-secondary);
+}
+
+.gig-order-status[data-tone="bad"] {
+  color: var(--color-error-text);
+}
+
+.gig-orders-empty {
+  display: grid;
+  gap: 8px;
+  padding: 32px 20px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: 14px;
+  text-align: center;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+/* === Receipt / order record ============================================ */
+
+.gig-order-record {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-bg-elevated);
+}
+
+.gig-order-record-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gig-order-record-title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.gig-order-record-ref {
+  margin: 2px 0 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.75rem;
+  color: var(--color-text-tertiary);
+}
+
+.gig-order-record-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.gig-order-record-field {
+  display: grid;
+  gap: 2px;
+}
+
+.gig-order-record-field dt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.gig-order-record-field dd {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.gig-order-record-receipt {
+  border-top: 1px solid var(--color-border);
+  padding-top: 14px;
+}
+
+.gig-order-record-receipt h3 {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.gig-order-trail {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gig-order-trail li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.gig-order-trail-dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+
+.gig-order-trail-label {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.gig-order-trail-time {
+  font-size: 0.75rem;
+  color: var(--color-text-tertiary);
+}
+
+.gig-order-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--color-border);
+  padding-top: 14px;
+}
+
+.gig-order-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border-strong);
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.83rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gig-order-btn:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+}
+
+.gig-order-btn--primary {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}
+
+.gig-order-btn--primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+
+.gig-order-btn--danger {
+  border-color: var(--color-error);
+  color: var(--color-error-text);
+}
+
+.gig-order-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.gig-order-feedback {
+  margin: 0;
+  font-size: 0.83rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.gig-order-feedback[data-tone="error"] {
+  color: var(--color-error-text);
+}
+
+.gig-order-feedback[data-tone="success"] {
+  color: var(--color-success-text);
+}
+
+/* === Review form ======================================================= */
+
+.gig-order-review {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--color-border);
+  padding-top: 14px;
+}
+
+.gig-order-review h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.gig-order-rating {
+  display: flex;
+  gap: 4px;
+}
+
+.gig-order-star {
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--color-border-strong);
+  cursor: pointer;
+  line-height: 0;
+}
+
+.gig-order-star[aria-pressed="true"] {
+  color: var(--color-warning);
+}
+
+.gig-order-review textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.87rem;
+  resize: vertical;
+}

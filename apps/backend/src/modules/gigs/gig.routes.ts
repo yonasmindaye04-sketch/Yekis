@@ -33,6 +33,11 @@ import {
   requestGigRevision,
   acceptGigOrder,
   createGigReview,
+  listGigOrders,
+  getGigOrderRecord,
+  quoteGigPackage,
+  cancelUnfundedGigOrder,
+  acknowledgeGigOrder,
   GigForbiddenError,
   GigNotFoundError,
   GigPackageNotFoundError,
@@ -103,6 +108,63 @@ gigsRouter.get("/search", async (req, res) => {
 gigsRouter.get("/mine", requireAuth, async (req: AuthedRequest, res) => {
   return res.json(await listMyGigs(req.user!.id));
 });
+
+/**
+ * The caller's gig orders, both sides.
+ *
+ * `?role=CLIENT` or `?role=FREELANCER` narrows it; the default returns every
+ * order the viewer is a party to. This is the list the receipt page and the
+ * seller's Orders tab read, so it exists as one route rather than one per side.
+ *
+ * Registered **before** `/:gigId`: Express matches in registration order, and a
+ * `/orders` route declared after the parameterised one is read as a gig whose
+ * id is the string "orders", which made the list answer 404.
+ */
+gigsRouter.get("/orders", requireAuth, async (req: AuthedRequest, res) => {
+  const roleParam = String(req.query.role ?? "ALL").toUpperCase();
+  if (!["CLIENT", "FREELANCER", "ALL"].includes(roleParam)) {
+    return res.status(400).json({ error: "VALIDATION_ERROR" });
+  }
+  let limit: number | undefined;
+  if (req.query.limit !== undefined) {
+    limit = Number(req.query.limit);
+    // `Number("abc")` is NaN and Prisma rejects `take: NaN` with a 500, so a
+    // malformed page size is the caller's error, not the server's.
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return res.status(400).json({ error: "VALIDATION_ERROR" });
+    }
+  }
+  try {
+    const orders = await listGigOrders({
+      userId: req.user!.id,
+      role: roleParam as "CLIENT" | "FREELANCER" | "ALL",
+      limit,
+    });
+    return res.json(orders);
+  } catch (err) {
+    if (handleKnownErrors(err, res)) return;
+    logger.error({ err }, "Gig order list failed");
+    return res.status(500).json({ error: "INTERNAL_ERROR" });
+  }
+});
+
+gigsRouter.get(
+  "/orders/:orderId",
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    try {
+      const record = await getGigOrderRecord({
+        orderId: req.params.orderId as string,
+        userId: req.user!.id,
+      });
+      return res.json(record);
+    } catch (err) {
+      if (handleKnownErrors(err, res)) return;
+      logger.error({ err }, "Gig order fetch failed");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
 
 // optionalAuth rather than bare: a non-ACTIVE gig is readable by its owner so
 // the seller can preview a draft, but 404s for anonymous callers and strangers.
@@ -246,6 +308,33 @@ gigsRouter.post(
 );
 
 // ---------- Gig orders ----------
+
+/**
+ * The price quote for one package.
+ *
+ * Read-only and unauthenticated: it exposes a public listing's price and the
+ * platform's own fee arithmetic, nothing about any account. The buy flow calls
+ * it as the confirmation dialog opens so the member sees the exact charge
+ * before agreeing to it, rather than a number invented by the client.
+ */
+gigsRouter.get(
+  "/packages/:packageId/quote",
+  optionalAuth,
+  async (req: AuthedRequest, res) => {
+    try {
+      const quote = await quoteGigPackage(req.params.packageId as string, {
+        userId: req.user?.id ?? null,
+        staffRole: req.user?.staffRole ?? null,
+      });
+      return res.json(quote);
+    } catch (err) {
+      if (handleKnownErrors(err, res)) return;
+      logger.error({ err }, "Gig package quote failed");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
 gigsRouter.post(
   "/orders",
   requireAuth,
@@ -389,22 +478,46 @@ gigsRouter.post(
   },
 );
 
-gigsRouter.get(
+/**
+ * Cancels an order that was never paid for.
+ *
+ * The confirmation dialog creates the order and then funds it as a second call,
+ * so a member who abandons the step-up has an unpaid order left over. Without
+ * this route that order would sit in the client's history forever with no way
+ * to clear it.
+ */
+gigsRouter.delete(
   "/orders/:orderId",
   requireAuth,
   async (req: AuthedRequest, res) => {
     try {
-      const order = await prisma.gigOrder.findUnique({
-        where: { id: req.params.orderId as string },
-        include: { gig: { include: { packages: true } }, package: true },
+      const order = await cancelUnfundedGigOrder({
+        clientId: req.user!.id,
+        orderId: req.params.orderId as string,
       });
-      if (!order) return res.status(404).json({ error: "NOT_FOUND" });
-      const isParty =
-        order.clientId === req.user!.id || order.gig.freelancerId === req.user!.id;
-      if (!isParty) return res.status(403).json({ error: "FORBIDDEN" });
       return res.json(order);
     } catch (err) {
-      logger.error({ err }, "Gig order fetch failed");
+      if (handleKnownErrors(err, res)) return;
+      logger.error({ err }, "Gig order cancellation failed");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
+/** The seller's acknowledgement that work has started on a funded order. */
+gigsRouter.post(
+  "/orders/:orderId/acknowledge",
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    try {
+      const order = await acknowledgeGigOrder({
+        freelancerId: req.user!.id,
+        orderId: req.params.orderId as string,
+      });
+      return res.json(order);
+    } catch (err) {
+      if (handleKnownErrors(err, res)) return;
+      logger.error({ err }, "Gig order acknowledgement failed");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
     }
   },

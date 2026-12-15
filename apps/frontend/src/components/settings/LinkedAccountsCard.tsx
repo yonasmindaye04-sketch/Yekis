@@ -53,7 +53,18 @@ export interface AuthIdentities {
   apple: boolean;
   facebook: boolean;
   telegram: boolean;
+  /**
+   * The payout number and its proof, from the same server row.
+   *
+   * `phone` used to be printed from `/auth/me` while `phoneVerified` came from
+   * this endpoint, so a member could see a number and a tick that belonged to
+   * different values. Both now come from here.
+   */
+  phone: string;
+  /** False when the account holds no number at all. */
+  phoneSet: boolean;
   phoneVerified: boolean;
+  phoneVerifiedAt: string | null;
 }
 
 type ProviderFlow = "none" | "email_code" | "google_oauth" | "telegram_link";

@@ -1633,7 +1633,8 @@ one settlement can take effect even if both parties confirm at once.
 
 ### 3.9 Module: Notifications (`apps/backend/src/modules/notifications/`)
 
-* **Purpose:** Multi-channel notification fan-out engine. Dispatches in-app notifications, SMS alerts via SMSEthiopia for critical financial/legal events, Telegram Bot messages, and browser Web Push for open and closed tabs.
+* **Purpose:** Multi-channel notification fan-out engine. Dispatches in-app notifications, SMS alerts for critical financial/legal events, Telegram Bot messages, and browser Web Push for open and closed tabs.
+* **SMS transports (`sms.client.ts`).** One transport is active at a time. `SMS_PROVIDER` names it explicitly (`textbee`, `httpsms`, `smsgate`, `smsethiopia`); when unset the first configured one wins in that order — the three free gateways (an Android phone you own, or a self-hosted SMSGate) before the paid Ethiopian aggregator. Every endpoint and body shape comes from the provider's own documentation: textbee `POST {TEXTBEE_BASE_URL}/gateway/send-sms` with `x-api-key` and `{recipients, message}`; httpSMS `POST https://api.httpsms.com/v1/messages/send` with `x-api-key` and `{content, from, to}`; SMSGate `POST {SMS_GATE_BASE_URL}/3rdparty/v1/messages` with HTTP Basic and `{textMessage:{text}, phoneNumbers}`; SMSEthiopia `POST https://smsethiopia.com/api/sms/send` with the `KEY` header and `{msisdn, text}`. A provider's 2xx is not treated as delivery on its own — SMSEthiopia must return `sent:true`, textbee `data.success:true`, httpSMS `status:"success"`. With no transport configured, `sendSms` returns `not_configured`, the start-up log names the missing variable, and phone verification answers `503` rather than claiming a code was sent.
 * **Owns Models:** `Notification`, `PushSubscription`.
 
 #### Critical Notification Types Matrix (Triggering SMS)
@@ -1688,6 +1689,35 @@ have accounts; those lookups are gone and the UI asks for a User ID. User cards 
 a conversation carry `id`, `role`, `displayName`, `firstName`, `lastName` and `avatarUrl`,
 but no `email`; staff message lists add the sender's email only for support work.
 
+#### Staff-initiated conversations from a case workspace
+
+A support ticket normally begins with the member. A risk flag does not: the compliance
+officer has to ask the member which payout account or phone number they used before deciding
+whether to file an STR, dismiss the flag or lift the hold. Making the officer leave the case
+for the Support Desk loses the flag, and asking them to open a ticket themselves would split
+one exchange across two threads.
+
+`POST /api/v1/chat/admin/conversations/message-user` therefore takes `{ userId, subject,
+body, flagId? }` and does three things in order: finds the member's newest `SUPPORT`
+conversation, reopens it (keeping whoever already owns it, adding the officer as a participant,
+and assigning it to them only when nobody owns it; otherwise creating one with the member as
+`creatorId` and both parties as participants), then sends the body through `sendMessage`.
+That last detail is the design: `sendMessage` already owns participant repair, unread
+cursors, the synchronous `chat:message` broadcast, the `new-message` notification job and the
+first-response SLA stamp. A second write path would drift from all five. The companion
+`GET /api/v1/chat/admin/users/:userId/thread` returns that thread and its messages even when
+it is closed, so the officer reads what has already been said before adding to it — `listMessages`
+still hides `STAFF_INTERNAL` notes from the member and shows them to staff.
+
+Both routes mirror the rest of `/chat/admin` with `requireStaffRole("COMPLIANCE_OFFICER",
+"ADMIN", "SUPPORT", "SUPER_ADMIN", "OPERATIONS_ADMIN", "COMPLIANCE_ADMIN")`, refuse an
+`isGuestContact` identity (`400`/`404` rather than silently creating a ticket for a widget
+visitor), are scoped to `type: "SUPPORT"` so they cannot reach a private `DIRECT` thread, and
+write `STAFF_SUPPORT_MESSAGE_SENT` or `STAFF_SUPPORT_CONVERSATION_STARTED` to the audit log
+with the member id, address and originating `flagId`. The Operations Console renders the
+panel inside the expanded risk flag (`CaseMessagePanel`), with the evidence and the
+conversation side by side.
+
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
 |---|---|---|---|
@@ -1698,6 +1728,8 @@ but no `email`; staff message lists add the sender's email only for support work
 | `POST` | `/api/v1/chat/upload` | Authenticated | Upload a chat attachment; returns the canonical attachment URL and key |
 | `GET` | `/api/v1/chat/attachments/:key(*)` | Authenticated participant / staff | Stream an attachment after re-checking the canonical key shape and the message's conversation membership |
 | `POST` | `/api/v1/chat/direct` | Authenticated | Start or fetch a 1-on-1 direct thread by `recipientId` (user id only) |
+| `GET` | `/api/v1/chat/admin/users/:userId/thread` | Staff (`requireStaffRole`) | Newest `SUPPORT` thread and its visible messages for a case workspace (`conversation: null` if the member has never written) |
+| `POST` | `/api/v1/chat/admin/conversations/message-user` | Staff (`requireStaffRole`) | Start or reopen a member's `SUPPORT` thread and send the staff message through `sendMessage` in one call |
 | `GET` | `/api/v1/chat/admin/conversations` | Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | List all support conversations with load-balancing views |
 | `PATCH` | `/api/v1/chat/admin/conversations/:id/status` | Staff (`COMPLIANCE_OFFICER` / `ADMIN`) | Close or reopen support ticket |
 | `POST` | `/api/v1/chat/guest/conversations` | Public (Guest Session) | Allow unauthenticated users to open support tickets |
@@ -2624,7 +2656,7 @@ graph TD
 | **CBE Birr C2B Gateway** | `apps/backend/src/modules/escrow/providers/cbe.client.ts` | `[STUBBED — pending CBE API Publication]` Mock transaction ID generator returning `redirectUrl: null`. | Commercial agreement with Commercial Bank of Ethiopia (CBE) for API credentials or manual reconciliation protocol. |
 | ~~**Chapa Payment Aggregator**~~ | — | **REMOVED.** Chapa was deleted from the approved payment architecture (PAY-002; migration `20260826090000_tms_rules_and_chapa_removal`). No adapter, no enum member, no webhook route. | Nothing — it is not coming back without a new product decision. |
 | **Provider Payouts (B2C / Withdrawal)** | `apps/backend/src/modules/escrow/providers/telebirr.client.ts` | **Live.** `initiateDisbursement()` (line 449) is implemented and is what `withdrawFromWallet()` calls. A confirmed disbursement posts the balanced ledger journal in the same transaction as the payout confirmation; an immediate provider refusal rolls the wallet debit back. | Production Telebirr merchant credentials and a funded disbursement balance. CBE B2C remains unwired. |
-| **SMSEthiopia Delivery** | `apps/backend/src/modules/notifications/sms.client.ts` | Live REST client; falls back to logger warning if `SMS_ETHIOPIA_API_KEY` is omitted. | Valid SMSEthiopia gateway balance and API key. |
+| **SMS Delivery** | `apps/backend/src/modules/notifications/sms.client.ts` | Live REST clients for textbee, httpSMS, SMSGate and SMSEthiopia, selected by `SMS_PROVIDER` or the first configured transport. With none configured it reports `not_configured`, the start-up log names the missing variable, and phone verification answers `503` instead of pretending a code was sent. | One transport configured: `TEXTBEE_API_KEY`, `HTTPSMS_API_KEY` + `HTTPSMS_FROM_PHONE`, `SMS_GATE_USERNAME` + `SMS_GATE_PASSWORD`, or `SMS_ETHIOPIA_API_KEY` (with balance). |
 | **OpenSearch** | `apps/backend/src/modules/search/searchIndex.service.ts` | Live but **unauthenticated**, with a Postgres fallback. The `yekis-jobs` index is written and never read; gig edits and job status changes are never re-indexed; there is no reindex path and no document deletion. | An authenticated cluster, an explicit index mapping, and a reindex/backfill job. |
 | **ERCA / ERA automated remittance** | `apps/backend/src/modules/finance/finance.service.ts` | The report is **computed** monthly and a human files it; the ERA reference is recorded afterwards. | ERA offers no machine-readable API. The filing stays a human obligation. |
 
@@ -2863,6 +2895,7 @@ FullPlatformApp.tsx
         ├── "proposals"       → Alias -> resolves to "jobs" + Proposals tab
         ├── "gigs"            → GigMarketplace (browse gigs / Services)
         ├── "my-gigs"         → MyGigsWorkspace (a freelancer's own listings)
+        ├── "orders"          → OrdersWorkspace (gig orders bought and sold: receipt, escrow state, delivery trail, review)
         ├── "contracts"       → Tabbed Contracts shell: Overview (`ContractsWorkspace`) + Payments (`EscrowWorkspace`) + Disputes (`DisputesWorkspace`)
         ├── "escrow"          → Alias -> resolves to "contracts" + Payments tab (`EscrowWorkspace`)
         ├── "wallet"          → BrowserWallet (top-up, history, withdraw)
@@ -3245,6 +3278,7 @@ There are two distinct fallback mechanisms:
 - **Staff module permission & query alignment**: Backend guards on `tms`, `topups`, `finance`, `featured`, `bot`, and `staff/reports` were aligned onto `requirePermission(...)`, `profiles.moderate` was added to `COMPLIANCE_SET`, `listReconciliation` filters `recStatus` prior to pagination slicing, `listPayouts` & `getContractDetail` return real KYC tier/status fields, and `monitoring/health` reports `cbeConfigured` & `mpesaConfigured` checks alongside Telebirr.
 - **Phase B Ops Integrity, GL Truth & Queue Alert Routing (`OPS-03`, `OPS-05`, `OPS-09`, `OPS-10`, `OPS-11`, `OPS-13b`, `OPS-14`, `OPS-16`)**: `getDashboardSummary()` and `getReportsSummary()` compute platform fees (`4000-REVENUE-PLATFORM-FEES`), disbursement fees (`4010-REVENUE-DISBURSEMENT-FEES`), and withholding (`2050-LIABILITY-WITHHOLDING-ERA`) live from `LedgerEntry` with zero percentage fallbacks, share `getReconciliationSummary()` with `Overview`, `Reports`, `Reconciliation`, and `actionCenter.tsx`, and gate `ledgerIntegrity` strictly on `ledger.view || monitoring.view` (rendering `"Restricted"` for unauthorized roles while keeping `topups.review` Compliance-only and `FINANCE_ADMIN` without `monitoring.view`). `WithholdingReports` reads `res.items`, binds `withholdingEnabled` from `GET /api/v1/finance/withholding`, and references `Account 2050`; `Contracts` displays live `${feePctLabel} combined fee · Withholding deferred (0%)`; legacy `CHAPA` records roll into `legacy` / `"CHAPA (legacy)"` while `demoActivity.ts` uses active rails only; `Users.tsx` + `withUserDetail` preserve live KYC/suspension state without stale `[rows]` closures; `Payouts.tsx` disables settlement actions on `CONFIRMED | FAILED | REVERSED`; `/telegram/health` & `/telegram/info` share `probeBotDiagnostics()` returning HTTP `200` 5-state diagnostics (`not_configured | invalid_token | unreachable | degraded | ok`, never `500`); and `notifyStaffOfEvent()` (`staffAlerts.ts`) routes queue notifications strictly by `STAFF_ALERT_PERMISSIONS`.
 - **Native accessible dialogs (`OpsActionModal`, `CommandPalette`)**: Replaced all 9 `window.prompt()` / `window.confirm()` calls (`Risk`, `Receipts`, `DisputeQueue`, `Staff`, `BotOperations`) and `CommandPalette` with native `<dialog>` elements (`showModal()`, `closedby="any"` + pointer-bounds light-dismiss fallback, `overscroll-behavior: contain`), `scrollbar-gutter: stable`, interactive `<button type="button">` queue rows, and labeled inputs.
+- **Risk & Fraud asks the member before deciding (`CaseMessagePanel.tsx`, `Risk.tsx`, `ui.tsx`, `ops-console.css`)**: the expanded flag now places the rule evidence beside the member's existing support thread, and the officer writes from a rule-aware draft (`WALLET_MISMATCH` asks which phone and payout account were used; every other rule names itself). The first message calls `POST /chat/admin/conversations/message-user`; later ones reuse the thread id. The panel marks the thread and composer as a labelled `role="log"`/`aria-live` region, submits on Enter only when the IME is not composing, and offers **Open in Support Desk** when a follow-up needs the full inbox. The four KPI cards carry tone (`info`, `warn`, `danger`, `violet`) and a bare icon: only the label, value and icon are coloured, the surface and geometry stay identical in both themes (`.kv-tone-*`), and the label/value gained `kv-hint` lines and an explicit `role="button"` keyboard path.
 - **Rule-compliant styling & Workspace parity**: Status indicators across all 23 console pages and `EvidenceViewer.tsx` render bold colored text via `<Pill>` (no translucent pill backgrounds), dark-mode rules remain color-only (with `.ev-bubble.internal` dark-safe variables), and `Overview.tsx` shares the `.sh-subnav-bar`, `.sh-kpi-card`, `.sh-card`, and smooth SVG Bezier chart visual language of `MarketplaceShadcnDashboard.tsx`.
 - **Member display-name synchronization (`userDisplayName.ts`, `memberDisplayName.ts`)**: `updateProfile()` (`PATCH /api/v1/users/me/profile`) updates `User.displayName` alongside `firstName` / `lastName`; `resolveUserDisplayName()` & `resolveMemberDisplayName()` prioritize filled `firstName` + `lastName` over blank strings or `"Telegram Member"` placeholders across `/api/v1/auth/me`, `/api/v1/users/:userId/profile`, `/api/v1/admin/users*` (also searching `firstName`, `lastName`, and `kyc.fullName`), `/api/v1/admin/contracts*`, `/api/v1/admin/staff`, `/api/v1/admin/gigs`, `FullPlatformApp.tsx`, and `Users.tsx` (`u.name.trim() || u.email`), with migration `20261202170000_backfill_user_display_names` backfilling existing accounts.
 - **Full 24-page Ops Console UI, structure & wiring alignment**: Fixed all UI, accessibility, permission-gating, and backend-wiring gaps across every Operations Console page and shared component: `client.ts` (`isStaffApiPath()` covers `/api/v1/telegram/`, `/wallet/topups/:id/*`, `/disputes/:id/*` for interactive step-up auth), `opsList.ts` single-fetch debounced search, `opsApi.ts` / `financeAdmin.service.ts` / `operational.service.ts` / `featured.service.ts` / `topup.service.ts` query & enum alignment (`?q=` on reconciliation and audit logs, `status=ALL` on top-ups, `SkillCategory` + UCID/`404 USER_NOT_FOUND` on `/featured/staff/pin`, GL `4000`/`4010` ordering in `Ledger.tsx`, `rawWebhookPayload` + `deliverableUrl` + `staffRole` preservation), `EvidenceViewer` real signed URL fetches without synthetic `DEL-SHA256`/`PDF-SHA256`/`92.5%` strings, `OpsActionModal`/`ConfirmActionModal` `useId()` field IDs and confirmation dialogs across `DisputeQueue` (adding Stage 4 `awardDispute`), `Payouts`, `Escrow`, and `WithholdingReports`, plus rule-compliant iconless alert banners, dark-mode contrast tokens, and `focusId` deep-linking.
@@ -3844,7 +3878,7 @@ flowchart LR
 2. `notification.worker.ts` processes the BullMQ job:
    - Always creates the `Notification` DB record (for the in-app bell) **first**.
    - Emits `notify:<event-type>` on `user:<userId>` with the notification id and flattened metadata.
-   - For **critical event types** (`escrow-funded`, `escrow-released`, `dispute-raised`, `dispute-resolved`, `kyc-rejected`, `withdrawal-held`): calls `sms.client.ts` (SMSEthiopia API) and `telegram.client.ts` (bot message).
+   - For **critical event types** (`escrow-funded`, `escrow-released`, `dispute-raised`, `dispute-resolved`, `kyc-rejected`, `withdrawal-held`): calls `sms.client.ts` (whichever transport `SMS_PROVIDER` selects, see §3.9) and `telegram.client.ts` (bot message).
    - Calls `push.service.ts` to send a Web Push to every `PushSubscription`; `pushSentAt` is stamped only when at least one device accepted it.
 3. `pushReminders.worker.ts` runs every ten minutes. It no-ops without VAPID, considers only accounts that still have a `PushSubscription`, and groups each user's unread, already-pushed rows older than the cooldown into **one** digest, stopping after `PUSH_REMINDER_MAX_COUNT` (default 2; `0` disables).
 4. Email is sent per event **except** for `EMAIL_EXEMPT_NOTIFICATION_TYPES` (`new-message`). Chat is covered by `chatReminder.worker.ts` instead: every five minutes it collects the conversations a member has left unanswered past `CHAT_EMAIL_REMINDER_AFTER_MINUTES` (default 30) and sends one batched reminder, capped by `CHAT_EMAIL_REMINDER_MAX_COUNT` (default 1; `0` disables chat email) and `CHAT_EMAIL_REMINDER_COOLDOWN_MINUTES` (default 180). The worker creates no `Notification` row — see §3.10 for the full rule.
@@ -3942,7 +3976,7 @@ All asynchronous processing runs via **BullMQ** queues backed by **Redis**. Work
 | `autoRelease.handler.ts` / `autoRelease.worker.ts` | `queue/` | Listens on the `auto-release` queue. Fires a client warning notification 24 h before the deadline; auto-releases escrowed funds at day 7 if the client has not acted. Stale-checks the milestone state first, and skips the release while the contract is still inside its 7-day cooling-off window. |
 | `gigAutoRelease.handler.ts` / `gigAutoRelease.worker.ts` | `queue/` | The same pattern for gig orders, keyed on `gigOrderId`. |
 | `kycRefresh.worker.ts` | `queue/` | Runs daily at 03:00 UTC (cron). Sweeps all `VERIFIED` KYC records where `nextReviewDueAt <= now()`, marks them `periodicReviewPending = true` and notifies the user that re-verification is due. |
-| `notification.worker.ts` | `queue/` | Processes notification events from all domain modules. Persists the in-app `Notification` record **first**, then pushes over the socket, then fans out to Telegram and the SMSEthiopia API for critical event types. |
+| `notification.worker.ts` | `queue/` | Processes notification events from all domain modules. Persists the in-app `Notification` record **first**, then pushes over the socket, then fans out to Telegram and the active SMS transport (§3.9) for critical event types. |
 | `reviewReveal.worker.ts` | `queue/` | Recurring sweep. Sets `isBlind = false` on **contract** reviews older than 14 days. Recalculates Bayesian ratings for affected users. Gig reviews are not covered. |
 | `featuredRefresh.worker.ts` | `queue/` | Recurring sweep. Recalculates featured freelancer carousel rankings using Bayesian score, verification recency, staff pins, and category balance algorithm. |
 | `paymentReconcile.worker.ts` | `queue/` | Runs every 10 minutes. Polls the provider's status API for transactions stuck in `PENDING` and replays them through the same idempotent webhook handler. |

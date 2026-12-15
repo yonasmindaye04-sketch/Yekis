@@ -107,8 +107,7 @@ export function LandingPage({ onStart, onNavigate }: LandingPageProps) {
 
   const handleSendMessage = async () => {
     if (!inputText.trim() && !attachedFile) return;
-    const text =
-      inputText.trim() || (attachedFile ? `📎 ${attachedFile.name}` : "");
+    const text = inputText.trim() || (attachedFile ? attachedFile.name : "");
     const userMessage = {
       id: Date.now().toString(),
       text,
@@ -926,7 +925,7 @@ export function LandingPage({ onStart, onNavigate }: LandingPageProps) {
                     : chatStep === "submitted"
                       ? "Send another follow-up message..."
                       : attachedFile
-                        ? `📎 ${attachedFile.name}`
+                        ? attachedFile.name
                         : "Type your message..."
                 }
                 disabled={supportSending}

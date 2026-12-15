@@ -916,10 +916,20 @@ authRouter.get("/identities", requireAuth, async (req: AuthedRequest, res) => {
       appleId: true,
       facebookId: true,
       telegramUserId: true,
+      phone: true,
       phoneVerifiedAt: true,
     },
   });
   if (!user) return res.status(404).json({ error: "USER_NOT_FOUND" });
+
+  /**
+   * The number the screen prints and the bit the screen colours have to come
+   * from the same row, or they disagree: `phone` used to be read from `/auth/me`
+   * while `phoneVerified` came from here, so a changed number could be shown
+   * next to a tick that belonged to the previous one.
+   */
+  const phone = (user.phone ?? "").trim();
+  const phoneSet = phone.length > 0;
 
   return res.json({
     email: user.email,
@@ -937,7 +947,11 @@ authRouter.get("/identities", requireAuth, async (req: AuthedRequest, res) => {
     apple: user.appleId !== null,
     facebook: user.facebookId !== null,
     telegram: user.telegramUserId !== null,
-    phoneVerified: user.phoneVerifiedAt !== null,
+    phone,
+    // An empty number can never be verified, whatever the timestamp says.
+    phoneSet,
+    phoneVerified: phoneSet && user.phoneVerifiedAt !== null,
+    phoneVerifiedAt: user.phoneVerifiedAt?.toISOString() ?? null,
   });
 });
 

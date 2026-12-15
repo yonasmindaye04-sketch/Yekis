@@ -64,10 +64,15 @@ const TARGET_VIEW: Record<string, string> = {
   "dispute-resolved": "cases",
   "dispute-mutual-withdrawal-proposed": "cases",
   "dispute-mutual-withdrawal-confirmed": "cases",
-  "gig-order-funded": "gigs",
-  "gig-delivery-submitted": "gigs",
-  "gig-revision-requested": "gigs",
-  "gig-order-completed": "gigs",
+  // Every gig-order event lands on Orders, where the order, its receipt and
+  // its trail live. "gigs" is the marketplace: opening it from "your order was
+  // funded" dropped the member on a listing page with no sign of the order.
+  "gig-order-funded": "orders",
+  "gig-delivery-submitted": "orders",
+  "gig-revision-requested": "orders",
+  "gig-order-completed": "orders",
+  "gig-order-acknowledged": "orders",
+  "gig-order-cancelled": "orders",
   "gig-approved": "my-gigs",
   "gig-rejected": "my-gigs",
   "kyc-periodic-review-due": "verification",
@@ -80,7 +85,8 @@ const TARGET_QUERY: Record<string, string> = {
   proposals: "proposalId",
   contracts: "contractId",
   cases: "disputeId",
-  gigs: "gigOrderId",
+  orders: "orderId",
+  gigs: "gigId",
   "my-gigs": "gigId",
   jobs: "jobId",
   wallet: "topUpId",
@@ -96,10 +102,17 @@ export function pushUrlFor(
 ): string {
   const view = TARGET_VIEW[type] ?? "overview";
   const param = TARGET_QUERY[view];
-  const value =
-    param && metadata && typeof metadata[param] === "string"
-      ? (metadata[param] as string)
-      : null;
+  /**
+   * The producers of gig notifications name the id `gigOrderId` (it is the
+   * foreign key on the row they are describing), while the Orders view reads
+   * `orderId`. Both spellings are accepted rather than rewriting every
+   * producer, and a payload carrying neither simply opens the view.
+   */
+  const rawValue =
+    param && metadata
+      ? metadata[param] ?? (view === "orders" ? metadata.gigOrderId : undefined)
+      : undefined;
+  const value = typeof rawValue === "string" ? rawValue : null;
   const query = value
     ? `?${new URLSearchParams({ [param!]: value }).toString()}`
     : "";

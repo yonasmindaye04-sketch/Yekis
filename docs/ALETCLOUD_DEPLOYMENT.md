@@ -275,7 +275,11 @@ build to run again — which is what a redeploy does.
 | `BREVO_API_KEY` | *optional* | The Brevo HTTPS API transport. The API key is the only credential; the sender address is configured through `EMAIL_FROM` and must be a **verified sender** in the Brevo account |
 | `EMAIL_TRANSPORT` | `auto` | Which transport carries the mail: `smtp`, `brevo`, or `auto` (SMTP when it is configured, otherwise the Brevo API). An explicit value never silently falls back to the other transport |
 | `EMAIL_FROM` | `Yekis Notifications <notifications@yekis.com>` | The sender of every platform mail |
-| `SMS_ETHIOPIA_API_KEY` | *optional* | The SMS provider. With it unset, the phone OTP channel reports itself as unavailable and the onboarding falls back to email |
+| `SMS_PROVIDER` | *auto* | `textbee`, `httpsms`, `smsgate` or `smsethiopia`. Unset, the first configured transport wins in that order, so a free gateway is preferred over the paid aggregator |
+| `TEXTBEE_API_KEY` / `TEXTBEE_DEVICE_ID` | *optional* | textbee sends through an Android phone you own (free tier). `TEXTBEE_BASE_URL` defaults to `https://api.textbee.dev/api/v1` |
+| `HTTPSMS_API_KEY` / `HTTPSMS_FROM_PHONE` | *optional* | httpSMS sends through an Android phone you own (free tier); `HTTPSMS_FROM_PHONE` is the E.164 number of that phone |
+| `SMS_GATE_USERNAME` / `SMS_GATE_PASSWORD` | *optional* | A self-hosted SMSGate instance; `SMS_GATE_BASE_URL` defaults to `https://api.sms-gate.app` |
+| `SMS_ETHIOPIA_API_KEY` | *optional* | The paid Ethiopian aggregator. With **no** transport configured, the phone OTP channel reports itself as unavailable (`GET /auth/verification/channels` carries `smsConfigured:false`) and the onboarding falls back to email or Telegram |
 
 **The onboarding OTP on a testing deployment.** The signup flow proves control
 of the signup address with a 6-digit code before the account is created. With

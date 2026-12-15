@@ -166,12 +166,14 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
   - **Admin, Compliance Admin & Compliance Officer**: Full view and full remediation actions (`tms.review`).
   - **Operations Admin / Finance Admin / Dispute Mediator / Support**: Hidden.
 - **What It Shows**:
-  - **KPI Strip & Critical Alert Banner**: Open risk alerts, critical-severity alert count banner, STR filings count, and dismissed flags.
+  - **KPI Strip & Critical Alert Banner**: Four colour-toned, clickable tiles — every matching flag (blue), open flags on the page (amber), critical `WALLET_MISMATCH` on the page (red) and flags under STR review (violet). Clicking a tile applies or clears its filter. A critical-severity alert banner sits below when open flags exist. Tone colours the label, value and bare icon only; card surface and geometry are unchanged, and `aria-pressed` reports the active filter.
   - **Filter Bar & Rule Inspector**: Filter by `flagType` and `status`. Detail pane displays user KYC summary, cumulative `flagCount`, existing STR reference, and an expandable **Rule detail** box showing the raw JSON TMS trigger payload.
-- **What It Executes** (all three via `OpsActionModal` requiring `tms.review`):
+  - **Case workspace (evidence + conversation)**: The expanded flag splits into the evidence column and `CaseMessagePanel`. The panel loads the member's newest `SUPPORT` thread (`GET /chat/admin/users/:userId/thread`), renders it as an `aria-live` log, and prefills a rule-aware draft — `WALLET_MISMATCH` asks which phone and payout account were used; every other rule names itself. The first send calls `POST /chat/admin/conversations/message-user`; later messages call it again so the thread is reopened and the officer stays a participant. Enter sends (ignored while an IME is composing), Shift+Enter inserts a newline, and **Open in Support Desk** hands the thread to the full inbox.
+- **What It Executes** (all actions via `OpsActionModal` requiring `tms.review`):
   - **File STR**: Records an Ethiopian FIC Suspicious Transaction Report reference/notes, with an optional checkbox to simultaneously suspend the flagged user account.
   - **Dismiss Flag**: Marks the alert dismissed with mandatory audit rationale.
   - **Lift Hold**: Clears temporary compliance holds on the flagged record/user with written justification.
+  - **Credit Client**: For a late successful top-up (`WALLET_MISMATCH` with `source = topup_late_success`), posts the ledger entry that credits the client's wallet; dismissing the same flag without credit closes it on the top-up too.
 
 ---
 

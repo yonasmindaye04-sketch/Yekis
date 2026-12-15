@@ -1,5 +1,5 @@
 // === IMPORTS ===
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,7 +26,13 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api, type Gig, type GigPackage } from "./api/client";
+import {
+  api,
+  type Gig,
+  type GigPackage,
+  type GigPackageQuote,
+} from "./api/client";
+import { OrderConfirmDialog } from "./components/gigs/OrderConfirmDialog";
 import { events } from "./analytics";
 import { useI18n } from "./i18n";
 import { GIG_MARKETPLACE_COPY } from "./gigMarketplaceCopy";
@@ -107,8 +113,15 @@ function formatBirr(minor: number): string {
 // === MAIN COMPONENT ===
 export function GigMarketplace({
   onOpenChat,
+  onOpenOrders,
 }: {
   onOpenChat?: (userId: string, userName?: string) => void;
+  /**
+   * Opens an order in the Orders view. The marketplace is where an order is
+   * born, so it is also where the buyer should land once it exists -- the
+   * receipt and the delivery trail live there, not here.
+   */
+  onOpenOrders?: (orderId: string) => void;
 } = {}) {
   const { language } = useI18n();
   const copy = GIG_MARKETPLACE_COPY[language] ?? GIG_MARKETPLACE_COPY.en;
@@ -124,6 +137,17 @@ export function GigMarketplace({
   const [ordering, setOrdering] = useState(false);
   const [notice, setNotice] = useState("");
   const [orderSuccess, setOrderSuccess] = useState(false);
+
+  // Buy flow: the confirmation step between "Order & pay" and a wallet debit.
+  const [pendingPackage, setPendingPackage] = useState<GigPackage | null>(null);
+  const [quote, setQuote] = useState<GigPackageQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
+  const dialogOpen = pendingPackage !== null;
+  /** Sequence guard for in-flight quote requests (see openOrderDialog). */
+  const quoteRequestRef = useRef(0);
 
   const categoryChoices = useMemo(() => ["", ...categories], []);
 
@@ -168,19 +192,89 @@ export function GigMarketplace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category]);
 
-  const order = async (pkg: GigPackage) => {
-    setOrdering(true);
-    setNotice("");
-    setOrderSuccess(false);
+  /**
+   * Opens the confirmation dialog and asks the server what it will cost.
+   *
+   * The quote is fetched, not computed here: the client fee depends on the
+   * platform's rate table and on the seller's tax status, and a number the
+   * browser guessed is exactly what the receipt would later contradict.
+   */
+  const openOrderDialog = async (pkg: GigPackage) => {
+    setPendingPackage(pkg);
+    setQuote(null);
+    setQuoteError(null);
+    setOrderError(null);
+    setPendingOrderId(null);
+    setQuoteLoading(true);
+    /**
+     * Two dialogs can be opened in a row faster than a quote comes back. Each
+     * request carries a sequence number and only the newest may write, so a
+     * slow quote for package A cannot overwrite package B's price under a
+     * button that would then order B at A's total.
+     */
+    const token = ++quoteRequestRef.current;
     try {
-      const created = await api.createGigOrder(pkg.id);
-      const funded = await api.fundGigOrder(created.id);
-      events.escrowFunded("gig_order");
-      setOrderSuccess(true);
-      setNotice(copy.orderPlacedNotice(formatBirr(funded.totalChargeMinor)));
+      const result = await api.getGigPackageQuote(pkg.id);
+      if (quoteRequestRef.current !== token) return;
+      setQuote(result);
     } catch (err) {
-      setOrderSuccess(false);
-      setNotice(err instanceof Error ? err.message : copy.orderFailedFallback);
+      if (quoteRequestRef.current !== token) return;
+      setQuoteError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not get the price for this package.",
+      );
+    } finally {
+      if (quoteRequestRef.current === token) setQuoteLoading(false);
+    }
+  };
+
+  const closeOrderDialog = () => {
+    if (ordering) return;
+    // A quote still in flight for the dialog being closed must not land on the
+    // next one that opens.
+    quoteRequestRef.current += 1;
+    setPendingPackage(null);
+    setQuote(null);
+    setQuoteError(null);
+    setOrderError(null);
+    setPendingOrderId(null);
+  };
+
+  /**
+   * Creates the order, then funds it.
+   *
+   * These remain two calls, and the second is the one behind step-up auth. If
+   * it fails the order is real and unpaid, so the dialog stops offering to pay
+   * again and points at the order instead. The old handler hid that state
+   * entirely: a failed funding left an orphan order the buyer never saw.
+   */
+  const confirmOrder = async () => {
+    if (!pendingPackage) return;
+    setOrdering(true);
+    setOrderError(null);
+    try {
+      const created = await api.createGigOrder(pendingPackage.id);
+      try {
+        const funded = await api.fundGigOrder(created.id);
+        events.escrowFunded("gig_order");
+        setNotice(copy.orderPlacedNotice(formatBirr(funded.totalChargeMinor)));
+        setOrderSuccess(true);
+        setPendingPackage(null);
+        setQuote(null);
+        onOpenOrders?.(created.id);
+      } catch (fundErr) {
+        setPendingOrderId(created.id);
+        setOrderError(
+          fundErr instanceof Error && fundErr.message
+            ? fundErr.message
+            : copy.orderFailedFallback,
+        );
+      }
+    } catch (err) {
+      setOrderError(
+        err instanceof Error && err.message ? err.message : copy.orderFailedFallback,
+      );
     } finally {
       setOrdering(false);
     }
@@ -216,7 +310,18 @@ export function GigMarketplace({
     return list;
   }, [gigs, sortBy]);
 
-  const averageRating = (r: number) => (r ? r.toFixed(1) : "5.0");
+  /**
+   * A score only exists when reviews exist.
+   *
+   * This used to return "5.0" for a gig with no reviews and the card printed
+   * it beside a fabricated "(12)". A new seller was therefore displayed as
+   * flawless and popular on evidence that did not exist, and buyers sorted by
+   * rating were steered by it. No reviews is now stated as no reviews, and the
+   * seller dashboard stopped writing 0/0 for every gig (see
+   * recalculateGigRating on the server).
+   */
+  const reviewSummary = (average: number, count: number) =>
+    count > 0 ? `${average.toFixed(1)} (${count})` : null;
 
   // When a gig is selected, ensure activeTier points to an available package
   useEffect(() => {
@@ -316,8 +421,11 @@ export function GigMarketplace({
               <div className="afro-detail-meta-line">
                 <span className="afro-rating-badge">
                   <Star size={15} className="afro-star-icon" />
-                  {averageRating(selected.ratingAverage)} (
-                  {copy.reviewsCount(selected.ratingCount)})
+                  {reviewSummary(selected.ratingAverage, selected.ratingCount) ??
+                    "No reviews yet"}
+                  {selected.ratingCount > 0
+                    ? ` - ${copy.reviewsCount(selected.ratingCount)}`
+                    : ""}
                 </span>
                 <span className="afro-meta-sep">·</span>
                 <span className="afro-delivery-tag">
@@ -515,7 +623,7 @@ export function GigMarketplace({
                   <button
                     className="afro-order-btn"
                     disabled={ordering}
-                    onClick={() => void order(activePkg)}
+                    onClick={() => void openOrderDialog(activePkg)}
                   >
                     <Package size={16} />
                     {ordering
@@ -938,10 +1046,16 @@ export function GigMarketplace({
                   <div className="afro-card-metric-row">
                     <span className="afro-rating-badge">
                       <Star size={13} className="afro-star-icon" />
-                      {averageRating(gig.ratingAverage)}
-                      <span className="afro-review-count">
-                        ({gig.ratingCount || 12})
-                      </span>
+                      {gig.ratingCount > 0 ? (
+                        <>
+                          {gig.ratingAverage.toFixed(1)}
+                          <span className="afro-review-count">
+                            ({gig.ratingCount})
+                          </span>
+                        </>
+                      ) : (
+                        <span className="afro-review-count">No reviews yet</span>
+                      )}
                     </span>
                     <span style={{ fontSize: "0.76rem", color: "var(--color-primary)", fontWeight: 700 }}>
                       {copy.escrowProtected}
@@ -975,6 +1089,22 @@ export function GigMarketplace({
           })}
         </div>
       )}
+
+      <OrderConfirmDialog
+        open={dialogOpen}
+        quote={quote}
+        quoteLoading={quoteLoading}
+        quoteError={quoteError}
+        submitting={ordering}
+        error={orderError}
+        pendingOrderId={pendingOrderId}
+        onConfirm={() => void confirmOrder()}
+        onClose={closeOrderDialog}
+        onOpenOrder={(orderId) => {
+          setPendingPackage(null);
+          onOpenOrders?.(orderId);
+        }}
+      />
     </section>
   );
 }

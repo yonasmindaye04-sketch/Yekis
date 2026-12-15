@@ -111,6 +111,7 @@ import { SocialSignInButtons } from "./components/SocialSignInButtons";
 import { resolveMemberDisplayName } from "./lib/memberDisplayName";
 import { GigMarketplace } from "./GigMarketplace";
 import { GigSellerDashboard } from "./GigSellerDashboard";
+import { OrdersWorkspace } from "./OrdersWorkspace";
 import { TelegramAuthPage } from "./pages/TelegramAuthPage";
 import { useI18n, isLanguage, type Language } from "./i18n";
 import {
@@ -189,6 +190,7 @@ type View =
   | "proposals"
   | "gigs"
   | "my-gigs"
+  | "orders"
   | "contracts"
   | "escrow"
   | "wallet"
@@ -843,6 +845,15 @@ function FullPlatformAppInner() {
   }, [hashNavigate, workspacePath]);
   const [focusContractId, setFocusContractId] = useState<string | null>(null);
   const [focusChatConversationId, setFocusChatConversationId] = useState<string | null>(null);
+  /**
+   * The order a notification or receipt link pointed at.
+   *
+   * Gig-order notifications used to carry only a view name, so "your order was
+   * funded" opened the marketplace home and the member had to find the order
+   * themselves. The id now survives the trip through the hash and selects the
+   * order when the Orders view mounts.
+   */
+  const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
   const [marketingPage, setMarketingPage] = useState<MarketingPage>(
     () => resolveMarketingPageFromLocation() ?? "home",
   );
@@ -1099,6 +1110,7 @@ function FullPlatformAppInner() {
       proposals: "proposals",
       gigs: "gigs",
       "my-gigs": "my-gigs",
+      orders: "orders",
       contracts: "contracts",
       escrow: "escrow",
       wallet: "wallet",
@@ -1109,15 +1121,20 @@ function FullPlatformAppInner() {
       profile: "profile",
       "profile-edit": "profile-edit",
     };
-    const path = hashLocation.pathname.replace(/^\/+|\/+$/g, "");
+    // Both namespaces are accepted: notifications and older links use
+    // `#/chat`, while the canonical workspace URLs are `#/app/chat`.
+    const path = hashLocation.pathname
+      .replace(/^\/+|\/+$/g, "")
+      .replace(/^app\//, "");
     const nextView = workspaceViews[path];
     if (!nextView) return;
     setView(nextView);
     setShowLanding(false);
-    const conversationId = new URLSearchParams(hashLocation.search).get(
-      "conversationId",
-    );
+    const params = new URLSearchParams(hashLocation.search);
+    const conversationId = params.get("conversationId");
     if (conversationId) setFocusChatConversationId(conversationId);
+    const orderId = params.get("orderId");
+    if (orderId) setFocusOrderId(orderId);
   }, [hashLocation.key, hashLocation.pathname, hashLocation.search, user]);
 
   // Keep public marketing subpage in sync with hash routes (#/faq, #/fees, etc.)
@@ -1826,6 +1843,7 @@ const loadWorkspace = async () => {
       { view: "jobs", iconKey: jobsIconKey, label: jobsLabel, group: "HIRE" },
       { view: "gigs", iconKey: "gigs", label: servicesLabel, group: "HIRE" },
       { view: "my-gigs", iconKey: "gigs", label: t.workspace.nav.myGigs, group: "HIRE" },
+      { view: "orders", iconKey: "contracts", label: t.workspace.nav.orders, group: "HIRE" },
       { view: "contracts", iconKey: "contracts", label: t.nav.contracts, group: "HIRE" },
  { view: "wallet", iconKey: "wallet", label: walletLabel, shortLabel: copy.walletClientNavLabel, group: "MONEY" },
       { view: "chat", iconKey: "chat", label: t.workspace.nav.chat, group: "TALK" },
@@ -3163,7 +3181,20 @@ const loadWorkspace = async () => {
             >
               {theme === "light" ? <Moon size={16} /> : <Sun size={16} />}
             </button>
-            <NotificationCenter onNavigate={(v) => navigateToView(v as View)} />
+            <NotificationCenter
+              onNavigate={(v, focusId) => {
+                // The bell knows which record the event was about. Hand it to
+                // the view instead of dropping it, so "your order was funded"
+                // opens that order rather than the top of the list.
+                if (focusId) {
+                  if (v === "orders") setFocusOrderId(focusId);
+                  else if (v === "contracts" || v === "escrow")
+                    setFocusContractId(focusId);
+                  else if (v === "chat") setFocusChatConversationId(focusId);
+                }
+                navigateToView(v as View);
+              }}
+            />
             <GlobalHelpMenu />
             <span
               className={`sh-kyc-header-link sh-kyc-plain-status ${
@@ -3745,12 +3776,25 @@ const loadWorkspace = async () => {
           <section className="sh-dashboard-wrap">
             <GigMarketplace
               onOpenChat={(id, name) => void openChatWithUser(id, name)}
+              onOpenOrders={(orderId) => {
+                setFocusOrderId(orderId);
+                setView("orders");
+                hashNavigate(`/app/orders?orderId=${encodeURIComponent(orderId)}`);
+              }}
             />
           </section>
         )}
         {view === "my-gigs" && (
           <section className="sh-dashboard-wrap">
-            <GigSellerDashboard />
+            <GigSellerDashboard onOpenOrders={() => setView("orders")} />
+          </section>
+        )}
+        {view === "orders" && (
+          <section className="sh-dashboard-wrap">
+            <OrdersWorkspace
+              initialOrderId={focusOrderId}
+              onOpenChat={(id, name) => void openChatWithUser(id, name)}
+            />
           </section>
         )}
 

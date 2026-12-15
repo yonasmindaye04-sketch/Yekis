@@ -14,6 +14,8 @@ import {
   PhoneCodeRateLimitedError,
   PhoneCodeDeliveryFailedError,
   PhoneCodeInvalidError,
+  PhoneNumberMismatchError,
+  PhoneSessionExpiredError,
 } from "./phone-verification.service.js";
 
 /**
@@ -65,6 +67,14 @@ export function handlePhoneVerificationError(
   }
   if (err instanceof PhoneCodeDeliveryFailedError) {
     res.status(503).json({ error: "SMS_UNAVAILABLE", message: err.message });
+    return true;
+  }
+  if (err instanceof PhoneSessionExpiredError) {
+    res.status(401).json({ error: "REAUTH_REQUIRED", message: err.message });
+    return true;
+  }
+  if (err instanceof PhoneNumberMismatchError) {
+    res.status(409).json({ error: "PHONE_MISMATCH", message: err.message });
     return true;
   }
   if (err instanceof PhoneCodeExpiredError) {
@@ -137,12 +147,16 @@ export function registerPhoneVerificationRoutes(router: Router): void {
           .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
       }
       try {
-        await verifyPhoneCode({
+        const result = await verifyPhoneCode({
           phone: parsed.data.phone,
           code: parsed.data.code,
           userId: (req as AuthedRequest).user?.id ?? null,
         });
-        return res.json({ verified: true });
+        // `accountUpdated` distinguishes "the code was correct" from "the
+        // account now records this number as proven". Registration is the only
+        // path where the two differ; the client re-reads /auth/identities
+        // before it tells the user anything.
+        return res.json(result);
       } catch (err) {
         if (handlePhoneVerificationError(err, res)) return;
         logger.error({ err }, "Failed to verify phone code");

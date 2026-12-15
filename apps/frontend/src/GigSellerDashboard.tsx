@@ -5,6 +5,7 @@ import {
   api,
   type CreateGigPayload,
   type Gig,
+  type GigOrderSummary,
 } from "./api/client";
 import { useI18n } from "./i18n";
 import { GIG_SELLER_DASHBOARD_COPY } from "./gigSellerDashboardCopy";
@@ -156,13 +157,29 @@ const STATUS_COPY: Record<string, { label: string; tone: string; hint: string }>
 };
 
 // === MAIN COMPONENT ===
-export function GigSellerDashboard() {
+export function GigSellerDashboard({
+  onOpenOrders,
+}: {
+  /** Opens the Orders view, where an order is acknowledged or delivered. */
+  onOpenOrders?: () => void;
+} = {}) {
   const { language, t } = useI18n();
   const copy =
     GIG_SELLER_DASHBOARD_COPY[language] ?? GIG_SELLER_DASHBOARD_COPY.en;
   const gf = t.workspace.gigsFlow;
   const fb = t.workspace.feeBreakdown;
   const [gigs, setGigs] = useState<Gig[]>([]);
+  /**
+   * The seller's orders, for the KPI strip.
+   *
+   * These two cards used to print a hard-coded em dash: the dashboard had no
+   * notion of an order at all, so a seller could not tell whether anyone had
+   * bought anything without opening their notifications. The counts below come
+   * from the same route the Orders view reads.
+   */
+  const [orders, setOrders] = useState<GigOrderSummary[]>([]);
+  /** False when the order list could not be read, so zero is never invented. */
+  const [ordersAvailable, setOrdersAvailable] = useState(true);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
@@ -206,10 +223,35 @@ export function GigSellerDashboard() {
       .finally(() => {
         if (alive) setLoading(false);
       });
+
+    // A failure here does not block the dashboard, but it must not be drawn as
+    // "0 open / 0 completed" either: an unavailable count has to say so.
+    api
+      .listGigOrders({ role: "FREELANCER" })
+      .then((next) => {
+        if (!alive) return;
+        setOrders(next);
+        setOrdersAvailable(true);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setOrders([]);
+        setOrdersAvailable(false);
+      });
+
     return () => {
       alive = false;
     };
   }, []);
+
+  const activeOrderCount = orders.filter((order) =>
+    ["ESCROW_HELD", "WORK_IN_PROGRESS", "SUBMITTED_FOR_REVIEW", "DISPUTED"].includes(
+      order.status,
+    ),
+  ).length;
+  const completedOrderCount = orders.filter(
+    (order) => order.status === "COMPLETED",
+  ).length;
 
   const startCreate = () => {
     setEditing(null);
@@ -571,16 +613,38 @@ export function GigSellerDashboard() {
             <span className="sh-kpi-label">{copy.kpiActiveOrders}</span>
             <Activity size={15} className="sh-text-muted" />
           </div>
-          <div className="sh-kpi-value sh-mono">—</div>
-          <div className="sh-kpi-sub">{copy.kpiActiveOrdersSub}</div>
+          <div className="sh-kpi-value sh-mono">
+            {ordersAvailable ? activeOrderCount : "Unavailable"}
+          </div>
+          <div className="sh-kpi-sub">
+            {ordersAvailable
+              ? copy.kpiActiveOrdersSub
+              : "The order list could not be loaded."}
+          </div>
+          {onOpenOrders && orders.length > 0 && (
+            <button
+              type="button"
+              className="sh-link"
+              style={{ marginTop: 6, fontSize: "0.78rem" }}
+              onClick={onOpenOrders}
+            >
+              {copy.kpiActiveOrders} <span aria-hidden="true">→</span>
+            </button>
+          )}
         </div>
         <div className="sh-card sh-kpi-card">
           <div className="sh-kpi-top">
             <span className="sh-kpi-label">{copy.kpiTotalEarnings}</span>
             <Wallet size={15} className="sh-text-muted" />
           </div>
-          <div className="sh-kpi-value sh-mono">ETB —</div>
-          <div className="sh-kpi-sub">{copy.kpiTotalEarningsSub}</div>
+          <div className="sh-kpi-value sh-mono">
+            {ordersAvailable ? completedOrderCount : "Unavailable"}
+          </div>
+          <div className="sh-kpi-sub">
+            {ordersAvailable
+              ? copy.kpiTotalEarningsSub
+              : "The order list could not be loaded."}
+          </div>
         </div>
         <div className="sh-card sh-kpi-card">
           <div className="sh-kpi-top">

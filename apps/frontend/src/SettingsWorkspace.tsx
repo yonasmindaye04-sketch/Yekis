@@ -205,6 +205,17 @@ export function SettingsWorkspace({
     string | null
   >(null);
 
+  /**
+   * The payout number and whether it exists, from the identities row.
+   *
+   * `user.phone` comes from `/auth/me` and is not guaranteed to be filled;
+   * `identities.phone` is the same row the verification bit is read from, so
+   * the number and its status can never describe different values. Before
+   * identities load, the profile value is the best available answer.
+   */
+  const payoutPhone = (identities ? identities.phone : user.phone ?? "").trim();
+  const payoutPhoneSet = identities ? identities.phoneSet : payoutPhone.length > 0;
+
   // Preferences State
   const [selectedTimezone, setSelectedTimezone] = useState(
     Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Addis_Ababa",
@@ -317,7 +328,7 @@ export function SettingsWorkspace({
    * and the withdrawal gate stops refusing the payout.
    */
   const handleRequestPhoneVerification = async () => {
-    if (!user.phone) {
+    if (!payoutPhoneSet || !payoutPhone) {
       setPhoneVerificationError(
         "Add a phone number to your profile before verifying it.",
       );
@@ -326,7 +337,7 @@ export function SettingsWorkspace({
     setPhoneVerificationPhase("sending");
     setPhoneVerificationError(null);
     try {
-      const res = await api.requestPhoneCode(user.phone);
+      const res = await api.requestPhoneCode(payoutPhone);
       setPhoneVerificationDevCode(res.devCode ?? null);
       setPhoneVerificationPhase("sent");
     } catch (err) {
@@ -346,17 +357,51 @@ export function SettingsWorkspace({
       setPhoneVerificationError("Enter the 6-digit code we sent you.");
       return;
     }
+    if (!payoutPhone) {
+      setPhoneVerificationError(
+        "This account has no phone number to verify. Add one first.",
+      );
+      return;
+    }
     setPhoneVerificationPhase("verifying");
     setPhoneVerificationError(null);
     try {
-      await api.verifyPhoneCode(user.phone, code);
-      setPhoneVerificationPhase("idle");
-      setPhoneVerificationCode("");
-      setPhoneVerificationDevCode(null);
-      await loadIdentities();
-      handleCredentialSuccess(
-        "Phone verified. Withdrawals can be paid out to this number.",
-      );
+      const result = await api.verifyPhoneCode(payoutPhone, code);
+
+      /**
+       * The server accepting the code is not the same fact as the account now
+       * recording the number as proven, and only the second one is what this
+       * screen reports. The previous version announced "Phone verified" for
+       * any 200, including the 200 that stamped nothing -- which is how a row
+       * could read "Verified" over a number nobody had ever confirmed.
+       */
+      const fresh = await api.getAuthIdentities();
+      setIdentities(fresh);
+
+      if (fresh.phoneVerified && result.accountUpdated) {
+        setPhoneVerificationPhase("idle");
+        setPhoneVerificationCode("");
+        setPhoneVerificationDevCode(null);
+        handleCredentialSuccess(
+          "Phone verified. Withdrawals can be paid out to this number.",
+        );
+      } else if (fresh.phoneVerified) {
+        // The number was already proven before this code was requested, so
+        // nothing changed. That is a success, not a failure.
+        setPhoneVerificationPhase("idle");
+        setPhoneVerificationCode("");
+        setPhoneVerificationDevCode(null);
+        handleCredentialSuccess("This number is already verified.");
+      } else {
+        setPhoneVerificationPhase("idle");
+        setPhoneVerificationCode("");
+        setPhoneVerificationDevCode(null);
+        handleCredentialError(
+          fresh.phoneSet
+            ? "The code was accepted, but this number is not recorded as verified on your account. Request a new code and try again."
+            : "This account has no phone number to verify. Add one first.",
+        );
+      }
     } catch (err) {
       setPhoneVerificationPhase("sent");
       setPhoneVerificationError(
@@ -1096,22 +1141,54 @@ export function SettingsWorkspace({
               <div className="sh-kv-row">
                 <span>SMS Notification &amp; Payout Phone</span>
                 <div style={{ display: "grid", gap: 8, justifyItems: "end" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <strong className="sh-mono">{user.phone}</strong>
-                    {identities ? (
-                      identities.phoneVerified ? (
-                        <span style={{ fontWeight: 800, color: "var(--color-primary)", fontSize: "0.8rem" }}>
-                          Verified
-                        </span>
-                      ) : (
-                        <span style={{ fontWeight: 800, color: "var(--color-error-text, #dc2626)", fontSize: "0.8rem" }}>
-                          Not verified
-                        </span>
-                      )
-                    ) : null}
-                  </div>
+                  {/*
+                    Three states, not two. An account with no number used to fall
+                    into the "Not verified" branch while still printing whatever
+                    `/auth/me` held (an empty string or a placeholder), so the row
+                    showed a status for a number that did not exist. "No number"
+                    is its own state and says so.
+                  */}
+                  {!payoutPhoneSet ? (
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <strong style={{ color: "var(--color-text-secondary)" }}>
+                        No number on this account
+                      </strong>
+                      <span style={{ fontWeight: 800, color: "var(--color-error-text, #dc2626)", fontSize: "0.8rem" }}>
+                        Not set
+                      </span>
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <strong className="sh-mono">{payoutPhone}</strong>
+                      {identities ? (
+                        identities.phoneVerified ? (
+                          <span style={{ fontWeight: 800, color: "var(--color-primary)", fontSize: "0.8rem" }}>
+                            Verified
+                          </span>
+                        ) : (
+                          <span style={{ fontWeight: 800, color: "var(--color-error-text, #dc2626)", fontSize: "0.8rem" }}>
+                            Not verified
+                          </span>
+                        )
+                      ) : null}
+                    </div>
+                  )}
 
-                  {identities && !identities.phoneVerified && (
+                  {identities && !payoutPhoneSet && (
+                    <p
+                      style={{
+                        margin: 0,
+                        maxWidth: 320,
+                        fontSize: "0.8rem",
+                        color: "var(--color-text-secondary)",
+                      }}
+                    >
+                      Payouts can only be sent to a number we have confirmed.
+                      Add one to your profile, then come back here to verify it.
+                    </p>
+                  )}
+
+                  {identities && payoutPhoneSet && !identities.phoneVerified && (
                     <>
                       <p
                         id="payout-phone-hint"
@@ -1155,7 +1232,7 @@ export function SettingsWorkspace({
                             htmlFor="payout-phone-code"
                             style={{ fontSize: "0.8rem", fontWeight: 700 }}
                           >
-                            Enter the 6-digit code sent to {user.phone}
+                            Enter the 6-digit code sent to {payoutPhone}
                           </label>
                           <input
                             id="payout-phone-code"

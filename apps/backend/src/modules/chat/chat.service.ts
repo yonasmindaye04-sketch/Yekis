@@ -287,6 +287,187 @@ export async function createConversation(params: {
   };
 }
 
+/**
+ * The most recent support thread a member owns, for the case workspaces.
+ *
+ * Risk, dispute and KYC officers need to see what has already been said before
+ * they add another message, so this returns the newest thread even when it is
+ * closed; the composer reopens it when a new staff message is sent.
+ */
+export async function getStaffUserSupportThread(params: {
+  userId: string;
+}) {
+  const member = await prisma.user.findFirst({
+    where: { id: params.userId, isGuestContact: false },
+    select: { id: true },
+  });
+  if (!member) throw new ConversationNotFoundError();
+
+  const conversation = await prisma.conversation.findFirst({
+    where: { type: "SUPPORT", creatorId: member.id },
+    orderBy: { updatedAt: "desc" },
+    include: { assignedStaff: { select: STAFF_SELECT } },
+  });
+  if (!conversation) return { conversation: null, messages: [] };
+
+  // The route already proved a support-capable staff role, and the query above
+  // is SUPPORT-only. `getConversationAccess` is stricter than this read needs:
+  // it 403s a compliance officer on a ticket assigned to somebody else unless
+  // they are also a participant, and that is exactly the thread this read
+  // exists to show. Read the staff view directly instead.
+  const messages = await prisma.chatMessage.findMany({
+    where: { conversationId: conversation.id },
+    include: {
+      sender: {
+        select: { ...USER_CARD_SELECT, staffRole: true, email: true },
+      },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+
+  return {
+    conversation: {
+      id: conversation.id,
+      subject: conversation.subject,
+      status: conversation.status,
+      updatedAt: conversation.updatedAt,
+      assignedStaff: conversation.assignedStaff
+        ? {
+            id: conversation.assignedStaff.id,
+            name: staffDisplayName(conversation.assignedStaff.email),
+          }
+        : null,
+    },
+    messages,
+  };
+}
+
+/**
+ * Starts or continues a staff-initiated conversation with a member.
+ *
+ * Support tickets normally begin with the member. A compliance alert is the
+ * other direction: the officer has to ask the member to confirm details before
+ * deciding whether to file an STR, dismiss the flag or lift the hold. Reusing
+ * the member's newest support thread keeps that exchange in one place; when
+ * there is no thread, a SUPPORT conversation is created and assigned to the
+ * officer who started it.
+ *
+ * The initial message is routed through `sendMessage` on purpose: it already
+ * owns participant repair, unread cursors, real-time delivery, notification
+ * fan-out and the first-response SLA stamp. A second write path here would
+ * drift from all five.
+ */
+export async function messageUserAsStaff(params: {
+  staffId: string;
+  userId: string;
+  subject: string;
+  body: string;
+  flagId?: string;
+}) {
+  const subject = params.subject.trim();
+  if (subject.length < 2 || subject.length > 160)
+    throw new InvalidMessageError(
+      "Subject must be between 2 and 160 characters.",
+    );
+  const body = params.body.trim();
+  if (body.length < 1 || body.length > 5000)
+    throw new InvalidMessageError(
+      "Message must be between 1 and 5,000 characters.",
+    );
+
+  const member = await prisma.user.findFirst({
+    where: { id: params.userId, isGuestContact: false },
+    select: { id: true, email: true },
+  });
+  if (!member) throw new InvalidMessageError("Member account not found.");
+
+  const existing = await prisma.conversation.findFirst({
+    where: { type: "SUPPORT", creatorId: member.id },
+    orderBy: { updatedAt: "desc" },
+  });
+
+  let conversationId: string;
+  let reused = Boolean(existing);
+  if (existing) {
+    conversationId = existing.id;
+    // Reopening is deliberate; stealing an assigned ticket is not. The officer
+    // joins the thread as a participant through `sendMessage`, and only an
+    // unassigned ticket is handed to them.
+    await prisma.conversation.update({
+      where: { id: existing.id },
+      data: {
+        status: "OPEN",
+        ...(existing.assignedStaffId
+          ? {}
+          : { assignedStaffId: params.staffId }),
+      },
+    });
+    // `sendMessage` proves access before it upserts the sender, so the officer
+    // has to be a participant already when the ticket belongs to somebody
+    // else. Adding them here keeps the existing assignee while letting the
+    // reply through.
+    await prisma.conversationParticipant.upsert({
+      where: {
+        conversationId_userId: {
+          conversationId: existing.id,
+          userId: params.staffId,
+        },
+      },
+      create: { conversationId: existing.id, userId: params.staffId },
+      update: {},
+    });
+  } else {
+    const conversation = await prisma.conversation.create({
+      data: {
+        type: "SUPPORT",
+        creatorId: member.id,
+        subject,
+        assignedStaffId: params.staffId,
+        participants: {
+          create: [{ userId: member.id }, { userId: params.staffId }],
+        },
+      },
+    });
+    conversationId = conversation.id;
+    broadcastToStaff("chat:new_conversation", {
+      conversationId: conversation.id,
+      subject: conversation.subject,
+      status: conversation.status,
+      requesterId: member.id,
+      assignedStaffId: params.staffId,
+      createdAt: conversation.createdAt,
+    });
+  }
+
+  const message = await sendMessage({
+    conversationId,
+    userId: params.staffId,
+    body,
+  });
+
+  await recordAuditEvent({
+    userId: params.staffId,
+    eventType: reused
+      ? "STAFF_SUPPORT_MESSAGE_SENT"
+      : "STAFF_SUPPORT_CONVERSATION_STARTED",
+    entityType: "Conversation",
+    entityId: conversationId,
+    metadata: {
+      memberId: member.id,
+      memberEmail: member.email,
+      flagId: params.flagId ?? null,
+    },
+  });
+
+  return {
+    conversationId,
+    subject: existing?.subject ?? subject,
+    status: "OPEN" as const,
+    reused,
+    message,
+  };
+}
+
 export async function createDirectConversation(params: {
   userId: string;
   recipientId: string;

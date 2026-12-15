@@ -22,6 +22,7 @@ const ROUTE_MAP: Record<string, WorkspaceRouteState> = {
   "/app/jobs/proposals": { view: "jobs", jobsTab: "proposals" },
   "/app/gigs": { view: "gigs" },
   "/app/my-gigs": { view: "my-gigs" },
+  "/app/orders": { view: "orders" },
   "/app/contracts": { view: "contracts", contractsTab: "overview" },
   "/app/contracts/payments": { view: "contracts", contractsTab: "payments" },
   "/app/contracts/disputes": { view: "contracts", contractsTab: "disputes" },

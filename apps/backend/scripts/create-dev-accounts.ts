@@ -147,7 +147,7 @@ async function main(): Promise<void> {
     });
   }
 
-  console.log("✅ Local role accounts ready (password: the SEED_DEMO_PASSWORD value, never printed):");
+  console.log("Local role accounts ready (password: the SEED_DEMO_PASSWORD value, never printed):");
   for (const account of ACCOUNTS) {
     const staff = account.staffRole ? ` + staff ${account.staffRole}` : "";
     console.log(`   ${account.email.padEnd(22)} ${account.role}${staff}`);
@@ -156,7 +156,7 @@ async function main(): Promise<void> {
 
 main()
   .catch((error) => {
-    console.error("❌ dev:accounts failed:", error instanceof Error ? error.message : error);
+    console.error("dev:accounts failed:", error instanceof Error ? error.message : error);
     process.exitCode = 1;
   })
   .finally(() => prisma.$disconnect());

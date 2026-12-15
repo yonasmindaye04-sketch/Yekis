@@ -191,6 +191,24 @@ const EnvSchema = z.object({
 
   SMS_ETHIOPIA_API_KEY: z.string().optional(),
 
+  // ── SMS transports ────────────────────────────────────────────────────
+  // Phone verification needs a real delivery channel. Three free gateways sit
+  // in front of the paid Ethiopian aggregator; `SMS_PROVIDER` picks one
+  // explicitly, otherwise the first configured wins (textbee, httpSMS,
+  // SMSGate, SMSEthiopia). See notifications/sms.client.ts.
+  SMS_PROVIDER: z
+    .enum(["textbee", "httpsms", "smsgate", "smsethiopia"])
+    .optional(),
+  TEXTBEE_API_KEY: z.string().optional(),
+  TEXTBEE_DEVICE_ID: z.string().optional(),
+  TEXTBEE_BASE_URL: z.string().url().default("https://api.textbee.dev/api/v1"),
+  HTTPSMS_API_KEY: z.string().optional(),
+  /** The phone running the httpSMS app; it is the sender, so it is required. */
+  HTTPSMS_FROM_PHONE: z.string().optional(),
+  SMS_GATE_USERNAME: z.string().optional(),
+  SMS_GATE_PASSWORD: z.string().optional(),
+  SMS_GATE_BASE_URL: z.string().url().default("https://api.sms-gate.app"),
+
   // ── Staff provisioning ────────────────────────────────────────────────
   // See apps/backend/src/bootstrap/admin.ts and docs/ADMIN_ACCESS.md.
   //

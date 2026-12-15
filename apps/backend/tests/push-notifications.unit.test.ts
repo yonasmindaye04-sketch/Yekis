@@ -21,6 +21,16 @@ describe("pushUrlFor", () => {
     expect(new URLSearchParams(query).get("topUpId")).toBe("top_9");
   });
 
+  it("sends a gig order event to the order, not to the marketplace", () => {
+    // Producers name the id `gigOrderId`; the Orders view reads `orderId`.
+    // Both spellings are accepted so an existing payload still deep-links.
+    const [path, query] = pushUrlFor("gig-order-funded", {
+      gigOrderId: "ord_7",
+    }).split("?");
+    expect(path.endsWith("/#/orders")).toBe(true);
+    expect(new URLSearchParams(query).get("orderId")).toBe("ord_7");
+  });
+
   it("opens the right view with no query when metadata is absent", () => {
     const url = pushUrlFor("proposal-accepted", null);
     expect(url.endsWith("/#/proposals")).toBe(true);

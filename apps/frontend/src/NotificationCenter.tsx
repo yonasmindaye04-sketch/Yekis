@@ -16,6 +16,8 @@ const ROUTABLE = new Set([
   "jobs",
   "proposals",
   "gigs",
+  "my-gigs",
+  "orders",
   "contracts",
   "escrow",
   "wallet",
@@ -25,7 +27,16 @@ const ROUTABLE = new Set([
 ]);
 
 // === MAIN COMPONENT ===
-export function NotificationCenter({ onNavigate }: { onNavigate?: (view: string) => void }) {
+export function NotificationCenter({
+  onNavigate,
+}: {
+  /**
+   * `focusId` is the record the notification is about (an order, a contract, a
+   * conversation). It used to be computed and then dropped, so every click
+   * opened the right page at the top of the wrong list.
+   */
+  onNavigate?: (view: string, focusId?: string) => void;
+}) {
   const { t } = useI18n();
   const items = useNotifications();
   const [open, setOpen] = useState(false);
@@ -35,7 +46,7 @@ export function NotificationCenter({ onNavigate }: { onNavigate?: (view: string)
   const read = async (item: NotificationItem) => {
     const dest = appTargetFor(item);
     if (dest && onNavigate && ROUTABLE.has(dest.page)) {
-      onNavigate(dest.page);
+      onNavigate(dest.page, dest.focusId);
       setOpen(false);
     }
     if (item.isRead) return;

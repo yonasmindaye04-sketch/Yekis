@@ -672,6 +672,86 @@ export interface GigOrder {
   package?: GigPackage;
 }
 
+/** A party to an order, as returned on the order list and receipt. */
+export interface GigOrderParty {
+  id: string;
+  displayName: string | null;
+  ucid: string | null;
+}
+
+/** One line of an order's history, read from the append-only audit trail. */
+export interface GigOrderTrailEntry {
+  at: string;
+  eventType: string;
+  label: string;
+  amountMinor: number | null;
+}
+
+/** The figures a receipt has to print. */
+export interface GigOrderReceipt {
+  reference: string;
+  issuedAt: string;
+  currency: "ETB";
+  grossMinor: number;
+  clientFeeMinor: number;
+  totalChargedMinor: number;
+  /** What paying now would take: the quote while unpaid, the charge after. */
+  totalDueMinor: number;
+  /** True while the client fee is quoted rather than charged. */
+  feePending: boolean;
+  paidFromWallet: boolean;
+  escrowState: string;
+  releasedAt: string | null;
+}
+
+/** The itemised price of one package, as the buy dialog shows it. */
+export interface GigPackageQuote {
+  packageId: string;
+  gigId: string;
+  gigTitle: string;
+  freelancer: { id: string; displayName: string | null };
+  acceptingOrders: boolean;
+  tier: "BASIC" | "STANDARD" | "PREMIUM" | string;
+  title: string;
+  deliveryDays: number;
+  revisionsIncluded: number;
+  currency: "ETB";
+  grossMinor: number;
+  clientFeeMinor: number;
+  totalChargeMinor: number;
+  freelancerNetMinor: number;
+  withholdingTaxMinor: number;
+}
+
+/** An order as the list route returns it, with the viewer's side resolved. */
+export interface GigOrderSummary extends Omit<GigOrder, "package"> {
+  reference: string;
+  viewerRole: "CLIENT" | "FREELANCER";
+  counterparty: GigOrderParty | null;
+  package?: {
+    tier: string;
+    title: string;
+    priceMinor: number;
+    deliveryDays: number;
+    revisionsIncluded: number;
+  };
+  gig: {
+    id: string;
+    title: string;
+    freelancerId: string;
+    freelancer: GigOrderParty;
+  };
+  review?: { id: string; rating: number; createdAt: string } | null;
+}
+
+/** The single-order record: the summary plus the receipt and the trail. */
+export interface GigOrderRecord extends GigOrderSummary {
+  client: GigOrderParty | null;
+  receipt: GigOrderReceipt;
+  trail: GigOrderTrailEntry[];
+  dispute?: { id: string; stage: string; resolvedAt: string | null } | null;
+}
+
 export interface CreateGigPayload {
   title: string;
   category: string;
@@ -1594,7 +1674,16 @@ export class ApiClient {
     apple: boolean;
     facebook: boolean;
     telegram: boolean;
+    /**
+     * The number on the account, from the same row as the verification bit.
+     * Rendering the number from `/auth/me` and the tick from here is how the
+     * two could disagree.
+     */
+    phone: string;
+    /** False when the account holds no number at all. */
+    phoneSet: boolean;
     phoneVerified: boolean;
+    phoneVerifiedAt: string | null;
   }> {
     return this.request("/api/v1/auth/identities", { method: "GET" });
   }
@@ -2091,6 +2180,48 @@ export class ApiClient {
     });
   }
 
+  /**
+   * The member's newest support thread, for a case workspace.
+   *
+   * Compliance, dispute and KYC officers need context before they ask a member
+   * to confirm something, so this returns the thread even when it is closed.
+   */
+  async getStaffUserSupportThread(userId: string): Promise<{
+    conversation: {
+      id: string;
+      subject: string;
+      status: string;
+      updatedAt: string;
+      assignedStaff: { id: string; name: string } | null;
+    } | null;
+    messages: ChatMessage[];
+  }> {
+    return this.request(`/api/v1/chat/admin/users/${userId}/thread`);
+  }
+
+  /**
+   * Start or continue a staff-initiated support conversation with a member.
+   * Used by the case workspaces (Risk & Fraud, disputes) where the officer is
+   * the one who needs confirmation before deciding the case.
+   */
+  async messageMemberAsStaff(input: {
+    userId: string;
+    subject: string;
+    body: string;
+    flagId?: string;
+  }): Promise<{
+    conversationId: string;
+    subject: string;
+    status: string;
+    reused: boolean;
+    message: ChatMessage;
+  }> {
+    return this.request(`/api/v1/chat/admin/conversations/message-user`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async getKycReviewQueue(params?: { page?: number; pageSize?: number; search?: string; status?: string }): Promise<PaginatedResponse<any>> {
     const searchParams = new URLSearchParams();
@@ -2318,7 +2449,7 @@ export class ApiClient {
   async verifyPhoneCode(
     phone: string,
     code: string,
-  ): Promise<{ verified: true }> {
+  ): Promise<{ verified: true; accountUpdated: boolean }> {
     return this.request(
       "/api/v1/auth/phone/verify",
       {
@@ -3495,12 +3626,41 @@ export class ApiClient {
     });
   }
 
+  /** The exact charge for a package, before an order exists. */
+  async getGigPackageQuote(packageId: string): Promise<GigPackageQuote> {
+    return this.request(`/api/v1/gigs/packages/${packageId}/quote`);
+  }
+
   async createGigOrder(packageId: string, requirementsAnswer?: Record<string, unknown>): Promise<GigOrder> {
     return this.request("/api/v1/gigs/orders", { method: "POST", body: JSON.stringify({ packageId, requirementsAnswer }) });
   }
 
   async fundGigOrder(orderId: string): Promise<GigOrder> {
     return this.request(`/api/v1/gigs/orders/${orderId}/fund`, { method: "POST" });
+  }
+
+  /** Every order the caller is a party to; `role` narrows it to one side. */
+  async listGigOrders(params?: { role?: "CLIENT" | "FREELANCER" | "ALL"; limit?: number }): Promise<GigOrderSummary[]> {
+    const search = new URLSearchParams();
+    if (params?.role) search.set("role", params.role);
+    if (params?.limit) search.set("limit", String(params.limit));
+    const query = search.toString();
+    return this.request(`/api/v1/gigs/orders${query ? `?${query}` : ""}`);
+  }
+
+  /** The order record with its receipt and history; parties only. */
+  async getGigOrder(orderId: string): Promise<GigOrderRecord> {
+    return this.request(`/api/v1/gigs/orders/${orderId}`);
+  }
+
+  /** Cancels an order that was never paid for. */
+  async cancelGigOrder(orderId: string): Promise<GigOrder> {
+    return this.request(`/api/v1/gigs/orders/${orderId}`, { method: "DELETE" });
+  }
+
+  /** The seller's acknowledgement that work has started. */
+  async acknowledgeGigOrder(orderId: string): Promise<GigOrder> {
+    return this.request(`/api/v1/gigs/orders/${orderId}/acknowledge`, { method: "POST" });
   }
 
   async submitGigDelivery(orderId: string, deliverableUrl?: string): Promise<GigOrder> {

@@ -74,7 +74,7 @@ Confirm the following groups are configured in `apps/backend/.env`:
 - Object storage: endpoint, bucket, access key, secret key
 - Provider credentials: Telebirr/CBE (CBE_WEBHOOK_SECRET) and webhook secret
 - Transactional mail: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE`, `EMAIL_FROM`
-- SMS: `SMS_ETHIOPIA_API_KEY`
+- SMS: one transport, selected by `SMS_PROVIDER` or the first one configured — textbee (`TEXTBEE_API_KEY`, `TEXTBEE_DEVICE_ID`), httpSMS (`HTTPSMS_API_KEY`, `HTTPSMS_FROM_PHONE`), SMSGate (`SMS_GATE_USERNAME`, `SMS_GATE_PASSWORD`) or SMSEthiopia (`SMS_ETHIOPIA_API_KEY`). None is required: without one, phone verification reports the channel as unavailable instead of pretending to send
 - Policy values: minimum age, withholding threshold/rates, auto-release days
 - Observability: `SENTRY_DSN`
 
