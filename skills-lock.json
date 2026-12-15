@@ -1,6 +1,14 @@
 {
   "version": 2,
   "skills": {
+    "material-expressive-skill": {
+      "source": "yonasmindaye04-sketch/material-expressive-skill",
+      "commit": "ed134a1966351de013b2652353bbbb20d9d3962a",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "e1c5602a8e3693280d357eb7f8d910ba56028d7bf74cd400d314920d5191b9c1",
+      "installMode": "copy"
+    },
     "modern-web-guidance": {
       "source": "GoogleChrome/modern-web-guidance",
       "commit": "2b4aa13a72dd47cd135b06ce5abfccd92e19b24f",
