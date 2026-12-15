@@ -18,7 +18,8 @@
 //     unsourceable-numbers list in docs/ENGAGEMENT_RETENTION.md.
 //   * It never identifies anybody. Every figure is an aggregate over a
 //     population of real members, and a population below the threshold is
-//     withheld entirely rather than rounded into existence.
+//     withheld entirely rather than rounded into existence. A step count of
+//     one to four people is shown as "<5" for the same reason.
 //
 // THE RULES THIS SERVICE ENFORCES
 //   * ONE source. This file is the only code that may produce a funnel or a
@@ -27,26 +28,34 @@
 //   * REAL MEMBERS ONLY. The same eligibility filter as the event log and the
 //     proof statistics: staff, guest contacts, suspended accounts, seeded/demo
 //     identities and automated test addresses are excluded before counting.
+//   * FACTS FROM THE DATABASE. A signed contract, a completed contract, a
+//     posted job and a published gig are read from their tables, never from a
+//     cached counter on the member row.
 //   * AGGREGATE ONLY. No member id, name, email or transaction reference
 //     leaves this module.
 //   * THRESHOLD PER FIGURE. A population below the minimum is withheld and the
 //     surface explains why, instead of presenting a handful of accounts as if
 //     they were a trend.
 //   * HONEST COVERAGE. A month that the event log did not cover, or whose
-//     records have passed the retention window, is marked as not measurable
-//     rather than reported as zero.
-//   * DATED. Every figure carries the moment it was computed.
+//     records have passed (or straddle) the retention window, is marked as not
+//     measurable rather than reported as zero.
+//   * DATED. Every figure carries the moment it was computed, and the answer
+//     is cached briefly so a console refresh is not a full member scan.
 //
 // See docs/SYSTEM_DESIGN.md §3.23 and docs/ENGAGEMENT_RETENTION.md.
 // ==========================================================================
 
-import type { UserRole } from "@prisma/client";
+import { Prisma, type UserRole } from "@prisma/client";
 import { prisma } from "../prisma.js";
 import { logger } from "../logger.js";
+import { redis } from "../redis.js";
 import { env } from "../../config/env.js";
 import { eligibleMemberWhere, lifecycleRolesFor, type LifecycleRole } from "./eligibility.js";
 import { ACTIVITY_EVENT_NAMES } from "./events.js";
 import { hasMarketplaceValueFacts } from "./lifecycle.js";
+import { monthKeyOf, monthStartOf, addMonths, monthsAgo } from "./calendar.js";
+
+export { monthKeyOf, monthStartOf, addMonths } from "./calendar.js";
 
 // === THE CATALOGUE =======================================================
 
@@ -63,9 +72,14 @@ import { hasMarketplaceValueFacts } from "./lifecycle.js";
  *   CONTACT_VERIFIED  the member proved control of an email address or phone
  *   IDENTITY_VERIFIED KYC was approved for the account
  *   MARKETPLACE_VALUE the member posted a job (client) or submitted a proposal
- *                     or published a gig (freelancer)
- *   TRANSACTED        the member signed a contract with a real counterparty
- *   COMPLETED         a milestone of that contract was released and paid
+ *                     or published a gig or completed a contract (freelancer)
+ *   TRANSACTED        a contract BOTH sides accepted, not cancelled or
+ *                     terminated, with a real counterparty
+ *   COMPLETED         that contract is COMPLETED and every one of its
+ *                     milestones is RELEASED. A PARTIAL_REFUND or REFUNDED
+ *                     milestone means the contract was not paid out in full,
+ *                     so it is not completed: the member was refunded, not
+ *                     paid. "One milestone released" is not completion.
  *
  * "Profile started" is intentionally NOT a step: a member may transact
  * without ever completing a profile, so including it would make the ladder
@@ -88,7 +102,7 @@ const FUNNEL_STEP_LABELS: Record<FunnelStepKey, string> = {
   IDENTITY_VERIFIED: "Identity verified",
   MARKETPLACE_VALUE: "First marketplace action",
   TRANSACTED: "Contract signed",
-  COMPLETED: "Milestone completed",
+  COMPLETED: "Contract completed",
 };
 
 const JOURNEY_LABELS: Record<LifecycleRole, string> = {
@@ -97,24 +111,6 @@ const JOURNEY_LABELS: Record<LifecycleRole, string> = {
 };
 
 // === PURE HELPERS ========================================================
-
-/** The UTC calendar month a timestamp belongs to, as "YYYY-MM". */
-export function monthKeyOf(date: Date): string {
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-/** The first instant of a "YYYY-MM" month. */
-export function monthStartOf(monthKey: string): Date {
-  const [year, month] = monthKey.split("-").map(Number);
-  return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, 1));
-}
-
-/** The first instant of the month `offset` months after `monthKey`. */
-export function addMonths(monthKey: string, offset: number): string {
-  const [year, month] = monthKey.split("-").map(Number);
-  const shifted = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1 + offset, 1));
-  return monthKeyOf(shifted);
-}
 
 /**
  * Whether a population is large enough to publish a figure about.
@@ -148,6 +144,14 @@ export interface RetentionFunnelStep {
   members: number | null;
   /** Share of the registered population, or null when withheld. */
   rate: number | null;
+  /**
+   * What the surface may print. An exact count of one to four people is
+   * replaced by "<5": once the base is large enough to publish, a tiny later
+   * step would otherwise point at identifiable individuals. `members` and
+   * `rate` are null for those steps, so the exact small count never leaves
+   * the service either.
+   */
+  displayMembers: string | null;
 }
 
 /**
@@ -156,6 +160,10 @@ export interface RetentionFunnelStep {
  * Either the whole ladder is published or none of it is: a ladder that shows
  * "registered" but hides "contract signed" because the second number was
  * small would invite the reader to draw the missing conclusion themselves.
+ *
+ * Within a published ladder, a step with one to four members is masked as
+ * "<5" (an exact zero stays zero, and the registered base is already large
+ * enough by definition).
  */
 export function publishFunnel(
   counts: FunnelCounts,
@@ -164,12 +172,17 @@ export function publishFunnel(
   const base = counts.REGISTERED;
   const published = passesBaseThreshold(base, minBase);
 
-  const steps = FUNNEL_STEPS.map((key) => ({
-    key,
-    label: FUNNEL_STEP_LABELS[key],
-    members: published ? counts[key] : null,
-    rate: published ? publishableRate(counts[key], base) : null,
-  }));
+  const steps = FUNNEL_STEPS.map((key) => {
+    const count = counts[key];
+    const masked = published && key !== "REGISTERED" && count > 0 && count < 5;
+    return {
+      key,
+      label: FUNNEL_STEP_LABELS[key],
+      members: published && !masked ? count : null,
+      rate: published && !masked ? publishableRate(count, base) : null,
+      displayMembers: published ? (masked ? "<5" : String(count)) : null,
+    };
+  });
 
   return { steps, published, base };
 }
@@ -210,6 +223,8 @@ export interface RetentionCohort {
 export interface RetentionMetricsResult {
   /** When the figures were computed. */
   asOf: string;
+  /** Same instant, named for the reader: this is a cached, dated answer. */
+  computedAt: string;
   thresholds: {
     /** Minimum population before a funnel ladder is published. */
     minBase: number;
@@ -217,7 +232,7 @@ export interface RetentionMetricsResult {
     minCohort: number;
   };
   coverage: {
-    /** The first tracked activity on record, or null when there is none. */
+    /** The moment activity tracking can speak from, or null when there is none. */
     eventLogFrom: string | null;
     /** How many registration months are examined. */
     cohortMonths: number;
@@ -240,13 +255,13 @@ interface MemberFacts {
   createdAt: Date;
   contactVerified: boolean;
   identityVerified: boolean;
-  /** The member signed a contract as the client, with a real counterparty. */
+  /** The member co-signed a contract as the client, with a real counterparty. */
   contractClient: boolean;
-  /** The member signed a contract as the freelancer, with a real counterparty. */
+  /** The member co-signed a contract as the freelancer, with a real counterparty. */
   contractFreelancer: boolean;
-  /** A milestone of the member's client contract was released. */
+  /** A client contract of the member completed with every milestone released. */
   completedClient: boolean;
-  /** A milestone of the member's freelancer contract was released. */
+  /** A freelancer contract of the member completed with every milestone released. */
   completedFreelancer: boolean;
   jobsPosted: number;
   proposalsToRealClients: number;
@@ -254,6 +269,13 @@ interface MemberFacts {
   jobsCompleted: number;
 }
 
+/**
+ * Only the member row itself is read here. Every marketplace fact below comes
+ * from its own table — never from `User.totalJobsPosted`,
+ * `User.totalJobsCompleted` or an unfiltered relation count, because a cached
+ * counter can disagree with the rows it summarises and an unfiltered count
+ * includes drafts.
+ */
 const MEMBER_SELECT = {
   id: true,
   role: true,
@@ -262,13 +284,37 @@ const MEMBER_SELECT = {
   emailVerified: true,
   phoneVerifiedAt: true,
   cachedKycStatus: true,
-  totalJobsPosted: true,
-  totalJobsCompleted: true,
-  _count: { select: { proposals: true, gigsOwned: true, jobsPosted: true } },
 } as const;
 
 /**
- * The facts about one member, used by both the funnel and the cohorts.
+ * A signed contract: BOTH sides accepted, and it was not cancelled or
+ * terminated. A contract row on its own is only an offer that was converted;
+ * without both acceptances it is not an agreement the member is bound by.
+ */
+const SIGNED_CONTRACT_WHERE: Prisma.ContractWhereInput = {
+  clientAcceptedAt: { not: null },
+  freelancerAcceptedAt: { not: null },
+  status: { notIn: ["CANCELLED", "TERMINATED"] },
+  client: eligibleMemberWhere(),
+  freelancer: eligibleMemberWhere(),
+};
+
+/**
+ * A completed contract: status COMPLETED and EVERY milestone RELEASED.
+ * `some: {}` excludes a contract with no milestones at all, which `every`
+ * would otherwise vacuously accept. A PARTIAL_REFUND or REFUNDED milestone
+ * means money went back to the client, so the contract was not paid out.
+ */
+const COMPLETED_CONTRACT_WHERE: Prisma.ContractWhereInput = {
+  status: "COMPLETED",
+  client: eligibleMemberWhere(),
+  freelancer: eligibleMemberWhere(),
+  milestones: { some: {}, every: { escrowState: "RELEASED" } },
+};
+
+/**
+ * The facts about the eligible members, used by both the funnel and the
+ * cohorts.
  *
  * The counterpart-sensitive facts (a proposal to a real client's job, a
  * contract with a real counterparty) are resolved in the database rather than
@@ -276,60 +322,60 @@ const MEMBER_SELECT = {
  * parties of a milestone to be real members: a false positive puts a test
  * transaction into a published figure.
  *
- * The member set is read once, in one query, and every figure is derived from
- * it in memory. A grouped count per step would mean a dozen round trips and
- * a dozen chances for two queries to disagree.
+ * Exported so the real-database tests can scope the ladder to the members
+ * they created instead of the whole shared member base.
  */
-async function loadMemberFacts(): Promise<MemberFacts[]> {
-  const [members, proposalFreelancers, contractClients, contractFreelancers, releasedContracts] =
-    await Promise.all([
-      prisma.user.findMany({
-        where: eligibleMemberWhere(),
-        select: MEMBER_SELECT,
-      }),
-      prisma.proposal.groupBy({
-        by: ["freelancerId"],
-        where: {
-          freelancer: eligibleMemberWhere(),
-          job: { client: eligibleMemberWhere() },
-        },
-      }),
-      prisma.contract.groupBy({
-        by: ["clientId"],
-        where: {
-          client: eligibleMemberWhere(),
-          freelancer: eligibleMemberWhere(),
-        },
-      }),
-      prisma.contract.groupBy({
-        by: ["freelancerId"],
-        where: {
-          client: eligibleMemberWhere(),
-          freelancer: eligibleMemberWhere(),
-        },
-      }),
-      prisma.milestone.groupBy({
-        by: ["contractId"],
-        where: {
-          escrowState: "RELEASED",
-          contract: {
-            client: eligibleMemberWhere(),
-            freelancer: eligibleMemberWhere(),
-          },
-        },
-      }),
-    ]);
+export async function loadMemberFacts(): Promise<MemberFacts[]> {
+  const [
+    members,
+    proposalFreelancers,
+    jobClients,
+    publishedGigOwners,
+    contractClients,
+    contractFreelancers,
+    completedContracts,
+  ] = await Promise.all([
+    prisma.user.findMany({
+      where: eligibleMemberWhere(),
+      select: MEMBER_SELECT,
+    }),
+    prisma.proposal.groupBy({
+      by: ["freelancerId"],
+      where: {
+        freelancer: eligibleMemberWhere(),
+        job: { client: eligibleMemberWhere() },
+      },
+    }),
+    // A posted job is a row in Job, not the cached totalJobsPosted counter.
+    prisma.job.groupBy({
+      by: ["clientId"],
+      where: { client: eligibleMemberWhere() },
+    }),
+    // Only a PUBLISHED gig counts. A DRAFT, PAUSED, REJECTED or ARCHIVED gig
+    // is not an offer a client can buy.
+    prisma.gig.groupBy({
+      by: ["freelancerId"],
+      where: { status: "ACTIVE", freelancer: eligibleMemberWhere() },
+    }),
+    prisma.contract.groupBy({
+      by: ["clientId"],
+      where: SIGNED_CONTRACT_WHERE,
+    }),
+    prisma.contract.groupBy({
+      by: ["freelancerId"],
+      where: SIGNED_CONTRACT_WHERE,
+    }),
+    prisma.contract.findMany({
+      where: COMPLETED_CONTRACT_WHERE,
+      select: { clientId: true, freelancerId: true },
+    }),
+  ]);
 
   const proposalSet = new Set(proposalFreelancers.map((row) => row.freelancerId));
+  const jobClientSet = new Set(jobClients.map((row) => row.clientId));
+  const publishedGigSet = new Set(publishedGigOwners.map((row) => row.freelancerId));
   const contractClientSet = new Set(contractClients.map((row) => row.clientId));
   const contractFreelancerSet = new Set(contractFreelancers.map((row) => row.freelancerId));
-
-  const completedContracts = releasedContracts.length
-    ? await prisma.contract.findMany({
-        where: { id: { in: releasedContracts.map((row) => row.contractId) } },
-        select: { clientId: true, freelancerId: true },
-      })
-    : [];
   const completedClientSet = new Set(completedContracts.map((row) => row.clientId));
   const completedFreelancerSet = new Set(completedContracts.map((row) => row.freelancerId));
 
@@ -346,17 +392,20 @@ async function loadMemberFacts(): Promise<MemberFacts[]> {
     contractFreelancer: contractFreelancerSet.has(member.id),
     completedClient: completedClientSet.has(member.id),
     completedFreelancer: completedFreelancerSet.has(member.id),
-    jobsPosted: Math.max(member.totalJobsPosted, member._count.jobsPosted),
+    jobsPosted: jobClientSet.has(member.id) ? 1 : 0,
     proposalsToRealClients: proposalSet.has(member.id) ? 1 : 0,
-    gigs: member._count.gigsOwned,
-    jobsCompleted: member.totalJobsCompleted,
+    gigs: publishedGigSet.has(member.id) ? 1 : 0,
+    jobsCompleted: completedFreelancerSet.has(member.id) ? 1 : 0,
   }));
 }
 
-interface MemberWithJourney extends MemberFacts {}
+export interface MemberWithJourney extends MemberFacts {}
 
-/** The ladder counts for one journey role. */
-function buildJourney(role: LifecycleRole, members: MemberWithJourney[]): RetentionJourney {
+/** The raw ladder counts for one journey role, before any threshold or mask. */
+export function countFunnel(
+  role: LifecycleRole,
+  members: MemberWithJourney[],
+): FunnelCounts {
   const counts: FunnelCounts = {
     REGISTERED: 0,
     CONTACT_VERIFIED: 0,
@@ -396,7 +445,16 @@ function buildJourney(role: LifecycleRole, members: MemberWithJourney[]): Retent
     if (completed) counts.COMPLETED += 1;
   }
 
-  const minBase = env.RETENTION_METRICS_MIN_BASE;
+  return counts;
+}
+
+/** The ladder counts for one journey role, with the publication rule applied. */
+export function buildJourney(
+  role: LifecycleRole,
+  members: MemberWithJourney[],
+  minBase: number = env.RETENTION_METRICS_MIN_BASE,
+): RetentionJourney {
+  const counts = countFunnel(role, members);
   const { steps, published, base } = publishFunnel(counts, minBase);
 
   return {
@@ -471,10 +529,9 @@ export function buildCohorts(params: {
   const { plans, activeByMonth, now, minCohort, retentionMonths, eventLogFrom } = params;
   const currentMonth = monthKeyOf(now);
 
-  const retentionCutoff = new Date(now);
-  retentionCutoff.setUTCMonth(
-    retentionCutoff.getUTCMonth() - Math.max(1, params.eventRetentionMonths),
-  );
+  // UTC and day-clamped: a local-time setMonth() overflow moved this cutoff
+  // days too far and changed which months were measurable.
+  const retentionCutoff = monthsAgo(now, Math.max(1, params.eventRetentionMonths));
 
   const cohorts: RetentionCohort[] = [];
   let suppressed = 0;
@@ -504,7 +561,10 @@ export function buildCohorts(params: {
         continue;
       }
 
-      if (!eventLogFrom || eventLogFrom >= monthStart) {
+      // Strictly greater: tracking that began AT the first instant of the
+      // month covered the whole month. Only a start inside the month makes it
+      // partially covered.
+      if (!eventLogFrom || eventLogFrom > monthStart) {
         months.push({
           offset,
           month,
@@ -517,14 +577,20 @@ export function buildCohorts(params: {
         continue;
       }
 
-      const nextMonthStart = monthStartOf(addMonths(month, 1));
-      if (nextMonthStart <= retentionCutoff) {
+      // A month that STARTS before the cutoff is not measurable, including
+      // one that merely straddles it: the surviving events would describe
+      // only the part of the month that has not been purged yet.
+      if (monthStart < retentionCutoff) {
+        const nextMonthStart = monthStartOf(addMonths(month, 1));
         months.push({
           offset,
           month,
           active: null,
           rate: null,
-          reason: "Activity records for this month are past the retention window.",
+          reason:
+            nextMonthStart <= retentionCutoff
+              ? "Activity records for this month are past the retention window."
+              : "Activity records for part of this month are past the retention window, so the survivors would describe only part of it.",
         });
         continue;
       }
@@ -562,7 +628,105 @@ export function buildCohorts(params: {
   return { cohorts, suppressed, notes };
 }
 
+// === ACTIVITY COVERAGE ===================================================
+
+/**
+ * The day behavioural tracking shipped (commit 654d232). Coverage is measured
+ * from a fixed start, not only from `min(occurredAt)`: that minimum moves
+ * forward every time the retention sweep deletes the oldest events, which
+ * would silently shrink what the log claims to cover.
+ */
+export const ENGAGEMENT_TRACKING_START = new Date("2026-12-12T00:00:00.000Z");
+
+/**
+ * The moment the event log can speak from.
+ *
+ * The fixed tracking start wins over a LATER first event, so purging old rows
+ * cannot move coverage forward. An EARLIER first event (a backfilled history)
+ * is honoured, because the log genuinely covers it. `null` means no tracked
+ * activity exists at all.
+ */
+export function resolveEventLogFrom(firstOccurredAt: Date | null): Date | null {
+  if (!firstOccurredAt) return null;
+  return firstOccurredAt < ENGAGEMENT_TRACKING_START
+    ? firstOccurredAt
+    : ENGAGEMENT_TRACKING_START;
+}
+
+/** Bound on the activity aggregation, so a huge cohort cannot run forever. */
+const RETENTION_QUERY_TIMEOUT_MS = 15_000;
+
+/**
+ * The tracked-active members of the planned cohorts, grouped by UTC month.
+ *
+ * The aggregation happens IN SQL: one row per (member, month) comes back,
+ * instead of every event for every cohort member being shipped to the app and
+ * bucketed in memory. The cohort is a CTE of member ids, so the events table
+ * is joined against it rather than filtered by a giant IN list, and the query
+ * runs under a statement_timeout inside its transaction.
+ */
+export async function loadActiveActivityByMonth(
+  plans: CohortMonthPlan[],
+  earliestStart: Date,
+  now: Date,
+): Promise<Map<string, Set<string>>> {
+  const memberIds = [...new Set(plans.flatMap((plan) => plan.memberIds))];
+  const activeByMonth = new Map<string, Set<string>>();
+  if (memberIds.length === 0) return activeByMonth;
+
+  const rows = await prisma.$transaction(async (tx) => {
+    // SET LOCAL through set_config(): a parameter cannot be used in a SET
+    // statement, and `true` scopes the setting to this transaction only.
+    await tx.$queryRaw(
+      Prisma.sql`SELECT set_config('statement_timeout', ${String(RETENTION_QUERY_TIMEOUT_MS)}, true)`,
+    );
+    return tx.$queryRaw<Array<{ userId: string; monthStart: Date | string }>>(
+      Prisma.sql`
+        WITH cohort(user_id) AS (
+          VALUES ${Prisma.join(memberIds.map((id) => Prisma.sql`(${id}::text)`))}
+        )
+        SELECT DISTINCT
+          e."userId" AS "userId",
+          date_trunc('month', e."occurredAt") AS "monthStart"
+        FROM cohort c
+        JOIN "EngagementEvent" e ON e."userId" = c.user_id
+        WHERE e."occurredAt" >= ${earliestStart}
+          AND e."occurredAt" < ${now}
+          AND e."eventName" IN (${Prisma.join([...ACTIVITY_EVENT_NAMES])})
+      `,
+    );
+  });
+
+  for (const row of rows) {
+    // Prisma stores occurredAt as a UTC timestamp, so date_trunc('month') is
+    // already the UTC month; there is no session-timezone conversion here.
+    const month = monthKeyOf(new Date(row.monthStart));
+    const bucket = activeByMonth.get(month);
+    if (bucket) bucket.add(row.userId);
+    else activeByMonth.set(month, new Set([row.userId]));
+  }
+
+  return activeByMonth;
+}
+
 // === THE SERVICE =========================================================
+
+export const RETENTION_METRICS_CACHE_KEY = "retention:metrics:v1";
+export const RETENTION_METRICS_CACHE_TTL_SECONDS = 300;
+
+export interface RetentionMetricsOptions {
+  /** Tests and one-off audits bypass the shared cache with `false`. */
+  useCache?: boolean;
+}
+
+/** Drops the cached answer (after a fixture change, or a manual recompute). */
+export async function invalidateRetentionMetricsCache(): Promise<void> {
+  try {
+    await redis.del(RETENTION_METRICS_CACHE_KEY);
+  } catch (error) {
+    logger.warn({ err: error }, "Retention metrics cache could not be invalidated");
+  }
+}
 
 /**
  * Computes the staff funnel and retention metrics.
@@ -570,14 +734,26 @@ export function buildCohorts(params: {
  * This is the only entry point. The route calls it; nothing else computes a
  * funnel or a retention figure anywhere in the codebase.
  *
- * The cost is one scan of the eligible member set plus four grouped counts,
- * and it happens on demand rather than on a schedule: there is no snapshot
- * table for these figures, so there is nothing that can fall out of step with
- * the source rows it was computed from.
+ * The answer is cached for five minutes and always carries `computedAt`, so
+ * the console can say when the figures were true instead of implying they are
+ * live. A cache or Redis failure degrades to computing directly; it never
+ * turns into an empty or invented figure.
  */
 export async function computeRetentionMetrics(
   now: Date = new Date(),
+  options: RetentionMetricsOptions = {},
 ): Promise<RetentionMetricsResult> {
+  const useCache = options.useCache ?? true;
+
+  if (useCache) {
+    try {
+      const cached = await redis.get(RETENTION_METRICS_CACHE_KEY);
+      if (cached) return JSON.parse(cached) as RetentionMetricsResult;
+    } catch (error) {
+      logger.warn({ err: error }, "Retention metrics cache unavailable; computing directly");
+    }
+  }
+
   const minBase = env.RETENTION_METRICS_MIN_BASE;
   const minCohort = env.RETENTION_METRICS_MIN_COHORT;
   const cohortMonths = env.RETENTION_METRICS_COHORT_MONTHS;
@@ -586,8 +762,8 @@ export async function computeRetentionMetrics(
   const members: MemberWithJourney[] = await loadMemberFacts();
 
   const journeys: RetentionJourney[] = [
-    buildJourney("CLIENT", members),
-    buildJourney("FREELANCER", members),
+    buildJourney("CLIENT", members, minBase),
+    buildJourney("FREELANCER", members, minBase),
   ];
 
   const plans = cohortMonthPlan(now, cohortMonths, members);
@@ -595,32 +771,12 @@ export async function computeRetentionMetrics(
   const earliestMonth = plans[0]?.cohortMonth;
   const earliestStart = earliestMonth ? monthStartOf(earliestMonth) : now;
 
-  const [eventLogFrom, events] = await Promise.all([
+  const [eventLogFrom, activeByMonth] = await Promise.all([
     prisma.engagementEvent.aggregate({
       _min: { occurredAt: true },
     }),
-    prisma.engagementEvent.findMany({
-      where: {
-        userId: { in: plans.flatMap((plan) => plan.memberIds) },
-        occurredAt: { gte: earliestStart, lt: now },
-        // Activity is what the MEMBER did. An event that happened to them (a
-        // proposal they received, a contract the other side signed, a dispute
-        // staff resolved) is not activity and must not keep their retention
-        // clock running - and registration is not "coming back" either, it is
-        // the start of the journey.
-        eventName: { in: [...ACTIVITY_EVENT_NAMES] },
-      },
-      select: { userId: true, occurredAt: true },
-    }),
+    loadActiveActivityByMonth(plans, earliestStart, now),
   ]);
-
-  const activeByMonth = new Map<string, Set<string>>();
-  for (const event of events) {
-    const month = monthKeyOf(event.occurredAt);
-    const bucket = activeByMonth.get(month);
-    if (bucket) bucket.add(event.userId);
-    else activeByMonth.set(month, new Set([event.userId]));
-  }
 
   const { cohorts, suppressed, notes } = buildCohorts({
     plans,
@@ -628,7 +784,7 @@ export async function computeRetentionMetrics(
     now,
     minCohort,
     retentionMonths,
-    eventLogFrom: eventLogFrom._min.occurredAt ?? null,
+    eventLogFrom: resolveEventLogFrom(eventLogFrom._min.occurredAt ?? null),
     eventRetentionMonths: env.ENGAGEMENT_EVENT_RETENTION_MONTHS,
   });
 
@@ -656,11 +812,14 @@ export async function computeRetentionMetrics(
     "Retention metrics computed",
   );
 
-  return {
+  const result: RetentionMetricsResult = {
     asOf: now.toISOString(),
+    computedAt: now.toISOString(),
     thresholds: { minBase, minCohort },
     coverage: {
-      eventLogFrom: eventLogFrom._min.occurredAt?.toISOString() ?? null,
+      eventLogFrom: eventLogFrom._min.occurredAt
+        ? resolveEventLogFrom(eventLogFrom._min.occurredAt)?.toISOString() ?? null
+        : null,
       cohortMonths,
       retentionMonths,
     },
@@ -669,4 +828,19 @@ export async function computeRetentionMetrics(
     suppressedCohorts: suppressed,
     notes: allNotes,
   };
+
+  if (useCache) {
+    try {
+      await redis.set(
+        RETENTION_METRICS_CACHE_KEY,
+        JSON.stringify(result),
+        "EX",
+        RETENTION_METRICS_CACHE_TTL_SECONDS,
+      );
+    } catch (error) {
+      logger.warn({ err: error }, "Retention metrics cache could not be stored");
+    }
+  }
+
+  return result;
 }

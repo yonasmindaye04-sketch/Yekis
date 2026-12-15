@@ -111,7 +111,7 @@ describe("the publication threshold", () => {
         CONTACT_VERIFIED: 12,
         IDENTITY_VERIFIED: 8,
         MARKETPLACE_VALUE: 6,
-        TRANSACTED: 4,
+        TRANSACTED: 5,
         COMPLETED: 0,
       },
       20,
@@ -211,6 +211,23 @@ describe("the cohort table", () => {
     const month0 = result.cohorts[0]?.months.find((m) => m.offset === 0);
     expect(month0?.active).toBe(2);
     expect(month0?.rate).toBeCloseTo(0.1);
+  });
+
+  it("withholds a cohort of four when the minimum is five, and publishes five", () => {
+    const shared = {
+      activeByMonth: new Map<string, Set<string>>(),
+      now,
+      retentionMonths: 1,
+      eventLogFrom: new Date("2026-01-01T00:00:00.000Z"),
+      eventRetentionMonths: 13,
+    };
+    const four = buildCohorts({ ...shared, plans: [plan("2026-03", 4)], minCohort: 5 });
+    expect(four.cohorts).toHaveLength(0);
+    expect(four.suppressed).toBe(1);
+
+    const five = buildCohorts({ ...shared, plans: [plan("2026-03", 5)], minCohort: 5 });
+    expect(five.cohorts).toHaveLength(1);
+    expect(five.suppressed).toBe(0);
   });
 
   it("counts only the cohort's own members, never a later cohort's", () => {
@@ -418,5 +435,138 @@ describe("the marketplace-value predicate", () => {
         gigCount: 0,
       }),
     ).toBe(true);
+  });
+});
+
+// === SMALL-COUNT SUPPRESSION (3b.9) =======================================
+
+describe("small-count suppression", () => {
+  const counts = {
+    REGISTERED: 20,
+    CONTACT_VERIFIED: 12,
+    IDENTITY_VERIFIED: 8,
+    MARKETPLACE_VALUE: 6,
+    TRANSACTED: 4,
+    COMPLETED: 2,
+  };
+
+  it("shows '<5' instead of an exact count of one to four people", () => {
+    const result = publishFunnel(counts, 20);
+    expect(result.published).toBe(true);
+
+    const transacted = result.steps.find((step) => step.key === "TRANSACTED");
+    expect(transacted?.displayMembers).toBe("<5");
+    expect(transacted?.members).toBeNull();
+    expect(transacted?.rate).toBeNull();
+
+    const completed = result.steps.find((step) => step.key === "COMPLETED");
+    expect(completed?.displayMembers).toBe("<5");
+    expect(completed?.members).toBeNull();
+  });
+
+  it("still shows an exact zero and an exact count of five or more", () => {
+    const result = publishFunnel({ ...counts, TRANSACTED: 5, COMPLETED: 0 }, 20);
+    const transacted = result.steps.find((step) => step.key === "TRANSACTED");
+    expect(transacted?.members).toBe(5);
+    expect(transacted?.displayMembers).toBe("5");
+
+    const completed = result.steps.find((step) => step.key === "COMPLETED");
+    expect(completed?.members).toBe(0);
+    expect(completed?.displayMembers).toBe("0");
+  });
+
+  it("suppresses the display value too when the whole ladder is withheld", () => {
+    const result = publishFunnel({ ...counts, REGISTERED: 3 }, 20);
+    expect(result.published).toBe(false);
+    for (const step of result.steps) {
+      expect(step.displayMembers).toBeNull();
+    }
+  });
+});
+
+// === COVERAGE BOUNDARIES (3b.5, 3b.7) =====================================
+
+describe("coverage boundaries", () => {
+  function plan(cohortMonth: string, size: number): CohortMonthPlan {
+    return {
+      cohortMonth,
+      memberIds: Array.from({ length: size }, (_, i) => `member-${cohortMonth}-${i}`),
+    };
+  }
+
+  it("treats a month that starts exactly at the tracking start as fully covered", () => {
+    const result = buildCohorts({
+      plans: [plan("2026-02", 20)],
+      activeByMonth: new Map(),
+      now: new Date("2026-06-15T00:00:00.000Z"),
+      minCohort: 20,
+      retentionMonths: 1,
+      // Tracking began at the first instant of the month, not part-way through.
+      eventLogFrom: new Date("2026-02-01T00:00:00.000Z"),
+      eventRetentionMonths: 13,
+    });
+    const month0 = result.cohorts[0]?.months.find((m) => m.offset === 0);
+    expect(month0?.active).toBe(0);
+    expect(month0?.reason).toBeNull();
+  });
+
+  it("marks a month that straddles the retention cutoff as not measurable", () => {
+    const result = buildCohorts({
+      plans: [plan("2026-04", 20)],
+      activeByMonth: new Map([
+        ["2026-04", new Set(["member-2026-04-0", "member-2026-04-1"])],
+      ]),
+      now: new Date("2026-06-15T00:00:00.000Z"),
+      minCohort: 20,
+      retentionMonths: 1,
+      eventLogFrom: new Date("2026-01-01T00:00:00.000Z"),
+      // Cutoff is 2026-04-15: April's early events are gone, so the survivors
+      // would describe only half the month.
+      eventRetentionMonths: 2,
+    });
+    const month0 = result.cohorts[0]?.months.find((m) => m.offset === 0);
+    expect(month0?.active).toBeNull();
+    expect(month0?.reason).toMatch(/retention window/i);
+
+    // May is entirely inside the window and may legitimately be measured.
+    const month1 = result.cohorts[0]?.months.find((m) => m.offset === 1);
+    expect(month1?.active).not.toBeNull();
+  });
+});
+
+// === THE APPROVED COHORT SCENARIO =========================================
+
+describe("the approved cohort scenario", () => {
+  it("reports June 2, July 2, August 0 and September 2 active members", () => {
+    const members = ["A", "B", "C", "D", "E"];
+    const result = buildCohorts({
+      plans: [{ cohortMonth: "2026-06", memberIds: members }],
+      activeByMonth: new Map([
+        // A: Jun 5, Jul 10, Sep 2. D: Jun 1 00:00:00Z exactly.
+        ["2026-06", new Set(["A", "D"])],
+        // B: Jul 20.
+        ["2026-07", new Set(["A", "B"])],
+        // E: Sep 30 23:59:59Z. C: never active.
+        ["2026-09", new Set(["A", "E"])],
+      ]),
+      now: new Date("2026-12-15T12:00:00.000Z"),
+      minCohort: 5,
+      retentionMonths: 3,
+      eventLogFrom: new Date("2026-01-01T00:00:00.000Z"),
+      eventRetentionMonths: 13,
+    });
+
+    expect(result.cohorts).toHaveLength(1);
+    const months = result.cohorts[0]!.months;
+    const at = (offset: number) => months.find((m) => m.offset === offset);
+    expect(at(0)?.month).toBe("2026-06");
+    expect(at(0)?.active).toBe(2);
+    expect(at(0)?.rate).toBeCloseTo(0.4);
+    expect(at(1)?.active).toBe(2);
+    expect(at(1)?.rate).toBeCloseTo(0.4);
+    expect(at(2)?.active).toBe(0);
+    expect(at(2)?.rate).toBe(0);
+    expect(at(3)?.active).toBe(2);
+    expect(at(3)?.rate).toBeCloseTo(0.4);
   });
 });
