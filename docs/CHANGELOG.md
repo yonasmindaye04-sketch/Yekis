@@ -4,6 +4,13 @@ All notable implementation and documentation changes are recorded here.
 
 ## Unreleased
 
+### Fixed
+- **`NVIDIA_TIMEOUT_SECONDS` is honoured again — it was unreachable behind an `AI_TIMEOUT_MS` schema default (`modules/ai/provider.ts`, `modules/ai/embeddings.ts`, `tests/ai-assistant.unit.test.ts`) (2026-12-14)**:
+  - **What it was**: both AI resolvers ranked `AI_TIMEOUT_MS` above `NVIDIA_TIMEOUT_SECONDS`. `env.ts` declared `AI_TIMEOUT_MS` as `int().positive().default(20_000)` while `NVIDIA_TIMEOUT_SECONDS` was `.optional()`, so `source.AI_TIMEOUT_MS` was *always* truthy and the NVIDIA branch could never be taken. A deployment that set only `NVIDIA_TIMEOUT_SECONDS` — the provider-specific knob, and the one an existing NIM setup already has — silently ran on 20 s. This workspace is exactly that case: `.env` says `NVIDIA_TIMEOUT_SECONDS=60` and the resolver returned `20_000`.
+  - **What changed**: NVIDIA's own variable now wins when it is set, and `AI_TIMEOUT_MS` is only honoured as a real, positive value via a `positive()` helper (mirrored into `embeddings.ts`, which had no such helper). A `0` or negative `AI_TIMEOUT_MS` falls back to the same 20 s floor the schema uses instead of disabling the request.
+  - **What it means**: setting `NVIDIA_TIMEOUT_SECONDS` actually changes the timeout, and `AI_TIMEOUT_MS` still works when nothing else is set. Both the generation and the embedding resolver rank inputs identically, so a slow embedding call cannot outlive the generation budget unintentionally.
+  - **Verified**: `pnpm --filter backend type-check`; `tests/ai-assistant.unit.test.ts` (105 tests, +3 regression tests: NVIDIA wins over the schema default, explicit `AI_TIMEOUT_MS` still honoured, non-positive `AI_TIMEOUT_MS` ignored). No migration; no behaviour change for a deployment that never set `NVIDIA_TIMEOUT_SECONDS`.
+
 ### Security
 - **A wallet receipt can no longer be any file that claims to be an image, and the dev stack no longer needs MinIO (`lib/receiptFile.ts`, `modules/topups/topup.routes.ts`, `scripts/s3-dev-server.mjs`, `docker-compose.yml`, `tests/topup-receipt-upload.test.ts`, `tests/object-store-s3rver.test.ts`) (2026-12-10)**:
   - **What it was**: `POST /wallet/topups` and `/:topUpId/attach-receipt` took whatever bytes arrived (up to multer's 8 MB) and stored them with the client's own `Content-Type`. Nothing checked the file was an image or a PDF. A reviewer opens a receipt through a short-lived signed URL, so an uploaded `text/html` or SVG document would have been rendered from the object-store origin, with its own type. The 8 MB limit itself was also unmapped: an over-size upload surfaced as a generic `500`, indistinguishable from a server fault.

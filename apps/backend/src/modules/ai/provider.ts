@@ -132,6 +132,11 @@ export function resolveAiConfigFrom(source: AiEnvSource): AiConfig | null {
         : DEFAULT_OPENAI_MODEL)
   ).trim();
 
+  // `AI_TIMEOUT_MS` carries a schema default (env.ts) so it can never be told
+  // apart from an explicit setting here. `NVIDIA_TIMEOUT_SECONDS` is the
+  // provider-specific knob and is only set deliberately, so it wins when
+  // present; otherwise honour `AI_TIMEOUT_MS` when it is a real value, and
+  // fall back to the same 20 s floor the schema uses.
   const nvidiaTimeoutMs =
     isNvidia && source.NVIDIA_TIMEOUT_SECONDS
       ? Math.round(source.NVIDIA_TIMEOUT_SECONDS * 1000)
@@ -143,11 +148,9 @@ export function resolveAiConfigFrom(source: AiEnvSource): AiConfig | null {
     model,
     baseUrl,
     timeoutMs:
-      source.AI_TIMEOUT_MS && source.AI_TIMEOUT_MS > 0
-        ? source.AI_TIMEOUT_MS
-        : nvidiaTimeoutMs && nvidiaTimeoutMs > 0
-          ? nvidiaTimeoutMs
-          : 20_000,
+      nvidiaTimeoutMs && nvidiaTimeoutMs > 0
+        ? nvidiaTimeoutMs
+        : positive(source.AI_TIMEOUT_MS, 20_000),
     maxOutputTokens: positive(source.AI_MAX_OUTPUT_TOKENS, 1_200),
     temperature:
       typeof source.AI_TEMPERATURE === "number" &&
