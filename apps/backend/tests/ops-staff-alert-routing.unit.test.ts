@@ -21,6 +21,9 @@ vi.mock("../src/queue/queues.js", () => ({
 
 const { ROLE_PERMISSIONS } = await import("../src/modules/admin/permissions.js");
 const { notifyStaffOfEvent } = await import("../src/lib/staffAlerts.js");
+const { staffRecipientsForEvent } = await import(
+  "../src/modules/bot/handlers/notifications.js"
+);
 
 const ALL_ROLES_STAFF = [
   { id: "u-super", staffRole: "SUPER_ADMIN" },
@@ -134,5 +137,42 @@ describe("OPS-13b: notifyStaffOfEvent routes queue alerts only to permitted staf
     expect(count).toBe(1);
     expect(mockQueueAdd).toHaveBeenCalledTimes(1);
     expect(mockQueueAdd.mock.calls[0][1].userId).toBe("legacy-stub-1");
+  });
+
+  it("carries the event type in the payload, not only in the job name", async () => {
+    // `notification.worker.ts` reads `job.data.type` when present. Without it
+    // the persisted row fell back to the title "Account Movement Update", so a
+    // support request reached the inbox looking like a wallet notification.
+    await notifyStaffOfEvent({
+      eventType: "SUPPORT_REQUEST_CREATED",
+      message: "Help needed",
+    });
+
+    for (const call of mockQueueAdd.mock.calls) {
+      expect(call[1].type).toBe("SUPPORT_REQUEST_CREATED");
+      expect(call[0]).toBe("SUPPORT_REQUEST_CREATED");
+    }
+  });
+
+  it("telegram staff alerts select recipients from the same permission map", async () => {
+    // Regression: `notifyStaff` hardcoded ["COMPLIANCE_OFFICER", "ADMIN"], so
+    // SUPPORT was never told about a support ticket over Telegram even though
+    // the in-app inbox reached them.
+    mockFindMany.mockResolvedValue([
+      ...ALL_ROLES_STAFF,
+      { id: "u-sup", staffRole: "SUPPORT" },
+    ]);
+
+    const ids = await staffRecipientsForEvent("SUPPORT_REQUEST_CREATED");
+    expect(ids).toContain("u-sup");
+    expect(ids).toContain("u-admin");
+    expect(ids).not.toContain("u-fin");
+
+    const topupIds = await staffRecipientsForEvent("topup-pending-review");
+    expect(topupIds).not.toContain("u-sup");
+    expect(topupIds).toContain("u-comp");
+
+    // An event with no mapping reaches nobody rather than everybody.
+    expect(await staffRecipientsForEvent("some-unmapped-event")).toEqual([]);
   });
 });

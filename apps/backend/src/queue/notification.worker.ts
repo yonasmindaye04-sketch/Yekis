@@ -46,14 +46,21 @@ export const notificationWorker = new Worker(
 
     // Persist first so a client that immediately refreshes after the socket
     // event can always find the notification in GET /notifications.
-    const notification = await processNotification({ userId, type: job.name, message, metadata });
+    //
+    // `job.name` is the canonical event type, but a producer that puts `type`
+    // in the payload is doing so deliberately — `notifyStaffOfEvent` and the
+    // breach alert both do. Honouring it instead of silently dropping it means
+    // an alert cannot be filed under the default title while its own payload
+    // names a more specific type.
+    const type = _eventType ?? job.name;
+    const notification = await processNotification({ userId, type, message, metadata });
 
     // Real-time push immediately after persistence. External delivery (SMS,
     // email and Telegram) is handled by processNotification without blocking
     // this WebSocket path.
     try {
-      sendToUser(userId, `notify:${job.name}`, {
-        type: job.name,
+      sendToUser(userId, `notify:${type}`, {
+        type,
         message,
         notificationId: notification?.id,
         createdAt: notification?.createdAt,

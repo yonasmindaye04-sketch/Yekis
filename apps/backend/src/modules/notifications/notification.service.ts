@@ -90,6 +90,28 @@ function formatNotificationTitle(type: string): string {
       return "New Chat Message";
     case "security-breach":
       return "Security Notice";
+    case "SUPPORT_REQUEST_CREATED":
+      return "New Support Request";
+    case "topup-pending-review":
+      return "Top-up Awaiting Review";
+    case "kyc-pending-review":
+    case "kyc-resubmission-pending-review":
+    case "kyc-duplicate-identity-pending-review":
+    case "kyc-upgrade-pending-review":
+    case "kyc-rereview-requested":
+      return "KYC Awaiting Review";
+    case "kyc-duplicate-detected":
+      return "Duplicate Identity Detected";
+    case "tms-flag-raised":
+      return "Transaction Monitoring Flag";
+    case "str-sla-breach":
+      return "STR Reporting Deadline Approaching";
+    case "dispute-raised-staff":
+      return "Dispute Awaiting Mediation";
+    case "PAYMENT_RECEIVED_FOR_UNFUNDABLE_MILESTONE":
+      return "Payment Without a Fundable Milestone";
+    case "vat-threshold-reached":
+      return "VAT Threshold Reached";
     case "account-erased":
       return "Your Data Has Been Erased";
     default:
