@@ -54,6 +54,9 @@ export function ProofStatsStrip() {
           <li key={stat.key} className="sh-proof-item">
             <span className="sh-proof-value sh-tabular">{stat.displayValue}</span>
             <span className="sh-proof-label">{copy.labels[stat.key]}</span>
+            <span className="sh-proof-definition sh-cell-meta">
+              {stat.definition ?? copy.definitions[stat.key]}
+            </span>
           </li>
         ))}
       </ul>

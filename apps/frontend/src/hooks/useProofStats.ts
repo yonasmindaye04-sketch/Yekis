@@ -29,6 +29,8 @@ export interface ProofStat {
   unit: "ETB" | "COUNT";
   value: number;
   displayValue: string;
+  /** Exactly what was counted, as defined by the service that computed it. */
+  definition?: string;
   asOf: string;
 }
 

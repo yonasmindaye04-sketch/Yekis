@@ -29,6 +29,8 @@ export interface ProofStatsCopy {
   /** The "as of" line under the figures. */
   asOf: (date: string) => string;
   labels: Record<ProofStatKey, string>;
+  /** Exactly what each figure counts, shown under the label. */
+  definitions: Record<ProofStatKey, string>;
 }
 
 export const PROOF_STATS_COPY: Record<Language, ProofStatsCopy> = {
@@ -41,6 +43,14 @@ export const PROOF_STATS_COPY: Record<Language, ProofStatsCopy> = {
       refunds_processed: "Refunded to clients after disputes",
       milestones_completed: "Milestones completed and paid out",
     },
+    definitions: {
+      escrow_held:
+        "Milestones whose client and freelancer are both members in good standing. Staff, demo, test, guest and suspended accounts are excluded.",
+      refunds_processed:
+        "Disputes resolved in the client's favour, for milestones between members in good standing.",
+      milestones_completed:
+        "Released in full to the freelancer: the released amount equals the funded amount and nothing was refunded.",
+    },
   },
   am: {
     title: "የየክስ አስካይን ሁኔታ",
@@ -50,6 +60,14 @@ export const PROOF_STATS_COPY: Record<Language, ProofStatsCopy> = {
       escrow_held: "በአስተዓማኒ ውስጥ እየተጠበቀ",
       refunds_processed: "የግርክት ጉዳው በደረሰኝ ሲፈታተል ወደ ደረጃው የተመለሰ",
       milestones_completed: "የተጠናቀቁ እና የተከፍሉ ምዕራፎች",
+    },
+    definitions: {
+      escrow_held:
+        "ደንበኛውና ሰራተኛው ትክክለኛ አባላት ለሆኑ ምዕራፎች ብቻ፤ የሰራተኛ ሰራተኞች፣ ማሳያ፣ የሙከራ፣ የእንግዳና የተጠለፉ መለያዎች አይካተቱም።",
+      refunds_processed:
+        "በደንበኛው ጥቅም ላይ የተፈቱ ግርክቶች፣ በትክክለኛ አባላት መካከል ላሉ ምዕራፎች።",
+      milestones_completed:
+        "ሙሉ በሙሉ ለሰራተኛው የተለቀቀ፡ የተለቀቀው ከተጠራቀመው ጋር እኩል እና ምንም ያልተመለሰ።",
     },
   },
   om: {
@@ -61,6 +79,14 @@ export const PROOF_STATS_COPY: Record<Language, ProofStatsCopy> = {
       refunds_processed: "Maallaqni maqaa waajjiraa geree booda deeyyame",
       milestones_completed: "Milaattoota xumuramee qaqqabe",
     },
+    definitions: {
+      escrow_held:
+        "Milestones whose client and freelancer are both members in good standing. Staff, demo, test, guest and suspended accounts are excluded.",
+      refunds_processed:
+        "Disputes resolved in the client's favour, for milestones between members in good standing.",
+      milestones_completed:
+        "Released in full to the freelancer: the released amount equals the funded amount and nothing was refunded.",
+    },
   },
   ti: {
     title: "ናይት የየክስ አስካይን ነው",
@@ -70,6 +96,14 @@ export const PROOF_STATS_COPY: Record<Language, ProofStatsCopy> = {
       escrow_held: "በአስተዓማኒ ውስጥ የተጠበቀ",
       refunds_processed: "የግርክት ጉዳው በደረሰኝ ሲፈታተል የተመለሰ",
       milestones_completed: "የተጠናቀቁ እና የተከፍሉ ምዕራፎች",
+    },
+    definitions: {
+      escrow_held:
+        "Milestones whose client and freelancer are both members in good standing. Staff, demo, test, guest and suspended accounts are excluded.",
+      refunds_processed:
+        "Disputes resolved in the client's favour, for milestones between members in good standing.",
+      milestones_completed:
+        "Released in full to the freelancer: the released amount equals the funded amount and nothing was refunded.",
     },
   },
 };
