@@ -1,7 +1,7 @@
 {
   "$comment": "Committed route inventory. Regenerate with: npx tsx scripts/route-audit.ts --write-baseline",
-  "generatedAt": "2026-12-14T09:15:44.770Z",
-  "count": 253,
+  "generatedAt": "2026-12-15T09:15:24.346Z",
+  "count": 250,
   "routes": [
     "DELETE /api/v1/auth/oauth/google/link",
     "DELETE /api/v1/auth/telegram/link",
@@ -37,7 +37,6 @@
     "GET /api/v1/auth/me",
     "GET /api/v1/auth/oauth/providers",
     "GET /api/v1/auth/telegram/link/:sid/status",
-    "GET /api/v1/auth/telegram/web-login/:sid/status",
     "GET /api/v1/auth/verification/channels",
     "GET /api/v1/broadcasts",
     "GET /api/v1/broadcasts/:id",
@@ -160,8 +159,6 @@
     "POST /api/v1/auth/telegram/link/start",
     "POST /api/v1/auth/telegram/miniapp",
     "POST /api/v1/auth/telegram/miniapp/register",
-    "POST /api/v1/auth/telegram/web-login/redeem",
-    "POST /api/v1/auth/telegram/web-login/start",
     "POST /api/v1/auth/telegram/widget",
     "POST /api/v1/broadcasts",
     "POST /api/v1/broadcasts/:id/cancel",

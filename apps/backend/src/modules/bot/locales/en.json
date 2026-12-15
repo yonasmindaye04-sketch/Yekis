@@ -102,6 +102,8 @@
   "miniapp_contract_sign": "Open the contract in the Mini App to sign it.",
   "miniapp_contract_view": "Open the contract in the Mini App to view it.",
   "miniapp_contract_fund": "Open the contract in the Mini App to fund it securely.",
+  "miniapp_contract_deliver": "Open the contract in the Mini App to submit the deliverable.",
+  "miniapp_milestone_deliver": "Open Contracts in the Mini App to submit this milestone's work.",
   "miniapp_milestone_fund": "Open Contracts in the Mini App to fund this milestone securely.",
   "miniapp_milestone_accept": "Open Contracts in the Mini App to accept this milestone securely.",
   "dispute_proposal_accepted": "Proposal accepted",

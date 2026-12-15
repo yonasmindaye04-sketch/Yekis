@@ -102,6 +102,8 @@
   "miniapp_contract_sign": "Waliigaltee mallatteessuuf Mini App keessatti banaa.",
   "miniapp_contract_view": "Waliigaltee ilaaluuf Mini App keessatti banaa.",
   "miniapp_contract_fund": "Waliigaltee nageenyaan kaffaluuf Mini App keessatti banaa.",
+  "miniapp_contract_deliver": "Hojii dhiyeessuuf waliigaltee Mini App keessatti banaa.",
+  "miniapp_milestone_deliver": "Hojii sadarkaa kanaa dhiyeessuuf Waliigaltee Mini App keessatti banaa.",
   "miniapp_milestone_fund": "Marsaa kana nageenyaan kaffaluuf Waliigalteewwan Mini App keessatti banaa.",
   "miniapp_milestone_accept": "Marsaa kana nageenyaan mirkaneessuuf Waliigalteewwan Mini App keessatti banaa.",
   "dispute_proposal_accepted": "Yaanni araaraa fudhatameera",

@@ -24,8 +24,6 @@ import {
 } from "../utils/deepLink.js";
 import { readCommandPayload } from "../utils/commandPayload.js";
 import {
-  approveWebLogin,
-  denyWebLogin,
   issueTelegramLoginCode,
   TELEGRAM_CODE_TTL_SECONDS,
   completeTelegramLink,

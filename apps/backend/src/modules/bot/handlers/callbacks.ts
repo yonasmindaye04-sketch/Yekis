@@ -1,4 +1,3 @@
-import { approveWebLogin, denyWebLogin } from "../../auth/telegram-code.service.js";
 import { Bot, CallbackQueryContext, InlineKeyboard } from "grammy";
 import { BotContext } from "../types.js";
 import { env } from "../../../config/env.js";
@@ -533,9 +532,16 @@ export function registerCallbacks(bot: Bot<BotContext>) {
   });
 
   bot.callbackQuery(/^contract:deliver:(\w+)$/, async (ctx) => {
-    const contractId = ctx.match[1];
-    startScene(ctx, "deliver", { contractId });
-    await ctx.answerCallbackQuery();
+    const contractId = ctx.match[1]!;
+    // There is no `deliver` scene — this used to call startScene(ctx,
+    // "deliver") and the button did nothing at all. Delivery is submitted with
+    // a URL or a file, which the contract screen already accepts, and the
+    // service requires fresh auth that a chat scene cannot vouch for.
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_contract_deliver"),
+      webAppRoutes.contract(contractId),
+    );
   });
 
   bot.callbackQuery(/^contract:dispute:(\w+)$/, async (ctx) => {
@@ -551,19 +557,37 @@ export function registerCallbacks(bot: Bot<BotContext>) {
 
   // Milestone callbacks
   bot.callbackQuery(/^milestone:fund:(\w+)$/, async (ctx) => {
-    const milestoneId = ctx.match[1];
+    const milestoneId = ctx.match[1]!;
     await openMiniAppRoute(ctx, ctx.t("miniapp_milestone_fund"), webAppRoutes.contract(""));
   });
 
   bot.callbackQuery(/^milestone:deliver:(\w+)$/, async (ctx) => {
-    const milestoneId = ctx.match[1];
-    startScene(ctx, "deliver", { milestoneId });
-    await ctx.answerCallbackQuery();
+    const milestoneId = ctx.match[1]!;
+    // Same missing scene as `contract:deliver` above. A milestone carries its
+    // contract, so resolve it and open the screen the freelancer delivers from
+    // instead of a bare route.
+    const milestone = await prisma.milestone
+      .findUnique({ where: { id: milestoneId }, select: { contractId: true } })
+      .catch(() => null);
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_milestone_deliver"),
+      webAppRoutes.contract(milestone?.contractId ?? ""),
+    );
   });
 
   bot.callbackQuery(/^milestone:accept:(\w+)$/, async (ctx) => {
-    const milestoneId = ctx.match[1];
-    await openMiniAppRoute(ctx, ctx.t("miniapp_milestone_accept"), webAppRoutes.contract(""));
+    const milestoneId = ctx.match[1]!;
+    // The id used to be read and thrown away, so every acceptance opened
+    // `/contracts/` with no contract selected. Resolve the contract first.
+    const milestone = await prisma.milestone
+      .findUnique({ where: { id: milestoneId }, select: { contractId: true } })
+      .catch(() => null);
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_milestone_accept"),
+      webAppRoutes.contract(milestone?.contractId ?? ""),
+    );
   });
 
   bot.callbackQuery(/^milestone:dispute:(\w+)$/, async (ctx) => {

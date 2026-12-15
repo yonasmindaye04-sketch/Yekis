@@ -167,105 +167,12 @@ export async function purgeExpiredTelegramLoginCodes(): Promise<number> {
   return count;
 }
 
-// 5 minutes TTL for the challenge
-const TTL_SEC = 300;
-
-export async function startWebLogin(challengeHash: string, ip: string, ua: string) {
-  // sid must fit in start payload limit (64 chars). base64url 32 bytes = 43 chars.
-  const sid = randomBytes(24).toString("base64url").replace(/[^a-zA-Z0-9_-]/g, ''); 
-  
-  await redis.set(`weblogin:${sid}`, JSON.stringify({
-    challengeHash,
-    status: 'pending',
-    createdIp: ip,
-    createdUa: ua
-  }), 'EX', TTL_SEC);
-
-  return { 
-    sid,
-    botUrl: `https://t.me/${env.TELEGRAM_BOT_USERNAME}?start=wl_${sid}`
-  };
-}
-
-export async function approveWebLogin(sid: string, telegramUserId: bigint, userId?: string) {
-  const key = `weblogin:${sid}`;
-  const data = await redis.get(key);
-  if (!data) throw new AuthError("Session not found or expired");
-  
-  const parsed = JSON.parse(data);
-  if (parsed.status !== 'pending') throw new AuthError("Session already processed");
-  
-  parsed.status = 'approved';
-  parsed.userId = userId;
-  parsed.telegramUserId = telegramUserId.toString();
-  
-  // Keep the remaining TTL, or renew to 2 minutes so they can poll/redeem it
-  await redis.set(key, JSON.stringify(parsed), 'EX', 120);
-}
-
-export async function denyWebLogin(sid: string) {
-  const key = `weblogin:${sid}`;
-  const data = await redis.get(key);
-  if (!data) return;
-  const parsed = JSON.parse(data);
-  parsed.status = 'denied';
-  await redis.set(key, JSON.stringify(parsed), 'EX', 120);
-}
-
-export async function getWebLoginStatus(sid: string) {
-  const data = await redis.get(`weblogin:${sid}`);
-  if (!data) return { status: 'expired' };
-  const parsed = JSON.parse(data);
-  return { status: parsed.status };
-}
-
-export async function redeemWebLogin(sid: string, verifier: string) {
-  const key = `weblogin:${sid}`;
-  const data = await redis.get(key);
-  if (!data) throw new AuthError("Session not found or expired");
-  
-  const parsed = JSON.parse(data);
-  if (parsed.status !== 'approved') throw new AuthError(`Cannot redeem, status is ${parsed.status}`);
-  
-  // Verify PKCE - hash the verifier (base64url) and compare with challengeHash
-  const computedHash = createHash('sha256').update(verifier).digest('base64url');
-  
-  const buf1 = Buffer.from(computedHash);
-  const buf2 = Buffer.from(parsed.challengeHash);
-  if (buf1.length !== buf2.length || !timingSafeEqual(buf1, buf2)) {
-     // Lock or burn it on failure to prevent brute forcing
-     await redis.del(key);
-     throw new AuthError("Invalid verifier");
-  }
-
-  // Atomic consume: delete it
-  await redis.del(key);
-
-  if (!parsed.userId) throw new AuthError("No user attached to this login session");
-
-  const user = await prisma.user.findUnique({ where: { id: parsed.userId } });
-  if (!user || user.isSuspended) throw new AuthError("Account suspended or missing");
-
-  await recordAuditEvent({
-    userId: user.id,
-    eventType: "TELEGRAM_WEB_CODE_REDEEMED",
-    entityType: "User",
-    entityId: user.id,
-    metadata: { telegramId: parsed.telegramUserId },
-  });
-
-  return {
-    ...(await createAuthTokens(user, ["tg_web"])),
-    user: {
-      id: user.id,
-      ucid: user.ucid,
-      role: user.role,
-      email: user.email,
-      phone: user.phone,
-      languagePreference: user.languagePreference,
-    },
-  };
-}
+// The `weblogin:*` PKCE helpers (startWebLogin, approveWebLogin,
+// denyWebLogin, getWebLoginStatus, redeemWebLogin) lived here, together with
+// their 5-minute TTL. They were removed with their routes: nothing in the SPA
+// started a web login and no bot handler approved one, so a session could
+// never leave `pending`. The Telegram *link* flow in this file is separate and
+// unaffected.
 
 // ---------------------------------------------------------------------------
 // Bot-driven linking flow.

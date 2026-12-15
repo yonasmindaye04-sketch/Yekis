@@ -40,6 +40,12 @@ export interface BotSession {
   sceneData?: Record<string, any>;
   sceneStartedAt?: number;
   currentMenu?: string;
+  /**
+   * Set by the "User Lookup" staff button; the next plain text message is
+   * treated as a lookup term. Cleared on use, and a command cancels it so a
+   * staff member is never trapped typing into a hidden prompt.
+   */
+  awaitingStaffLookup?: boolean;
   pagination?: { type: string; page: number; filters: any };
   notificationSettings?: {
     jobs: boolean;

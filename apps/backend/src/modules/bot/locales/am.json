@@ -102,6 +102,8 @@
   "miniapp_contract_sign": "ውሉን ለመፈረም በሚኒ አፑ ውስጥ ይክፈቱት።",
   "miniapp_contract_view": "ውሉን ለማየት በሚኒ አፑ ውስጥ ይክፈቱት።",
   "miniapp_contract_fund": "ውሉን በደህንነት ለመክፈል በሚኒ አፑ ውስጥ ይክፈቱት።",
+  "miniapp_contract_deliver": "የሥራ ማቅረቢያውን ለማስገባት ውሉን በሚኒ አፑ ውስጥ ይክፈቱት።",
+  "miniapp_milestone_deliver": "የዚህን ምዕራፍ ሥራ ለማስገባት ውሎችን በሚኒ አፑ ውስጥ ይክፈቱ።",
   "miniapp_milestone_fund": "ይህን ምዕራፍ በደህንነት ለመክፈል ውሎችን በሚኒ አፑ ውስጥ ይክፈቱ።",
   "miniapp_milestone_accept": "ይህን ምዕራፍ በደህንነት ለማጽደቅ ውሎችን በሚኒ አፑ ውስጥ ይክፈቱ።",
   "dispute_proposal_accepted": "የእርቅ ሃሳብ ተቀባይነት አግኝቷል",

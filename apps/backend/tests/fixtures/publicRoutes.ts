@@ -34,11 +34,6 @@ export const BASELINE_PUBLIC_ROUTES: ReadonlySet<string> = new Set([
   // explanation.
   "GET /api/v1/auth/verification/channels",
 
-  // PKCE web-login progress. Returns ONLY a state string
-  // (pending | opened | approved | consumed | denied | expired) and never any
-  // account detail, so an unauthenticated caller learns nothing about a user.
-  "GET /api/v1/auth/telegram/web-login/:sid/status",
-
   // Public marketplace browsing: featured gigs, public gig search, the public
   // skill taxonomy, and the public profile surfaces (portfolio, reviews) that
   // the marketing site renders for signed-out visitors.
