@@ -18,19 +18,15 @@
 // point: an unknown free-text event name makes every later aggregate
 // uncountable.
 //
-// THE ROLE AXIS
+// TWO AXES, NOT ONE
 //
-// An event either belongs to one side of the marketplace or to neither. A
-// role-specific event MUST name the side it happened under. An event stored
-// as "BOTH" counts for both journeys, which is wrong for anything only one
-// side can do - a client's hire showing up in the freelancer funnel.
-//
-// THE ACTIVITY AXIS
-//
-// Whether the event was caused by the member's own action. A proposal
-// RECEIVED by a client is something that happened to them; it is recorded
-// (the journey logic needs it) but it is not activity, and it must not keep
-// their retention clock running.
+// * ROLE: whether the event happened under the client side, the freelancer
+//   side, or neither. A role-specific event MUST name the side it happened
+//   under. An event stored as "BOTH" counts for both journeys, which is
+//   wrong for anything that only one side can do.
+// * ACTIVITY: whether the event was caused by the member's own action.
+//   A proposal RECEIVED by a client is something that happened to them; it is
+//   not activity, and it must not keep their retention clock running.
 // ==========================================================================
 
 import type { Prisma, UserRole } from "@prisma/client";
@@ -101,6 +97,7 @@ const PII_KEY_PATTERN =
 
 /** Counter keys read by the ops console and by alerts. */
 export const ENGAGEMENT_COUNTERS = {
+  trackableCheckFailed: "engagement:counter:trackable-check-failed",
   roleRejected: "engagement:counter:role-rejected",
 } as const;
 
@@ -142,7 +139,24 @@ export function track(input: TrackInput): void {
 export async function recordEvent(input: TrackInput): Promise<boolean> {
   try {
     if (!input.userId || !isEngagementEventName(input.eventName)) return false;
-    if (!(await isTrackable(input.userId))) return false;
+
+    let trackable: boolean;
+    try {
+      trackable = await isTrackable(input.userId);
+    } catch (error) {
+      // The eligibility read threw. The event is dropped, but the failure is
+      // counted and logged: it used to vanish into the catch-all below, so a
+      // systematically broken eligibility check looked exactly like "no
+      // activity" - a crash in isEligibleMember (a null address, for
+      // instance) silently dropped every event for that account.
+      await incrementCounter(ENGAGEMENT_COUNTERS.trackableCheckFailed);
+      logger.warn(
+        { err: error, userId: input.userId, eventName: input.eventName },
+        "Engagement trackable check failed",
+      );
+      return false;
+    }
+    if (!trackable) return false;
 
     const resolved = await resolveEventRole(input);
     if (!resolved.ok) {

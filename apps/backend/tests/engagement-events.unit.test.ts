@@ -3,7 +3,8 @@
 //   * staff, guest, suspended and demo accounts are skipped;
 //   * metadata cannot smuggle personal data or a whole row into the table;
 //   * the event-name union rejects free text;
-//   * a role-specific event has to say which side it happened under.
+//   * a role-specific event has to say which side it happened under;
+//   * a failed eligibility check is counted and logged, not swallowed.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockPrisma, mockRedis, mockLogger } = vi.hoisted(() => ({
@@ -299,5 +300,33 @@ describe("the role of a role-specific event", () => {
     expect(ok).toBe(true);
     const data = mockPrisma.engagementEvent.create.mock.calls[0][0].data;
     expect(data.role).toBe("BOTH");
+  });
+});
+
+// === THE TRACKABLE CHECK ==================================================
+//
+// A failure in the eligibility check used to disappear into the catch-all:
+// the event was dropped and nothing said so, so a systematically broken
+// check looked exactly like "no activity".
+
+describe("a failed trackable check", () => {
+  it("is counted and logged", async () => {
+    mockPrisma.user.findUnique.mockRejectedValue(new Error("db down"));
+
+    const ok = await recordEvent({
+      userId: "user_1",
+      role: "CLIENT",
+      eventName: "auth.login",
+    });
+
+    expect(ok).toBe(false);
+    expect(mockPrisma.engagementEvent.create).not.toHaveBeenCalled();
+    expect(mockRedis.incr).toHaveBeenCalledWith(
+      ENGAGEMENT_COUNTERS.trackableCheckFailed,
+    );
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user_1" }),
+      "Engagement trackable check failed",
+    );
   });
 });
