@@ -181,7 +181,11 @@ other way.
   (`NotificationPreference.lifecycleMutedAt` and `lifecycleChannel`), so
   stopping the reminders on one channel stops them everywhere. The email footer
   uses a **separate** lifecycle-scoped HMAC token: a broadcast token cannot
-  mute the reminders and a lifecycle token cannot opt out of broadcasts. The
+  mute the reminders and a lifecycle token cannot opt out of broadcasts. Both
+  token types now carry an issue time and **expire after 90 days** (undated
+  v1 tokens are no longer accepted), and the public rate limit is keyed on
+  the **token hash plus the client address**, so a shared NAT cannot spend
+  everyone's allowance and an address rotation cannot spend one link's. The
   public route `POST /api/v1/email/unsubscribe` was **extended** with a
   `scope` field rather than duplicated; the two new lifecycle-preference
   routes are authenticated.
@@ -193,14 +197,64 @@ other way.
   **across both journeys** of a dual-role account, and at most three per lapse
   before the journey is sunset. Only PROMOTIONAL messages spend the lapse
   budget; a SERVICE nudge never retires a member.
+- **A second lapse is not a silence.** `UserLifecycle.lapseEpisode` is
+  incremented when a lapsed or sunset member returns, and the win-back dedupe
+  keys carry it from episode 1 (`dormant:e1`, `dormant-followup:e1`,
+  `lapsed:e1`). Episode 0 keeps the **original** key, so a member who already
+  received the first note is not sent it again after this ships. The member
+  who lapses again can be win-back messaged again. Onboarding keys stay
+  lifetime-unique on purpose: **one nudge per step, ever**.
+- **No starvation, no insert-per-tick.** SERVICE (onboarding) and PROMOTIONAL
+  (win-back) candidates are selected in separate queries, and the mute and
+  marketing-consent filters are pushed into SQL, so a permanently rejected
+  row cannot occupy a batch slot. A rotating `lastEvaluatedAt` cursor moves
+  every evaluated row to the back, and the `(stage, sunsetAt, stageChangedAt)`
+  index supports the walk.
+- **Recency is checked at dispatch, not only by the daily scan.** The fresher
+  of `User.lastActiveAt` and the lifecycle mirror wins, and a DORMANT/LAPSED
+  candidate must still satisfy its idle threshold. A member active today
+  produces **zero** candidates. Onboarding candidates additionally require at
+  least 24 hours of quiet: a member who acted today is not stuck.
+- **The KYC nudge knows its states.** `cachedKycStatus` is one of `PENDING`,
+  `UNDER_REVIEW`, `VERIFIED`, `REJECTED` (or null). `UNDER_REVIEW` is **not**
+  nudged - the member already submitted and is waiting on a person.
+  `REJECTED` gets its own SERVICE template (`onboarding.kyc.rejected`) asking
+  the member to review and resubmit, not to "finish" anything.
+- **Consent means the LATEST record.** `ConsentRecord` is append-only, so
+  "any granted row" would still match a member who withdrew. The dispatch
+  query takes the latest record per `(userId, purpose)` in SQL (row number
+  over `grantedAt`, id) and requires it to be granted. Grant-then-withdraw
+  means no promotional send.
+- **A bounded retry, never a daily failed insert.** Previous sends are loaded
+  by the candidates' dedupe keys (any status, any age) and re-read inside a
+  per-member lock. `SENT` and `SENDING` are duplicates. A `FAILED` row is
+  retried only when `attemptCount < 3` **and** its last attempt is at least
+  24 hours old; otherwise it is left alone. The unique constraint is now only
+  a race safety net, not the dedupe mechanism.
+- **One in-flight send per member.** A Redis NX lock per user (60-second TTL,
+  token release) stops two overlapping ticks delivering two different
+  messages to one person, and the 24-hour cap is re-checked **inside** the
+  lock. `sentAt` is the real delivery-completion time, and the in-memory
+  counters and suppression sets advance only after the database write
+  succeeds. A row-local error is logged and counted without breaking the
+  tick.
 - **Quiet hours.** 21:00–07:00 in the member's own `User.timezone`. A message
   inside the window is **deferred, not sent**: no `MessageSend` row, no budget
   spent, no 24-hour allowance consumed. It is reconsidered on the next tick.
 - **Idempotency and logging.** The `MessageSend` row is written **before** the
-  channel is called and its `dedupeKey` is unique, so two workers — or a crash
-  between the send and the bookkeeping — cannot produce two deliveries. Every
+  channel is called and its `dedupeKey` is unique, so two workers - or a crash
+  between the send and the bookkeeping - cannot produce two deliveries. Every
   attempt ends as `SENT` or `FAILED` with the provider reference or the
-  failure reason.
+  failure reason and an incremented `attemptCount`.
+- **Metadata is an allowlist, not a denylist.** Each event declares the only
+  keys it may carry (`EVENT_METADATA_ALLOWED_KEYS`); anything unlisted is
+  dropped, whatever it is called. The old PII-pattern denylist dropped useful
+  keys like `statusCode` and never inspected values. The KYC events declare
+  no keys at all, so no document type reaches the behavioural log.
+- **The scan says when it could not finish.** Events are aggregated in SQL to
+  one row per (member, role, event name) carrying the latest occurrence, the
+  lifecycle upserts are written in batches of 100, and hitting the page cap
+  logs an **error** with `truncated: true` instead of stopping silently.
 - **Copy.** English and Amharic ship together; Amharic is a **draft pending
   native review**. Oromo and Tigrinya explicitly fall back to English and the
   fallback is logged on the `MessageSend` row (`localeFallback = true`).
@@ -211,7 +265,13 @@ other way.
   notifications are not gated by the lifecycle switch and do not read the
   lifecycle mute.
 - **Privacy.** `MessageSend` and `NotificationPreference` are included in the
-  PDPP export and explicitly deleted during erasure.
+  PDPP export and explicitly deleted during erasure. Erasure also clears
+  `User.lastActiveAt`, deletes the cached `engagement:eligible:{userId}` and
+  last-active Redis keys, and sweeps the engagement tables a **second** time
+  after the erased address is in place, because a delayed `track()` could
+  have written during the window. `recordEvent` re-reads the erased marker
+  directly before every write, so a stale cached "eligible" answer cannot
+  create a new row either.
 
 ## Phase C — proof statistics (implemented)
 
