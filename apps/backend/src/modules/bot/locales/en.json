@@ -363,5 +363,6 @@
   "lifecycle_mute_confirm": "Done \u2014 these reminder messages are paused. Account emails such as receipts and security notices are unaffected. You can turn them back on in Settings at any time.",
   "lifecycle_email_footer": "Stop these reminder messages: {{unsubscribeUrl}} \u2014 account emails such as receipts and security notices are unaffected.",
   "proof_escrow_held_line": "{{amount}} is currently held in escrow on Yekis.",
+  "proof_escrow_as_of_line": "As of {{date}}.",
   "proof_escrow_mechanism_line": "Payments on Yekis stay in escrow until the work is accepted, and a client can have the money returned if a dispute is resolved in their favour."
 }

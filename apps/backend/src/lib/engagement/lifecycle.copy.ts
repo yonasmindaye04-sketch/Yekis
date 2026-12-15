@@ -282,6 +282,14 @@ export function lifecycleEmailFooter(
   return renderTemplateString(source, { unsubscribeUrl });
 }
 
+/** The UTC day of a proof-stat snapshot, or null when it is unusable. */
+function normaliseProofAsOf(value: string | Date | null | undefined): string | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString().slice(0, 10);
+}
+
 /**
  * The proof line for a lifecycle message.
  *
@@ -291,20 +299,31 @@ export function lifecycleEmailFooter(
  * what the mechanism DOES instead of quoting a number it cannot support.
  *
  * `amount` is the already-published, already-bucketed figure (e.g.
- * "ETB 500,000") or null.
+ * "ETB 500,000") or null. `asOf` is when the ledger was true. A figure with
+ * no date is not quoted: the message falls back to the mechanism sentence
+ * rather than presenting an undated number as current.
  */
 export function proofEscrowLine(
   locale: string | null | undefined,
   amount: string | null,
+  asOf?: string | Date | null,
 ): string {
   const resolved = resolveLifecycleLocale(locale);
+  const date = normaliseProofAsOf(asOf);
 
-  if (amount) {
+  if (amount && date) {
     const source =
       getBotTranslationRaw(resolved.locale, "proof_escrow_held_line") ??
       getBotTranslationRaw(DEFAULT_LIFECYCLE_LOCALE, "proof_escrow_held_line") ??
       "{{amount}} is currently held in escrow on Yekis.";
-    return renderTemplateString(source, { amount });
+    const dateSource =
+      getBotTranslationRaw(resolved.locale, "proof_escrow_as_of_line") ??
+      getBotTranslationRaw(DEFAULT_LIFECYCLE_LOCALE, "proof_escrow_as_of_line") ??
+      "As of {{date}}.";
+    return `${renderTemplateString(source, { amount })} ${renderTemplateString(
+      dateSource,
+      { date },
+    )}`;
   }
 
   const source =

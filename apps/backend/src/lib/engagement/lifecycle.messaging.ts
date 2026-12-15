@@ -673,15 +673,18 @@ export async function dispatchLifecycleMessages(
   // service cannot be reached — the message falls back to describing the
   // mechanism instead of quoting a number it cannot support.
   let escrowAmount: string | null = null;
+  let escrowAsOf: string | null = null;
   try {
     const escrow = await getPublishedProofStat("escrow_held");
     escrowAmount = escrow?.displayValue ?? null;
+    escrowAsOf = escrow?.asOf ?? null;
   } catch (error) {
     logger.warn(
       { err: error },
       "Proof statistics unavailable for the lifecycle proof line",
     );
     escrowAmount = null;
+    escrowAsOf = null;
   }
 
   const followupAfterDays = env.LIFECYCLE_DORMANT_FOLLOWUP_AFTER_DAYS;
@@ -772,7 +775,11 @@ export async function dispatchLifecycleMessages(
       // what escrow does.
       const body =
         candidate.template.category === "PROMOTIONAL"
-          ? `${copy.body}\n\n${proofEscrowLine(copy.locale, escrowAmount)}`
+          ? `${copy.body}\n\n${proofEscrowLine(
+              copy.locale,
+              escrowAmount,
+              escrowAsOf,
+            )}`
           : copy.body;
 
       // --- record BEFORE sending ------------------------------------------
