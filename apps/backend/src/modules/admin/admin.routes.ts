@@ -1059,11 +1059,12 @@ adminRouter.get(
 // identifies anybody.
 //
 // There is deliberately NO public marketing surface for these numbers: the
-// route lives under /api/v1/admin, is gated on `reports.view` and is read by
-// one Operations Console page. Nothing on the public site calls it.
+// route lives under /api/v1/admin, is gated on the dedicated
+// `engagement.view` permission (not the financial `reports.view`) and is read
+// by one Operations Console page. Nothing on the public site calls it.
 adminRouter.get(
   "/engagement/metrics",
-  requirePermission("reports.view"),
+  requirePermission("engagement.view"),
   async (_req: AuthedRequest, res) => {
     try {
       return res.json(await computeRetentionMetrics());

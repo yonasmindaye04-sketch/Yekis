@@ -37,6 +37,10 @@ export const PERMISSIONS = [
   "ledger.view",
   "reconciliation.view",
   "reports.view",
+  // Staff-only engagement funnel and retention metrics. Deliberately separate
+  // from reports.view: the member-behaviour surface is not the financial
+  // reporting surface, and granting one must not imply the other.
+  "engagement.view",
   "receipts.view",
   "monitoring.view",
   "audit.view",
@@ -118,6 +122,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, readonly PermissionKey[]> = {
     "ledger.view",
     "reconciliation.view",
     "reports.view",
+    "engagement.view",
     "receipts.view",
     "audit.view",
   ],

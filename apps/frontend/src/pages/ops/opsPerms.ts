@@ -30,11 +30,11 @@ export const OPS_PERMS = {
   reconciliation: "reconciliation.view",
   withholding: "reports.view",
   reports: "reports.view",
-  /* Staff-only funnel and retention metrics (Phase E). Same gate as the
-     platform reports: the figures are aggregate, but they describe the
-     member base, so they belong to the reporting surface and nowhere else.
-     There is no public or member-facing page that reads them. */
-  retention: "reports.view",
+  /* Staff-only funnel and retention metrics (Phase E). A dedicated key, not
+     the financial reports.view: the figures describe member behaviour, and
+     granting the financial surface must not imply this one. There is no
+     public or member-facing page that reads them. */
+  retention: "engagement.view",
   contracts: "contracts.view",
   payments: "payments.view",
   escrow: "escrow.view",
@@ -67,7 +67,7 @@ const FALLBACK_MATRIX: Record<string, readonly string[]> = {
   FINANCE_ADMIN: [
     "dashboard.view", "users.view", "payments.view", "escrow.view",
     "payouts.view", "payouts.settle", "ledger.view", "reconciliation.view",
-    "reports.view", "receipts.view", "audit.view",
+    "reports.view", "engagement.view", "receipts.view", "audit.view",
   ],
   DISPUTE_MEDIATOR: [
     "dashboard.view", "users.view", "contracts.view", "disputes.view",
