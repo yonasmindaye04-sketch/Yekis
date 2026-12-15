@@ -2,6 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
+import { redis } from "../../lib/redis.js";
 import { logger } from "../../lib/logger.js";
 import { recordAuditEvent } from "../../lib/audit.js";
 import { deleteObject } from "../../lib/objectStore.js";
@@ -696,10 +697,42 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
       profileVisibility: "PRIVATE",
       profileCompleteness: 0,
       isSuspended: true,
+      // The activity mirror is behavioural data too: it is exactly the field
+      // the lifecycle scan reads to decide that a member is lapsing.
+      lastActiveAt: null,
       sessionVersion: { increment: 1 },
     },
   });
   counts.profileFields += 1;
+
+  // --- 5b. The in-flight window ------------------------------------------
+  //
+  // The eligibility answer is cached in Redis for up to an hour, so a delayed
+  // track() could have written a fresh event AFTER the first sweep above, and
+  // the last-active mirror could have been stamped again. Now that the erased
+  // address is in place, drop the cached answer, clear the throttle key and
+  // sweep the engagement tables a second time. `recordEvent` also re-reads the
+  // erased marker directly before every write, so nothing new can appear
+  // after this point.
+  try {
+    await redis.del(`engagement:eligible:${userId}`, `engagement:last-active:${userId}`);
+  } catch (error) {
+    logger.warn(
+      { err: error, userId },
+      "Engagement eligibility cache could not be cleared on erasure",
+    );
+  }
+
+  const lateEvents = await prisma.engagementEvent.deleteMany({ where: { userId } });
+  counts.engagementEventsDeleted += lateEvents.count;
+  const lateLifecycles = await prisma.userLifecycle.deleteMany({ where: { userId } });
+  counts.lifecycleRowsDeleted += lateLifecycles.count;
+  const lateSends = await prisma.messageSend.deleteMany({ where: { userId } });
+  counts.messageSendsDeleted += lateSends.count;
+  const latePreferences = await prisma.notificationPreference.deleteMany({
+    where: { userId },
+  });
+  counts.notificationPreferencesDeleted += latePreferences.count;
 
   // --- 6. Record what happened -------------------------------------------
   await recordAuditEvent({

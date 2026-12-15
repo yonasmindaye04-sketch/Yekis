@@ -92,8 +92,45 @@ export type TrackInput =
 const ELIGIBILITY_CACHE_TTL_SECONDS = 60 * 60;
 const METADATA_KEY_LIMIT = 20;
 const METADATA_STRING_LIMIT = 200;
-const PII_KEY_PATTERN =
-  /(email|phone|token|password|secret|fullname|firstname|lastname|displayname|bio|address|document|otp|code)/i;
+
+/**
+ * The only metadata keys an event may carry.
+ *
+ * An ALLOWLIST per event, not a denylist of PII-looking words. The old
+ * pattern dropped useful, harmless keys (`statusCode`, `documentType`) while
+ * letting anything else through unchecked, including values it never
+ * inspected. Naming the permitted keys per event means an unlisted key is
+ * never written at all, whatever it is called and whatever it contains.
+ *
+ * An event with no entry stores NO metadata. That is deliberate for the
+ * identity events: a KYC submission does not need to record the document
+ * type in the behavioural log.
+ */
+export const EVENT_METADATA_ALLOWED_KEYS: Readonly<Record<string, readonly string[]>> = {
+  "contract.created": ["contractId", "jobId"],
+  "contract.executed": ["contractId"],
+  "dispute.raised": ["disputeId", "milestoneId", "category"],
+  "dispute.resolved": ["disputeId", "outcome"],
+  "milestone.funded": ["milestoneId", "contractId"],
+  "milestone.submitted": ["milestoneId"],
+  "milestone.accepted": ["milestoneId", "freelancerId"],
+  "gig.created": ["gigId", "category"],
+  "gig.ordered": ["gigOrderId", "gigId"],
+  "gig.delivered": ["gigOrderId"],
+  "gig.accepted": ["gigOrderId"],
+  "job.posted": ["jobId", "category"],
+  "proposal.submitted": ["jobId", "proposalId"],
+  "proposal.received": ["jobId", "proposalId"],
+  "proposal.accepted": ["jobId", "proposalId", "contractId"],
+  "profile.updated": ["profileCompleteness"],
+  "review.submitted": ["reviewId", "contractId", "rating"],
+  "kyc.started": [],
+  "kyc.submitted": [],
+  "kyc.verified": [],
+};
+
+/** The domain an erased account's address is rewritten into. */
+const ERASED_EMAIL_SUFFIX = "@erased.invalid";
 
 /** Counter keys read by the ops console and by alerts. */
 export const ENGAGEMENT_COUNTERS = {
@@ -158,6 +195,12 @@ export async function recordEvent(input: TrackInput): Promise<boolean> {
     }
     if (!trackable) return false;
 
+    // The eligibility answer is cached for up to an hour; erasure is not. An
+    // account erased inside that window must not gain one more behavioural
+    // row, so the erased marker is re-read directly before EVERY write. It is
+    // a primary-key lookup, not another eligibility evaluation.
+    if (await isErasedAccount(input.userId)) return false;
+
     const resolved = await resolveEventRole(input);
     if (!resolved.ok) {
       await incrementCounter(ENGAGEMENT_COUNTERS.roleRejected);
@@ -181,7 +224,7 @@ export async function recordEvent(input: TrackInput): Promise<boolean> {
         userId: input.userId,
         role,
         eventName: input.eventName,
-        metadata: sanitizeMetadata(input.metadata) as Prisma.InputJsonValue,
+        metadata: sanitizeMetadata(input.metadata, input.eventName) as Prisma.InputJsonValue,
         occurredAt,
       },
     });
@@ -240,20 +283,24 @@ async function resolveEventRole(
 }
 
 /**
- * Drops anything that could smuggle personal data into the analytics table and
- * caps the remaining values so a caller cannot store a whole document.
+ * Keeps only the keys this event is allowed to carry, and caps the remaining
+ * values so a caller cannot store a whole document.
  */
 export function sanitizeMetadata(
   metadata: Record<string, unknown> | undefined,
+  eventName?: string,
 ): Record<string, unknown> | undefined {
   if (!metadata) return undefined;
 
+  const allowed = new Set(
+    (eventName ? EVENT_METADATA_ALLOWED_KEYS[eventName] : undefined) ?? [],
+  );
   const out: Record<string, unknown> = {};
   let kept = 0;
 
   for (const [key, value] of Object.entries(metadata)) {
     if (kept >= METADATA_KEY_LIMIT) break;
-    if (PII_KEY_PATTERN.test(key)) continue;
+    if (!allowed.has(key)) continue;
 
     if (value === null || value === undefined) continue;
 
@@ -281,6 +328,20 @@ export function sanitizeMetadata(
   }
 
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * Whether the account has already been erased.
+ *
+ * Uncached by design: the whole point is to catch an erasure that happened
+ * after the eligibility answer was cached.
+ */
+async function isErasedAccount(userId: string): Promise<boolean> {
+  const erased = await prisma.user.findFirst({
+    where: { id: userId, email: { endsWith: ERASED_EMAIL_SUFFIX } },
+    select: { id: true },
+  });
+  return erased !== null;
 }
 
 /** Whether tracking is allowed for this account, cached for an hour. */

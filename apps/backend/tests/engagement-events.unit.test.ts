@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockPrisma, mockRedis, mockLogger } = vi.hoisted(() => ({
   mockPrisma: {
-    user: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    user: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     engagementEvent: { create: vi.fn() },
   },
   mockRedis: { get: vi.fn(), set: vi.fn(), incr: vi.fn(), expire: vi.fn() },
@@ -47,6 +47,8 @@ beforeEach(() => {
   mockRedis.incr.mockResolvedValue(1);
   mockRedis.expire.mockResolvedValue(1);
   mockPrisma.user.findUnique.mockResolvedValue(REAL_MEMBER);
+  // The erased-account guard reads directly, and this member is not erased.
+  mockPrisma.user.findFirst.mockResolvedValue(null);
   mockPrisma.user.update.mockResolvedValue({});
   mockPrisma.user.updateMany.mockResolvedValue({ count: 1 });
   mockPrisma.engagementEvent.create.mockResolvedValue({});
@@ -70,40 +72,48 @@ describe("event names", () => {
 
 describe("sanitizeMetadata", () => {
   it("drops personal-data keys", () => {
-    const clean = sanitizeMetadata({
-      jobId: "job_1",
-      email: "marta@gmail.com",
-      phone: "+251911000000",
-      fullName: "Marta",
-      accessToken: "secret",
-    });
+    const clean = sanitizeMetadata(
+      {
+        jobId: "job_1",
+        email: "marta@gmail.com",
+        phone: "+251911000000",
+        fullName: "Marta",
+        accessToken: "secret",
+      },
+      "job.posted",
+    );
     expect(clean).toEqual({ jobId: "job_1" });
   });
 
   it("drops nested objects, which is how a whole row would arrive", () => {
-    const clean = sanitizeMetadata({
-      jobId: "job_1",
-      job: { title: "x", clientEmail: "a@b.c" },
-    });
+    const clean = sanitizeMetadata(
+      {
+        jobId: "job_1",
+        job: { title: "x", clientEmail: "a@b.c" },
+      },
+      "job.posted",
+    );
     expect(clean).toEqual({ jobId: "job_1" });
   });
 
-  it("caps long strings and keeps primitives and arrays of primitives", () => {
-    const clean = sanitizeMetadata({
-      note: "x".repeat(500),
-      count: 2,
-      ok: true,
-      roles: ["CLIENT", { nested: true }, 3],
+  it("caps long strings and keeps declared primitives", () => {
+    const clean = sanitizeMetadata(
+      { jobId: "x".repeat(500), category: "WEB_APP_DEVELOPMENT" },
+      "job.posted",
+    );
+    expect((clean?.jobId as string).length).toBe(200);
+    expect(clean?.category).toBe("WEB_APP_DEVELOPMENT");
+
+    expect(sanitizeMetadata({ profileCompleteness: 42 }, "profile.updated")).toEqual({
+      profileCompleteness: 42,
     });
-    expect((clean?.note as string).length).toBe(200);
-    expect(clean?.count).toBe(2);
-    expect(clean?.ok).toBe(true);
-    expect(clean?.roles).toEqual(["CLIENT", 3]);
+    // An array under a key the event does not declare is dropped wholesale.
+    expect(sanitizeMetadata({ roles: ["CLIENT", 3] }, "job.posted")).toBeUndefined();
   });
 
   it("returns undefined for an empty or absent bag", () => {
     expect(sanitizeMetadata(undefined)).toBeUndefined();
-    expect(sanitizeMetadata({ email: "a@b.c" })).toBeUndefined();
+    expect(sanitizeMetadata({ email: "a@b.c" }, "job.posted")).toBeUndefined();
   });
 });
 
