@@ -296,6 +296,7 @@ export async function createConversation(params: {
  */
 export async function getStaffUserSupportThread(params: {
   userId: string;
+  audit?: AuditContext;
 }) {
   const member = await prisma.user.findFirst({
     where: { id: params.userId, isGuestContact: false },
@@ -323,6 +324,14 @@ export async function getStaffUserSupportThread(params: {
       },
     },
     orderBy: { createdAt: "asc" },
+  });
+
+  await auditSupportRead({
+    eventType: "SUPPORT_THREAD_VIEWED",
+    conversationId: conversation.id,
+    memberId: member.id,
+    audit: params.audit,
+    metadata: { source: "staff-user-thread", messageCount: messages.length },
   });
 
   return {
@@ -703,12 +712,59 @@ export async function authorizeAttachmentAccess(params: {
   }
 }
 
+/** Request-level facts an audit row should carry, threaded from the route. */
+export interface AuditContext {
+  /** The staff member making the request. */
+  actorId: string;
+  actorRole?: string | null;
+  requestId?: string;
+  ipAddress?: string | null;
+}
+
+/**
+ * Record that a staff member opened a member's support content.
+ *
+ * Reads are decisions too: an untrailed read of another person's support
+ * history — which carries their email, their messages and, for a guest, the
+ * contact address — is an insider action nobody can reconstruct afterwards.
+ * Writes already audited (`SUPPORT_CONVERSATION_CREATED`,
+ * `STAFF_SUPPORT_MESSAGE_SENT`); this closes the read half.
+ *
+ * Guest tickets are SUPPORT conversations whose creator is a synthetic
+ * `guest+<hex>@guest.invalid` identity, so the same helper covers them.
+ */
+async function auditSupportRead(params: {
+  eventType: "SUPPORT_THREAD_VIEWED" | "SUPPORT_QUEUE_VIEWED";
+  conversationId: string | null;
+  memberId?: string | null;
+  audit?: AuditContext;
+  metadata?: Record<string, unknown>;
+}) {
+  await recordAuditEvent({
+    // The actor is the staff member whose request this is.
+    userId: params.audit?.actorId,
+    eventType: params.eventType,
+    entityType: "Conversation",
+    // AuditLog.entityId is a plain string; queue reads are not about one row.
+    entityId: params.conversationId ?? "queue",
+    actorRole: params.audit?.actorRole ?? null,
+    metadata: {
+      conversationId: params.conversationId,
+      memberId: params.memberId ?? null,
+      ...params.metadata,
+    },
+    requestId: params.audit?.requestId,
+    ipAddress: params.audit?.ipAddress ?? null,
+  });
+}
+
 export async function listMessages(params: {
   conversationId: string;
   userId: string;
+  audit?: AuditContext;
 }) {
   const { isStaff } = await getConversationAccess(params.conversationId, params.userId);
-  return prisma.chatMessage.findMany({
+  const messages = await prisma.chatMessage.findMany({
     where: { conversationId: params.conversationId, ...(isStaff ? {} : { origin: "INTERNAL" }) },
     include: {
       sender: {
@@ -725,6 +781,18 @@ export async function listMessages(params: {
     },
     orderBy: { createdAt: "asc" },
   });
+
+  if (isStaff) {
+    await auditSupportRead({
+      eventType: "SUPPORT_THREAD_VIEWED",
+      conversationId: params.conversationId,
+      memberId: params.userId,
+      audit: params.audit,
+      metadata: { messageCount: messages.length },
+    });
+  }
+
+  return messages;
 }
 
 export async function sendMessage(params: {
@@ -1475,6 +1543,7 @@ export async function listStaffConversations(params?: {
   staffId?: string;
   assignment?: string;
   sort?: string;
+  audit?: AuditContext;
 }) {
   const page = Math.max(1, params?.page || 1);
   const limit = Math.max(1, Math.min(100, params?.limit || 20));
@@ -1527,6 +1596,24 @@ export async function listStaffConversations(params?: {
       take: limit,
     }),
   ]);
+
+  // One row for opening the queue, not one per ticket: what matters is who
+  // searched whose support history, with which filters, and saw how many.
+  if (params?.audit) {
+    await auditSupportRead({
+      eventType: "SUPPORT_QUEUE_VIEWED",
+      conversationId: null,
+      audit: params.audit,
+      metadata: {
+        status: params.status ?? null,
+        assignment: params.assignment ?? null,
+        search: params.search ?? null,
+        staffId: params.staffId ?? null,
+        returned: items.length,
+        total,
+      },
+    });
+  }
 
   return {
     items: items.map((c) => ({
