@@ -3,7 +3,8 @@
 
    GET /api/v1/admin/engagement/metrics
 
-   This page is inside the Operations Console and is gated on `reports.view`.
+   This page is inside the Operations Console and is gated on the dedicated
+   `engagement.view` permission (not the financial `reports.view`).
    Nothing here is public: there is no member-facing surface and no public
    marketing surface that reads these figures. The backend owns the rules —
    real members only, aggregate only, and nothing published below a
@@ -61,7 +62,9 @@ function JourneyCard({ journey }: { journey: RetentionMetrics["journeys"][number
           {journey.steps.map((step) => (
             <tr key={step.key}>
               <td>{step.label}</td>
-              <td className="sh-mono">{count(step.members)}</td>
+              {/* A step of one to four people arrives masked as "<5" with the
+                  exact count removed, so the console cannot reveal it. */}
+              <td className="sh-mono">{step.displayMembers ?? count(step.members)}</td>
               <td className="sh-mono">{pct(step.rate)}</td>
             </tr>
           ))}
@@ -170,7 +173,7 @@ export default function Retention() {
 
       <div style={{ fontSize: 12, color: "var(--ops-text-3)", marginTop: 10, fontWeight: 600 }}>
         <Activity size={12} style={{ display: "inline", verticalAlign: -2 }} /> Calculated{" "}
-        {dts(data.asOf)}
+        {dts(data.computedAt)}
         {data.coverage.eventLogFrom
           ? ` · activity tracked since ${dts(data.coverage.eventLogFrom)}`
           : " · no activity has been tracked yet"}

@@ -30,6 +30,7 @@ function render() {
 
 const EMPTY = {
   asOf: "2026-12-12T00:00:00.000Z",
+  computedAt: "2026-12-12T00:00:00.000Z",
   thresholds: { minBase: 20, minCohort: 20 },
   coverage: { eventLogFrom: null, cohortMonths: 6, retentionMonths: 3 },
   journeys: [],
@@ -105,8 +106,8 @@ describe("the Member Retention page", () => {
             published: true,
             members: 40,
             steps: [
-              { key: "REGISTERED", label: "Registered", members: 40, rate: 1 },
-              { key: "COMPLETED", label: "Milestone completed", members: 6, rate: 0.15 },
+              { key: "REGISTERED", label: "Registered", members: 40, rate: 1, displayMembers: "40" },
+              { key: "COMPLETED", label: "Contract completed", members: 6, rate: 0.15, displayMembers: "6" },
             ],
             suppressionReason: null,
           },
@@ -119,9 +120,40 @@ describe("the Member Retention page", () => {
 
     const html = render();
     expect(html).toContain("Registered");
-    expect(html).toContain("Milestone completed");
+    expect(html).toContain("Contract completed");
     expect(html).toContain("40");
     expect(html).toContain("15%");
+  });
+
+  it("prints '<5' for a small step instead of its exact count", () => {
+    useApiMock.mockReturnValue({
+      data: {
+        ...EMPTY,
+        notes: [],
+        journeys: [
+          {
+            role: "CLIENT",
+            label: "Client journey",
+            published: true,
+            members: 40,
+            steps: [
+              { key: "REGISTERED", label: "Registered", members: 40, rate: 1, displayMembers: "40" },
+              // Two people reached this step. The server removed the exact
+              // count, so the page cannot print it even by accident.
+              { key: "COMPLETED", label: "Contract completed", members: null, rate: null, displayMembers: "<5" },
+            ],
+            suppressionReason: null,
+          },
+        ],
+      },
+      error: null,
+      loading: false,
+      reload: vi.fn(),
+    });
+
+    const html = render();
+    expect(html).toContain("&lt;5");
+    expect(html).not.toContain(">2</td>");
   });
 
   it("marks a month that is not measurable with a dash, not a zero", () => {

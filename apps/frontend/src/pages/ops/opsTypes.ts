@@ -89,6 +89,12 @@ export interface RetentionFunnelStep {
   label: string;
   members: number | null;
   rate: number | null;
+  /**
+   * What may be printed: an exact count, or "<5" for one to four people.
+   * Those small steps also arrive with `members` and `rate` null, so the
+   * console cannot accidentally render the exact figure.
+   */
+  displayMembers: string | null;
 }
 export interface RetentionJourney {
   role: "CLIENT" | "FREELANCER";
@@ -112,6 +118,8 @@ export interface RetentionCohort {
 }
 export interface RetentionMetrics {
   asOf: string;
+  /** When the cached answer was computed; shown instead of implying "live". */
+  computedAt: string;
   thresholds: { minBase: number; minCohort: number };
   coverage: {
     eventLogFrom: string | null;

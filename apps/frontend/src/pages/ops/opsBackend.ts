@@ -739,6 +739,7 @@ export interface RawRetentionFunnelStep {
   label: string;
   members: number | null;
   rate: number | null;
+  displayMembers?: string | null;
 }
 export interface RawRetentionJourney {
   role: "CLIENT" | "FREELANCER";
@@ -762,6 +763,7 @@ export interface RawRetentionCohort {
 }
 export interface RawRetentionMetrics {
   asOf: string;
+  computedAt?: string;
   thresholds: { minBase: number; minCohort: number };
   coverage: {
     eventLogFrom: string | null;

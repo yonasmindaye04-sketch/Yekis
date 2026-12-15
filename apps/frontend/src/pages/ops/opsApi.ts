@@ -1400,9 +1400,19 @@ export const opsApi = {
     const r = await rRetentionMetrics();
     return {
       asOf: r.asOf,
+      computedAt: r.computedAt ?? r.asOf,
       thresholds: r.thresholds,
       coverage: r.coverage,
-      journeys: r.journeys ?? [],
+      // An older API omits displayMembers; derive it from the exact count so
+      // the table never falls back to printing a masked step's number.
+      journeys: (r.journeys ?? []).map((journey) => ({
+        ...journey,
+        steps: (journey.steps ?? []).map((step) => ({
+          ...step,
+          displayMembers:
+            step.displayMembers ?? (step.members === null ? null : String(step.members)),
+        })),
+      })),
       cohorts: r.cohorts ?? [],
       suppressedCohorts: r.suppressedCohorts ?? 0,
       notes: r.notes ?? [],
