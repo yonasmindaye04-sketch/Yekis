@@ -75,10 +75,18 @@ export const ThreadDigestOutputSchema = z.object({
   sources: z.array(z.string()).optional(),
 });
 
+/**
+ * Draft milestone terms.
+ *
+ * `suggestedBudgetETB` and `estimatedDays` are nullable on purpose: a thread
+ * that never states a budget or a timeline must produce `null`, not a
+ * plausible-looking placeholder. This is a money flow — a fabricated 5000 ETB
+ * reads to the client as an extracted fact.
+ */
 export const DealTermsOutputSchema = z.object({
   suggestedTitle: z.string().min(1).max(200),
-  suggestedBudgetETB: z.number().positive().max(100_000_000),
-  estimatedDays: z.number().int().positive().max(365),
+  suggestedBudgetETB: z.number().positive().max(100_000_000).nullable(),
+  estimatedDays: z.number().int().positive().max(365).nullable(),
   confidence: z.enum(["HIGH", "MEDIUM", "LOW"]),
   readyForEscrow: z.boolean(),
   sources: z.array(z.string()).optional(),

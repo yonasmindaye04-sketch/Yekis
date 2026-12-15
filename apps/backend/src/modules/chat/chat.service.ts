@@ -1411,8 +1411,10 @@ export async function extractDealTerms(params: {
     }
   }
 
-  // Extract estimated days
-  let estimatedDays = 7;
+  // Extract estimated days. `null` when the thread states no timeline — the
+  // previous `= 7` default was a fabricated fact in a contract draft, the same
+  // defect as the `?? 5000` budget below.
+  let estimatedDays: number | null = null;
   const daysMatch = fullText.match(/(\d+)\s*(?:days|day)/i);
   if (daysMatch && daysMatch[1]) {
     const parsedDays = parseInt(daysMatch[1], 10);
@@ -1423,7 +1425,10 @@ export async function extractDealTerms(params: {
 
   return {
     suggestedTitle: conversation.subject,
-    suggestedBudgetETB: budgetETB ?? 5000,
+    // Never a placeholder amount: a thread without a stated budget yields
+    // `null` and the client types their own. A fabricated default would read
+    // to them as an extracted term.
+    suggestedBudgetETB: budgetETB,
     estimatedDays,
     confidence: budgetETB ? "HIGH" : "MEDIUM",
     readyForEscrow: Boolean(budgetETB && budgetETB > 0),
