@@ -392,5 +392,15 @@
   "dispute_not_a_party": "ደንበኛ ወይ ፍሪላንሰር እዚ ውዕል ጥራይ ጥርዓን ክቕርብ ይኽእል።",
   "dispute_invalid_state": "ኣብዚ ምዕራፍ ጥርዓን ክቕረብ ኣይክኣልን።",
   "dispute_evidence_photo_statement": "ካብ ቴለግራም ዝተያዘ ፎቶ መረጋገጺ።",
-  "propose_cover_letter_too_short": "ደብዳቤ መግለጺኻ ብጣዕሚ ሓጺር እዩ — እንተወሓደ 20 ፊደል ጽሓፍ።"
+  "propose_cover_letter_too_short": "ደብዳቤ መግለጺኻ ብጣዕሚ ሓጺር እዩ — እንተወሓደ 20 ፊደል ጽሓፍ።",
+  "miniapp_contract_mediate": "ውልኻ ኣብ ሚኒ ኣፕ ክፈት ነዚ ምግባባ ለምእለም።",
+  "miniapp_milestone_dispute_view": "ውልቲ ኣብ ሚኒ ኣፕ ክፈት ናይዚ ደረጃ ምግባባ ንምርኣይ።",
+  "miniapp_milestone_view": "ውልቲ ኣብ ሚኒ ኣፕ ክፈት ነዚ ደረጃ ንምርኣይ።",
+  "miniapp_dispute_open_thread": "ደገፍ ኣብ ሚኒ ኣፕ ክፈት ምስቲ ካልእ ወገን ብቐጥታ ንምድራድር።",
+  "miniapp_dispute_view_evidence": "ምግባባኻ ኣብ ሚኒ ኣፕ ክፈት እቲ ዝቐረበ መረጋገጺ ንምርኣይ።",
+  "dispute_escalated_evidence": "ናብ ደረጃ መረጋገጺ ተመሓላሊፉ።",
+  "dispute_escalated_arbitration": "ናብ ፍርዲ ተመሓላሊፉ።",
+  "dispute_stage_transition_refused": "እዚ ምግባባ ነቲ ስጉምቲ ዝፈቕድ ደረጃ ላይ ኣይኮነን።",
+  "dispute_party_only": "ኣብዚ ውል ዘለዎ ዓሚል ወይ ሓራይ ብሕቱ ጥራይ ክገብሮ ይኽእል።",
+  "dispute_not_found": "እቲ ምግባባ ኣይተረኽበን።"
 }

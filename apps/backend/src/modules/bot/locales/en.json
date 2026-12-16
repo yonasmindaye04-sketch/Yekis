@@ -392,5 +392,15 @@
   "dispute_not_a_party": "Only the client or the freelancer on this contract can raise a dispute.",
   "dispute_invalid_state": "This milestone can no longer be disputed — its funds have already moved.",
   "dispute_evidence_photo_statement": "Evidence photo attached from Telegram.",
-  "propose_cover_letter_too_short": "Your cover letter is too short — write at least 20 characters so the client knows why you are a good fit."
+  "propose_cover_letter_too_short": "Your cover letter is too short — write at least 20 characters so the client knows why you are a good fit.",
+  "miniapp_contract_mediate": "Open the contract in the Mini App to mediate this dispute.",
+  "miniapp_milestone_dispute_view": "Open Contracts in the Mini App to view this milestone's dispute.",
+  "miniapp_milestone_view": "Open Contracts in the Mini App to view this milestone.",
+  "miniapp_dispute_open_thread": "Open Support in the Mini App to negotiate directly with the other party.",
+  "miniapp_dispute_view_evidence": "Open the dispute in the Mini App to view the evidence on file.",
+  "dispute_escalated_evidence": "Escalated to the evidence stage.",
+  "dispute_escalated_arbitration": "Escalated to arbitration.",
+  "dispute_stage_transition_refused": "This dispute is not in a stage that allows that step.",
+  "dispute_party_only": "Only the client or the freelancer on this contract can do that.",
+  "dispute_not_found": "That dispute could not be found."
 }

@@ -392,5 +392,15 @@
   "dispute_not_a_party": "በዚህ ውል ላይ ያሉ ደንበኛ ወይም ፍሪላንሰር ብቻ ቅሬታ ማቅረብ ይችላሉ።",
   "dispute_invalid_state": "በዚህ ምዕራፍ ላይ ከመፍትት አይቻልም።",
   "dispute_evidence_photo_statement": "ከቴሌግራም የተያያዘ የማስረጃ ፎቶ።",
-  "propose_cover_letter_too_short": "የማብራሪያ ደብዳቤዎ በጣም አጭር ነው — ቢያንስ 20 ፊደሎችን ይጻፉ።"
+  "propose_cover_letter_too_short": "የማብራሪያ ደብዳቤዎ በጣም አጭር ነው — ቢያንስ 20 ፊደሎችን ይጻፉ።",
+  "miniapp_contract_mediate": "ውሉን በሚኒ አፕ ውስጥ ይክፈቱ ይህን አለመግባባት ለማስታረቅ።",
+  "miniapp_milestone_dispute_view": "ውሎችን በሚኒ አፕ ውስጥ ይክፈቱ የዚህን ደረጃ አለመግባባት ለማየት።",
+  "miniapp_milestone_view": "ውሎችን በሚኒ አፕ ውስጥ ይክፈቱ ይህን ደረጃ ለማየት።",
+  "miniapp_dispute_open_thread": "ድጋፍን በሚኒ አፕ ውስጥ ይክፈቱ ከሌላው ወገን ጋር በቀጥታ ለመደራደር።",
+  "miniapp_dispute_view_evidence": "አለመግባባቱን በሚኒ አፕ ውስጥ ይክፈቱ የቀረበውን ማስረጃ ለማየት።",
+  "dispute_escalated_evidence": "ወደ ማስረጃ ደረጃ ተሸጋግሯል።",
+  "dispute_escalated_arbitration": "ወደ ግልግል ተሸጋግሯል።",
+  "dispute_stage_transition_refused": "ይህ አለመግባባት ያንን እርምጃ በሚፈቅድ ደረጃ ላይ አይደለም።",
+  "dispute_party_only": "በዚህ ውል ላይ ያለው ደንበኛ ወይም ገለልተኛ ባለሙያ ብቻ ይህን ማድረግ ይችላል።",
+  "dispute_not_found": "ይህ አለመግባባት አልተገኘም።"
 }

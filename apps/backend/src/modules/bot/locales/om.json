@@ -392,5 +392,15 @@
   "dispute_not_a_party": "Maamila ykn freelancer waliigaltee kanaa qofa komii dhiyeessuu danda'a.",
   "dispute_invalid_state": "Sadarkaa kana irratti komii dhiyeessuu hin danda'amu.",
   "dispute_evidence_photo_statement": "Suuraa ragaa Telegram irraa walitti qabame.",
-  "propose_cover_letter_too_short": "Xalayaa ibsa kee gabaabaa dha — yoo xiqqaate qubee 20 barreessi."
+  "propose_cover_letter_too_short": "Xalayaa ibsa kee gabaabaa dha — yoo xiqqaate qubee 20 barreessi.",
+  "miniapp_contract_mediate": "Waliin qindeessuu waliigaltee minii app keessatti bani.",
+  "miniapp_milestone_dispute_view": "Waliigaltee minii app keessatti bani walitti bu'iinsa sadarkaa kanaa ilaaluuf.",
+  "miniapp_milestone_view": "Waliigaltee minii app keessatti bani sadarkaa kana ilaaluuf.",
+  "miniapp_dispute_open_thread": "Deeggarsa minii app keessatti bani gama biraa wajjin kallattiin mari'achuuf.",
+  "miniapp_dispute_view_evidence": "Walitti bu'iinsa minii app keessatti bani ragaa galmeeffame ilaaluuf.",
+  "dispute_escalated_evidence": "Sadarkaa ragaa darbee jira.",
+  "dispute_escalated_arbitration": "Araaraan darbee jira.",
+  "dispute_stage_transition_refused": "Walitti bu'iinsi kun tarkaanfii san hayyamuu kan danda'u sadarkaa irra hin jiru.",
+  "dispute_party_only": "Maamila yookaan ogeessa bilisaa waliigaltee kanaa qofa kana gochuu danda'a.",
+  "dispute_not_found": "Walitti bu'iinsi sun hin argamne."
 }
