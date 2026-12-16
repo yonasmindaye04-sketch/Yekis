@@ -151,6 +151,50 @@ export async function submitKycDocument(params: {
     },
   });
 
+  // A forced or periodic re-review of an already-verified member is always
+  // adjudicated manually. Fresh evidence moves the live record to manual
+  // review, while highestVerifiedTier and the public cache keep the member's
+  // prior verified standing until compliance makes the final decision.
+  if (kyc.periodicReviewPending && kyc.status === "VERIFIED") {
+    const [pendingReview] = await prisma.$transaction([
+      prisma.kycRecord.update({
+        where: { id: kyc.id },
+        data: {
+          status: "UNDER_REVIEW",
+          periodicReviewPending: true,
+          rejectionReason: null,
+        },
+      }),
+      prisma.user.update({
+        where: { id: params.userId },
+        data: cacheDataForPendingReview(kyc),
+      }),
+    ]);
+
+    try {
+      await notifyStaffOfEvent({
+        eventType: "kyc-pending-review",
+        message:
+          `User ${params.userId} submitted fresh evidence for a forced KYC re-review ` +
+          `— manual review required.`,
+        metadata: {
+          kycRecordId: kyc.id,
+          targetUserId: params.userId,
+          periodicReviewPending: true,
+        },
+      });
+    } catch (error) {
+      // The review has already entered the queue. A staff-alert outage must
+      // not make the member's successful submission look like a failure.
+      logger.error(
+        { err: error, kycRecordId: kyc.id, targetUserId: params.userId },
+        "Forced KYC re-review evidence submitted but its staff alert could not be sent",
+      );
+    }
+
+    return pendingReview;
+  }
+
   // Only attempt Fayda verification once per record (on first meaningful
   // document), not on every subsequent document upload â€” a re-upload is fresh
   // evidence for a human, not a fresh API call.
@@ -542,6 +586,9 @@ export async function reviewKycRecord(params: {
         params.decision === "VERIFIED"
           ? monthsFromNow(REVIEW_CYCLE_MONTHS)
           : kyc.nextReviewDueAt,
+      // A compliance decision closes the outstanding periodic/forced review.
+      // The next-review date above follows the existing decision policy.
+      periodicReviewPending: false,
     },
   });
 
@@ -643,6 +690,7 @@ export async function getKycStatus(userId: string) {
       nextReviewDueAt: null,
       rejectionReason: null,
       documentsSubmitted: [] as KycDocumentType[],
+      periodicReviewPending: false,
     };
   }
 
@@ -652,6 +700,7 @@ export async function getKycStatus(userId: string) {
     nextReviewDueAt: kyc.nextReviewDueAt?.toISOString() ?? null,
     rejectionReason: kyc.rejectionReason,
     documentsSubmitted: kyc.documents.map((d) => d.documentType),
+    periodicReviewPending: kyc.periodicReviewPending,
   };
 }
 

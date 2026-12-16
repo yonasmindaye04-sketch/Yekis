@@ -101,10 +101,22 @@ export async function checkSessionIsUsable(
  * claims existed yields `undefined`, which requireFreshAuth treats as
  * "infinitely stale" and therefore fails closed.
  */
-function applyAuthClaims(req: AuthedRequest, payload: Record<string, unknown>) {
+function applyAuthClaims(
+  req: AuthedRequest,
+  payload: Record<string, unknown>,
+  freshStaffRole?: string | null,
+) {
   const id = payload.sub as string;
   const role = payload.role as string;
-  const staffRole = (payload.staffRole as string | null) ?? null;
+  // Authorization and audit attribution must use the CURRENT database role,
+  // not the role snapshot carried by the access token. A staff member can be
+  // demoted while their token is still valid; using the stale claim would
+  // both authorize the stale role and write the wrong actorRole into the
+  // immutable audit trail. The session check supplies the fresh value.
+  const staffRole =
+    freshStaffRole !== undefined
+      ? freshStaffRole
+      : ((payload.staffRole as string | null) ?? null);
 
   req.user = { id, role, staffRole };
   req.auth = {
@@ -270,7 +282,7 @@ try {
       }
     }
 
-    applyAuthClaims(req, payload as Record<string, unknown>);
+    applyAuthClaims(req, payload as Record<string, unknown>, check.staffRole);
     next();
   } catch {
     return res.status(401).json({ error: "Invalid or expired token" });

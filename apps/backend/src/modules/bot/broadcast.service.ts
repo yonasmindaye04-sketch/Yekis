@@ -1,12 +1,12 @@
 // === IMPORTS ===
 import { InlineKeyboard } from "grammy";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { logger } from "../../lib/logger.js";
 import { recordAuditEvent } from "../../lib/audit.js";
 import { getBot } from "./bot.service.js";
 import type { BotContext } from "./types.js";
 import type { Bot } from "grammy";
+import type { Prisma } from "@prisma/client";
 import { isPublishableWebUrl } from "./utils/deepLink.js";
 import { telegramBroadcastQueue } from "../../queue/queues.js";
 import { env } from "../../config/env.js";
@@ -22,9 +22,12 @@ import {
   emailAudienceWhere,
   fitsTelegramLimits,
   findChannelTarget,
+  hasTelegramDestination,
   parseChannelTargets,
   resolveBroadcastStatus,
+  resolveDestinationOutcome,
   retryAfterSeconds,
+  smsAudienceWhere,
   type BroadcastAudience,
   type BroadcastContent,
 } from "./broadcast.message.js";
@@ -33,6 +36,17 @@ import {
   broadcastUnsubscribeUrl,
   renderBroadcastEmail,
 } from "./broadcast.email.js";
+import {
+  broadcastSmsUnsubscribeUrl,
+  describeSmsProviderFailure,
+  fitsSmsLimits,
+  renderBroadcastSms,
+  SMS_CANCELLED_PREFIX,
+  SMS_COMPLIANCE_SKIP_PREFIX,
+  SMS_PROVIDER_UNAVAILABLE_ERROR,
+  SMS_UNCONFIRMED_PREFIX,
+} from "./broadcast.sms.js";
+import { getSmsConfig, sendSms } from "../notifications/sms.client.js";
 
 // === TYPES ===
 /** How many recipients one round of sends covers before a pause. */
@@ -44,6 +58,9 @@ const MAX_RETRIES_PER_RECIPIENT = 1;
 /** Email transports are slower and stricter than Telegram; fan out gently. */
 const EMAIL_BATCH_SIZE = 8;
 const EMAIL_BATCH_DELAY_MS = 750;
+/** SMS providers can throttle aggressively; keep each fan-out small. */
+const SMS_BATCH_SIZE = 5;
+const SMS_BATCH_DELAY_MS = 750;
 
 export interface BroadcastInput {
   name: string;
@@ -61,6 +78,8 @@ export interface BroadcastInput {
  sendToEmail?: boolean;
  /** Subject line for the email leg; falls back to the heading when blank. */
  emailSubject?: string | null;
+ /** Deliver one SMS per eligible member (default false). */
+ sendToSms?: boolean;
 }
 
 // === ERRORS ===
@@ -84,6 +103,10 @@ export interface BroadcastDestinations {
  channels: ChannelTarget[];
  /** True when SMTP or the Brevo API can actually carry an email. */
  emailConfigured: boolean;
+ /** True when one of the supported SMS providers can carry a message. */
+ smsConfigured: boolean;
+ /** The configured SMS provider id, or null when SMS is unavailable. */
+ smsProvider: string | null;
 }
 
 /** Configured destinations, exposed so the composer can offer them. */
@@ -91,10 +114,13 @@ export function listDestinations(): BroadcastDestinations {
  const allowed = env.PUBLISHING_ENABLED
  ? parseChannelTargets(env.PUBLISHING_ALLOWED_CHANNELS)
  : [];
+ const sms = getSmsConfig();
  return {
  publishingEnabled: env.PUBLISHING_ENABLED,
  channels: allowed.map((id) => ({ id, label: id })),
  emailConfigured: isEmailTransportConfigured(),
+ smsConfigured: sms.provider !== null,
+ smsProvider: sms.provider,
  };
 }
 
@@ -120,11 +146,15 @@ function normalise(input: BroadcastInput) {
     );
   }
 
-  const limits = fitsTelegramLimits({ heading, body, imageUrl });
-  if (!limits.ok) throw new BroadcastValidationError(limits.reason ?? "Message is too long.");
-
   const sendToUsers = input.sendToUsers ?? true;
   const sendToEmail = input.sendToEmail ?? false;
+  const sendToSms = input.sendToSms ?? false;
+  if (sendToSms) {
+    const smsLimits = fitsSmsLimits({ heading, body, linkUrl, linkLabel });
+    if (!smsLimits.ok) {
+      throw new BroadcastValidationError(smsLimits.reason ?? "The SMS copy is too long.");
+    }
+  }
   const emailSubject = sendToEmail
     ? broadcastEmailSubject({ emailSubject: input.emailSubject, heading, name })
     : null;
@@ -143,9 +173,14 @@ function normalise(input: BroadcastInput) {
  );
  }
  }
- if (!sendToUsers && !channelTarget && !sendToEmail) {
+ if (hasTelegramDestination({ sendToUsers, channelTarget })) {
+    const limits = fitsTelegramLimits({ heading, body, imageUrl });
+    if (!limits.ok) throw new BroadcastValidationError(limits.reason ?? "Message is too long.");
+  }
+
+  if (!sendToUsers && !channelTarget && !sendToEmail && !sendToSms) {
  throw new BroadcastValidationError(
- "Choose at least one destination: bot users, a channel, or email."
+ "Choose at least one destination: bot users, a channel, email, or SMS."
  );
  }
 
@@ -160,6 +195,7 @@ function normalise(input: BroadcastInput) {
  channelTarget,
  sendToEmail,
  emailSubject,
+ sendToSms,
  };
 }
 
@@ -185,15 +221,20 @@ export interface AudienceOption {
   recipients: number;
   /** Members reachable by email, after verification and opt-out checks. */
   emailRecipients: number;
+  /** Members reachable by SMS, after phone verification and opt-out checks. */
+  smsRecipients: number;
 }
 
 /** Recipient counts for every audience, so the composer shows real reach. */
 export async function listAudiences(): Promise<AudienceOption[]> {
   const audiences = Object.keys(AUDIENCE_COPY) as BroadcastAudience[];
-  const [counts, emailCounts] = await Promise.all([
+  const [counts, emailCounts, smsCounts] = await Promise.all([
     Promise.all(audiences.map((audience) => prisma.user.count({ where: audienceWhere(audience) }))),
     Promise.all(
       audiences.map((audience) => prisma.user.count({ where: emailAudienceWhere(audience) })),
+    ),
+    Promise.all(
+      audiences.map((audience) => prisma.user.count({ where: smsAudienceWhere(audience) })),
     ),
   ]);
   return audiences.map((audience, i) => ({
@@ -202,6 +243,7 @@ export async function listAudiences(): Promise<AudienceOption[]> {
     description: AUDIENCE_COPY[audience].description,
     recipients: counts[i] ?? 0,
     emailRecipients: emailCounts[i] ?? 0,
+    smsRecipients: smsCounts[i] ?? 0,
   }));
 }
 
@@ -211,6 +253,10 @@ export function countAudience(audience: BroadcastAudience): Promise<number> {
 
 export function countEmailAudience(audience: BroadcastAudience): Promise<number> {
   return prisma.user.count({ where: emailAudienceWhere(audience) });
+}
+
+export function countSmsAudience(audience: BroadcastAudience): Promise<number> {
+  return prisma.user.count({ where: smsAudienceWhere(audience) });
 }
 
 // === CONTENT LIBRARY ===
@@ -259,30 +305,80 @@ export async function getBroadcast(id: string) {
     include: {
       createdBy: { select: AUTHOR_SELECT },
       sentBy: { select: AUTHOR_SELECT },
-      deliveries: {
-        orderBy: { createdAt: "asc" },
-        take: 100,
-        include: { user: { select: { id: true, email: true, displayName: true } } },
-      },
-      emailDeliveries: {
-        orderBy: { createdAt: "asc" },
-        take: 100,
-        include: { user: { select: { id: true, displayName: true } } },
-      },
     },
   });
   if (!broadcast) throw new BroadcastNotFoundError("Broadcast not found.");
 
-  const [failures, emailFailures] = await Promise.all([
+  // Failed rows are loaded separately and placed first. Reading only the first
+  // 100 chronological rows would hide every failure whenever a successful
+  // batch appeared earlier in a large broadcast.
+  const [
+    failedDeliveries,
+    sentDeliveries,
+    failedEmailDeliveries,
+    sentEmailDeliveries,
+    failedSmsDeliveries,
+    sentSmsDeliveries,
+    failures,
+    emailFailures,
+    smsFailures,
+  ] = await Promise.all([
+    prisma.telegramBroadcastDelivery.findMany({
+      where: { broadcastId: id, status: "FAILED" },
+      orderBy: { createdAt: "asc" },
+      take: 100,
+      include: { user: { select: { id: true, email: true, displayName: true } } },
+    }),
+    prisma.telegramBroadcastDelivery.findMany({
+      where: { broadcastId: id, status: "SENT" },
+      orderBy: { createdAt: "asc" },
+      take: 100,
+      include: { user: { select: { id: true, email: true, displayName: true } } },
+    }),
+    prisma.broadcastEmailDelivery.findMany({
+      where: { broadcastId: id, status: "FAILED" },
+      orderBy: { createdAt: "asc" },
+      take: 100,
+      include: { user: { select: { id: true, displayName: true } } },
+    }),
+    prisma.broadcastEmailDelivery.findMany({
+      where: { broadcastId: id, status: "SENT" },
+      orderBy: { createdAt: "asc" },
+      take: 100,
+      include: { user: { select: { id: true, displayName: true } } },
+    }),
+    prisma.broadcastSmsDelivery.findMany({
+      where: { broadcastId: id, status: "FAILED" },
+      orderBy: { createdAt: "asc" },
+      take: 100,
+      include: { user: { select: { id: true, displayName: true } } },
+    }),
+    prisma.broadcastSmsDelivery.findMany({
+      where: { broadcastId: id, status: "SENT" },
+      orderBy: { createdAt: "asc" },
+      take: 100,
+      include: { user: { select: { id: true, displayName: true } } },
+    }),
     prisma.telegramBroadcastDelivery.count({
       where: { broadcastId: id, status: "FAILED" },
     }),
     prisma.broadcastEmailDelivery.count({
       where: { broadcastId: id, status: "FAILED" },
     }),
+    prisma.broadcastSmsDelivery.count({
+      where: { broadcastId: id, status: "FAILED" },
+    }),
   ]);
 
-  return { ...broadcast, failureCount: failures, emailFailureCount: emailFailures };
+  return {
+    ...broadcast,
+    deliveries: [...failedDeliveries, ...sentDeliveries].slice(0, 100),
+    emailDeliveries: [...failedEmailDeliveries, ...sentEmailDeliveries].slice(0, 100),
+    smsDeliveries: [...failedSmsDeliveries, ...sentSmsDeliveries].slice(0, 100),
+    failureCount: failures,
+    emailFailureCount: emailFailures,
+    smsFailureCount: smsFailures,
+  };
 }
 
 export async function createBroadcast(actorId: string, input: BroadcastInput) {
@@ -301,6 +397,7 @@ export async function createBroadcast(actorId: string, input: BroadcastInput) {
  sendToUsers: broadcast.sendToUsers,
  channelTarget: broadcast.channelTarget,
  sendToEmail: broadcast.sendToEmail,
+ sendToSms: broadcast.sendToSms,
  },
   });
   return getBroadcast(broadcast.id);
@@ -331,6 +428,7 @@ export async function updateBroadcast(actorId: string, id: string, input: Broadc
  sendToUsers: existing.sendToUsers,
  channelTarget: existing.channelTarget,
  sendToEmail: existing.sendToEmail,
+ sendToSms: existing.sendToSms,
  },
     newState: {
  name: data.name,
@@ -338,6 +436,7 @@ export async function updateBroadcast(actorId: string, id: string, input: Broadc
  sendToUsers: data.sendToUsers,
  channelTarget: data.channelTarget,
  sendToEmail: data.sendToEmail,
+ sendToSms: data.sendToSms,
  },
   });
   return getBroadcast(id);
@@ -360,6 +459,7 @@ export async function duplicateBroadcast(actorId: string, id: string) {
  channelTarget: source.channelTarget,
       sendToEmail: source.sendToEmail,
       emailSubject: source.emailSubject,
+      sendToSms: source.sendToSms,
       createdById: actorId,
     },
   });
@@ -593,6 +693,245 @@ async function deliverEmailOne(
   }
 }
 
+interface SmsDeliveryOutcome {
+  userId: string;
+  phone: string;
+  status: "SENT" | "FAILED";
+  provider: string | null;
+  error: string | null;
+}
+
+/** Re-reads the member's current SMS eligibility and verified destination. */
+async function currentSmsRecipient(
+  audience: BroadcastAudience,
+  recipient: { userId: string; phone: string },
+): Promise<{ phone: string; skipReason: string | null }> {
+  const current = await prisma.user.findFirst({
+    where: {
+      id: recipient.userId,
+      ...smsAudienceWhere(audience),
+    },
+    select: { id: true, phone: true, phoneVerifiedAt: true },
+  });
+
+  if (!current) {
+    return {
+      phone: recipient.phone,
+      skipReason: `${SMS_COMPLIANCE_SKIP_PREFIX} the member is no longer eligible for SMS broadcasts.`,
+    };
+  }
+  if (current.phone !== recipient.phone) {
+    return {
+      phone: recipient.phone,
+      skipReason: `${SMS_COMPLIANCE_SKIP_PREFIX} the verified phone changed after the broadcast was queued.`,
+    };
+  }
+  return { phone: current.phone, skipReason: null };
+}
+
+/**
+ * Delivers one personalized SMS after a final eligibility check.
+ *
+ * The audience query at dispatch is only a snapshot. A member can opt out,
+ * be suspended, or replace the verified phone while the queue is waiting, so
+ * the current user row is read immediately before every send. A changed phone
+ * is skipped as well: the queued destination is no longer the destination the
+ * member currently verifies.
+ */
+async function deliverSmsOne(
+  broadcast: {
+    audience: BroadcastAudience;
+    heading: string | null;
+    body: string;
+    linkUrl: string | null;
+    linkLabel: string | null;
+  },
+  recipient: { userId: string; phone: string },
+): Promise<SmsDeliveryOutcome> {
+  const current = await currentSmsRecipient(broadcast.audience, recipient);
+  if (current.skipReason) {
+    return {
+      userId: recipient.userId,
+      phone: current.phone,
+      status: "FAILED",
+      provider: null,
+      error: current.skipReason,
+    };
+  }
+
+  try {
+    const rendered = renderBroadcastSms(
+      {
+        heading: broadcast.heading,
+        body: broadcast.body,
+        linkUrl: broadcast.linkUrl,
+        linkLabel: broadcast.linkLabel,
+      },
+      { unsubscribeUrl: broadcastSmsUnsubscribeUrl(recipient.userId) },
+    );
+    const result = await sendSms({ phone: current.phone, message: rendered });
+    if (!result.sent) {
+      return {
+        userId: recipient.userId,
+        phone: current.phone,
+        status: "FAILED",
+        provider: result.provider ?? null,
+        error: describeSmsProviderFailure(result.reason),
+      };
+    }
+    return {
+      userId: recipient.userId,
+      phone: current.phone,
+      status: "SENT",
+      provider: result.provider ?? null,
+      error: null,
+    };
+  } catch (error) {
+    return {
+      userId: recipient.userId,
+      phone: current.phone,
+      status: "FAILED",
+      provider: null,
+      error: describeSendError(error),
+    };
+  }
+}
+
+/** Claims durable SMS snapshot rows before a provider request can start. */
+async function claimSmsRecipients(
+  broadcastId: string,
+  recipients: Array<{ userId: string; phone: string }>,
+): Promise<Array<{ userId: string; phone: string }>> {
+  const claimed = await Promise.all(
+    recipients.map(async (recipient) => {
+      const result = await prisma.broadcastSmsDelivery.updateMany({
+        where: {
+          broadcastId,
+          userId: recipient.userId,
+          status: "PENDING",
+        },
+        data: { status: "SENDING" },
+      });
+      return result.count === 1 ? recipient : null;
+    }),
+  );
+  return claimed.filter(
+    (recipient): recipient is { userId: string; phone: string } => recipient !== null,
+  );
+}
+
+/** Finalises claimed SMS rows. The SENDING guard prevents a duplicate write. */
+async function recordSmsOutcomes(
+  broadcastId: string,
+  outcomes: SmsDeliveryOutcome[],
+): Promise<void> {
+  if (outcomes.length === 0) return;
+  await Promise.all(
+    outcomes.map((outcome) =>
+      prisma.broadcastSmsDelivery.updateMany({
+        where: {
+          broadcastId,
+          userId: outcome.userId,
+          status: "SENDING",
+        },
+        data: {
+          status: outcome.status,
+          provider: outcome.provider,
+          error: outcome.error,
+          sentAt: outcome.status === "SENT" ? new Date() : null,
+        },
+      }),
+    ),
+  );
+}
+
+type SmsEvidenceClient = Pick<Prisma.TransactionClient, "broadcastSmsDelivery">;
+
+/** Reads the durable SMS counters back from evidence after every batch. */
+async function smsEvidenceCounts(
+  broadcastId: string,
+  client: SmsEvidenceClient = prisma,
+): Promise<{
+  delivered: number;
+  failed: number;
+  skipped: number;
+  unconfirmed: number;
+  cancelled: number;
+  pending: number;
+  sending: number;
+  total: number;
+}> {
+  const [delivered, failed, skipped, unconfirmed, cancelled, pending, sending] =
+    await Promise.all([
+      client.broadcastSmsDelivery.count({ where: { broadcastId, status: "SENT" } }),
+      client.broadcastSmsDelivery.count({ where: { broadcastId, status: "FAILED" } }),
+      client.broadcastSmsDelivery.count({
+        where: { broadcastId, status: "FAILED", error: { startsWith: SMS_COMPLIANCE_SKIP_PREFIX } },
+      }),
+      client.broadcastSmsDelivery.count({
+        where: { broadcastId, status: "FAILED", error: { startsWith: SMS_UNCONFIRMED_PREFIX } },
+      }),
+      client.broadcastSmsDelivery.count({
+        where: { broadcastId, status: "FAILED", error: { startsWith: SMS_CANCELLED_PREFIX } },
+      }),
+      client.broadcastSmsDelivery.count({ where: { broadcastId, status: "PENDING" } }),
+      client.broadcastSmsDelivery.count({ where: { broadcastId, status: "SENDING" } }),
+    ]);
+  return {
+    delivered,
+    failed,
+    skipped,
+    unconfirmed,
+    cancelled,
+    pending,
+    sending,
+    // Total is the durable queue-time snapshot, including rows that have not
+    // reached a terminal state yet. It must never shrink to the number of
+    // evidence rows processed by the current worker attempt.
+    total: delivered + failed + pending + sending,
+  };
+}
+
+/** Closes unresolved SMS rows without inventing recipients from live state. */
+async function failUnresolvedSms(broadcastId: string, error: string): Promise<void> {
+  await prisma.broadcastSmsDelivery.updateMany({
+    where: { broadcastId, status: { in: ["PENDING", "SENDING"] } },
+    data: { status: "FAILED", error, sentAt: null },
+  });
+}
+
+/**
+ * Closes SMS work left after cancellation, preserving terminal outcomes.
+ *
+ * PENDING rows never reached a provider and are recorded as cancelled. A
+ * SENDING row may already have an in-flight provider request whose result is
+ * unknown, so it is recorded as unconfirmed rather than claiming it was never
+ * attempted. Must run in the same transaction that transitions the broadcast
+ * to CANCELLED so a worker cannot race the closing evidence.
+ */
+async function closeSmsForCancellation(
+  client: SmsEvidenceClient,
+  broadcastId: string,
+) {
+  await client.broadcastSmsDelivery.updateMany({
+    where: { broadcastId, status: "PENDING" },
+    data: {
+      status: "FAILED",
+      error: `${SMS_CANCELLED_PREFIX} the broadcast was cancelled before this recipient was processed.`,
+      sentAt: null,
+    },
+  });
+  await client.broadcastSmsDelivery.updateMany({
+    where: { broadcastId, status: "SENDING" },
+    data: {
+      status: "FAILED",
+      error: `${SMS_UNCONFIRMED_PREFIX} after cancellation; the provider outcome was not recorded.`,
+      sentAt: null,
+    },
+  });
+  return smsEvidenceCounts(broadcastId, client);
+}
+
 /**
  * Runs a queued broadcast to completion.
  *
@@ -638,20 +977,53 @@ export async function runBroadcast(broadcastId: string): Promise<void> {
       })
     : [];
 
-  await prisma.telegramBroadcast.update({
-    where: { id: broadcastId },
+  // A previous worker may have claimed a recipient and stopped before it
+  // could record the provider result. Never send that claim again: close it
+  // as unconfirmed and let only untouched PENDING snapshot rows proceed.
+  if (broadcast.sendToSms) {
+    await prisma.broadcastSmsDelivery.updateMany({
+      where: { broadcastId, status: "SENDING" },
+      data: {
+        status: "FAILED",
+        error: `${SMS_UNCONFIRMED_PREFIX} before this SMS delivery could be confirmed.`,
+        sentAt: null,
+      },
+    });
+  }
+
+  const smsRecipients = broadcast.sendToSms
+    ? await prisma.broadcastSmsDelivery.findMany({
+        where: { broadcastId, status: "PENDING" },
+        select: { userId: true, phone: true },
+      })
+    : [];
+
+  const started = await prisma.telegramBroadcast.updateMany({
+    where: { id: broadcastId, status: "SENDING" },
     data: {
       recipientCount: reachable.length,
       emailRecipientCount: emailRecipients.length,
       startedAt: new Date(),
     },
   });
+  if (started.count === 0) {
+    logger.info({ broadcastId }, "Broadcast was cancelled before the worker started");
+    return;
+  }
 
-  if (reachable.length === 0 && emailRecipients.length === 0 && !broadcast.channelTarget) {
+  const smsSnapshotCount = broadcast.sendToSms ? broadcast.smsRecipientCount : 0;
+  if (
+    reachable.length === 0 &&
+    emailRecipients.length === 0 &&
+    smsSnapshotCount === 0 &&
+    !broadcast.channelTarget
+  ) {
     const reason =
-      broadcast.sendToEmail && !broadcast.sendToUsers
-        ? "Nobody in this audience has a verified, subscribed email address, so nothing was sent."
-        : "Nobody in this audience is reachable on the selected destinations any more, so nothing was sent.";
+      broadcast.sendToSms && !broadcast.sendToUsers && !broadcast.sendToEmail
+        ? "Nobody in this audience has a verified, subscribed phone number, so nothing was sent."
+        : broadcast.sendToEmail && !broadcast.sendToUsers && !broadcast.sendToSms
+          ? "Nobody in this audience has a verified, subscribed email address, so nothing was sent."
+          : "Nobody in this audience is reachable on the selected destinations any more, so nothing was sent.";
     await finishBroadcast(broadcastId, 0, 0, reason);
     return;
   }
@@ -660,6 +1032,8 @@ export async function runBroadcast(broadcastId: string): Promise<void> {
   let failed = 0;
   let emailDelivered = 0;
   let emailFailed = 0;
+  let smsDelivered = 0;
+  let smsFailed = 0;
   let cancelled = false;
 
   if (bot && broadcast.sendToUsers) {
@@ -769,6 +1143,99 @@ export async function runBroadcast(broadcastId: string): Promise<void> {
     }
   }
 
+  if (broadcast.sendToSms && smsRecipients.length > 0 && !cancelled) {
+    if (getSmsConfig().provider === null) {
+      // A provider outage is still a delivery outcome for every selected
+      // recipient. Record one failed row each so the evidence and counters do
+      // not claim that an unavailable SMS leg simply had no failures.
+      const outcomes: SmsDeliveryOutcome[] = [];
+      for (let offset = 0; offset < smsRecipients.length; offset += SMS_BATCH_SIZE) {
+        const current = await prisma.telegramBroadcast.findUnique({
+          where: { id: broadcastId },
+          select: { status: true },
+        });
+        if (!current || current.status !== "SENDING") {
+          cancelled = true;
+          break;
+        }
+
+        const batch = smsRecipients.slice(offset, offset + SMS_BATCH_SIZE);
+        const claimed = await claimSmsRecipients(broadcastId, batch);
+        const checked = await Promise.all(
+          claimed.map(async (recipient) => {
+            const current = await currentSmsRecipient(broadcast.audience, recipient);
+            return {
+              userId: recipient.userId,
+              phone: current.phone,
+              status: "FAILED" as const,
+              provider: null,
+              error: current.skipReason ?? SMS_PROVIDER_UNAVAILABLE_ERROR,
+            };
+          }),
+        );
+        outcomes.push(...checked);
+      }
+      await recordSmsOutcomes(broadcastId, outcomes);
+      const counts = await smsEvidenceCounts(broadcastId);
+      smsDelivered = counts.delivered;
+      smsFailed = counts.failed;
+      const progress = await prisma.telegramBroadcast.updateMany({
+        where: { id: broadcastId, status: "SENDING" },
+        data: {
+          smsDeliveredCount: counts.delivered,
+          smsFailedCount: counts.failed,
+          smsError: SMS_PROVIDER_UNAVAILABLE_ERROR,
+        },
+      });
+      if (progress.count === 0) cancelled = true;
+    } else {
+      for (let offset = 0; offset < smsRecipients.length; offset += SMS_BATCH_SIZE) {
+        const current = await prisma.telegramBroadcast.findUnique({
+          where: { id: broadcastId },
+          select: { status: true },
+        });
+        if (!current || current.status !== "SENDING") {
+          cancelled = true;
+          break;
+        }
+
+        const batch = smsRecipients.slice(offset, offset + SMS_BATCH_SIZE);
+        const claimed = await claimSmsRecipients(broadcastId, batch);
+        const outcomes = await Promise.all(
+          claimed.map((recipient) => deliverSmsOne(broadcast, recipient)),
+        );
+
+        await recordSmsOutcomes(broadcastId, outcomes);
+        const counts = await smsEvidenceCounts(broadcastId);
+        smsDelivered = counts.delivered;
+        smsFailed = counts.failed;
+        const progress = await prisma.telegramBroadcast.updateMany({
+          where: { id: broadcastId, status: "SENDING" },
+          data: {
+            smsDeliveredCount: counts.delivered,
+            smsFailedCount: counts.failed,
+          },
+        });
+        if (progress.count === 0) {
+          cancelled = true;
+          break;
+        }
+
+        if (offset + SMS_BATCH_SIZE < smsRecipients.length) {
+          await sleep(SMS_BATCH_DELAY_MS);
+        }
+      }
+
+      if (!cancelled) {
+        const marked = await prisma.telegramBroadcast.updateMany({
+          where: { id: broadcastId, status: "SENDING" },
+          data: { smsSentAt: new Date() },
+        });
+        if (marked.count === 0) cancelled = true;
+      }
+    }
+  }
+
   if (broadcast.channelTarget) {
     const latest = await prisma.telegramBroadcast.findUnique({
       where: { id: broadcastId },
@@ -799,14 +1266,13 @@ export async function runBroadcast(broadcastId: string): Promise<void> {
   }
 
   if (cancelled) {
-    logger.info({ broadcastId, delivered, failed, emailDelivered, emailFailed }, "Broadcast cancelled mid-run");
-    await recordAuditEvent({
-      userId: broadcast.sentById ?? broadcast.createdById,
-      eventType: "broadcast.cancelled",
-      entityType: "TelegramBroadcast",
-      entityId: broadcastId,
-      metadata: { delivered, failed, emailDelivered, emailFailed, recipients: reachable.length },
-    });
+    // cancelBroadcast() atomically closed the CANCELLED row, the SMS snapshot
+    // rows and wrote the closing audit event. The worker only stops; it must
+    // not write counters or a second closing audit into the cancelled run.
+    logger.info(
+      { broadcastId, delivered, failed, emailDelivered, emailFailed, smsDelivered, smsFailed },
+      "Broadcast cancelled mid-run",
+    );
     return;
   }
 
@@ -823,8 +1289,10 @@ async function finishBroadcast(
   const state = await prisma.telegramBroadcast.findUnique({
     where: { id: broadcastId },
     select: {
+      status: true,
       sendToUsers: true,
       sendToEmail: true,
+      sendToSms: true,
       channelTarget: true,
       channelStatus: true,
       channelError: true,
@@ -833,10 +1301,33 @@ async function finishBroadcast(
       emailDeliveredCount: true,
       emailFailedCount: true,
       emailError: true,
+      smsRecipientCount: true,
+      smsDeliveredCount: true,
+      smsFailedCount: true,
+      smsError: true,
     },
   });
+  // A late worker must not mutate delivery evidence after cancellation or
+  // another terminal transition.
+  if (!state || state.status !== "SENDING") return;
+
+  // Never finish with unresolved snapshot rows hidden from the counters. This
+  // is also the recovery path for a worker that stopped between a claim and
+  // its outcome write.
+  if (state.sendToSms) {
+    await failUnresolvedSms(
+      broadcastId,
+      `${SMS_UNCONFIRMED_PREFIX} before this SMS delivery could be confirmed.`,
+    );
+  }
+  const smsCounts = await smsEvidenceCounts(broadcastId);
+
+  // The queue-time aggregate is authoritative. Evidence counters describe
+  // outcomes; they must not shrink the audience merely because a worker has
+  // processed only part of the snapshot (or privacy erasure removed rows).
+  const smsRecipientCount = state?.sendToSms ? state.smsRecipientCount : 0;
   const status = resolveBroadcastStatus({
-    sendToUsers: state?.sendToUsers ?? true,
+    sendToUsers: state?.sendToUsers ?? false,
     delivered,
     failed,
     channelTarget: state?.channelTarget ?? null,
@@ -844,6 +1335,9 @@ async function finishBroadcast(
     sendToEmail: state?.sendToEmail ?? false,
     emailDelivered: state?.emailDeliveredCount ?? 0,
     emailFailed: state?.emailFailedCount ?? 0,
+    sendToSms: state?.sendToSms ?? false,
+    smsDelivered: smsCounts.delivered,
+    smsFailed: smsCounts.failed,
   });
   const total = delivered + failed;
   const reasons: string[] = [];
@@ -862,7 +1356,43 @@ async function finishBroadcast(
       `${state.emailFailedCount} of ${state.emailRecipientCount} emails failed. See the email log.`,
     );
   }
-  if (state?.sendToUsers && state.recipientCount === 0 && (state.channelTarget || state.sendToEmail)) {
+
+  const smsProviderFailed = Math.max(
+    0,
+    smsCounts.failed - smsCounts.skipped - smsCounts.unconfirmed - smsCounts.cancelled,
+  );
+  const smsFailureDetails: string[] = [];
+  if (smsProviderFailed > 0) {
+    smsFailureDetails.push(`${smsProviderFailed} failed at the SMS provider`);
+  }
+  if (smsCounts.skipped > 0) {
+    smsFailureDetails.push(
+      `${smsCounts.skipped} skipped by the final eligibility/phone check`,
+    );
+  }
+  if (smsCounts.unconfirmed > 0) {
+    smsFailureDetails.push(
+      `${smsCounts.unconfirmed} unconfirmed because the worker stopped`,
+    );
+  }
+  if (smsCounts.cancelled > 0) {
+    smsFailureDetails.push(`${smsCounts.cancelled} cancelled before processing`);
+  }
+  const smsFailureSummary =
+    smsCounts.failed > 0
+      ? `${smsCounts.failed} of ${smsCounts.total} SMS messages were not confirmed as accepted${
+          smsFailureDetails.length > 0 ? ` (${smsFailureDetails.join("; ")})` : ""
+        }. See the SMS log.`
+      : null;
+  const smsErrorParts = [state?.sendToSms ? state.smsError : null, smsFailureSummary].filter(
+    (part): part is string => Boolean(part),
+  );
+  const smsError = smsErrorParts.length > 0 ? smsErrorParts.join(" ") : null;
+  if (smsError) reasons.push(smsError);
+  if (state?.sendToSms && smsRecipientCount === 0) {
+    reasons.push("No verified, subscribed phone number matched the selected audience, so no SMS was sent.");
+  }
+  if (state?.sendToUsers && state.recipientCount === 0 && (state.channelTarget || state.sendToEmail || state.sendToSms)) {
     reasons.push("No linked member matched the selected audience, so only the other destinations received this broadcast.");
   }
   if (state?.sendToUsers && failed > 0 && delivered === 0) {
@@ -872,16 +1402,43 @@ async function finishBroadcast(
   }
   const reason = reasons.length > 0 ? reasons.join(" ") : null;
 
-  await prisma.telegramBroadcast.update({
-    where: { id: broadcastId },
+  // Cancellation is terminal. A worker that finishes after the admin cancels
+  // must not replace CANCELLED with SENT/PARTIAL/FAILED.
+  const terminal = await prisma.telegramBroadcast.updateMany({
+    where: { id: broadcastId, status: "SENDING" },
     data: {
       status,
       sentAt: new Date(),
       deliveredCount: delivered,
       failedCount: failed,
       lastError: reason,
+      ...(state?.sendToEmail
+        ? {
+            emailDeliveredCount: state.emailDeliveredCount,
+            emailFailedCount: state.emailFailedCount,
+          }
+        : {}),
+      ...(state?.sendToSms
+        ? {
+            smsRecipientCount,
+            smsDeliveredCount: smsCounts.delivered,
+            smsFailedCount: smsCounts.failed,
+            smsError,
+          }
+        : {}),
     },
   });
+  if (terminal.count === 0) {
+    const current = await prisma.telegramBroadcast.findUnique({
+      where: { id: broadcastId },
+      select: { status: true },
+    });
+    logger.info(
+      { broadcastId, status: current?.status, attemptedStatus: status },
+      "Broadcast terminal update skipped because the broadcast is no longer sending",
+    );
+    return;
+  }
 
   const row = await prisma.telegramBroadcast.findUnique({
     where: { id: broadcastId },
@@ -892,16 +1449,42 @@ async function finishBroadcast(
       createdById: true,
       sendToUsers: true,
       sendToEmail: true,
+      sendToSms: true,
       channelTarget: true,
       channelStatus: true,
+      recipientCount: true,
+      emailRecipientCount: true,
       emailDeliveredCount: true,
       emailFailedCount: true,
+      smsRecipientCount: true,
+      smsDeliveredCount: true,
+      smsFailedCount: true,
+      smsError: true,
     },
   });
+  const emailOutcome = row?.sendToEmail
+    ? resolveDestinationOutcome({
+        recipients: row.emailRecipientCount ?? 0,
+        delivered: row.emailDeliveredCount ?? 0,
+        failed: row.emailFailedCount ?? 0,
+      })
+    : "NOT_SELECTED";
+  const smsOutcome = row?.sendToSms
+    ? resolveDestinationOutcome({
+        recipients: row.smsRecipientCount ?? 0,
+        delivered: row.smsDeliveredCount ?? 0,
+        failed: row.smsFailedCount ?? 0,
+      })
+    : "NOT_SELECTED";
 
   await recordAuditEvent({
     userId: row?.sentById ?? row?.createdById,
-    eventType: status === "SENT" ? "broadcast.completed" : "broadcast.failed",
+    eventType:
+      status === "SENT"
+        ? "broadcast.completed"
+        : status === "PARTIAL"
+          ? "broadcast.partial"
+          : "broadcast.failed",
     entityType: "TelegramBroadcast",
     entityId: broadcastId,
     metadata: {
@@ -909,13 +1492,27 @@ async function finishBroadcast(
       audience: row?.audience,
       sendToUsers: row?.sendToUsers,
       sendToEmail: row?.sendToEmail,
+      sendToSms: row?.sendToSms,
       channelTarget: row?.channelTarget,
       channelStatus: row?.channelStatus,
-      emailDelivered: row?.emailDeliveredCount,
-      emailFailed: row?.emailFailedCount,
-      status,
+      recipients: row?.recipientCount ?? 0,
+      telegramRecipients: row?.recipientCount ?? 0,
+      emailRecipients: row?.emailRecipientCount ?? 0,
+      smsRecipients: row?.smsRecipientCount ?? 0,
       delivered,
       failed,
+      emailDelivered: row?.emailDeliveredCount,
+      emailFailed: row?.emailFailedCount,
+      emailOutcome,
+      smsDelivered: row?.smsDeliveredCount,
+      smsFailed: row?.smsFailedCount,
+      smsOutcome,
+      smsProviderFailed,
+      smsSkipped: smsCounts.skipped,
+      smsUnconfirmed: smsCounts.unconfirmed,
+      smsCancelled: smsCounts.cancelled,
+      smsError: row?.smsError,
+      status,
       error: reason,
     },
   });
@@ -928,9 +1525,62 @@ async function finishBroadcast(
       failed,
       emailDelivered: row?.emailDeliveredCount,
       emailFailed: row?.emailFailedCount,
+      smsDelivered: row?.smsDeliveredCount,
+      smsFailed: row?.smsFailedCount,
+      smsOutcome,
     },
     "Broadcast finished",
   );
+}
+
+/**
+ * Reconstructs the SMS leg after the worker dies.
+ *
+ * The queue-time snapshot is the only source of recipients and phone numbers.
+ * Terminal rows already written by the worker are kept; unresolved PENDING or
+ * SENDING rows from that snapshot become explicit unconfirmed failures so the
+ * terminal counters and per-recipient log describe the same outcome without
+ * re-resolving live users. Repeated recovery is idempotent because only
+ * unresolved rows are updated.
+ */
+async function recoverSmsState(
+  broadcastId: string,
+  message: string,
+): Promise<{
+  delivered: number;
+  failed: number;
+  error: string | null;
+}> {
+  // The queue-time rows are the complete recipient and phone snapshot. Do not
+  // resolve the live audience here: that could add new members, omit members
+  // who opted out after queueing, or replace the phone that was actually
+  // targeted. Only unresolved rows from that snapshot need recovery.
+  const unresolved = await prisma.broadcastSmsDelivery.findMany({
+    where: { broadcastId, status: { in: ["PENDING", "SENDING"] } },
+    select: { userId: true },
+  });
+  if (unresolved.length > 0) {
+    const recoveryError = `${SMS_UNCONFIRMED_PREFIX} before this SMS delivery could be confirmed: ${message}`;
+    await prisma.broadcastSmsDelivery.updateMany({
+      where: { broadcastId, status: { in: ["PENDING", "SENDING"] } },
+      data: {
+        status: "FAILED",
+        provider: null,
+        error: recoveryError,
+        sentAt: null,
+      },
+    });
+  }
+
+  const counts = await smsEvidenceCounts(broadcastId);
+  return {
+    delivered: counts.delivered,
+    failed: counts.failed,
+    error:
+      unresolved.length > 0
+        ? `${SMS_UNCONFIRMED_PREFIX} before this SMS delivery could be confirmed.`
+        : null,
+  };
 }
 
 /** Marks a broadcast FAILED when its worker job dies outside runBroadcast. */
@@ -938,7 +1588,13 @@ export async function markBroadcastFailure(broadcastId: string, error: unknown):
   const message = describeSendError(error);
   const existing = await prisma.telegramBroadcast.findUnique({
     where: { id: broadcastId },
-    select: { status: true },
+    select: {
+      status: true,
+      audience: true,
+      sendToSms: true,
+      smsRecipientCount: true,
+      smsError: true,
+    },
   });
   if (!existing || existing.status !== "SENDING") return;
 
@@ -950,10 +1606,29 @@ export async function markBroadcastFailure(broadcastId: string, error: unknown):
     prisma.broadcastEmailDelivery.count({ where: { broadcastId, status: "SENT" } }),
     prisma.broadcastEmailDelivery.count({ where: { broadcastId, status: "FAILED" } }),
   ]);
-  await prisma.telegramBroadcast.update({
-    where: { id: broadcastId },
-    data: { emailDeliveredCount: emailDelivered, emailFailedCount: emailFailed },
+  const sms = existing.sendToSms
+    ? await recoverSmsState(broadcastId, message)
+    : {
+        delivered: 0,
+        failed: 0,
+        error: null,
+      };
+  const updated = await prisma.telegramBroadcast.updateMany({
+    where: { id: broadcastId, status: "SENDING" },
+    data: {
+      emailDeliveredCount: emailDelivered,
+      emailFailedCount: emailFailed,
+      ...(existing.sendToSms
+        ? {
+            smsRecipientCount: existing.smsRecipientCount,
+            smsDeliveredCount: sms.delivered,
+            smsFailedCount: sms.failed,
+            smsError: sms.error ?? existing.smsError,
+          }
+        : {}),
+    },
   });
+  if (updated.count === 0) return;
   await finishBroadcast(broadcastId, delivered, failed, message);
 }
 
@@ -966,13 +1641,15 @@ export async function queueBroadcast(actorId: string, id: string) {
       `Only a draft can be sent. This broadcast is ${broadcast.status}.`
     );
   }
-  const limits = fitsTelegramLimits({
-    heading: broadcast.heading,
-    body: broadcast.body,
-    imageUrl: broadcast.imageUrl,
-  });
-  if (!limits.ok) throw new BroadcastValidationError(limits.reason ?? "Message is too long.");
   const telegramRequested = broadcast.sendToUsers || Boolean(broadcast.channelTarget);
+  if (telegramRequested) {
+    const limits = fitsTelegramLimits({
+      heading: broadcast.heading,
+      body: broadcast.body,
+      imageUrl: broadcast.imageUrl,
+    });
+    if (!limits.ok) throw new BroadcastValidationError(limits.reason ?? "Message is too long.");
+  }
   if (telegramRequested && !getBot()) {
     throw new BroadcastBotUnavailableError(
       "The Telegram bot is not running, so the Telegram part of this broadcast cannot be delivered. Check the bot status on this page and TELEGRAM_BOT_TOKEN.",
@@ -982,6 +1659,22 @@ export async function queueBroadcast(actorId: string, id: string) {
     throw new BroadcastValidationError(
       "Email delivery is not configured on this server. Add SMTP_HOST/SMTP_USER/SMTP_PASS or BREVO_API_KEY, then ask a developer to restart the API.",
     );
+  }
+  if (broadcast.sendToSms && getSmsConfig().provider === null) {
+    throw new BroadcastValidationError(
+      "SMS delivery is not configured on this server. Add SMS_ETHIOPIA_API_KEY, TEXTBEE_API_KEY/TEXTBEE_GATEWAY_ID, SMSGATE_USERNAME/SMSGATE_PASSWORD or HTTPSMS_API_KEY/HTTPSMS_FROM, then ask a developer to restart the API.",
+    );
+  }
+  if (broadcast.sendToSms) {
+    const smsLimits = fitsSmsLimits({
+      heading: broadcast.heading,
+      body: broadcast.body,
+      linkUrl: broadcast.linkUrl,
+      linkLabel: broadcast.linkLabel,
+    });
+    if (!smsLimits.ok) {
+      throw new BroadcastValidationError(smsLimits.reason ?? "The SMS copy is too long.");
+    }
   }
 
   if (broadcast.channelTarget) {
@@ -996,36 +1689,85 @@ export async function queueBroadcast(actorId: string, id: string) {
   const emailRecipients = broadcast.sendToEmail
     ? await countEmailAudience(broadcast.audience)
     : 0;
-  if (recipients === 0 && emailRecipients === 0 && !broadcast.channelTarget) {
-    if (broadcast.sendToEmail && !broadcast.sendToUsers) {
+  // Resolve and persist the SMS audience before the job is visible to a
+  // worker. The rows are the immutable recipient/phone snapshot for this run;
+  // the live audience is never used to replenish it during recovery.
+  // Conditional claim: two admins pressing Send at once must produce one run.
+  // The broadcast transition and its SMS snapshot commit together. The live
+  // audience is resolved inside the same transaction so no worker can observe
+  // a running broadcast with a partial recipient list, and if the snapshot
+  // cannot be written the draft remains sendable.
+  const claimed = await prisma.$transaction(async (tx) => {
+    const smsRecipientSnapshot = broadcast.sendToSms
+      ? await tx.user.findMany({
+          where: smsAudienceWhere(broadcast.audience),
+          select: { id: true, phone: true },
+          orderBy: { id: "asc" },
+        })
+      : [];
+    const smsRecipients = smsRecipientSnapshot.length;
+    if (
+      recipients === 0 &&
+      emailRecipients === 0 &&
+      smsRecipients === 0 &&
+      !broadcast.channelTarget
+    ) {
+      if (broadcast.sendToSms && !broadcast.sendToUsers && !broadcast.sendToEmail) {
+        throw new BroadcastAudienceEmptyError(
+          "Nobody in this audience has a verified phone number that is still subscribed, so there is nothing to text.",
+        );
+      }
+      if (broadcast.sendToEmail && !broadcast.sendToUsers && !broadcast.sendToSms) {
+        throw new BroadcastAudienceEmptyError(
+          "Nobody in this audience has a verified email address that is still subscribed, so there is nothing to email.",
+        );
+      }
       throw new BroadcastAudienceEmptyError(
-        "Nobody in this audience has a verified email address that is still subscribed, so there is nothing to email.",
+        "Nobody matches this audience on the selected destinations right now, so there is nothing to send.",
       );
     }
-    throw new BroadcastAudienceEmptyError(
-      "Nobody matches this audience on the selected destinations right now, so there is nothing to send.",
-    );
-  }
 
-  // Conditional claim: two admins pressing Send at once must produce one run.
-  const claimed = await prisma.telegramBroadcast.updateMany({
-    where: { id, status: "DRAFT" },
-    data: {
-      status: "SENDING",
-      sentById: actorId,
-      queuedAt: new Date(),
-      recipientCount: recipients,
-      deliveredCount: 0,
-      failedCount: 0,
-      emailRecipientCount: emailRecipients,
-      emailDeliveredCount: 0,
-      emailFailedCount: 0,
-      emailError: null,
-      emailSentAt: null,
-      lastError: null,
-    },
+    const transition = await tx.telegramBroadcast.updateMany({
+      where: { id, status: "DRAFT" },
+      data: {
+        status: "SENDING",
+        sentById: actorId,
+        queuedAt: new Date(),
+        recipientCount: recipients,
+        deliveredCount: 0,
+        failedCount: 0,
+        emailRecipientCount: emailRecipients,
+        emailDeliveredCount: 0,
+        emailFailedCount: 0,
+        emailError: null,
+        emailSentAt: null,
+        smsRecipientCount: smsRecipients,
+        smsDeliveredCount: 0,
+        smsFailedCount: 0,
+        smsError: null,
+        smsSentAt: null,
+        lastError: null,
+      },
+    });
+    if (transition.count === 0) return { transition, smsRecipients };
+
+    if (smsRecipientSnapshot.length > 0) {
+      await tx.broadcastSmsDelivery.createMany({
+        data: smsRecipientSnapshot.map((recipient) => ({
+          broadcastId: id,
+          userId: recipient.id,
+          phone: recipient.phone,
+          status: "PENDING" as const,
+          provider: null,
+          error: null,
+          sentAt: null,
+        })),
+        skipDuplicates: true,
+      });
+    }
+    return { transition, smsRecipients };
   });
-  if (claimed.count === 0) {
+  if (claimed.transition.count === 0) {
     throw new BroadcastNotSendableError("This broadcast was already queued by another action.");
   }
 
@@ -1040,8 +1782,10 @@ export async function queueBroadcast(actorId: string, id: string) {
  sendToUsers: broadcast.sendToUsers,
  channelTarget: broadcast.channelTarget,
  sendToEmail: broadcast.sendToEmail,
+ sendToSms: broadcast.sendToSms,
  recipients,
  emailRecipients,
+ smsRecipients: claimed.smsRecipients,
  },
   });
 
@@ -1052,20 +1796,34 @@ export async function queueBroadcast(actorId: string, id: string) {
       { jobId: `broadcast-${id}`, removeOnComplete: 100, removeOnFail: 200, attempts: 1 },
     );
   } catch (error) {
-    // Redis rejected the job: put the row back to DRAFT so the admin can retry
-    // instead of leaving it stuck in SENDING with nothing processing it.
-    await prisma.telegramBroadcast.update({
-      where: { id },
-      data: {
-        status: "DRAFT",
-        queuedAt: null,
-        sentById: null,
-        recipientCount: 0,
-        emailRecipientCount: 0,
-        emailDeliveredCount: 0,
-        emailFailedCount: 0,
-        emailSentAt: null,
-      },
+    // Redis rejected the job: put the row back to DRAFT and remove the
+    // queue-time SMS snapshot so the admin can retry with a fresh snapshot
+    // instead of leaving either side stuck.
+    await prisma.$transaction(async (tx) => {
+      const restored = await tx.telegramBroadcast.updateMany({
+        where: { id, status: "SENDING" },
+        data: {
+          status: "DRAFT",
+          queuedAt: null,
+          sentById: null,
+          recipientCount: 0,
+          deliveredCount: 0,
+          failedCount: 0,
+          emailRecipientCount: 0,
+          emailDeliveredCount: 0,
+          emailFailedCount: 0,
+          emailSentAt: null,
+          smsRecipientCount: 0,
+          smsDeliveredCount: 0,
+          smsFailedCount: 0,
+          smsError: null,
+          smsSentAt: null,
+          lastError: null,
+        },
+      });
+      if (restored.count > 0) {
+        await tx.broadcastSmsDelivery.deleteMany({ where: { broadcastId: id } });
+      }
     });
     logger.error({ err: describeSendError(error), broadcastId: id }, "Could not queue broadcast");
     throw new BroadcastQueueUnavailableError(
@@ -1083,20 +1841,73 @@ export async function cancelBroadcast(actorId: string, id: string) {
     throw new BroadcastNotSendableError("Only a broadcast in progress can be cancelled.");
   }
 
-  const cancelled = await prisma.telegramBroadcast.updateMany({
-    where: { id, status: "SENDING" },
-    data: { status: "CANCELLED" },
-  });
-  if (cancelled.count === 0) {
-    throw new BroadcastNotSendableError("The broadcast had already finished.");
-  }
+  // The status transition, SMS closure and both audit events commit together.
+  // If the worker has already finished, the conditional transition matches
+  // zero rows and rolls the closure back, so exactly one writer records
+  // cancellation and exactly one closing event is written.
+  await prisma.$transaction(async (tx) => {
+    const cancelled = await tx.telegramBroadcast.updateMany({
+      where: { id, status: "SENDING" },
+      data: { status: "CANCELLED" },
+    });
+    if (cancelled.count === 0) {
+      throw new BroadcastNotSendableError("The broadcast had already finished.");
+    }
 
-  await recordAuditEvent({
-    userId: actorId,
-    eventType: "broadcast.cancel_requested",
-    entityType: "TelegramBroadcast",
-    entityId: id,
-    metadata: { name: broadcast.name },
+    let smsCounts: Awaited<ReturnType<typeof closeSmsForCancellation>> | null = null;
+    if (broadcast.sendToSms) {
+      smsCounts = await closeSmsForCancellation(tx, id);
+      await tx.telegramBroadcast.update({
+        where: { id },
+        data: {
+          smsDeliveredCount: smsCounts.delivered,
+          smsFailedCount: smsCounts.failed,
+          smsError:
+            smsCounts.failed > 0
+              ? `${smsCounts.failed} of ${broadcast.smsRecipientCount} SMS messages were not confirmed as accepted before cancellation.`
+              : null,
+        },
+      });
+    }
+
+    await recordAuditEvent({
+      userId: actorId,
+      eventType: "broadcast.cancel_requested",
+      entityType: "TelegramBroadcast",
+      entityId: id,
+      metadata: { name: broadcast.name },
+      tx,
+    });
+
+    await recordAuditEvent({
+      userId: actorId,
+      eventType: "broadcast.cancelled",
+      entityType: "TelegramBroadcast",
+      entityId: id,
+      metadata: {
+        name: broadcast.name,
+        audience: broadcast.audience,
+        delivered: broadcast.deliveredCount,
+        failed: broadcast.failedCount,
+        emailDelivered: broadcast.emailDeliveredCount,
+        emailFailed: broadcast.emailFailedCount,
+        smsDelivered: smsCounts?.delivered ?? broadcast.smsDeliveredCount,
+        smsFailed: smsCounts?.failed ?? broadcast.smsFailedCount,
+        recipients: broadcast.recipientCount,
+        telegramRecipients: broadcast.recipientCount,
+        emailRecipients: broadcast.emailRecipientCount,
+        smsRecipients: broadcast.smsRecipientCount,
+        ...(smsCounts
+          ? {
+              smsPending: smsCounts.pending,
+              smsSending: smsCounts.sending,
+              smsCancelled: smsCounts.cancelled,
+              smsUnconfirmed: smsCounts.unconfirmed,
+            }
+          : {}),
+      },
+      tx,
+    });
   });
   return getBroadcast(id);
 }
@@ -1112,26 +1923,51 @@ export async function sendBroadcastTest(actorId: string, id: string) {
   const broadcast = await prisma.telegramBroadcast.findUnique({ where: { id } });
   if (!broadcast) throw new BroadcastNotFoundError("Broadcast not found.");
 
-  const limits = fitsTelegramLimits({
-    heading: broadcast.heading,
-    body: broadcast.body,
-    imageUrl: broadcast.imageUrl,
-  });
-  if (!limits.ok) throw new BroadcastValidationError(limits.reason ?? "Message is too long.");
-
   const wantsEmail = broadcast.sendToEmail;
+  const wantsSms = broadcast.sendToSms;
   // A channel-only draft has no member destination to preview; the old
   // behaviour of sending the copy to the author is still the useful test.
-  const wantsTelegram = broadcast.sendToUsers || !wantsEmail;
+  const wantsTelegram = broadcast.sendToUsers || (!wantsEmail && !wantsSms);
+  const telegramSelected = hasTelegramDestination({
+    sendToUsers: broadcast.sendToUsers,
+    channelTarget: broadcast.channelTarget,
+  });
+  if (telegramSelected || wantsTelegram) {
+    const limits = fitsTelegramLimits({
+      heading: broadcast.heading,
+      body: broadcast.body,
+      imageUrl: broadcast.imageUrl,
+    });
+    if (!limits.ok) throw new BroadcastValidationError(limits.reason ?? "Message is too long.");
+  }
+  if (wantsSms) {
+    const smsLimits = fitsSmsLimits({
+      heading: broadcast.heading,
+      body: broadcast.body,
+      linkUrl: broadcast.linkUrl,
+      linkLabel: broadcast.linkLabel,
+    });
+    if (!smsLimits.ok) {
+      throw new BroadcastValidationError(smsLimits.reason ?? "The SMS copy is too long.");
+    }
+  }
   const actor = await prisma.user.findUnique({
     where: { id: actorId },
-    select: { telegramChatId: true, email: true, emailVerified: true },
+    select: {
+      telegramChatId: true,
+      email: true,
+      emailVerified: true,
+      phone: true,
+      phoneVerifiedAt: true,
+      smsBroadcastOptOutAt: true,
+    },
   });
   if (!actor) throw new BroadcastValidationError("Your account could not be loaded for the test.");
 
   const errors: string[] = [];
   let telegramSent = false;
   let emailSent = false;
+  let smsSent = false;
 
   if (wantsTelegram) {
     const bot = getBot();
@@ -1174,24 +2010,78 @@ export async function sendBroadcastTest(actorId: string, id: string) {
         },
         { test: true },
       );
-      const result = await sendEmail({
-        to: actor.email,
-        subject: `[Test] ${rendered.subject}`.slice(0, 160),
-        html: rendered.html,
-        text: rendered.text,
-      });
-      if (!result.success) {
-        errors.push("The email transport refused the test message.");
-      } else {
-        emailSent = true;
+      try {
+        const result = await sendEmail({
+          to: actor.email,
+          subject: `[Test] ${rendered.subject}`.slice(0, 160),
+          html: rendered.html,
+          text: rendered.text,
+        });
+        if (!result.success) {
+          errors.push("The email transport refused the test message.");
+        } else {
+          emailSent = true;
+        }
+      } catch (error) {
+        errors.push(`The email test could not be sent: ${describeSendError(error)}`);
       }
     }
   }
 
-  if (!telegramSent && !emailSent) {
+  if (wantsSms) {
+    if (getSmsConfig().provider === null) {
+      errors.push(SMS_PROVIDER_UNAVAILABLE_ERROR);
+    } else if (!actor.phoneVerifiedAt) {
+      errors.push(
+        "Your account phone is not verified, so it is not a safe SMS test destination.",
+      );
+    } else if (actor.smsBroadcastOptOutAt) {
+      errors.push("Your account has opted out of SMS broadcasts.");
+    } else if (!actor.phone) {
+      errors.push("Your account has no phone number.");
+    } else {
+      try {
+        const rendered = renderBroadcastSms(
+          {
+            heading: broadcast.heading,
+            body: broadcast.body,
+            linkUrl: broadcast.linkUrl,
+            linkLabel: broadcast.linkLabel,
+          },
+          { test: true },
+        );
+        const result = await sendSms({ phone: actor.phone, message: rendered });
+        if (!result.sent) {
+          errors.push(`The SMS test was not sent: ${describeSmsProviderFailure(result.reason)}`);
+        } else {
+          smsSent = true;
+        }
+      } catch (error) {
+        errors.push(`The SMS test could not be sent: ${describeSendError(error)}`);
+      }
+    }
+  }
+
+  const testMetadata = {
+    name: broadcast.name,
+    telegramSent,
+    emailSent,
+    smsSent,
+    warnings: errors,
+  };
+
+  if (!telegramSent && !emailSent && !smsSent) {
+    await recordAuditEvent({
+      userId: actorId,
+      eventType: "broadcast.test_failed",
+      entityType: "TelegramBroadcast",
+      entityId: id,
+      metadata: testMetadata,
+    });
     // Preserve the specific error for the original Telegram-only case; a mixed
-    // draft can fail on either destination, so its message lists every reason.
-    if (wantsTelegram && !wantsEmail && !actor.telegramChatId) {
+    // draft can fail on any destination, so its message lists every reason.
+    // An SMS-only draft must never be reported as a missing Telegram chat.
+    if (wantsTelegram && !wantsEmail && !wantsSms && !actor.telegramChatId) {
       throw new BroadcastRecipientNotLinkedError(
         "Your account has no linked Telegram chat, so there is nowhere to send the test."
       );
@@ -1204,9 +2094,9 @@ export async function sendBroadcastTest(actorId: string, id: string) {
     eventType: "broadcast.test_sent",
     entityType: "TelegramBroadcast",
     entityId: id,
-    metadata: { name: broadcast.name, telegramSent, emailSent, warnings: errors },
+    metadata: testMetadata,
   });
-  return { sent: true, telegramSent, emailSent, warnings: errors };
+  return { sent: true, telegramSent, emailSent, smsSent, warnings: errors };
 }
 
 /** Exposed for the worker: the bot used by a run (null when not started). */

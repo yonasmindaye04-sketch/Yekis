@@ -43,6 +43,7 @@ const contentSchema = z.object({
   channelTarget: z.string().trim().max(100).nullish(),
   sendToEmail: z.boolean().default(false),
   emailSubject: z.string().trim().max(160).nullish(),
+  sendToSms: z.boolean().default(false),
 });
 
 const listSchema = z.object({

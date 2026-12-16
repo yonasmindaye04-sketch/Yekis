@@ -119,8 +119,10 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
     setCustomReason("");
   }, [sel?.id]);
 
-  const canRelease = !ui.account || ui.hasPermission("escrow.release");
-  const canFreeze = !ui.account || ui.hasPermission("escrow.freeze");
+  // Sensitive money controls fail closed while the signed-in staff identity
+  // or permission matrix is unavailable. The backend still enforces the key.
+  const canRelease = Boolean(ui.account && ui.hasPermission("escrow.release"));
+  const canFreeze = Boolean(ui.account && ui.hasPermission("escrow.freeze"));
 
   const resolvedReason =
     templateReason === "custom" ? customReason.trim() : templateReason.trim();

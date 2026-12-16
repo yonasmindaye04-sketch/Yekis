@@ -96,7 +96,11 @@ export default function Payouts({ focusId }: { focusId?: string }) {
     setReason("");
   }, [sel?.id, sel?.ref]);
 
-  const canSettlePayout = !ui.account || ui.hasPermission("payouts.settle");
+  // Sensitive money controls fail closed while the signed-in staff identity
+  // or permission matrix is unavailable. The backend still enforces the key.
+  const canSettlePayout = Boolean(
+    ui.account && ui.hasPermission("payouts.settle"),
+  );
 
   const openConfirmSettle = (outcome: "CONFIRMED" | "FAILED") => {
     if (!sel || busy) return;

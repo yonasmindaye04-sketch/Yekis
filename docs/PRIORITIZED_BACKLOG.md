@@ -162,8 +162,8 @@ Yekis is unusually strong on **identity, escrow integrity, dispute resolution, a
 | Card payments / Stripe / PayPal | **MISSING** |
 | Chargeback handling | **MISSING** |
 | Multi-currency | **MISSING** (ETB only) |
-| Invoices/receipts | **DONE** (branded transactional email templates) |
-| Earnings statement / client receipts | **PARTIAL** (ledger exists, user-facing statements missing) |
+| Invoices/receipts | **DONE** (every money movement has a receipt: numbered `YK-<CAT>-<YYYYMMDD>-<ref>` from the Addis business day, openable and printable on the wallet, emailed to the account address, and served by `GET /api/v1/escrow/wallet/receipt`. These are Yekis platform records, **not** a third-party tax invoice) |
+| Earnings statement / client receipts | **PARTIAL** (a receipt per movement exists; a *statement* — the movements over a chosen period, summed — is still not offered, and the assistant's article says so instead of promising an export) |
 
 ## 8. Reviews & Ratings
 

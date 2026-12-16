@@ -46,6 +46,10 @@ export function getVapidPublicKey(): string | null {
 /** Maps a notification type to the screen a click should open. */
 const TARGET_VIEW: Record<string, string> = {
   "new-message": "chat",
+  // A targeted staff message is a standalone inbox notice, so there is no
+  // conversation or record to focus. Open the member overview where the
+  // notification itself is visible.
+  "admin-message": "overview",
   "proposal-received": "proposals",
   "proposal-accepted": "proposals",
   "proposal-rejected": "proposals",
@@ -87,7 +91,11 @@ const TARGET_QUERY: Record<string, string> = {
   "gig-orders": "gigOrderId",
   "my-gigs": "gigId",
   jobs: "jobId",
-  wallet: "topUpId",
+  // A receipt mail has to open the exact wallet movement it describes, not the
+  // top-up page: the workspace reads `?walletMovementId=<the id the wallet
+  // lists>` off the hash route and opens that movement's receipt. When a
+  // producer names no movement the query is dropped and the wallet simply opens.
+  wallet: "walletMovementId",
 };
 
 /**
@@ -127,6 +135,7 @@ export function pushUrlFor(
 
 const TITLES: Record<string, string> = {
   "new-message": "New message on Yekis",
+  "admin-message": "Message from Yekis",
   "job-posted": "New job on Yekis",
   "job-alert": "A job matches your skills",
   "job-updated": "A brief you bid on was updated",
@@ -145,7 +154,7 @@ function titleFor(type: string): string {
 }
 
 function categoryFor(type: string): string {
-  if (type === "new-message") return "messages";
+  if (type === "new-message" || type === "admin-message") return "messages";
   if (type.startsWith("job-")) return "jobs";
   if (type.startsWith("proposal-")) return "proposals";
   if (type.startsWith("dispute-")) return "disputes";
@@ -364,7 +373,10 @@ export async function sendPushForNotification(
           : notification.message,
       url: pushUrlFor(notification.type, metadata),
       tag,
-      urgency: notification.type === "new-message" ? "high" : "normal",
+      urgency:
+        notification.type === "new-message" || notification.type === "admin-message"
+          ? "high"
+          : "normal",
       data: {
         notificationId: notification.id,
         ...(conversationId ? { conversationId } : {}),

@@ -969,12 +969,27 @@ try {
   await notificationQueue.add("dispute-resolved", {
     userId: contract.clientId,
     disputeId: dispute.id,
-    message: "Your dispute has been resolved.",
+    // Names the movement the resolution settled, so the receipt shows money
+    // and not just the sentence. A partial split credits each wallet from its
+    // own journal, and the receipt resolver picks the side this member is on.
+    milestoneId: milestone.id,
+    message:
+      params.outcome === "REFUND_TO_CLIENT"
+        ? "Your dispute has been resolved and the escrowed funds were refunded to your wallet."
+        : params.outcome === "RELEASE_TO_FREELANCER"
+          ? "Your dispute has been resolved and the escrowed funds were released to the freelancer."
+          : "Your dispute has been resolved and the escrowed funds were split.",
   });
   await notificationQueue.add("dispute-resolved", {
     userId: contract.freelancerId,
     disputeId: dispute.id,
-    message: "Your dispute has been resolved.",
+    milestoneId: milestone.id,
+    message:
+      params.outcome === "RELEASE_TO_FREELANCER"
+        ? "Your dispute has been resolved and the escrowed funds were released to your wallet."
+        : params.outcome === "REFUND_TO_CLIENT"
+          ? "Your dispute has been resolved and the escrowed funds were refunded to the client."
+          : "Your dispute has been resolved and the escrowed funds were split.",
   });
 
   track({

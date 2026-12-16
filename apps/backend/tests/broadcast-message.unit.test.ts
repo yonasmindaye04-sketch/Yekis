@@ -10,9 +10,11 @@ import {
   fitsTelegramLimits,
  emailAudienceWhere,
 findChannelTarget,
+hasTelegramDestination,
  isChannelTarget,
  parseChannelTargets,
  resolveBroadcastStatus,
+resolveDestinationOutcome,
   retryAfterSeconds,
 } from "../src/modules/bot/broadcast.message.js";
 
@@ -280,6 +282,21 @@ describe("emailAudienceWhere", () => {
   it("keeps the audience role filter", () => {
     expect(emailAudienceWhere("CLIENTS")).toMatchObject({ role: { in: ["CLIENT", "BOTH"] } });
     expect(emailAudienceWhere("STAFF")).toMatchObject({ staffRole: { not: null } });
+  });
+});
+
+describe("selected destination validation and outcomes", () => {
+  it("requires Telegram limits only when a Telegram leg is selected", () => {
+    expect(hasTelegramDestination({ sendToUsers: false, channelTarget: null })).toBe(false);
+    expect(hasTelegramDestination({ sendToUsers: false, channelTarget: "@yekis_channel" })).toBe(true);
+    expect(hasTelegramDestination({ sendToUsers: true, channelTarget: null })).toBe(true);
+  });
+
+  it("keeps empty, full, partial and failed destination outcomes distinct", () => {
+    expect(resolveDestinationOutcome({ recipients: 0, delivered: 0, failed: 0 })).toBe("EMPTY");
+    expect(resolveDestinationOutcome({ recipients: 2, delivered: 2, failed: 0 })).toBe("SENT");
+    expect(resolveDestinationOutcome({ recipients: 2, delivered: 1, failed: 1 })).toBe("PARTIAL");
+    expect(resolveDestinationOutcome({ recipients: 2, delivered: 0, failed: 2 })).toBe("FAILED");
   });
 });
 

@@ -217,6 +217,23 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     expectIds: ["receipts-and-statements"],
   },
   {
+    // The question a member actually asks. It used to score TOP_UP, because
+    // "receipt" was a top-up term, and the bot answered with how to top up.
+    id: "retrieval.where-do-i-get-my-invoice",
+    query: "where do I get my invoice",
+    expectIds: ["receipts-and-statements"],
+  },
+  {
+    id: "retrieval.receipt-emailed",
+    query: "did you email me a receipt for the payment I made",
+    expectIds: ["receipts-and-statements"],
+  },
+  {
+    id: "retrieval.receipt-print",
+    query: "how can I print the receipt for my top up",
+    expectIds: ["receipts-and-statements"],
+  },
+  {
     id: "retrieval.gig-packages-and-pricing",
     query: "what does a gig package include and how is the price set",
     expectIds: ["gig-packages-and-pricing"],

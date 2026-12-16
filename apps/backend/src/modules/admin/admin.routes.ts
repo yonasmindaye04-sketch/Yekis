@@ -14,6 +14,7 @@ import {
   PERMISSIONS,
   ROLE_PERMISSIONS,
   STAFF_ROLES,
+  hasPermission,
   requirePermission,
 } from "./permissions.js";
 import {
@@ -22,6 +23,17 @@ import {
   listContracts,
   getContractDetail,
 } from "./usersContracts.service.js";
+import {
+  AdminUserActionError,
+  AdminUserDeleteInput,
+  AdminUserMessageInput,
+  deleteAdminUser,
+  sendAdminUserMessage,
+} from "./userActions.service.js";
+import {
+  ForceKycRereviewNotFoundError,
+  requestForceKycRereview,
+} from "./forceKycRereview.service.js";
 import {
   listPayments,
   listEscrows,
@@ -44,6 +56,7 @@ import {
 } from "./payoutAdmin.service.js";
 import { moderateGigStatus, GigNotFoundError } from "../gigs/gig.service.js";
 import { EscrowAdminHoldError, releaseMilestoneFunds } from "../escrow/escrow.service.js";
+import { isErasedUserEmail } from "../privacy/privacy.service.js";
 import { SplitPreviewInput } from "../../schemas";
 import {
   previewDisputeSplit,
@@ -285,6 +298,8 @@ adminRouter.get(
             { eventType: { contains: q, mode: "insensitive" } },
             { entityType: { contains: q, mode: "insensitive" } },
             { entityId: { contains: q, mode: "insensitive" } },
+            { action: { contains: q, mode: "insensitive" } },
+            { actorRole: { contains: q, mode: "insensitive" } },
             { userId: { contains: q, mode: "insensitive" } },
             { ipAddress: { contains: q, mode: "insensitive" } },
           ],
@@ -379,6 +394,7 @@ adminRouter.get(
       return res.json({
         items: items.map((u) => ({
           ...u,
+          isErased: isErasedUserEmail(u.email),
           displayName: resolveUserDisplayName(u),
         })),
         total,
@@ -492,40 +508,130 @@ adminRouter.post(
   requirePermission("kyc.review"),
   async (req: AuthedRequest, res) => {
     try {
-      const kyc = await prisma.kycRecord.findUnique({
-        where: { userId: req.params.id },
-      });
-      if (!kyc) return res.status(404).json({ error: "KYC_NOT_FOUND" });
-
-      const updated = await prisma.kycRecord.update({
-        where: { userId: req.params.id },
-        data: {
-          periodicReviewPending: true,
-          nextReviewDueAt: new Date(),
+      const targetUserId = String(req.params.id);
+      const result = await requestForceKycRereview({
+        targetUserId,
+        actor: {
+          userId: req.user!.id,
+          role: req.user!.staffRole ?? null,
+          requestId: String(req.id ?? ""),
+          ipAddress: req.ip ?? null,
         },
       });
 
-      await recordAuditEvent({
-        userId: req.user!.id,
-        eventType: "KYC_FORCED_REREVIEW",
-        entityType: "KycRecord",
-        entityId: kyc.id,
-        metadata: { targetUserId: req.params.id },
-      });
-
-      await notifyStaffOfEvent({
-        eventType: "kyc-rereview-requested",
-        message: `Forced KYC re-review queued for user ${req.params.id}.`,
-        metadata: { targetUserId: req.params.id, kycRecordId: kyc.id },
-      });
+      try {
+        await notifyStaffOfEvent({
+          eventType: "kyc-rereview-requested",
+          message: `Forced KYC re-review queued for user ${targetUserId}.`,
+          metadata: { targetUserId, kycRecordId: result.kycRecordId },
+        });
+      } catch (error) {
+        // The re-review and member notification are already saved. A staff
+        // alert outage must not make the completed action look like a failure.
+        logger.error(
+          { err: error, targetUserId, kycRecordId: result.kycRecordId },
+          "Forced KYC re-review completed but its staff alert could not be sent",
+        );
+      }
 
       return res.json({
-        kycRecordId: updated.id,
-        periodicReviewPending: updated.periodicReviewPending,
-        nextReviewDueAt: updated.nextReviewDueAt,
+        kycRecordId: result.kycRecordId,
+        periodicReviewPending: result.periodicReviewPending,
+        nextReviewDueAt: result.nextReviewDueAt,
+        email: result.email,
       });
     } catch (err) {
+      if (err instanceof ForceKycRereviewNotFoundError) {
+        return res.status(404).json({ error: "KYC_NOT_FOUND" });
+      }
       logger.error({ err }, "Failed to force KYC re-review");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
+// ---------- User management: targeted message + compliant deletion ----------
+
+adminRouter.post(
+  "/users/:userId/message",
+  requireFreshAuth(300),
+  requirePermission("users.message"),
+  async (req: AuthedRequest, res) => {
+    const parsed = AdminUserMessageInput.safeParse(req.body);
+    if (!parsed.success) {
+      return res
+        .status(400)
+        .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+    }
+
+    try {
+      const result = await sendAdminUserMessage({
+        targetUserId: String(req.params.userId),
+        actor: {
+          userId: req.user!.id,
+          role: req.user!.staffRole ?? null,
+          requestId: String(req.id ?? ""),
+          ipAddress: req.ip ?? null,
+        },
+        subject: parsed.data.subject,
+        message: parsed.data.message,
+      });
+      return res.status(202).json(result);
+    } catch (err) {
+      if (err instanceof AdminUserActionError) {
+        if (err.code === "NOT_FOUND") {
+          return res.status(404).json({ error: err.code, message: err.message });
+        }
+        return res.status(409).json({ error: err.code, message: err.message });
+      }
+      logger.error({ err }, "Failed to send an admin message to a user");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
+adminRouter.delete(
+  "/users/:userId",
+  requireFreshAuth(300),
+  requirePermission("users.delete"),
+  async (req: AuthedRequest, res) => {
+    const parsed = AdminUserDeleteInput.safeParse(req.body);
+    if (!parsed.success) {
+      return res
+        .status(400)
+        .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+    }
+
+    try {
+      const result = await deleteAdminUser({
+        targetUserId: String(req.params.userId),
+        actor: {
+          userId: req.user!.id,
+          role: req.user!.staffRole ?? null,
+          requestId: String(req.id ?? ""),
+          ipAddress: req.ip ?? null,
+        },
+        reason: parsed.data.reason,
+      });
+      return res.json(result);
+    } catch (err) {
+      if (err instanceof AdminUserActionError) {
+        if (err.code === "NOT_FOUND") {
+          return res.status(404).json({ error: err.code, message: err.message });
+        }
+        if (err.code === "CANNOT_DELETE_STAFF") {
+          return res.status(403).json({ error: err.code, message: err.message });
+        }
+        if (err.code === "ERASURE_BLOCKED") {
+          return res.status(409).json({
+            error: err.code,
+            message: err.message,
+            blockers: err.blockers,
+          });
+        }
+        return res.status(409).json({ error: err.code, message: err.message });
+      }
+      logger.error({ err }, "Failed to delete a user account");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
     }
   },
@@ -791,7 +897,9 @@ adminRouter.get(
   requirePermission("users.view"),
   async (req: AuthedRequest, res) => {
     try {
-      const data = await getUserSummary(String(req.params.userId));
+      const data = await getUserSummary(String(req.params.userId), {
+        includeAuditEvidence: hasPermission(req.user!.staffRole, "audit.view"),
+      });
       if (!data) return res.status(404).json({ error: "NOT_FOUND" });
       return res.json(data);
     } catch (err) {

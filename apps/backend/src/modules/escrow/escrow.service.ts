@@ -15,7 +15,12 @@ import {
 import { env } from "../../config/env.js";
 import { track } from "../../lib/engagement/events.js";
 import { logger } from "../../lib/logger.js";
-import { sendInvoiceReceiptEmail } from "../../lib/email/email.service.js";
+import { sendMoneyReceiptEmail } from "../../lib/email/email.service.js";
+import {
+  notifyMilestoneFunded,
+  notifyMilestoneReleased,
+} from "../notifications/moneyNotices.js";
+import { formatReceiptNumber } from "../finance/receiptNumber.js";
 import { notifyStaffOfEvent } from "../../lib/staffAlerts.js";
 import {
   runPostFundingChecks,
@@ -169,7 +174,8 @@ export async function fundMilestone(params: {
 }) {
   const milestone = await prisma.milestone.findUnique({
     where: { id: params.milestoneId },
-    include: { contract: true },
+    // The job title names the project on the client's receipt.
+    include: { contract: { include: { job: { select: { title: true } } } } },
   });
   if (!milestone) throw new MilestoneNotFoundError();
   if (milestone.contract.clientId !== params.clientId)
@@ -249,7 +255,8 @@ export async function fundMilestoneFromWallet(params: {
 }) {
   const milestone = await prisma.milestone.findUnique({
     where: { id: params.milestoneId },
-    include: { contract: true },
+    // The job title names the project on the client's receipt.
+    include: { contract: { include: { job: { select: { title: true } } } } },
   });
   if (!milestone) throw new MilestoneNotFoundError();
   if (milestone.contract.clientId !== params.clientId)
@@ -353,25 +360,18 @@ export async function fundMilestoneFromWallet(params: {
     },
   });
 
-  await notificationQueue.add("escrow-funded", {
-    userId: milestone.contract.freelancerId,
+  await notifyMilestoneFunded({
+    clientId: params.clientId,
+    freelancerId: milestone.contract.freelancerId,
     milestoneId: milestone.id,
-    message:
-      "Escrow has been funded from the client's wallet - you can begin work.",
+    milestoneTitle: milestone.title || "Project Milestone",
+    amountMinor: fees.clientTotalChargeMinor,
   });
 
-  await notificationQueue.add("payment-debited", {
-    userId: params.clientId,
-    milestoneId: milestone.id,
-    message:
-      "Payment of ETB " +
-      (fees.clientTotalChargeMinor / 100).toLocaleString() +
-      " for '" +
-      milestone.title +
-      "' was deducted from your wallet and held in escrow.",
-  });
-
-  // Dispatch formal order invoice receipt email to the client
+  // A receipt for the client's own charge. This used to compose an invoice
+  // number from the clock (`INV-<timestamp>-<tail>`), which no later screen
+  // could reproduce; it now uses the same derived number the wallet shows for
+  // the ESCROW_FUND journal (`finance/receiptNumber.ts`), and links back to it.
   try {
     const clientUser = await prisma.user.findUnique({
       where: { id: params.clientId },
@@ -384,19 +384,53 @@ export async function fundMilestoneFromWallet(params: {
       clientUser.email &&
       !clientUser.email.endsWith("@yekis.local")
     ) {
-      sendInvoiceReceiptEmail({
+      const fundJournal = await prisma.ledgerJournal.findUnique({
+        where: { idempotencyKey: `escrow-fund-${milestone.id}` },
+      });
+      const issuedAt = fundJournal?.postedAt ?? new Date();
+      // Deep link to the row this receipt is about. The client's wallet was
+      // debited by the ESCROW_FUND journal, so its own ledger entry is the
+      // movement their wallet lists.
+      const debitEntry = fundJournal
+        ? await prisma.ledgerEntry.findFirst({
+            where: {
+              journalId: fundJournal.id,
+              account: { code: getUserAccountCode(params.clientId) },
+              debitMinor: { gt: 0 },
+            },
+            select: { id: true },
+          })
+        : null;
+
+      sendMoneyReceiptEmail({
         email: clientUser.email,
         recipientName:
           clientUser.displayName || clientUser.firstName || undefined,
-        invoiceNumber: `INV-${Date.now().toString().slice(-6)}-${milestone.id.slice(-4).toUpperCase()}`,
-        milestoneTitle: milestone.title || "Project Milestone",
+        receiptNumber: formatReceiptNumber({
+          category: "ESCROW_LOCK",
+          issuedAt,
+          reference: `escrow-fund-${milestone.id}`,
+        }),
+        title: "Escrow funded",
+        description: `Yekis is holding ETB ${(fees.clientTotalChargeMinor / 100).toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })} for the milestone "${milestone.title || "Project Milestone"}". It is released when you approve the delivered work, or automatically after ${env.AUTO_RELEASE_WINDOW_DAYS} days if you do not respond.`,
         amountEtb: fees.clientTotalChargeMinor / 100,
-        payerName:
-          clientUser.displayName || clientUser.firstName || clientUser.email,
-        payeeName:
+        netEtb: fees.clientTotalChargeMinor / 100,
+        milestoneTitle: milestone.title || "Project Milestone",
+        contractTitle: milestone.contract.job?.title,
+        counterpartyName:
           freelancerUser?.displayName ||
           freelancerUser?.firstName ||
           "Freelancer",
+        statusLabel: milestone.escrowState.replace(/_/g, " "),
+        issuedAt,
+        receiptUrl: debitEntry
+          ? `${env.FRONTEND_URL.replace(/\/+$/, "")}/#/wallet?movement=${encodeURIComponent(
+              `ledger-${debitEntry.id}`,
+            )}`
+          : `${env.FRONTEND_URL.replace(/\/+$/, "")}/#/wallet`,
       }).catch((err) =>
         logger.error({ err }, "Failed to dispatch invoice receipt email"),
       );
@@ -648,10 +682,12 @@ export async function handlePaymentWebhook(params: {
     metadata: { provider: params.provider },
   });
 
-  await notificationQueue.add("escrow-funded", {
-    userId: transaction.milestone.contract.freelancerId,
+  await notifyMilestoneFunded({
+    clientId: transaction.milestone.contract.clientId,
+    freelancerId: transaction.milestone.contract.freelancerId,
     milestoneId: transaction.milestoneId,
-    message: "Escrow has been funded â€” you can begin work.",
+    milestoneTitle: transaction.milestone.title || "Project Milestone",
+    amountMinor: transaction.amountMinor,
   });
 
   try {
@@ -769,7 +805,8 @@ export async function acceptMilestone(params: {
 }) {
   const milestone = await prisma.milestone.findUnique({
     where: { id: params.milestoneId },
-    include: { contract: true },
+    // The job title names the project on the client's receipt.
+    include: { contract: { include: { job: { select: { title: true } } } } },
   });
   if (!milestone) throw new MilestoneNotFoundError();
   if (milestone.contract.clientId !== params.clientId)
@@ -1054,6 +1091,16 @@ export async function releaseMilestoneFunds(
       return;
     }
     throw err;
+  });
+
+  // The receipt for the release. The freelancer's wallet was just credited, so
+  // this is the one event that has to reach them with the amount on it.
+  const released = await prisma.milestone.findUnique({ where: { id: milestoneId } });
+  await notifyMilestoneReleased({
+    freelancerId,
+    milestoneId,
+    milestoneTitle: released?.title || "Project Milestone",
+    netAmountMinor: fees.freelancerNetMinor,
   });
 
   try {

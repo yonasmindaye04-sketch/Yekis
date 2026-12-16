@@ -229,7 +229,7 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
         title="Profile Reports"
         sub={`User-to-user abuse reports, circumvention & fraud moderation — ${total.toLocaleString()} ${status === "OPEN" ? "pending" : status === "ALL" ? "total" : status.toLowerCase().replace(/_/g, " ")}`}
         right={
-          !ui.account || ui.hasPermission("featured.manage") ? (
+          ui.account && ui.hasPermission("featured.manage") ? (
             <Button variant="outline" size="sm" onClick={() => void refreshFeatured()} disabled={busyFeatured}>
               <RefreshCw size={14} /> Refresh Featured Carousel
             </Button>

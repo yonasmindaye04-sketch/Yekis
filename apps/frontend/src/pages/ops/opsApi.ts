@@ -50,11 +50,15 @@ import { resolveMemberDisplayName } from "../../lib/memberDisplayName";
 import type { ListFetchParams } from "./opsList";
 import type {
   ActivityEvent,
+  BroadcastAudience,
   BroadcastAudienceOption,
   BroadcastChannels,
   BroadcastDetail,
   BroadcastList,
   BroadcastPresetsResponse,
+  BroadcastPreset,
+  BroadcastStatus,
+  BroadcastSummary,
   Contract,
   DisputeItem,
   DisputeOutcome,
@@ -84,6 +88,12 @@ import type {
   PrismaPayoutStatus,
   PrismaReportStatus,
   RawAuditLogPage,
+  RawBroadcastAudienceOption,
+  RawBroadcastChannels,
+  RawBroadcastDetail,
+  RawBroadcastList,
+  RawBroadcastPreset,
+  RawBroadcastSummary,
   RawChatMessage,
   RawContractDetail,
   RawContractRow,
@@ -483,6 +493,7 @@ export const toUser = (r: RawUserRow): User => ({
   kyc: kycState(r.cachedKycStatus),
   created: r.createdAt,
   suspended: r.isSuspended,
+  erased: Boolean(r.isErased),
   completeness: 0,
   wallet: 0,
   act: { jobs: 0, props: 0, cClient: 0, cFree: 0, gigs: 0, orders: 0 },
@@ -498,6 +509,7 @@ export const withUserDetail = (row: User, d: RawUserSummary): User => ({
   role: d.user?.role ?? row.role,
   staffRole: d.user?.staffRole ?? row.staffRole,
   suspended: d.user?.isSuspended ?? row.suspended,
+  erased: d.user?.isErased ?? row.erased,
   wallet: d.walletBalance ?? 0,
   kyc: kycState(d.kyc?.status ?? d.user?.cachedKycStatus ?? row.kyc),
   completeness: d.user?.profileCompleteness ?? row.completeness,
@@ -678,6 +690,341 @@ const toRiskFlag = (f: RawRiskFlag): RiskFlag => ({
     flagCount: f.user.transactionFlags?.length ?? 0,
   },
 });
+
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+
+const countOrNull = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : null;
+
+const countOrZero = (value: unknown): number => countOrNull(value) ?? 0;
+
+const nullableString = (value: unknown): string | null =>
+  typeof value === "string" && value.length > 0 ? value : null;
+
+const BROADCAST_AUDIENCES = new Set<BroadcastAudience>([
+  "ALL",
+  "CLIENTS",
+  "FREELANCERS",
+  "STAFF",
+  "KYC_VERIFIED",
+]);
+
+const BROADCAST_STATUSES = new Set<BroadcastStatus>([
+  "DRAFT",
+  "SENDING",
+  "SENT",
+  "PARTIAL",
+  "FAILED",
+  "CANCELLED",
+]);
+
+const isBroadcastAudience = (value: unknown): value is BroadcastAudience =>
+  typeof value === "string" && BROADCAST_AUDIENCES.has(value as BroadcastAudience);
+
+const isBroadcastStatus = (value: unknown): value is BroadcastStatus =>
+  typeof value === "string" && BROADCAST_STATUSES.has(value as BroadcastStatus);
+
+export const toBroadcastAudienceOption = (raw: RawBroadcastAudienceOption): BroadcastAudienceOption => {
+  const record = asRecord(raw);
+  if (!isBroadcastAudience(record.audience)) {
+    throw new Error("Broadcast audience response contained an invalid audience.");
+  }
+  return {
+    audience: record.audience,
+    label: typeof record.label === "string" ? record.label : record.audience,
+    description: typeof record.description === "string" ? record.description : "",
+    // A missing count is unavailable, not zero. The send gate uses null to
+    // prevent a false "0 recipients" confirmation.
+    recipients: countOrNull(record.recipients),
+    emailRecipients: countOrNull(record.emailRecipients),
+    smsRecipients: countOrNull(record.smsRecipients),
+  };
+};
+
+export const toBroadcastChannels = (raw: RawBroadcastChannels): BroadcastChannels => {
+  const record = asRecord(raw);
+  if (
+    !("publishingEnabled" in record) &&
+    !("channels" in record) &&
+    !("emailConfigured" in record) &&
+    !("smsConfigured" in record)
+  ) {
+    throw new Error("Broadcast configuration response was invalid.");
+  }
+  const channels = Array.isArray(record.channels)
+    ? record.channels.flatMap((channel) => {
+        const item = asRecord(channel);
+        return typeof item.id === "string"
+          ? [{ id: item.id, label: typeof item.label === "string" ? item.label : item.id }]
+          : [];
+      })
+    : [];
+  const smsConfigured = record.smsConfigured === true;
+  return {
+    publishingEnabled: record.publishingEnabled === true,
+    channels,
+    emailConfigured: record.emailConfigured === true,
+    smsConfigured,
+    smsProvider: smsConfigured ? nullableString(record.smsProvider) : null,
+  };
+};
+
+export const toBroadcastPreset = (raw: RawBroadcastPreset): BroadcastPreset => {
+  const record = asRecord(raw);
+  if (
+    typeof record.key !== "string" ||
+    typeof record.name !== "string" ||
+    typeof record.body !== "string" ||
+    !isBroadcastAudience(record.audience)
+  ) {
+    throw new Error("Broadcast template response was invalid.");
+  }
+  return {
+    key: record.key,
+    label: typeof record.label === "string" ? record.label : record.key,
+    description: typeof record.description === "string" ? record.description : "",
+    category: record.category as BroadcastPreset["category"],
+    name: record.name,
+    heading: typeof record.heading === "string" ? record.heading : "",
+    body: record.body,
+    emailSubject: typeof record.emailSubject === "string" ? record.emailSubject : "",
+    linkLabel: nullableString(record.linkLabel),
+    linkUrl: nullableString(record.linkUrl),
+    audience: record.audience,
+    placeholders: Array.isArray(record.placeholders)
+      ? record.placeholders.filter((item): item is string => typeof item === "string")
+      : [],
+  };
+};
+
+export const toBroadcastSummary = (raw: RawBroadcastSummary): BroadcastSummary => {
+  const record = asRecord(raw);
+  if (
+    typeof record.id !== "string" ||
+    !record.id ||
+    typeof record.name !== "string" ||
+    !isBroadcastStatus(record.status) ||
+    typeof record.createdAt !== "string"
+  ) {
+    throw new Error("Broadcast response was invalid or incomplete.");
+  }
+  const createdByRecord = asRecord(record.createdBy);
+  const sentByRecord = asRecord(record.sentBy);
+  const sendToSms = record.sendToSms === true;
+  return {
+    id: record.id,
+    name: record.name,
+    heading: nullableString(record.heading),
+    body: typeof record.body === "string" ? record.body : "",
+    imageUrl: nullableString(record.imageUrl),
+    linkUrl: nullableString(record.linkUrl),
+    linkLabel: nullableString(record.linkLabel),
+    audience: isBroadcastAudience(record.audience) ? record.audience : "ALL",
+    sendToUsers: record.sendToUsers === true,
+    channelTarget: nullableString(record.channelTarget),
+    channelStatus:
+      record.channelStatus === "SENT" || record.channelStatus === "FAILED"
+        ? record.channelStatus
+        : null,
+    channelMessageId: nullableString(record.channelMessageId),
+    channelError: nullableString(record.channelError),
+    channelSentAt: nullableString(record.channelSentAt),
+    sendToEmail: record.sendToEmail === true,
+    emailSubject: nullableString(record.emailSubject),
+    emailRecipientCount: countOrZero(record.emailRecipientCount),
+    emailDeliveredCount: countOrZero(record.emailDeliveredCount),
+    emailFailedCount: countOrZero(record.emailFailedCount),
+    emailError: nullableString(record.emailError),
+    emailSentAt: nullableString(record.emailSentAt),
+    sendToSms,
+    // The API field is historically named `smsDeliveredCount`, but its durable
+    // meaning is provider acceptance. Keep the legacy wire name and expose an
+    // honest console name. Missing counters stay unknown instead of becoming 0.
+    smsRecipientCount: sendToSms ? countOrNull(record.smsRecipientCount) : 0,
+    smsAcceptedCount: sendToSms ? countOrNull(record.smsDeliveredCount) : 0,
+    smsFailedCount: sendToSms ? countOrNull(record.smsFailedCount) : 0,
+    smsError: nullableString(record.smsError),
+    smsSentAt: nullableString(record.smsSentAt),
+    status: record.status,
+    recipientCount: countOrZero(record.recipientCount),
+    deliveredCount: countOrZero(record.deliveredCount),
+    failedCount: countOrZero(record.failedCount),
+    lastError: nullableString(record.lastError),
+    queuedAt: nullableString(record.queuedAt),
+    startedAt: nullableString(record.startedAt),
+    sentAt: nullableString(record.sentAt),
+    createdAt: record.createdAt,
+    updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : record.createdAt,
+    createdBy: {
+      id: typeof createdByRecord.id === "string" ? createdByRecord.id : "unknown",
+      email: typeof createdByRecord.email === "string" ? createdByRecord.email : "",
+      displayName: nullableString(createdByRecord.displayName),
+    },
+    sentBy:
+      typeof sentByRecord.id === "string"
+        ? {
+            id: sentByRecord.id,
+            email: typeof sentByRecord.email === "string" ? sentByRecord.email : "",
+            displayName: nullableString(sentByRecord.displayName),
+          }
+        : null,
+  };
+};
+
+const isBroadcastDeliveryStatus = (
+  value: unknown,
+): value is "SENT" | "FAILED" => value === "SENT" || value === "FAILED";
+
+const toBroadcastDeliveryRows = (
+  raw: unknown,
+): BroadcastDetail["deliveries"] => {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    const record = asRecord(item);
+    if (
+      typeof record.id !== "string" ||
+      !isBroadcastDeliveryStatus(record.status) ||
+      typeof record.createdAt !== "string"
+    ) {
+      return [];
+    }
+    const user = asRecord(record.user);
+    return [
+      {
+        id: record.id,
+        userId: typeof record.userId === "string" ? record.userId : "",
+        chatId: typeof record.chatId === "string" ? record.chatId : "",
+        status: record.status,
+        error: nullableString(record.error),
+        sentAt: nullableString(record.sentAt),
+        createdAt: record.createdAt,
+        user:
+          typeof user.id === "string"
+            ? {
+                id: user.id,
+                email: typeof user.email === "string" ? user.email : "",
+                displayName: nullableString(user.displayName),
+              }
+            : null,
+      },
+    ];
+  });
+};
+
+const toBroadcastEmailDeliveryRows = (
+  raw: unknown,
+): BroadcastDetail["emailDeliveries"] => {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    const record = asRecord(item);
+    if (
+      typeof record.id !== "string" ||
+      !isBroadcastDeliveryStatus(record.status) ||
+      typeof record.createdAt !== "string"
+    ) {
+      return [];
+    }
+    const user = asRecord(record.user);
+    return [
+      {
+        id: record.id,
+        userId: typeof record.userId === "string" ? record.userId : "",
+        email: typeof record.email === "string" ? record.email : "",
+        status: record.status,
+        messageId: nullableString(record.messageId),
+        error: nullableString(record.error),
+        sentAt: nullableString(record.sentAt),
+        createdAt: record.createdAt,
+        user:
+          typeof user.id === "string"
+            ? {
+                id: user.id,
+                displayName: nullableString(user.displayName),
+              }
+            : null,
+      },
+    ];
+  });
+};
+
+const toBroadcastSmsDeliveryRows = (
+  raw: unknown,
+): BroadcastDetail["smsDeliveries"] => {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    const record = asRecord(item);
+    if (
+      typeof record.id !== "string" ||
+      !isBroadcastDeliveryStatus(record.status) ||
+      typeof record.createdAt !== "string"
+    ) {
+      return [];
+    }
+    const user = asRecord(record.user);
+    return [
+      {
+        id: record.id,
+        userId: typeof record.userId === "string" ? record.userId : "",
+        phone: typeof record.phone === "string" ? record.phone : "",
+        status: record.status,
+        // A null provider id means that no provider was recorded for the row.
+        // It is not evidence that no provider call was made.
+        provider: nullableString(record.provider),
+        error: nullableString(record.error),
+        sentAt: nullableString(record.sentAt),
+        createdAt: record.createdAt,
+        user:
+          typeof user.id === "string"
+            ? {
+                id: user.id,
+                displayName: nullableString(user.displayName),
+              }
+            : null,
+      },
+    ];
+  });
+};
+
+export const toBroadcastDetail = (raw: RawBroadcastDetail): BroadcastDetail => {
+  const record = asRecord(raw);
+  const deliveries = toBroadcastDeliveryRows(record.deliveries);
+  const emailDeliveries = toBroadcastEmailDeliveryRows(record.emailDeliveries);
+  const smsDeliveries = toBroadcastSmsDeliveryRows(record.smsDeliveries);
+  return {
+    ...toBroadcastSummary(raw),
+    deliveries,
+    failureCount:
+      countOrNull(record.failureCount) ??
+      deliveries.filter((delivery) => delivery.status === "FAILED").length,
+    emailDeliveries,
+    emailFailureCount:
+      countOrNull(record.emailFailureCount) ??
+      emailDeliveries.filter((delivery) => delivery.status === "FAILED").length,
+    smsDeliveries,
+    smsFailureCount:
+      countOrNull(record.smsFailureCount) ??
+      smsDeliveries.filter((delivery) => delivery.status === "FAILED").length,
+  };
+};
+
+export const toBroadcastList = (raw: RawBroadcastList): BroadcastList => {
+  const record = asRecord(raw);
+  if (!Array.isArray(record.items)) {
+    throw new Error("Broadcast list response was invalid.");
+  }
+  return {
+    items: record.items.map((item) => toBroadcastSummary(item as RawBroadcastSummary)),
+    total: countOrZero(record.total),
+    page: countOrZero(record.page),
+    limit: countOrZero(record.limit),
+    pages: countOrZero(record.pages),
+  };
+};
 
 const toHealth = (h: RawSystemHealth): HealthState => ({
   checks: Object.fromEntries(
@@ -1498,6 +1845,9 @@ export const opsApi = {
   /* ── user moderation actions (admin) ── */
   suspendUser: (userId: string, reason: string) => api.adminSuspendUser(userId, reason),
   unsuspendUser: (userId: string) => api.adminUnsuspendUser(userId),
+  messageUser: (userId: string, message: string, subject?: string) =>
+    api.adminMessageUser(userId, message, subject),
+  deleteUser: (userId: string, reason: string) => api.adminDeleteUser(userId, reason),
   forceKycRereview: (userId: string) => api.adminForceKycRereview(userId),
 
   /* ── dispute workflow ── */
@@ -1548,33 +1898,67 @@ export const opsApi = {
   startBotPolling: () => api.startBotPolling(),
   stopBot: () => api.stopBot(),
 
-  /* Broadcasts. The payloads are the API's own shapes (see opsTypes.ts); the
-     console renders counts and per-recipient failures directly from them. */
-  broadcastAudiences: () =>
-    api.listBroadcastAudiences() as Promise<{ audiences: BroadcastAudienceOption[] }>,
- broadcastChannels: () =>
- api.listBroadcastChannels() as Promise<BroadcastChannels>,
- broadcastPresets: () =>
-   api.listBroadcastPresets() as Promise<BroadcastPresetsResponse>,
-  broadcasts: (params?: { page?: number; limit?: number; status?: string; q?: string }) =>
-    api.listBroadcasts(params) as Promise<BroadcastList>,
-  broadcast: (id: string) => api.getBroadcast(id) as Promise<BroadcastDetail>,
-  createBroadcast: (input: TelegramBroadcastInput) =>
-    api.createBroadcast(input) as Promise<BroadcastDetail>,
-  updateBroadcast: (id: string, input: TelegramBroadcastInput) =>
-    api.updateBroadcast(id, input) as Promise<BroadcastDetail>,
+  /* Broadcasts. Wire payloads are normalized in one place so an older API
+     cannot accidentally make an SMS leg look available or count as ready. */
+  broadcastAudiences: async () => {
+    const raw = asRecord(await api.listBroadcastAudiences());
+    if (!Array.isArray(raw.audiences)) {
+      throw new Error("Broadcast audience response was invalid.");
+    }
+    return {
+      audiences: raw.audiences.map((item) =>
+        toBroadcastAudienceOption(item as RawBroadcastAudienceOption),
+      ),
+    };
+  },
+  broadcastChannels: async () =>
+    toBroadcastChannels((await api.listBroadcastChannels()) as RawBroadcastChannels),
+  broadcastPresets: async () => {
+    const raw = asRecord(await api.listBroadcastPresets());
+    if (!Array.isArray(raw.presets)) {
+      throw new Error("Broadcast template response was invalid.");
+    }
+    return {
+      presets: raw.presets.map((item) => toBroadcastPreset(item as RawBroadcastPreset)),
+    } satisfies BroadcastPresetsResponse;
+  },
+  broadcasts: async (params?: { page?: number; limit?: number; status?: string; q?: string }) =>
+    toBroadcastList((await api.listBroadcasts(params)) as RawBroadcastList),
+  broadcast: async (id: string) =>
+    toBroadcastDetail((await api.getBroadcast(id)) as RawBroadcastDetail),
+  createBroadcast: async (input: TelegramBroadcastInput) =>
+    toBroadcastDetail((await api.createBroadcast(input)) as RawBroadcastDetail),
+  updateBroadcast: async (id: string, input: TelegramBroadcastInput) =>
+    toBroadcastDetail((await api.updateBroadcast(id, input)) as RawBroadcastDetail),
   deleteBroadcast: (id: string) => api.deleteBroadcast(id),
-  duplicateBroadcast: (id: string) =>
-    api.duplicateBroadcast(id) as Promise<BroadcastDetail>,
-  testBroadcast: (id: string) =>
-    api.testBroadcast(id) as Promise<{
-      sent: boolean;
-      telegramSent: boolean;
-      emailSent: boolean;
-      warnings: string[];
-    }>,
-  sendBroadcast: (id: string) => api.sendBroadcast(id) as Promise<BroadcastDetail>,
-  cancelBroadcast: (id: string) => api.cancelBroadcast(id) as Promise<BroadcastDetail>,
+  duplicateBroadcast: async (id: string) =>
+    toBroadcastDetail((await api.duplicateBroadcast(id)) as RawBroadcastDetail),
+  testBroadcast: async (id: string) => {
+    const raw = asRecord(await api.testBroadcast(id));
+    if (
+      !("sent" in raw) &&
+      !("telegramSent" in raw) &&
+      !("emailSent" in raw) &&
+      !("smsSent" in raw)
+    ) {
+      throw new Error("Broadcast test response was invalid.");
+    }
+    return {
+      sent: raw.sent === true,
+      telegramSent: raw.telegramSent === true,
+      emailSent: raw.emailSent === true,
+      // Missing means the older API did not run an SMS leg; it does not mean SMS
+      // was attempted successfully.
+      smsSent: raw.smsSent === true,
+      warnings: Array.isArray(raw.warnings)
+        ? raw.warnings.filter((item): item is string => typeof item === "string")
+        : [],
+    };
+  },
+  sendBroadcast: async (id: string) =>
+    toBroadcastDetail((await api.sendBroadcast(id)) as RawBroadcastDetail),
+  cancelBroadcast: async (id: string) =>
+    toBroadcastDetail((await api.cancelBroadcast(id)) as RawBroadcastDetail),
   withholdingReports: (params?: { page?: number; limit?: number }) => api.getWithholdingReports(params),
   fileWithholdingReport: (id: string, ref: string) => api.fileWithholdingReport(id, ref),
 };

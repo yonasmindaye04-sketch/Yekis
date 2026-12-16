@@ -5,6 +5,7 @@ import { prisma } from "../../lib/prisma.js";
 import { logger } from "../../lib/logger.js";
 import { recordAuditEvent } from "../../lib/audit.js";
 import { deleteObject } from "../../lib/objectStore.js";
+import { chatAttachmentStorageKey } from "../../lib/chatAttachmentKey.js";
 import { notificationQueue } from "../../queue/queues.js";
 
 /**
@@ -38,8 +39,9 @@ import { notificationQueue } from "../../queue/queues.js";
  *   - Name, display name, bio, avatar, avatar CDN URLs
  *   - Email (replaced by a non-routable placeholder), password, OAuth ids,
  *     Telegram id
- *   - Notification preferences, notifications, analytics (profile views),
- *     featured-placement logs, behavioural events and lifecycle state
+ *   - Notification preferences, SMS broadcast preference state and delivery
+ *     evidence, notifications, analytics (profile views), featured-placement
+ *     logs, behavioural events and lifecycle state
  *   - Support chat and direct-message content the user wrote, and the
  *     attachments they uploaded (bytes included)
  *   - Portfolio items, skill claims, and the copy on their gigs, jobs,
@@ -69,6 +71,48 @@ export const ERASED_MEDIA = null;
 /** Domains that can never be delivered to (RFC 2606 reserved). */
 const ERASED_EMAIL_DOMAIN = "erased.invalid";
 
+/**
+ * True when an account has already completed the erasure workflow.
+ *
+ * The user row deliberately survives erasure because financial and AML
+ * records still reference it. Its non-routable email is therefore the durable
+ * marker that tells the admin directory not to offer another message or
+ * deletion for an account that is already closed.
+ */
+export function isErasedUserEmail(email: string): boolean {
+  return email.endsWith(`@${ERASED_EMAIL_DOMAIN}`);
+}
+
+/**
+ * Deletes every known copy of one attachment. Both the bucket object and the
+ * local-disk fallback must be gone before the attachment counts as erased.
+ */
+async function deleteAttachmentCopies(
+  storageKeys: Iterable<string>,
+): Promise<{ deleted: number; failures: Array<{ key: string; reason: string }> }> {
+  const failures: Array<{ key: string; reason: string }> = [];
+  let deleted = 0;
+
+  for (const key of storageKeys) {
+    const outcome = await deleteObject(key);
+    if (outcome.bucketDeleted && outcome.localBackupDeleted) {
+      deleted += 1;
+      continue;
+    }
+
+    const reason = !outcome.bucketDeleted
+      ? outcome.reason ?? "bucket_delete_failed"
+      : "local_backup_delete_failed";
+    failures.push({ key, reason });
+    logger.error(
+      { storageKey: key, reason, outcome },
+      "Attachment copy could not be erased — account closure is being withheld",
+    );
+  }
+
+  return { deleted, failures };
+}
+
 // === TYPES ===
 export class UserNotFoundError extends Error {}
 export class ErasureBlockedError extends Error {
@@ -77,6 +121,37 @@ export class ErasureBlockedError extends Error {
     readonly blockers: string[],
   ) {
     super(message);
+  }
+}
+
+/**
+ * Raised when attachment bytes could not be removed from every storage
+ * location. The erasure must not report success while a CV or chat upload is
+ * still readable, and the database references are deliberately left in place
+ * so a later retry can finish the cleanup.
+ */
+export class ErasureStorageError extends Error {
+  constructor(
+    readonly pendingAttachmentCount: number,
+    readonly failureReasons: string[],
+  ) {
+    super(
+      "Erasure could not remove every attachment copy; the account was not closed.",
+    );
+    this.name = "ErasureStorageError";
+  }
+}
+
+/**
+ * Raised when the target or the acting administrator changed while the
+ * erasure sequence was running. The final account transition is refused so a
+ * newly promoted staff member is not erased and a demoted administrator does
+ * not finish an action their current role no longer authorizes.
+ */
+export class ErasureStateChangedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ErasureStateChangedError";
   }
 }
 
@@ -95,6 +170,7 @@ export interface ErasureResult {
     proposalsScrubbed: number;
     jobsScrubbed: number;
     gigsScrubbed: number;
+    gigOrdersScrubbed: number;
     reviewsScrubbed: number;
     portfolioItemsDeleted: number;
     skillsDeleted: number;
@@ -106,9 +182,30 @@ export interface ErasureResult {
     lifecycleRowsDeleted: number;
     messageSendsDeleted: number;
     notificationPreferencesDeleted: number;
+    proposalAttachmentsDeleted: number;
+    personalRecordsDeleted: number;
+    smsBroadcastDeliveriesDeleted: number;
+    avatarsDeleted: number;
   };
   retained: readonly string[];
   accountClosed: boolean;
+}
+
+/**
+ * Who initiated an erasure and which request produced it.
+ *
+ * A data-subject request has no staff actor. An administrator-triggered
+ * erasure must instead name that administrator, their role, the mandatory
+ * reason and the request/IP correlation fields so the immutable audit row
+ * answers who closed the account and why.
+ */
+export interface ErasureContext {
+  initiatedBy?: "DATA_SUBJECT" | "ADMIN";
+  actorUserId?: string;
+  actorRole?: string | null;
+  reason?: string;
+  requestId?: string;
+  ipAddress?: string | null;
 }
 
 // === MAIN FUNCTIONS ===
@@ -177,6 +274,10 @@ export async function buildUserDataExport(userId: string) {
       engagementEvents: { orderBy: { occurredAt: "asc" } },
       lifecycleStates: { orderBy: { role: "asc" } },
       messageSends: { orderBy: { createdAt: "asc" } },
+      broadcastEmailDeliveries: { orderBy: { createdAt: "asc" } },
+      broadcastSmsDeliveries: {
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      },
       notificationPreference: true,
     },
   });
@@ -227,6 +328,11 @@ export async function buildUserDataExport(userId: string) {
       profileCompleteness: user.profileCompleteness,
       notificationSettings: user.notificationSettings,
       emailBroadcastOptOutAt: user.emailBroadcastOptOutAt,
+      smsBroadcastOptOutAt: user.smsBroadcastOptOutAt,
+      smsBroadcastPreference: {
+        optedOut: user.smsBroadcastOptOutAt !== null,
+        optedOutAt: user.smsBroadcastOptOutAt,
+      },
       guideProgress: user.guideProgress,
       skills: user.skills,
       portfolioItems: user.portfolioItems,
@@ -275,6 +381,8 @@ export async function buildUserDataExport(userId: string) {
       directThreadsAsClient: user.directThreadsAsClient,
       directThreadsAsFreelancer: user.directThreadsAsFreelancer,
       directMessages: user.sentDirectMessages,
+      broadcastEmailDeliveries: user.broadcastEmailDeliveries,
+      broadcastSmsDeliveries: user.broadcastSmsDeliveries,
     },
 
     // Behavioural analytics the platform derived about the person. Included
@@ -323,64 +431,123 @@ export async function buildUserDataExport(userId: string) {
  * So the request is refused with a specific list of what has to be resolved
  * first, rather than half-performed.
  */
-export async function findErasureBlockers(userId: string): Promise<ErasureBlocker[]> {
+export async function findErasureBlockers(
+  userId: string,
+  audience: "member" | "admin" = "member",
+  db: Prisma.TransactionClient = prisma,
+): Promise<ErasureBlocker[]> {
   const blockers: ErasureBlocker[] = [];
 
-  const [balance, pendingPayouts, pendingTopUps, activeContracts, openDisputes] =
-    await Promise.all([
-      prisma.wallet.findUnique({
-        where: { userId },
-        select: { balanceMinor: true },
-      }),
-      prisma.payoutTransaction.count({
-        where: { userId, status: { in: ["PENDING", "PROCESSING"] } },
-      }),
-      prisma.walletTopUp.count({
-        where: { userId, status: { in: ["PENDING", "CHECKOUT_PENDING"] } },
-      }),
-      prisma.contract.count({
-        where: {
-          OR: [{ clientId: userId }, { freelancerId: userId }],
-          status: "ACTIVE",
+  const [
+    balance,
+    pendingPayouts,
+    pendingTopUps,
+    activeContracts,
+    openDisputes,
+    activeGigOrders,
+  ] = await Promise.all([
+    db.wallet.findUnique({
+      where: { userId },
+      select: { balanceMinor: true },
+    }),
+    db.payoutTransaction.count({
+      where: { userId, status: { in: ["PENDING", "PROCESSING"] } },
+    }),
+    db.walletTopUp.count({
+      where: { userId, status: { in: ["PENDING", "CHECKOUT_PENDING"] } },
+    }),
+    db.contract.count({
+      where: {
+        OR: [{ clientId: userId }, { freelancerId: userId }],
+        status: "ACTIVE",
+      },
+    }),
+    db.dispute.count({
+      where: {
+        stage: { notIn: ["RESOLVED"] },
+        contract: { OR: [{ clientId: userId }, { freelancerId: userId }] },
+      },
+    }),
+    db.gigOrder.count({
+      where: {
+        OR: [{ clientId: userId }, { gig: { freelancerId: userId } }],
+        status: {
+          in: [
+            "PENDING_PAYMENT",
+            "ESCROW_HELD",
+            "WORK_IN_PROGRESS",
+            "SUBMITTED_FOR_REVIEW",
+            "DISPUTED",
+          ],
         },
-      }),
-      prisma.dispute.count({
-        where: {
-          stage: { notIn: ["RESOLVED"] },
-          contract: { OR: [{ clientId: userId }, { freelancerId: userId }] },
-        },
-      }),
-    ]);
+      },
+    }),
+  ]);
+
+  const copy = audience === "admin"
+    ? {
+        wallet:
+          "The wallet still holds funds. Resolve or withdraw the balance before closing this account.",
+        payout: (count: number) =>
+          `${count} withdrawal(s) are still processing. Wait for them to settle before closing this account.`,
+        topup: (count: number) =>
+          `${count} top-up(s) are still in progress. Wait for them to settle before closing this account.`,
+        contract: (count: number) =>
+          `${count} active contract(s) must be completed or terminated before this account can be closed.`,
+        dispute: (count: number) =>
+          `${count} open dispute(s) must be resolved before this account can be closed.`,
+        gigOrder: (count: number) =>
+          `${count} active gig order(s) must be completed or cancelled before this account can be closed.`,
+      }
+    : {
+        wallet:
+          "Your wallet still holds funds. Withdraw the balance before requesting erasure.",
+        payout: (count: number) =>
+          `You have ${count} withdrawal(s) still processing. Wait for them to settle.`,
+        topup: (count: number) =>
+          `You have ${count} top-up(s) still in progress. Wait for them to settle.`,
+        contract: (count: number) =>
+          `You have ${count} active contract(s). Complete or terminate them first.`,
+        dispute: (count: number) =>
+          `You have ${count} open dispute(s). Let them resolve first.`,
+        gigOrder: (count: number) =>
+          `You have ${count} active gig order(s). Complete or cancel them first.`,
+      };
 
   if ((balance?.balanceMinor ?? 0) > 0) {
     blockers.push({
       code: "WALLET_BALANCE",
-      message:
-        "Your wallet still holds funds. Withdraw the balance before requesting erasure.",
+      message: copy.wallet,
     });
   }
   if (pendingPayouts > 0) {
     blockers.push({
       code: "PENDING_PAYOUT",
-      message: `You have ${pendingPayouts} withdrawal(s) still processing. Wait for them to settle.`,
+      message: copy.payout(pendingPayouts),
     });
   }
   if (pendingTopUps > 0) {
     blockers.push({
       code: "PENDING_TOPUP",
-      message: `You have ${pendingTopUps} top-up(s) still in progress. Wait for them to settle.`,
+      message: copy.topup(pendingTopUps),
     });
   }
   if (activeContracts > 0) {
     blockers.push({
       code: "ACTIVE_CONTRACT",
-      message: `You have ${activeContracts} active contract(s). Complete or terminate them first.`,
+      message: copy.contract(activeContracts),
     });
   }
   if (openDisputes > 0) {
     blockers.push({
       code: "OPEN_DISPUTE",
-      message: `You have ${openDisputes} open dispute(s). Let them resolve first.`,
+      message: copy.dispute(openDisputes),
+    });
+  }
+  if (activeGigOrders > 0) {
+    blockers.push({
+      code: "ACTIVE_GIG_ORDER",
+      message: copy.gigOrder(activeGigOrders),
     });
   }
 
@@ -397,10 +564,13 @@ export async function findErasureBlockers(userId: string): Promise<ErasureBlocke
  * a failure part-way leaves a recoverable state (and an audit record saying
  * exactly how far it got).
  */
-export async function eraseUserData(userId: string): Promise<ErasureResult> {
+export async function eraseUserData(
+  userId: string,
+  context: ErasureContext = {},
+): Promise<ErasureResult> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, ucid: true, email: true, phone: true },
+    select: { id: true, ucid: true, email: true, phone: true, isSuspended: true },
   });
   if (!user) throw new UserNotFoundError("User not found.");
 
@@ -421,6 +591,7 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
     proposalsScrubbed: 0,
     jobsScrubbed: 0,
     gigsScrubbed: 0,
+    gigOrdersScrubbed: 0,
     reviewsScrubbed: 0,
     portfolioItemsDeleted: 0,
     skillsDeleted: 0,
@@ -432,41 +603,113 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
     lifecycleRowsDeleted: 0,
     messageSendsDeleted: 0,
     notificationPreferencesDeleted: 0,
+    proposalAttachmentsDeleted: 0,
+    personalRecordsDeleted: 0,
+    smsBroadcastDeliveriesDeleted: 0,
     avatarsDeleted: 0,
   };
 
   // --- 1. Chat content and the bytes behind it ---------------------------
   //
-  // Collect the attachment keys BEFORE nulling them, or the bytes are
-  // unreachable afterwards.
-  const attachmentKeys = (
-    await prisma.chatMessage.findMany({
-      where: { senderId: userId, attachmentUrl: { not: null } },
-      select: { attachmentUrl: true },
-    })
-  )
-    .map((m) => m.attachmentUrl)
-    .filter((k): k is string => !!k);
-
-  for (const key of attachmentKeys) {
-    const outcome = await deleteObject(key);
-    if (outcome.bucketDeleted) counts.chatAttachmentsDeleted++;
-    else {
-      logger.warn(
-        { userId, key, reason: outcome.reason },
-        "Chat attachment could not be deleted from the object store — the database reference is still removed",
-      );
-    }
-  }
-
   // Support chat. Conversations the user created are entirely theirs (the
   // signed-out support widget), so their subject and the visitor's contact
-  // address go too.
+  // address go too. Resolve them before collecting attachment keys: a staff
+  // reply in one of those conversations can also carry an uploaded file whose
+  // bytes belong to the closed account's support history.
   const createdConversations = await prisma.conversation.findMany({
     where: { creatorId: userId },
     select: { id: true },
   });
   const createdConversationIds = createdConversations.map((c) => c.id);
+
+  // Collect EVERY attachment key BEFORE nulling a reference or scrubbing a
+  // row, or the bytes become unreachable afterwards. Proposal attachments are
+  // collected here too so that one storage failure cannot leave the account
+  // half-scrubbed: the object-store work all happens before the first
+  // personal-content mutation.
+  const chatAttachmentReferences = (
+    await prisma.chatMessage.findMany({
+      where: {
+        attachmentUrl: { not: null },
+        OR: [
+          { senderId: userId },
+          ...(createdConversationIds.length > 0
+            ? [{ conversationId: { in: createdConversationIds } }]
+            : []),
+        ],
+      },
+      select: { attachmentUrl: true },
+    })
+  )
+    .map((m) => m.attachmentUrl)
+    .filter((reference): reference is string => !!reference);
+
+  const chatAttachmentKeys = new Set<string>();
+  const attachmentFailures: Array<{ key: string; reason: string }> = [];
+  for (const reference of chatAttachmentReferences) {
+    const key = chatAttachmentStorageKey(reference);
+    if (key) {
+      chatAttachmentKeys.add(key);
+    } else {
+      // The reference cannot be resolved to an object-store key, so the bytes
+      // cannot be deleted. Reporting success would leave the upload readable
+      // to anybody who retained the reference, so this blocks the closure.
+      logger.error(
+        { userId, reference },
+        "Chat attachment reference was not a recognised storage key — erasure is being withheld",
+      );
+      attachmentFailures.push({ key: reference, reason: "unrecognised_reference" });
+    }
+  }
+
+  // Proposal attachments are private objects owned by the freelancer. Clear
+  // the database references AND delete the bytes; otherwise the CV or portfolio
+  // excerpt remains readable to anyone who retained its storage key.
+  const proposalsWithAttachments = await prisma.proposal.findMany({
+    where: { freelancerId: userId },
+    select: { attachmentPaths: true },
+  });
+  const proposalAttachmentKeys = new Set<string>();
+  for (const proposal of proposalsWithAttachments) {
+    for (const storageKey of proposal.attachmentPaths) {
+      const segments = storageKey.split("/");
+      const isSafeKey =
+        storageKey.startsWith("proposal-attachments/") &&
+        !storageKey.includes("\\") &&
+        segments.every((segment) => segment && segment !== "." && segment !== "..");
+      if (isSafeKey) {
+        proposalAttachmentKeys.add(storageKey);
+      } else {
+        logger.error(
+          { userId, storageKey },
+          "Proposal attachment reference was not a safe storage key — erasure is being withheld",
+        );
+        attachmentFailures.push({ key: storageKey, reason: "unrecognised_reference" });
+      }
+    }
+  }
+
+  const chatAttachmentDeletion = await deleteAttachmentCopies(chatAttachmentKeys);
+  const proposalAttachmentDeletion = await deleteAttachmentCopies(
+    proposalAttachmentKeys,
+  );
+  counts.chatAttachmentsDeleted = chatAttachmentDeletion.deleted;
+  counts.proposalAttachmentsDeleted = proposalAttachmentDeletion.deleted;
+
+  const storageFailures = [
+    ...attachmentFailures,
+    ...chatAttachmentDeletion.failures,
+    ...proposalAttachmentDeletion.failures,
+  ];
+  if (storageFailures.length > 0) {
+    // Nothing personal has been scrubbed yet: the account stays usable and
+    // the failure is auditable, so the cleanup can be retried once storage
+    // is healthy again.
+    throw new ErasureStorageError(
+      storageFailures.length,
+      storageFailures.map((failure) => failure.reason),
+    );
+  }
 
   const chatScrub = await prisma.chatMessage.updateMany({
     where: { senderId: userId },
@@ -496,6 +739,9 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
   counts.directMessages += dmScrub.count;
 
   // --- 2. Marketplace copy ------------------------------------------------
+  //
+  // The proposal attachment bytes were already deleted above, before any row
+  // was scrubbed. Only the database references remain to be cleared here.
   const proposalScrub = await prisma.proposal.updateMany({
     where: { freelancerId: userId },
     data: {
@@ -553,6 +799,9 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
       data: {
         title: ERASED_TEXT,
         description: ERASED_TEXT,
+        tags: [],
+        faqJson: Prisma.DbNull,
+        requirements: Prisma.JsonNull,
         thumbnailUrl: null,
         mediaUrls: [],
         status: "ARCHIVED",
@@ -565,6 +814,22 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
     where: { freelancerId: userId, orders: { none: {} } },
   });
   counts.gigsScrubbed += gigsWithoutOrders.count;
+
+  // Gig orders remain as financial/transaction records, but the free-text and
+  // delivery fields are personal content. Clear the buyer's requirements,
+  // revision note and delivery reference while retaining the order status,
+  // charge, timestamps and content hash needed for settlement evidence.
+  const gigOrderScrub = await prisma.gigOrder.updateMany({
+    where: {
+      OR: [{ clientId: userId }, { gig: { freelancerId: userId } }],
+    },
+    data: {
+      requirementsAnswer: Prisma.DbNull,
+      deliverableUrl: null,
+      revisionRequestNote: null,
+    },
+  });
+  counts.gigOrdersScrubbed += gigOrderScrub.count;
 
   // Deliverables uploaded against milestones.
   const deliverableScrub = await prisma.milestone.updateMany({
@@ -644,6 +909,52 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
   });
   counts.notificationPreferencesDeleted += notificationPreferencesDeleted.count;
 
+  // Operational rows tied only to this person. Their database foreign keys
+  // cascade when a User row is physically deleted, but compliant erasure
+  // deliberately keeps that row, so each personal row has to go explicitly.
+  //
+  // SMS delivery evidence contains the phone captured for that send and the
+  // provider outcome. It is marketing-delivery evidence, not the AML identity
+  // record, so it goes. The account's own phone remains retained below as the
+  // AML join key for this person's financial history.
+  const [
+    pushSubscriptions,
+    workspaceReminders,
+    savedTalent,
+    chatEmailReminders,
+    emailCodes,
+    telegramBroadcastDeliveries,
+    emailBroadcastDeliveries,
+    smsBroadcastDeliveries,
+  ] = await Promise.all([
+    prisma.pushSubscription.deleteMany({ where: { userId } }),
+    prisma.workspaceReminder.deleteMany({ where: { userId } }),
+    prisma.savedTalent.deleteMany({
+      where: { OR: [{ userId }, { talentId: userId }] },
+    }),
+    prisma.chatEmailReminder.deleteMany({ where: { userId } }),
+    prisma.emailVerificationCode.deleteMany({
+      where: { OR: [{ userId }, { email: user.email }] },
+    }),
+    prisma.telegramBroadcastDelivery.deleteMany({ where: { userId } }),
+    prisma.broadcastEmailDelivery.deleteMany({ where: { userId } }),
+    prisma.broadcastSmsDelivery.deleteMany({ where: { userId } }),
+    prisma.conversationParticipant.updateMany({
+      where: { userId },
+      data: { lastReadAt: null },
+    }),
+  ]);
+  counts.smsBroadcastDeliveriesDeleted = smsBroadcastDeliveries.count;
+  counts.personalRecordsDeleted +=
+    pushSubscriptions.count +
+    workspaceReminders.count +
+    savedTalent.count +
+    chatEmailReminders.count +
+    emailCodes.count +
+    telegramBroadcastDeliveries.count +
+    emailBroadcastDeliveries.count +
+    smsBroadcastDeliveries.count;
+
   // --- 4. Credentials and auth artefacts ---------------------------------
   const [resetTokens, telegramCodes, phoneCodes] = await Promise.all([
     prisma.passwordResetToken.deleteMany({ where: { userId } }),
@@ -671,59 +982,181 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
   counts.avatarsDeleted += avatars.count;
 
   const erasedEmail = `erased-${user.ucid}@${ERASED_EMAIL_DOMAIN}`;
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      email: erasedEmail,
-      passwordHash: randomBytes(48).toString("hex"),
-      passwordSetAt: null,
-      firstName: "",
-      lastName: "",
-      displayName: null,
-      bio: null,
-      avatarUrl: null,
-      avatarCdnUrls: Prisma.DbNull,
-      primarySkillId: null,
-      notificationSettings: Prisma.DbNull,
-      guideProgress: Prisma.DbNull,
-      googleId: null,
-      appleId: null,
-      facebookId: null,
-      telegramUserId: null,
-      telegramChatId: null,
-      emailVerified: false,
-      isAvailableForWork: false,
-      profileVisibility: "PRIVATE",
-      profileCompleteness: 0,
-      isSuspended: true,
-      sessionVersion: { increment: 1 },
-    },
-  });
   counts.profileFields += 1;
 
   // --- 6. Record what happened -------------------------------------------
-  await recordAuditEvent({
-    userId,
-    eventType: "PRIVACY_DATA_ERASED",
-    entityType: "User",
-    entityId: userId,
-    metadata: {
-      ucid: user.ucid,
-      performedAt: performedAt.toISOString(),
-      erased: counts,
-      retainedCategories: RETAINED_CATEGORIES,
-    },
-  });
+  //
+  // A staff-triggered erasure keeps the same privacy event but names the
+  // administrator, their role and the mandatory reason. The actor field is
+  // therefore the staff member for an admin action and the data subject for
+  // a self-service request.
+  //
+  // The final account transition and its mandatory PRIVACY_DATA_ERASED row
+  // commit together. If the audit insert fails, the account is not closed and
+  // the API cannot report a successful erasure without durable evidence.
+  const initiatedBy = context.initiatedBy ?? "DATA_SUBJECT";
+  const auditActorUserId =
+    initiatedBy === "ADMIN" ? context.actorUserId ?? userId : userId;
 
-  // Tell the user it happened, from inside the platform. It also reaches
-  // them by email because the old address is now dead.
-  await notificationQueue.add("account-erased", {
-    userId,
-    message:
-      "Your personal data has been erased in line with your request. Financial and " +
-      "AML records are retained as Ethiopian law requires. Your account is now closed.",
-    metadata: { performedAt: performedAt.toISOString() },
-  });
+  await prisma.$transaction(
+    async (tx) => {
+      const currentTarget = await tx.user.findUnique({
+        where: { id: userId },
+        select: { email: true, staffRole: true },
+      });
+      if (!currentTarget || isErasedUserEmail(currentTarget.email)) {
+        throw new ErasureStateChangedError(
+          "The account was closed by another request before this erasure could finish.",
+        );
+      }
+      if (currentTarget.staffRole) {
+        throw new ErasureStateChangedError(
+          "The target became a staff member while the erasure was running.",
+        );
+      }
+
+      if (initiatedBy === "ADMIN") {
+        const currentActor = await tx.user.findUnique({
+          where: { id: auditActorUserId },
+          select: { staffRole: true, isSuspended: true },
+        });
+        if (
+          !currentActor ||
+          currentActor.isSuspended ||
+          currentActor.staffRole !== (context.actorRole ?? null)
+        ) {
+          throw new ErasureStateChangedError(
+            "The administrator's role or account state changed while the erasure was running.",
+          );
+        }
+      }
+
+      // Recheck the live obligations at the final transition. The earlier
+      // preflight prevents known blockers from starting erasure; this
+      // serializable read also catches an obligation created while the
+      // cleanup sequence was running.
+      const finalBlockers = await findErasureBlockers(
+        userId,
+        initiatedBy === "ADMIN" ? "admin" : "member",
+        tx,
+      );
+      if (finalBlockers.length > 0) {
+        throw new ErasureBlockedError(
+          "Erasure cannot proceed until the outstanding items below are resolved.",
+          finalBlockers.map((blocker) => blocker.code),
+        );
+      }
+
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          email: erasedEmail,
+          passwordHash: randomBytes(48).toString("hex"),
+          passwordSetAt: null,
+          firstName: "",
+          lastName: "",
+          displayName: null,
+          bio: null,
+          avatarUrl: null,
+          avatarCdnUrls: Prisma.DbNull,
+          primarySkillId: null,
+          notificationSettings: Prisma.DbNull,
+          guideProgress: Prisma.DbNull,
+          languagePreference: "en",
+          timezone: "Africa/Addis_Ababa",
+          googleId: null,
+          appleId: null,
+          facebookId: null,
+          telegramUserId: null,
+          telegramChatId: null,
+          emailVerified: false,
+          emailVerifiedAt: null,
+          emailBroadcastOptOutAt: null,
+          // The retained `phone` is an AML join key, not a live broadcast
+          // destination. Clearing its verification stamp ensures a closed
+          // account cannot become SMS-eligible again even if later reactivated.
+          phoneVerifiedAt: null,
+          // Broadcast-channel choices are personal preference data. Clearing the
+          // SMS flag does not erase `phone`, whose AML retention is documented
+          // above and in the retained-category list below.
+          smsBroadcastOptOutAt: null,
+          lastActiveAt: null,
+          profileViewCount: 0,
+          lastFeaturedAt: null,
+          isAvailableForWork: false,
+          profileVisibility: "PRIVATE",
+          profileCompleteness: 0,
+          isSuspended: true,
+          sessionVersion: { increment: 1 },
+        },
+      });
+
+      // A queue worker or broadcast transaction that started before this
+      // transaction may have written a fresh delivery row after the cleanup
+      // phase above. Delete all such personal delivery evidence again inside
+      // the closing transaction; updateMany-only workers can never recreate it.
+      const [lateTelegramDeliveries, lateEmailDeliveries, lateSmsDeliveries] =
+        await Promise.all([
+          tx.telegramBroadcastDelivery.deleteMany({ where: { userId } }),
+          tx.broadcastEmailDelivery.deleteMany({ where: { userId } }),
+          tx.broadcastSmsDelivery.deleteMany({ where: { userId } }),
+        ]);
+      counts.personalRecordsDeleted +=
+        lateTelegramDeliveries.count + lateEmailDeliveries.count + lateSmsDeliveries.count;
+      counts.smsBroadcastDeliveriesDeleted += lateSmsDeliveries.count;
+
+      await recordAuditEvent({
+        userId: auditActorUserId,
+        eventType: "PRIVACY_DATA_ERASED",
+        entityType: "User",
+        entityId: userId,
+        metadata: {
+          ucid: user.ucid,
+          performedAt: performedAt.toISOString(),
+          erased: counts,
+          retainedCategories: RETAINED_CATEGORIES,
+          initiatedBy,
+          ...(initiatedBy === "ADMIN"
+            ? { targetUserId: userId, reason: context.reason ?? "" }
+            : {}),
+        },
+        actorRole: context.actorRole ?? null,
+        requestId: context.requestId,
+        ipAddress: context.ipAddress ?? null,
+        previousState: { isSuspended: user.isSuspended, accountClosed: false },
+        newState: {
+          isSuspended: true,
+          accountClosed: true,
+          personalDataErased: true,
+        },
+        tx,
+      });
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
+
+  // Tell the user it happened, from inside the platform. The wording is
+  // deliberately accurate for both entry points: the account may have been
+  // closed by its owner or by an administrator.
+  //
+  // The account is already closed and PRIVACY_DATA_ERASED is already durable
+  // at this point. A Redis outage must therefore not turn a completed erasure
+  // into a failed API response: the caller would retry, receive
+  // ACCOUNT_ALREADY_CLOSED, and never receive the successful result.
+  try {
+    await notificationQueue.add("account-erased", {
+      userId,
+      message:
+        "Your personal data has been erased and your account has been closed. " +
+        "Financial and AML records are retained as Ethiopian law requires.",
+      metadata: { performedAt: performedAt.toISOString(), initiatedBy },
+    });
+  } catch (err) {
+    logger.error(
+      { err, userId },
+      "Account erasure completed but the account-erased notification could not be queued",
+    );
+  }
 
   logger.info(
     { userId, counts },
@@ -753,5 +1186,7 @@ export const RETAINED_CATEGORIES = [
   "Transaction monitoring flags and suspicious-transaction report records",
   "Consent history",
   "Contracts, milestones, disputes and dispute evidence",
+  "Gig order transactions, settlement status and deliverable hashes",
+  "Profile reports, abuse findings and staff moderation notes",
   "Reviews written about the user by other people",
 ] as const;

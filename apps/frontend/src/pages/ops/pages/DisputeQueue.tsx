@@ -205,9 +205,14 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
   /* Non-terminal case actions. Each maps to a real backend route; the UI
      disables transitions that do not apply to the active stage and the server
      enforces the same stage & permission rules. */
-  const hasAccount = Boolean(ui.account);
-  const canMediate = !hasAccount || ui.hasPermission("disputes.mediate");
-  const canResolve = !hasAccount || ui.hasPermission("disputes.resolve");
+  // Sensitive dispute controls fail closed while the signed-in staff identity
+  // or permission matrix is unavailable. The backend still enforces the key.
+  const canMediate = Boolean(
+    ui.account && ui.hasPermission("disputes.mediate"),
+  );
+  const canResolve = Boolean(
+    ui.account && ui.hasPermission("disputes.resolve"),
+  );
 
   const workflow = async (kind: "claim" | "escalate" | "arbitration") => {
     if (!sel) return;

@@ -18,6 +18,7 @@ import {
 } from "../finance/ledger.service.js";
 import { env } from "../../config/env.js";
 import { notificationQueue, gigAutoReleaseQueue } from "../../queue/queues.js";
+import { notifyGigOrderEmitted } from "../notifications/moneyNotices.js";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import {
@@ -550,7 +551,8 @@ export async function fundGigOrderFromWallet(params: {
     metadata: { chargedMinor: fees.clientTotalChargeMinor },
   });
 
-  await notificationQueue.add("gig-order-funded", {
+  await notifyGigOrderEmitted({
+    event: "gig-order-funded",
     userId: order.gig.freelancerId,
     gigOrderId: order.id,
     message: "A gig order has been funded â€” you can begin work.",
@@ -765,7 +767,8 @@ export async function acceptGigOrder(params: {
       entityId: order.id,
     });
 
-    await notificationQueue.add("gig-order-completed", {
+    await notifyGigOrderEmitted({
+      event: "gig-order-completed",
       userId: order.gig.freelancerId,
       gigOrderId: order.id,
       message: "A gig order was accepted and funds were released.",

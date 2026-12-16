@@ -9,9 +9,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
+  MessageSquare,
   RefreshCw,
   Search,
   ShieldAlert,
+  Trash2,
   UserCheck,
   UserX,
   Users as UsersIcon,
@@ -28,6 +30,7 @@ import {
   FilterSelect,
   Kv,
   LoadingBox,
+  OpsActionModal,
   OpsTable,
   PageHead,
   Pager,
@@ -35,6 +38,48 @@ import {
   useToast,
   Button,
 } from "../components/ui";
+
+function userActionErrorMessage(error: unknown): string {
+  const typed = error as (Error & {
+    blockers?: Array<{ code: string; message: string }>;
+  }) | null;
+  const base = typed instanceof Error ? typed.message : "The action could not be completed.";
+  const blockers = typed?.blockers ?? [];
+  if (blockers.length === 0) return base;
+  return `${base} ${blockers.map((blocker) => blocker.message).join(" ")}`;
+}
+
+export interface ForceKycRereviewEmailOutcome {
+  attempted: boolean;
+  delivered: boolean;
+  error: string | null;
+}
+
+function withTerminalPunctuation(message: string): string {
+  return /[.!?]$/.test(message) ? message : `${message}.`;
+}
+
+/**
+ * Explains the three transport outcomes without claiming inbox receipt.
+ *
+ * `delivered` means that the configured transport accepted the message. It
+ * does not prove that the message reached the member's inbox.
+ */
+export function forceKycRereviewEmailOutcomeMessage(
+  outcome: ForceKycRereviewEmailOutcome,
+): string {
+  if (!outcome.attempted) {
+    const reason = outcome.error?.trim() || "the recipient is not eligible for notification";
+    return withTerminalPunctuation(`Member email was not attempted: ${reason}`);
+  }
+
+  if (!outcome.delivered) {
+    const error = outcome.error?.trim() || "the email transport failed";
+    return withTerminalPunctuation(`Member email was attempted but failed: ${error}`);
+  }
+
+  return "The email transport accepted the member notification; inbox receipt is not confirmed.";
+}
 
 export default function UsersPage({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
@@ -58,6 +103,10 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
   const [modBusy, setModBusy] = useState(false);
   const [suspendPromptOpen, setSuspendPromptOpen] = useState(false);
   const [suspendReason, setSuspendReason] = useState("");
+  const [userDialog, setUserDialog] = useState<"message" | "delete" | null>(null);
+  const [userActionBusy, setUserActionBusy] = useState(false);
+  const [userActionError, setUserActionError] = useState<string | null>(null);
+  const [userActionNotice, setUserActionNotice] = useState<string | null>(null);
   const rowsRef = useRef(rows);
   const detailIdRef = useRef(detailId);
   useEffect(() => {
@@ -74,6 +123,9 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
       setDetail(null);
       setSuspendPromptOpen(false);
       setSuspendReason("");
+      setUserDialog(null);
+      setUserActionError(null);
+      setUserActionNotice(null);
     }
     setDetailBusy(true);
     setDetailErr(null);
@@ -94,6 +146,7 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
           kyc: "PENDING",
           created: raw.user.createdAtIso ?? raw.user.createdAt ?? new Date().toISOString(),
           suspended: Boolean(raw.user.isSuspended),
+          erased: Boolean(raw.user.isErased),
           completeness: raw.user.profileCompleteness ?? 0,
           wallet: 0,
           act: { jobs: 0, props: 0, cClient: 0, cFree: 0, gigs: 0, orders: 0 },
@@ -114,6 +167,9 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
     setDetailErr(null);
     setSuspendPromptOpen(false);
     setSuspendReason("");
+    setUserDialog(null);
+    setUserActionError(null);
+    setUserActionNotice(null);
   }, []);
 
   useEffect(() => {
@@ -124,8 +180,16 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusId, openDetail]);
 
-  const canSuspend = !ui.account || ui.hasPermission("users.suspend");
-  const canForceKyc = !ui.account || ui.hasPermission("kyc.review");
+  // Sensitive controls fail closed while the signed-in staff identity or
+  // permission matrix is unavailable. The backend still enforces every key;
+  // this prevents an unknown role from seeing an actionable control.
+  const canSuspend = Boolean(ui.account && ui.hasPermission("users.suspend"));
+  const canForceKyc = Boolean(ui.account && ui.hasPermission("kyc.review"));
+  const canMessage = Boolean(ui.account && ui.hasPermission("users.message"));
+  const canDelete = Boolean(ui.account && ui.hasPermission("users.delete"));
+  const canViewAuditEvidence = Boolean(
+    ui.account && ui.hasPermission("audit.view"),
+  );
 
   const moderate = async (u: User, action: "suspend" | "unsuspend" | "rereview") => {
     if (modBusy) return;
@@ -147,11 +211,14 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
         toast(`${u.email} reinstated.`);
       } else {
         const r = await opsApi.forceKycRereview(u.id);
-        toast(
-          r.nextReviewDueAt
-            ? `KYC re-review scheduled for ${dt(r.nextReviewDueAt)}.`
-            : "KYC re-review requested.",
-        );
+        const scheduled = r.nextReviewDueAt
+          ? `KYC re-review scheduled for ${dt(r.nextReviewDueAt)}.`
+          : "KYC re-review requested.";
+        const notice = `${scheduled} ${forceKycRereviewEmailOutcomeMessage(r.email)}`;
+        // Keep the outcome visible in the profile as well as in the toast, so
+        // a short-lived toast does not erase the transport result for staff.
+        setUserActionNotice(notice);
+        toast(notice);
       }
       reload();
       if (detailIdRef.current === u.id) await openDetail(u.id);
@@ -159,6 +226,47 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
       toast(e instanceof Error ? e.message : "Action failed");
     } finally {
       setModBusy(false);
+    }
+  };
+
+  const sendMessage = async (
+    u: User,
+    values: { subject?: string; message: string },
+  ) => {
+    if (userActionBusy) return;
+    setUserActionBusy(true);
+    setUserActionError(null);
+    try {
+      await opsApi.messageUser(u.id, values.message, values.subject);
+      setUserDialog(null);
+      setUserActionNotice(`Message queued for ${u.email}.`);
+      toast(`Message queued for ${u.email}.`);
+    } catch (e) {
+      const message = userActionErrorMessage(e);
+      // The dialog remains open. Keep the error inside that native modal so it
+      // is announced next to the form instead of in a toast behind inert page
+      // content.
+      setUserActionError(message);
+    } finally {
+      setUserActionBusy(false);
+    }
+  };
+
+  const deleteUser = async (u: User, reason: string) => {
+    if (userActionBusy) return;
+    setUserActionBusy(true);
+    setUserActionError(null);
+    try {
+      await opsApi.deleteUser(u.id, reason);
+      setUserDialog(null);
+      closeDetail();
+      reload();
+      toast(`${u.email} closed; eligible personal data and credentials erased.`);
+    } catch (e) {
+      const message = userActionErrorMessage(e);
+      setUserActionError(message);
+    } finally {
+      setUserActionBusy(false);
     }
   };
 
@@ -186,6 +294,7 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
     const recentConversations = detailRaw?.recentConversations ?? [];
     const recentAudit = detailRaw?.recentAudit ?? [];
     const isStaffAccount = Boolean(detail.staffRole);
+    const isErased = Boolean(detail.erased || detailRaw?.user?.isErased);
     return (
       <div className="fade">
         <button type="button" className="back-link" onClick={closeDetail}>
@@ -208,7 +317,7 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <Pill s={detail.role} />
               {detail.staffRole ? <Pill s={detail.staffRole} /> : null}
-              {detail.suspended ? <Pill s="SUSPENDED" /> : null}
+              {isErased ? <Pill s="ERASED" /> : detail.suspended ? <Pill s="SUSPENDED" /> : null}
             </div>
           </div>
 
@@ -229,6 +338,59 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
               <span>Gigs: <b style={{ color: "var(--ops-text)" }}>{detail.act.gigs}</b></span>
               <span>Orders: <b style={{ color: "var(--ops-text)" }}>{detail.act.orders}</b></span>
             </div>
+          </div>
+
+          {userActionNotice ? (
+            <div
+              role="status"
+              aria-live="polite"
+              style={{
+                marginTop: 18,
+                padding: "10px 12px",
+                border: "1px solid var(--ops-border)",
+                color: "var(--ops-text)",
+                background: "var(--ops-panel)",
+              }}
+            >
+              {userActionNotice}
+            </div>
+          ) : null}
+
+          {isErased ? (
+            <div
+              style={{
+                marginTop: 18,
+                padding: "10px 12px",
+                border: "1px solid var(--ops-border)",
+                color: "var(--ops-text-2)",
+                background: "var(--ops-panel)",
+              }}
+            >
+              This account is closed. Personal data and credentials were erased;
+              financial and AML records required by law remain available for audit.
+            </div>
+          ) : null}
+
+          <div className="sec-title" style={{ marginTop: 22 }}>Account communication</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={userActionBusy || !canMessage || isErased}
+              title={
+                isErased
+                  ? "This account is already closed"
+                  : !canMessage
+                    ? "Requires users.message permission"
+                    : undefined
+              }
+              onClick={() => {
+                setUserActionError(null);
+                setUserDialog("message");
+              }}
+            >
+              <MessageSquare size={13} /> Message user
+            </Button>
           </div>
 
           <div className="sec-title" style={{ marginTop: 22 }}>Moderation</div>
@@ -275,6 +437,26 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
             >
               <ShieldAlert size={13} /> Force KYC re-review
             </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={modBusy || userActionBusy || !canDelete || isStaffAccount || isErased}
+              title={
+                isStaffAccount
+                  ? "Staff accounts must be managed in Staff & Roles"
+                  : isErased
+                    ? "This account is already closed"
+                    : !canDelete
+                      ? "Requires users.delete permission"
+                      : undefined
+              }
+              onClick={() => {
+                setUserActionError(null);
+                setUserDialog("delete");
+              }}
+            >
+              <Trash2 size={13} /> Close account & erase
+            </Button>
           </div>
           {suspendPromptOpen && !detail.suspended && !isStaffAccount ? (
             <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", maxWidth: 560 }}>
@@ -313,12 +495,109 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
             <div className="sec-title" style={{ marginTop: 22 }}>Recent support conversations</div>
             {recentConversations.length ? recentConversations.map((c) => <div className="q-sub" key={c.id} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0" }}><span>{c.subject} · {c.status}</span><span>{dt(c.updatedAt)}</span></div>) : <div className="muted">No support conversations.</div>}
             <div className="sec-title" style={{ marginTop: 22 }}>Recent account activity</div>
-            {recentAudit.length ? recentAudit.map((a) => <div className="q-sub" key={a.id} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0" }}><span>{a.eventType} · {a.entityType}</span><span>{dt(a.createdAt)}</span></div>) : <div className="muted">No audit activity recorded for this user.</div>}
+            {recentAudit.length ? recentAudit.map((a) => {
+              const isDeletionEvidence =
+                a.eventType === "ADMIN_USER_DELETION_REQUESTED" ||
+                a.eventType === "ADMIN_USER_DELETION_BLOCKED" ||
+                a.eventType === "ADMIN_USER_DELETION_FAILED" ||
+                a.eventType === "ADMIN_USER_DELETED" ||
+                a.eventType === "PRIVACY_DATA_ERASED";
+              const reason =
+                canViewAuditEvidence && isDeletionEvidence &&
+                typeof a.metadata?.reason === "string"
+                  ? a.metadata.reason
+                  : null;
+              return (
+                <div
+                  className="q-sub"
+                  key={a.id}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    padding: "7px 0",
+                  }}
+                >
+                  <span>
+                    {a.eventType} · {a.entityType}
+                    {reason ? <span style={{ display: "block", color: "var(--ops-text)" }}>Reason: {reason}</span> : null}
+                  </span>
+                  <span>{dt(a.createdAt)}</span>
+                </div>
+              );
+            }) : <div className="muted">No audit activity recorded for this user.</div>}
           </> : null}
           <div className="kbd-hint" style={{ marginTop: 8 }}>
-            Suspension requires <span className="mono">users.suspend</span>; forcing re-review requires{" "}
-            <span className="mono">kyc.review</span>. Both are enforced server-side and audited.
+            Messaging requires <span className="mono">users.message</span>; suspension requires{" "}
+            <span className="mono">users.suspend</span>; forcing re-review requires{" "}
+            <span className="mono">kyc.review</span>; deletion requires{" "}
+            <span className="mono">users.delete</span>. Deletion evidence is shown only with{" "}
+            <span className="mono">audit.view</span>. Every action is enforced server-side and audited.
           </div>
+
+          <OpsActionModal
+            open={userDialog === "message"}
+            title={`Message ${detail.email}`}
+            description="This message is delivered to the user's in-app inbox and through the configured email, Telegram and push channels."
+            fields={[
+              {
+                name: "subject",
+                label: "Subject (optional)",
+                placeholder: "A short subject line",
+                maxLength: 120,
+              },
+              {
+                name: "message",
+                label: "Message (required)",
+                placeholder: "Write the message the user should receive…",
+                multiline: true,
+                required: true,
+                minLength: 1,
+                maxLength: 4000,
+              },
+            ]}
+            confirmLabel="Send message"
+            busy={userActionBusy}
+            error={userDialog === "message" ? userActionError : null}
+            onConfirm={({ values }) =>
+              void sendMessage(detail, {
+                subject: values.subject,
+                message: values.message,
+              })
+            }
+            onCancel={() => {
+              if (userActionBusy) return;
+              setUserDialog(null);
+              setUserActionError(null);
+            }}
+          />
+
+          <OpsActionModal
+            open={userDialog === "delete"}
+            title={`Close and erase ${detail.email}?`}
+            description="This erases eligible personal content and credentials, revokes every session and closes the account. Identity/KYC evidence, financial and ledger records, contracts, gig-order settlement records, consent history and the audit trail required by law are retained. This cannot be undone."
+            fields={[
+              {
+                name: "reason",
+                label: "Deletion reason (required)",
+                placeholder: "Explain why this account is being deleted (at least 20 characters)…",
+                multiline: true,
+                required: true,
+                minLength: 20,
+                maxLength: 1000,
+              },
+            ]}
+            confirmLabel="Close account & erase"
+            tone="danger"
+            busy={userActionBusy}
+            error={userDialog === "delete" ? userActionError : null}
+            onConfirm={({ values }) => void deleteUser(detail, values.reason)}
+            onCancel={() => {
+              if (userActionBusy) return;
+              setUserDialog(null);
+              setUserActionError(null);
+            }}
+          />
         </Card>
       </div>
     );
@@ -330,7 +609,7 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
       <div className="grid g4" style={{ marginBottom: 16 }}>
         <Kv k="Matching accounts" v={total.toLocaleString()} />
         <Kv k="On this page" v={String(rows.length)} />
-        <Kv k="Suspended" v={String(rows.filter((u) => u.suspended).length)} warn />
+        <Kv k="Closed accounts" v={String(rows.filter((u) => u.erased).length)} warn />
         <Kv k="KYC verified" v={String(rows.filter((u) => u.kyc === "VERIFIED").length)} />
       </div>
       <div className="filters">
@@ -377,7 +656,7 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
                 <td><div style={{ fontSize: 12.5 }}>{u.email}</div><div className="cell-sub">{u.phone}</div></td>
                 <td><Pill s={u.role} /></td>
                 <td><Pill s={u.kyc} /></td>
-                <td><Pill s={u.suspended ? "SUSPENDED" : "ACTIVE"} /></td>
+                <td><Pill s={u.erased ? "ERASED" : u.suspended ? "SUSPENDED" : "ACTIVE"} /></td>
                 <td style={{ color: "var(--ops-text-2)" }}>{dt(u.created)}</td>
                 <td style={{ color: "var(--ops-text-3)" }}><ChevronRight size={15} /></td>
               </tr>

@@ -51,6 +51,11 @@ export const pushRemindersQueue = new Queue("push-reminders", {
 export const chatReminderQueue = new Queue("chat-reminders", {
   connection: redis,
 });
+// Publish pipeline: one job per published listing (a gig that passed staff
+// moderation, or a job brief), fanned out to the marketplace channels. Its own
+// queue for the same reason as broadcasts — a channel post is a rate-limited
+// fan-out and must not sit in front of a verification code.
+export const publishingQueue = new Queue("publishing", { connection: redis });
 // Admin Telegram broadcasts. Deliberately a separate queue from notifications:
 // a broadcast is a long, rate-limited fan-out that must not sit in front of a
 // payment receipt or a verification code.

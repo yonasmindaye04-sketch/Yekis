@@ -135,7 +135,7 @@ Admin bootstrap reset the password of an existing account by explicit operator r
 A reset changes **only** the password hash, the `passwordSetAt` stamp and `sessionVersion` (so
 every token already issued for that account stops working). It does not change `staffRole`, the
 KYC record, the wallet or the date of birth. If the existing account already holds a staff role,
-that role is kept — `ADMIN` and `SUPER_ADMIN` both hold all 30 permissions, so neither is weaker
+that role is kept — `ADMIN` and `SUPER_ADMIN` both hold all 32 permissions, so neither is weaker
 than the other.
 
 What the bootstrap will **not** do, by design:
@@ -148,7 +148,7 @@ What the bootstrap will **not** do, by design:
   `staffRole`; it does not touch escrow state, step-up policy, balances or any money path. The
   wallet it opens is empty.
 
-The account it creates is a `SUPER_ADMIN`, which holds all 30 permissions in the matrix. To grant a
+The account it creates is a `SUPER_ADMIN`, which holds all 32 permissions in the matrix. To grant a
 *different*, narrower role instead (`FINANCE_ADMIN`, `SUPPORT`, `COMPLIANCE_ADMIN`, …), set
 `ADMIN_BOOTSTRAP_EMAIL` to that operator's address, let the bootstrap create the account, and then
 change the role from the Operations Console's **Admins & Permissions** page.
@@ -283,6 +283,8 @@ the database the deployment was configured with.
 | **Open disputes** | View and mediate milestone disputes |
 | **Mediation decisions** | Apply RELEASE / REFUND / PARTIAL_SPLIT outcomes |
 | **AML review queue** | Review TMS flags, dismiss or record a Suspicious Transaction Report |
+| **Targeted user messaging** | Send one auditable platform message to one member through the in-app inbox and configured email, Telegram and Web Push channels (`users.message`) |
+| **Account closure and erasure** | Full-access administrators can close a member account, erase eligible personal data and retain the legally required records (`users.delete`) |
 
 ---
 
@@ -290,14 +292,14 @@ the database the deployment was configured with.
 
 | `staffRole` value | Access level |
 |---|---|
-| `SUPER_ADMIN` | All 30 permissions. The founder's own account. |
-| `ADMIN` | All 30 permissions (legacy full-access). |
-| `OPERATIONS_ADMIN` | Support desk, contracts, payments, payouts settlement, users/suspensions, system health; view-only disputes and escrow. |
+| `SUPER_ADMIN` | All 32 permissions. The founder's own account. |
+| `ADMIN` | All 32 permissions (legacy full-access). |
+| `OPERATIONS_ADMIN` | Support desk, contracts, payments, payouts settlement, users/suspensions, targeted user messages, system health; view-only disputes and escrow. |
 | `FINANCE_ADMIN` | Payments, payouts settlement, reconciliation, ERCA withholding, ledger, reports & analytics, audit logs, view-only users and escrow. |
-| `COMPLIANCE_ADMIN` | KYC review, Risk/AML (`TMS`), profile reports moderation (including atomic `RESOLVED_PROFILE_BANNED` suspension of non-staff accounts and session revocation under `profiles.moderate`), top-up receipts, audit logs, system health, dispute view/claim, assigned support threads. |
+| `COMPLIANCE_ADMIN` | KYC review, Risk/AML (`TMS`), profile reports moderation (including atomic `RESOLVED_PROFILE_BANNED` suspension of non-staff accounts and session revocation under `profiles.moderate`), top-up receipts, audit logs, targeted user messages, system health, dispute view/claim, assigned support threads. |
 | `DISPUTE_MEDIATOR` | Dispute claiming and binding settlement, plus read-only contracts and users. |
 | `COMPLIANCE_OFFICER` | Legacy compliance permission set matching `COMPLIANCE_ADMIN`. |
-| `SUPPORT` | Full support desk queue visibility and handling, read-only user directory, own profile. |
+| `SUPPORT` | Full support desk queue visibility and handling, read-only user directory, targeted user messages, own profile. |
 
 The full matrix is in `docs/SYSTEM_DESIGN.md` §3.16 and is served live at
 `GET /api/v1/admin/permissions/matrix`. For the complete per-role reference of
@@ -305,6 +307,20 @@ all 23 sidebar pages and the Overview Command Center, see
 [docs/ADMIN_STAFF_SIDEBAR_FEATURES_REFERENCE.md](./ADMIN_STAFF_SIDEBAR_FEATURES_REFERENCE.md)
 and
 [docs/ADMIN_STAFF_DASHBOARD_CONTENTS_REFERENCE.md](./ADMIN_STAFF_DASHBOARD_CONTENTS_REFERENCE.md).
+
+### Canonical permission inventory
+
+The matrix has **32** keys: `dashboard.view`; `users.view`, `users.suspend`, `users.message`, `users.delete`; `profiles.moderate`, `gigs.moderate`, `featured.manage`, `bot.manage`; `kyc.review`, `topups.review`, `tms.review`, `incidents.manage`; `support.handle`, `disputes.view`, `disputes.mediate`, `disputes.resolve`; `contracts.view`, `escrow.view`, `escrow.freeze`, `escrow.release`, `payments.view`, `payouts.view`, `payouts.settle`; `ledger.view`, `reconciliation.view`, `reports.view`, `receipts.view`, `monitoring.view`, `audit.view`; `admins.manage`, `settings.manage`.
+
+The seven platform-administration keys reserved to `SUPER_ADMIN`/`ADMIN` are `users.delete`, `featured.manage`, `bot.manage`, `escrow.freeze`, `escrow.release`, `admins.manage` and `settings.manage`. `gigs.moderate` is also assigned only to those two roles, so the matrix has eight keys with no departmental-role grant; the seven-key list above is the high-impact administration set. `users.message` is deliberately broader: `SUPER_ADMIN`, legacy `ADMIN`, `OPERATIONS_ADMIN`, `COMPLIANCE_ADMIN`, legacy `COMPLIANCE_OFFICER` and `SUPPORT` may send a one-recipient message.
+
+### High-impact user actions
+
+- `POST /api/v1/admin/users/:userId/message` requires fresh **strong** authentication (a password-verified credential less than five minutes old) and `users.message`. The strict body accepts an optional subject of at most 120 characters and a trimmed 1–4000-character message. The API answers `202` once the normal notification queue accepts the job; that job persists an in-app notice and then attempts configured email, Telegram and Web Push delivery independently (no SMS leg). A job that runs after the account was closed is dropped rather than recreating content. `ADMIN_MESSAGE_REQUESTED` is written before queueing and `ADMIN_MESSAGE_SENT` after acceptance. The audit row identifies actor and target and records subject, length and a keyed SHA-256 HMAC fingerprint, but never the body.
+- `DELETE /api/v1/admin/users/:userId` requires fresh strong authentication, the full-access-only `users.delete` key and a trimmed 20–1000-character reason. Staff targets are forbidden. The operation is compliant closure/pseudonymisation, not physical deletion: personal data and credentials are erased, sessions are revoked and the account is closed, while identity/KYC, financial/ledger, consent, contract/dispute, **gig-order transactions, settlement status and deliverable hashes**, moderation and audit records required by law remain. The retained-field list still needs counsel sign-off.
+- Closure is refused while obligations are live. Structured blocker codes are `WALLET_BALANCE`, `PENDING_PAYOUT`, `PENDING_TOPUP`, `ACTIVE_CONTRACT`, `OPEN_DISPUTE` and `ACTIVE_GIG_ORDER`. A gig order in `PENDING_PAYMENT`, `ESCROW_HELD`, `WORK_IN_PROGRESS`, `SUBMITTED_FOR_REVIEW` or `DISPUTED` must be completed or cancelled so the counterparty is not left with an undeliverable obligation. During successful erasure, completed/cancelled order transaction, settlement-status and deliverable-hash evidence remains, while the personal free-text/delivery fields `requirementsAnswer`, `deliverableUrl` and `revisionRequestNote` are cleared; gigs with orders are scrubbed and archived.
+- Closure also fails closed on storage and on a changed account. If an uploaded copy cannot be deleted from both the bucket and its local-disk fallback, the answer is `409 ERASURE_STORAGE_FAILED`, `ADMIN_USER_DELETION_FAILED` is written, and the account is left open so the cleanup can be retried. If the target became staff, the account was closed by another request, or the administrator was demoted or suspended mid-operation, the answer is `409 ERASURE_STATE_CHANGED`. The account transition and the mandatory `PRIVACY_DATA_ERASED` row commit together, so a successful closure always has durable completion evidence.
+- Deletion audit events are `ADMIN_USER_DELETION_REQUESTED`, `ADMIN_USER_DELETION_BLOCKED`, `ADMIN_USER_DELETION_FAILED`, `ADMIN_USER_DELETED` and `PRIVACY_DATA_ERASED`, each attributed to the administrator and target with the mandatory reason. The reason is visible in user detail only to a caller with `audit.view`.
 
 ---
 

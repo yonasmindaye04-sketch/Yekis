@@ -22,8 +22,12 @@ type BvCopy = {
   tier2Failed: string;
   chipAwaiting: string;
   chipVerified: (isTier2: boolean) => string;
+  chipRereview: string;
   chipReview: string;
   chipRejected: string;
+  rereviewRequired: string;
+  rereviewRequiredMessage: string;
+  submitRereview: string;
   securedByFayda: string;
   documentsSubmitted: string;
   editDetails: string;
@@ -67,8 +71,13 @@ const BV_COPY: Record<Language, BvCopy> = {
     tier2Failed: "Unable to request Tier 2",
     chipAwaiting: "Tier 1 · Awaiting documents",
     chipVerified: (isTier2) => `${isTier2 ? "Tier 2" : "Tier 1"} · Verified`,
+    chipRereview: "Tier 1 · Re-review required",
     chipReview: "Tier 1 · In review",
     chipRejected: "Tier 1 · Action required",
+    rereviewRequired: "Re-review required",
+    rereviewRequiredMessage:
+      "Your identity verification must be refreshed. Submit fresh evidence below; a compliance officer will review it manually.",
+    submitRereview: "Submit fresh evidence",
     securedByFayda: "Secured by Fayda eSignet",
     documentsSubmitted: "Documents submitted",
     editDetails: "Edit details",
@@ -110,8 +119,13 @@ const BV_COPY: Record<Language, BvCopy> = {
     tier2Failed: "ደረጃ 2 መጠየቅ አልተቻለም",
     chipAwaiting: "ደረጃ 1 · ሰነዶች በመጠበቅ ላይ",
     chipVerified: (isTier2) => `${isTier2 ? "ደረጃ 2" : "ደረጃ 1"} · የተረጋገጠ`,
+    chipRereview: "ደረጃ 1 · እንደገና መገምገም ያስፈልጋል",
     chipReview: "ደረጃ 1 · በግምገማ ላይ",
     chipRejected: "ደረጃ 1 · እርምጃ ያስፈልጋል",
+    rereviewRequired: "እንደገና መገምገም ያስፈልጋል",
+    rereviewRequiredMessage:
+      "የማንነት ማረጋገጫዎ እንደገና መታደስ ያስፈልጋል። ከታች አዲስ ማስረጃ ያቅርቡ፤ የተገዢነት ባለሙያ በእጅ ይገመግመዋል።",
+    submitRereview: "አዲስ ማስረጃ አቅርብ",
     securedByFayda: "በFayda eSignet የተጠበቀ",
     documentsSubmitted: "ሰነዶች ቀርበዋል",
     editDetails: "ዝርዝሮችን አርትዕ",
@@ -153,8 +167,13 @@ const BV_COPY: Record<Language, BvCopy> = {
     tier2Failed: "Sadarkaa 2 gaafachuun hin danda'amne",
     chipAwaiting: "Sadarkaa 1 · Sanadoota eegaa jira",
     chipVerified: (isTier2) => `${isTier2 ? "Sadarkaa 2" : "Sadarkaa 1"} · Mirkanaa'eera`,
+    chipRereview: "Sadarkaa 1 · Deebisanii gamaaggamuun barbaachisa",
     chipReview: "Sadarkaa 1 · Gamaaggama irra",
     chipRejected: "Sadarkaa 1 · Tarkaanfii barbaachisa",
+    rereviewRequired: "Deebisanii gamaaggamuun barbaachisa",
+    rereviewRequiredMessage:
+      "Mirkaneessi eenyummaa keessan deebisanii haaromfamuun barbaachisa. Ragaa haaraa armaan gadii dhiyeessaa; qondaalli seera-kabachiisaa harkaan ni gamaaggama.",
+    submitRereview: "Ragaa haaraa dhiyeessi",
     securedByFayda: "Fayda eSignet'n eegama",
     documentsSubmitted: "Sanadoonni ergamaniiru",
     editDetails: "Bal'ina gulaali",
@@ -196,8 +215,13 @@ const BV_COPY: Record<Language, BvCopy> = {
     tier2Failed: "ደረጃ 2 ምሕታት ኣይተኻእለን",
     chipAwaiting: "ደረጃ 1 · ሰነዳት ይጽበ ኣሎ",
     chipVerified: (isTier2) => `${isTier2 ? "ደረጃ 2" : "ደረጃ 1"} · ተረጋጊጹ`,
+    chipRereview: "ብርኪ 1 · ዳግማይ ግምገማ የድሊ",
     chipReview: "ደረጃ 1 · ኣብ ግምገማ",
     chipRejected: "ደረጃ 1 · ስጉምቲ የድሊ",
+    rereviewRequired: "ዳግማይ ግምገማ የድሊ",
+    rereviewRequiredMessage:
+      "ምርግጋጽ መንነትኩም ከም ዝሕደስ የድሊ። ኣብ ታሕቲ ሓድሽ ማስርሒ ኣቕርቡ፤ ክኢላ ተገዛእነት ብኢድ ክግምግሞ እዩ።",
+    submitRereview: "ሓድሽ ማስርሒ ኣቕርቡ",
     securedByFayda: "ብFayda eSignet ዝተሓለወ",
     documentsSubmitted: "ሰነዳት ቀሪቦም",
     editDetails: "ዝርዝራት ኣርትዕ",
@@ -435,10 +459,14 @@ export function BrowserVerification({
 
   const isReview = submitted || currentStatus === "UNDER_REVIEW";
   const isVerified = currentStatus === "VERIFIED";
-  const formLocked = sending || isReview || isVerified;
+  const isForcedRereview =
+    currentStatus === "VERIFIED" && status?.periodicReviewPending === true;
+  const formLocked = sending || isReview || (isVerified && !isForcedRereview);
 
   let statusChipText = copy.chipAwaiting;
-  if (isVerified) {
+  if (isForcedRereview) {
+    statusChipText = copy.chipRereview;
+  } else if (isVerified) {
     statusChipText = copy.chipVerified(currentTier === "TIER_2");
   } else if (isReview) {
     statusChipText = copy.chipReview;
@@ -619,19 +647,30 @@ export function BrowserVerification({
             <div className="idv-banner show" id="successBanner" role="status">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10" />
-                <path d="m8.5 12.5 2.5 2.5 5-5.5" />
+                {isForcedRereview ? (
+                  <>
+                    <path d="M12 8v4" />
+                    <path d="M12 16h.01" />
+                  </>
+                ) : (
+                  <path d="m8.5 12.5 2.5 2.5 5-5.5" />
+                )}
               </svg>
               <div>
                 <strong>
-                  {isVerified
-                    ? copy.chipVerified(currentTier === "TIER_2")
-                    : copy.documentsSubmitted}
+                  {isForcedRereview
+                    ? copy.rereviewRequired
+                    : isVerified
+                      ? copy.chipVerified(currentTier === "TIER_2")
+                      : copy.documentsSubmitted}
                 </strong>
                 <p>
-                  {message ||
-                    (isVerified
-                      ? copy.chipVerified(currentTier === "TIER_2")
-                      : "Your Fayda ID details and photo have been submitted and are awaiting compliance review.")}
+                  {isForcedRereview
+                    ? copy.rereviewRequiredMessage
+                    : message ||
+                      (isVerified
+                        ? copy.chipVerified(currentTier === "TIER_2")
+                        : "Your Fayda ID details and photo have been submitted and are awaiting compliance review.")}
                 </p>
               </div>
               {currentStatus === "REJECTED" && (
@@ -963,11 +1002,13 @@ export function BrowserVerification({
                 <span id="submitLabel">
                   {sending
                     ? (k.submittingBtn || "Submitting…")
-                    : isVerified
-                      ? copy.chipVerified(currentTier === "TIER_2")
-                      : isReview
-                        ? copy.submittedBtn
-                        : (k.submitTier1Btn || "Submit Tier 1 documents")}
+                    : isForcedRereview
+                      ? copy.submitRereview
+                      : isVerified
+                        ? copy.chipVerified(currentTier === "TIER_2")
+                        : isReview
+                          ? copy.submittedBtn
+                          : (k.submitTier1Btn || "Submit Tier 1 documents")}
                 </span>
               </button>
             </div>
@@ -977,7 +1018,7 @@ export function BrowserVerification({
         {/* What happens next strip */}
         <footer className="idv-steps" aria-label={copy.stepsAria}>
           <span className="idv-steps-label">{copy.nextLabel}</span>
-          <span className={`idv-step ${!isReview && !isVerified ? "current" : ""}`} id="step1">
+          <span className={`idv-step ${!isReview && (!isVerified || isForcedRereview) ? "current" : ""}`} id="step1">
             <b>1</b>{copy.step1Label}
           </span>
           <svg className="idv-step-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -989,7 +1030,7 @@ export function BrowserVerification({
           <svg className="idv-step-arrow" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="m9 6 6 6-6 6" />
           </svg>
-          <span className={`idv-step ${isVerified ? "current" : ""}`} id="step3">
+          <span className={`idv-step ${isVerified && !isForcedRereview ? "current" : ""}`} id="step3">
             <b>3</b>{copy.step3Label}
           </span>
         </footer>

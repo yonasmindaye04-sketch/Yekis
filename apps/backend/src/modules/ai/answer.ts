@@ -51,6 +51,11 @@ const INTENT_NEXT_STEPS: Record<AssistantIntent, string[]> = {
     "Send the payment through a supported rail and submit the reference.",
     "Staff verify the reference before the wallet is credited.",
   ],
+  RECEIPTS: [
+    "Open Wallet → Ledger Statement & Activity and press Receipt on the movement you need.",
+    "The same receipt was emailed to your account address; its subject line starts with the receipt number.",
+    "Use Print / Save PDF on the receipt to keep a copy or send it to your accountant.",
+  ],
   DISPUTE: [
     "Open the milestone and raise the dispute.",
     "Add your evidence and try to settle it with the other party first.",
@@ -135,6 +140,11 @@ const INTENT_RELATED_QUESTIONS: Record<AssistantIntent, string[]> = {
   KYC: ["What can I do before verification?", "How long does verification take?"],
   WITHDRAWAL: ["Which payout rails are supported?", "What do I need to withdraw?"],
   TOP_UP: ["How long does a top-up take to clear?", "What if my reference is wrong?"],
+  RECEIPTS: [
+    "Was my receipt emailed to me?",
+    "How do I print or save my receipt as a PDF?",
+    "Is the receipt a tax invoice?",
+  ],
   DISPUTE: ["What evidence do I need?", "How long does a dispute take?"],
   GIGS: ["How do I order a gig?", "How do I get my gig published?"],
   JOBS: ["How do I write a good proposal?", "How do I get paid on a job?"],
@@ -181,6 +191,7 @@ const INTENT_ACTIONS: Record<AssistantIntent, AssistantActionType[]> = {
   ONBOARDING: ["OPEN_PROFILE", "OPEN_VERIFICATION"],
   ASSISTANT: ["OPEN_SUPPORT"],
   TAX: ["OPEN_WALLET", "OPEN_SETTINGS"],
+  RECEIPTS: ["OPEN_WALLET"],
   SEARCH: ["OPEN_JOBS", "OPEN_GIGS"],
   PROFILE: ["OPEN_PROFILE"],
   STAFF: ["OPEN_SUPPORT"],

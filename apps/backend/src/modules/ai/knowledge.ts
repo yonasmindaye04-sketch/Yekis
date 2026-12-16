@@ -539,14 +539,24 @@ export const KNOWLEDGE_BASE: KnowledgeArticle[] = [
   },
   {
     id: "receipts-and-statements",
-    title: "Receipts and earnings statements",
-    tags: ["receipt", "statement", "invoice", "download", "report", "earnings"],
+    title: "Where to get your receipt or invoice",
+    tags: ["receipt", "statement", "invoice", "download", "print", "email", "report"],
     keywords: [
-      "ደረሰኝ", "መግለጫ", "ragaa", "ምስከር", "ገቢ", "ሪፖርት አውርድ",
-      "download statement", "my earnings", "invoice", "proof of payment",
+      "ደረሰኝ", "መግለጫ", "ragaa", "ምስክር", "ገቢ", "ሪፖርት አውርድ", "ደረሰኝ የት",
+      "download statement", "my earnings", "invoice", "where do I get my invoice",
+      "where is my receipt", "proof of payment", "receipt email", "print receipt",
+      "save as pdf", "ደረሰኝ አውርድ", "invoice for company",
     ],
     body:
-      "Every top-up, release and payout carries a receipt that can be opened from the transaction history. A freelancer can export their earnings for a period, and a client can export what they have spent, both as a statement that lists each movement. These are platform records, not a tax invoice issued by a third party.",
+      "Every money movement on Yekis has its own receipt: a top-up credited or rejected, an escrow funding, a milestone or gig order release, a withdrawal payout, a payout that failed and was refunded, and a dispute refund. There are two ways to get one, and both show the same receipt number.\n" +
+      "\n" +
+      "In the app: open the wallet (Wallet → Ledger Statement & Activity) and find the movement. Every row has a Receipt button. It opens the document for that movement, showing the receipt number, the date in Addis Ababa time, the amount, any fee, the net movement, the payment rail and the provider reference. Print / Save PDF on the document gives you a copy to keep or hand to an accountant.\n" +
+      "\n" +
+      "By email: the same receipt is emailed automatically to the address on the account when the money moves. The subject line begins with the receipt number. These are transactional notices about your own money, so they are always sent and cannot be unsubscribed from.\n" +
+      "\n" +
+      "For one movement across a whole project, a contract's payments are listed in that contract's workspace (View payments), and the wallet activity feed lists every movement with its receipt number, so you can read off the number of the movement you need and open its Receipt.\n" +
+      "\n" +
+      "These are Yekis platform records of your own wallet. They are not a tax invoice issued by a third party, and Yekis does not issue a VAT invoice on behalf of the payment provider — for a bank or telecom statement of the charge, use the provider's own receipt, whose reference is quoted on the Yekis receipt.",
   },
   {
     id: "gig-packages-and-pricing",
@@ -850,13 +860,13 @@ export const KNOWLEDGE_BASE: KnowledgeArticle[] = [
   {
     id: "broadcasts",
     title: "Announcements and broadcasts",
-    tags: ["broadcast", "announcement", "email", "telegram", "notice", "news"],
+    tags: ["broadcast", "announcement", "email", "sms", "telegram", "notice", "news"],
     keywords: [
       "ማስታወቂያ", "ስርጭት", "beeksisa", "ሓበሬታ", "ዜና",
-      "announcement", "newsletter", "why did I get this email",
+      "announcement", "newsletter", "why did I get this email", "stop text messages",
     ],
     body:
-      "Staff can send an announcement to a chosen audience through Telegram, email, a channel, or a combination of them. Every broadcast is previewed and confirmed before it is sent, and an email announcement always carries a one-click unsubscribe link that does not affect account email such as sign-in codes and receipts. A broadcast run that reaches only some recipients is reported as partial rather than sent.",
+      "Staff can send an announcement to a chosen audience through Telegram, email, SMS, a channel, or a combination of them. Every broadcast is previewed and confirmed before it is sent. An email or SMS announcement carries its own one-click unsubscribe link: stopping announcement emails or texts does not affect account email or text such as sign-in codes, receipts, verification messages and security notices. A broadcast run that reaches only some recipients is reported as partial rather than sent.",
   },
   {
     id: "acceptable-use",

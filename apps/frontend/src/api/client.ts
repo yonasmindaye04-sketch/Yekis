@@ -45,7 +45,12 @@ export interface TelegramBroadcastInput {
  sendToEmail?: boolean;
  /** Subject line for the email leg; the API falls back to the heading. */
  emailSubject?: string | null;
+  /** Deliver one SMS per verified phone that has not opted out of SMS. */
+  sendToSms?: boolean;
 }
+
+/** The public preference decisions accepted by the unsubscribe endpoint. */
+export type UnsubscribeScope = "broadcast" | "lifecycle" | "sms";
 
 export interface PaginatedResponse<T> {
   items: T[];
@@ -155,6 +160,7 @@ export interface KycStatusResponse {
   nextReviewDueAt: string | null;
   rejectionReason: string | null;
   documentsSubmitted: string[];
+  periodicReviewPending: boolean;
 }
 
 export interface NotificationItem {
@@ -321,6 +327,37 @@ export interface TransactionMovement {
   milestoneId?: string;
   milestoneTitle?: string;
   receiptTopUpId?: string;
+}
+
+/**
+ * The receipt for one wallet movement.
+ *
+ * The server derives `receiptNumber` from the movement itself, so the number
+ * here, the number in the statement sheet and the number in the emailed
+ * receipt are the same for the same money.
+ */
+export interface WalletReceipt {
+  receiptNumber: string;
+  movementId: string;
+  title: string;
+  description: string;
+  category: TransactionMovement["category"];
+  direction: TransactionMovement["direction"];
+  status: TransactionMovement["status"];
+  statusLabel: string;
+  issuedAtIso: string;
+  amountMinor: number;
+  feeMinor: number;
+  netAmountMinor: number;
+  currency: string;
+  paymentRail: TransactionMovement["paymentRail"] | null;
+  providerReference: string | null;
+  contractId: string | null;
+  contractTitle: string | null;
+  milestoneTitle: string | null;
+  counterpartyName: string | null;
+  counterpartyRole: TransactionMovement["counterpartyRole"] | null;
+  receiptTopUpId: string | null;
 }
 
 /** A review as it is safe for the viewer of a contract to see. */
@@ -716,6 +753,8 @@ export interface AuditLogRow {
   eventType: string;
   entityType: string;
   entityId: string;
+  /** Event-specific evidence. Administrative deletion reasons live here. */
+  metadata?: Record<string, unknown> | null;
   action: string | null;
   actorRole: string | null;
   previousState?: Record<string, unknown> | null;
@@ -732,6 +771,20 @@ export interface AuditLogList {
   total: number;
   page: number;
   limit: number;
+}
+
+export interface AdminUserMessageResponse {
+  id: string;
+  targetUserId: string;
+  queued: boolean;
+  type: "admin-message";
+}
+
+export interface AdminUserDeleteResponse {
+  id: string;
+  accountClosed: boolean;
+  performedAt: string;
+  retained: readonly string[];
 }
 
 export interface StaffUser {
@@ -931,6 +984,17 @@ export class ApiClient {
   }
 
   /**
+   * Broadcast operations are not part of the generic offline demo store. A
+   * generic `{}` response used to reach the composer, where it looked like a
+   * valid draft and crashed the delivery-log mapping. The demo therefore
+   * fails closed with an explicit, actionable error instead of fabricating
+   * broadcast state.
+   */
+  private isBroadcastApiPath(path: string): boolean {
+    return path.split("?")[0].startsWith("/api/v1/broadcasts");
+  }
+
+  /**
    * Silent session refresh. Called once (deduped across concurrent requests).
    * The backend /auth/refresh route both validates the refresh token and
    * re-issues the pair, rotating the stored token so a stolen old copy can't
@@ -979,7 +1043,17 @@ export class ApiClient {
     options: RequestInit = {},
     behaviour: { strictHttpErrors?: boolean } = {},
   ): Promise<T> {
+    const strictErrors = Boolean(behaviour.strictHttpErrors || this.isStaffApiPath(path));
+
     if (this.isMockSessionToken() && !behaviour.strictHttpErrors) {
+      if (this.isBroadcastApiPath(path)) {
+        const thrown = new Error(
+          "Broadcast operations are unsupported in offline demo mode. Connect the API to load, compose, or send a broadcast.",
+        ) as Error & { code: string; status: number };
+        thrown.code = "MOCK_BROADCAST_UNSUPPORTED";
+        thrown.status = 501;
+        throw thrown;
+      }
       return mockStore.handleApiFallback(
         path,
         options.method || "GET",
@@ -1003,14 +1077,20 @@ export class ApiClient {
       });
     };
 
-    const strictErrors = Boolean(behaviour.strictHttpErrors || this.isStaffApiPath(path));
-
     let response: Response;
     try {
       response = await performRequest(this.accessToken);
     } catch (err) {
       if (strictErrors) {
-        throw err instanceof Error ? err : new Error("Network request failed");
+        const thrown = (err instanceof Error
+          ? err
+          : new Error("Network request failed")) as Error & {
+          code?: string;
+          status?: number;
+        };
+        thrown.code ??= "API_NETWORK_ERROR";
+        thrown.status ??= 0;
+        throw thrown;
       }
       return mockStore.handleApiFallback(
         path,
@@ -1054,6 +1134,12 @@ export class ApiClient {
     }
 
     if (response.headers.get("x-yekis-offline") === "1") {
+      if (strictErrors) {
+        const thrown = new Error("API service offline") as Error & { code: string; status: number };
+        thrown.code = "API_OFFLINE";
+        thrown.status = 503;
+        throw thrown;
+      }
       return mockStore.handleApiFallback(
         path,
         options.method || "GET",
@@ -1098,8 +1184,9 @@ export class ApiClient {
           rateLimitCode === "TOO_MANY_LOGIN_ATTEMPTS"
             ? "Too many failed sign-in attempts. Wait a few minutes, then try again."
             : "Too many requests. Please wait a moment before trying again.";
-        const thrown = new Error(message) as Error & { code?: string };
+        const thrown = new Error(message) as Error & { code?: string; status?: number };
         thrown.code = rateLimitCode;
+        thrown.status = response.status;
         throw thrown;
       }
       let error: {
@@ -1111,7 +1198,9 @@ export class ApiClient {
         error = await response.json();
       } catch {
         if (strictErrors) {
-          throw new Error(`HTTP ${response.status}`);
+          const thrown = new Error(`HTTP ${response.status}`) as Error & { status?: number };
+          thrown.status = response.status;
+          throw thrown;
         }
         return mockStore.handleApiFallback(
           path,
@@ -1159,7 +1248,11 @@ export class ApiClient {
 
     if (!contentType.includes("application/json")) {
       if (strictErrors) {
-        throw new Error(`HTTP ${response.status}: unexpected response format`);
+        const thrown = new Error(`HTTP ${response.status}: unexpected response format`) as Error & {
+          status?: number;
+        };
+        thrown.status = response.status;
+        throw thrown;
       }
       return mockStore.handleApiFallback(
         path,
@@ -1172,7 +1265,10 @@ export class ApiClient {
       const data = await response.json();
       if (data && typeof data === "object" && "__backendOffline" in data) {
         if (strictErrors) {
-          throw new Error("API service offline");
+          const thrown = new Error("API service offline") as Error & { code: string; status: number };
+          thrown.code = "API_OFFLINE";
+          thrown.status = 503;
+          throw thrown;
         }
         return mockStore.handleApiFallback(
           path,
@@ -1183,7 +1279,11 @@ export class ApiClient {
       return data as T;
     } catch (err) {
       if (strictErrors) {
-        throw err instanceof Error ? err : new Error(`HTTP ${response.status}: unreadable response`);
+        const thrown = (err instanceof Error
+          ? err
+          : new Error(`HTTP ${response.status}: unreadable response`)) as Error & { status?: number };
+        thrown.status ??= response.status;
+        throw thrown;
       }
       return mockStore.handleApiFallback(
         path,
@@ -1214,7 +1314,15 @@ export class ApiClient {
       response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
     } catch (err) {
       if (strictErrors) {
-        throw err instanceof Error ? err : new Error("Network request failed");
+        const thrown = (err instanceof Error
+          ? err
+          : new Error("Network request failed")) as Error & {
+          code?: string;
+          status?: number;
+        };
+        thrown.code ??= "API_NETWORK_ERROR";
+        thrown.status ??= 0;
+        throw thrown;
       }
       return mockStore.handleApiFallback(
         path,
@@ -1225,7 +1333,10 @@ export class ApiClient {
 
     if (response.headers.get("x-yekis-offline") === "1") {
       if (strictErrors) {
-        throw new Error("Backend offline");
+        const thrown = new Error("Backend offline") as Error & { code: string; status: number };
+        thrown.code = "API_OFFLINE";
+        thrown.status = 503;
+        throw thrown;
       }
       return mockStore.handleApiFallback(
         path,
@@ -1265,8 +1376,9 @@ export class ApiClient {
           rateLimitCode === "TOO_MANY_LOGIN_ATTEMPTS"
             ? "Too many failed sign-in attempts. Wait a few minutes, then try again."
             : "Too many requests. Please wait a moment before trying again.";
-        const thrown = new Error(message) as Error & { code?: string };
+        const thrown = new Error(message) as Error & { code?: string; status?: number };
         thrown.code = rateLimitCode;
+        thrown.status = response.status;
         throw thrown;
       }
       let error: { message?: string; error?: string };
@@ -1427,7 +1539,11 @@ export class ApiClient {
 
     if (!contentType.includes("application/json")) {
       if (strictErrors) {
-        throw new Error(`HTTP ${response.status}: unexpected response format`);
+        const thrown = new Error(`HTTP ${response.status}: unexpected response format`) as Error & {
+          status?: number;
+        };
+        thrown.status = response.status;
+        throw thrown;
       }
       return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
     }
@@ -1436,14 +1552,21 @@ export class ApiClient {
       const data = await response.json();
       if (data && typeof data === "object" && "__backendOffline" in data) {
         if (strictErrors) {
-          throw new Error("API service offline");
+          const thrown = new Error("API service offline") as Error & { code: string; status: number };
+          thrown.code = "API_OFFLINE";
+          thrown.status = 503;
+          throw thrown;
         }
         return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
       }
       return data as T;
     } catch (err) {
       if (strictErrors) {
-        throw err instanceof Error ? err : new Error(`HTTP ${response.status}: unreadable response`);
+        const thrown = (err instanceof Error
+          ? err
+          : new Error(`HTTP ${response.status}: unreadable response`)) as Error & { status?: number };
+        thrown.status ??= response.status;
+        throw thrown;
       }
       return mockStore.handleApiFallback(path, "POST", fallbackBody) as T;
     }
@@ -2518,6 +2641,12 @@ export class ApiClient {
     return this.request("/api/v1/escrow/wallet/transactions");
   }
 
+  /** The receipt for a movement the wallet lists, keyed by its `id`. */
+  async getWalletReceipt(movementId: string): Promise<WalletReceipt> {
+    const qs = new URLSearchParams({ movementId }).toString();
+    return this.request(`/api/v1/escrow/wallet/receipt?${qs}`);
+  }
+
   async getPayouts(params?: { page?: number; limit?: number }): Promise<{
     items: Array<{
       id: string;
@@ -3272,23 +3401,22 @@ export class ApiClient {
     return this.request(`/api/v1/broadcasts/${id}/duplicate`, { method: "POST" });
   }
   /**
-   * Opts out of email.
+   * Records a public email or SMS preference opt-out.
    *
    * `scope` decides WHICH opt-out is being made. "broadcast" stops product
    * announcements (the default, and what the old links did); "lifecycle"
-   * pauses the behavioural reminders. The two use different signed tokens, so
-   * one link cannot be used to make the other decision.
+   * pauses the behavioural reminders; "sms" stops broadcast SMS. The three
+   * use different signed tokens, so one link cannot make another decision.
    *
-   * The broadcast call keeps its original body — the scope is only sent when
-   * it is the lifecycle one — so a link that predates this change still
-   * produces exactly the request it always did.
+   * The broadcast call keeps its original body — the scope is only sent for
+   * the explicitly scoped lifecycle and SMS decisions — so a link that
+   * predates this change still produces exactly the request it always did.
    */
-  async unsubscribeEmail(
+  async unsubscribePreference(
     token: string,
-    scope: "broadcast" | "lifecycle" = "broadcast",
+    scope: UnsubscribeScope = "broadcast",
   ): Promise<unknown> {
-    const body =
-      scope === "lifecycle" ? { token, scope } : { token };
+    const body = scope === "broadcast" ? { token } : { token, scope };
     return this.request(
       "/api/v1/email/unsubscribe",
       {
@@ -3299,6 +3427,14 @@ export class ApiClient {
       // opt-out: a 404 or a network failure has to surface as an error.
       { strictHttpErrors: true },
     );
+  }
+
+  /** Backwards-compatible name for callers that only handled email scopes. */
+  async unsubscribeEmail(
+    token: string,
+    scope: UnsubscribeScope = "broadcast",
+  ): Promise<unknown> {
+    return this.unsubscribePreference(token, scope);
   }
 
   // --- Lifecycle (reminder) preferences ---
@@ -3484,8 +3620,32 @@ export class ApiClient {
   async adminUnsuspendUser(userId: string): Promise<{ id: string; isSuspended: boolean }> {
     return this.request(`/api/v1/admin/users/${userId}/unsuspend`, { method: "POST" });
   }
+  /** Sends one platform message to one user through the notification queue. */
+  async adminMessageUser(userId: string, message: string, subject?: string): Promise<AdminUserMessageResponse> {
+    return this.request(`/api/v1/admin/users/${userId}/message`, {
+      method: "POST",
+      body: JSON.stringify({ message, ...(subject ? { subject } : {}) }),
+    });
+  }
+  /** Closes and erases one account; the mandatory reason is retained in audit. */
+  async adminDeleteUser(userId: string, reason: string): Promise<AdminUserDeleteResponse> {
+    return this.request(`/api/v1/admin/users/${userId}`, {
+      method: "DELETE",
+      body: JSON.stringify({ reason }),
+    });
+  }
   /** Flags the KYC record for periodic re-review; returns the new due date. */
-  async adminForceKycRereview(userId: string): Promise<{ kycRecordId: string; periodicReviewPending: boolean; nextReviewDueAt: string | null }> {
+  async adminForceKycRereview(userId: string): Promise<{
+    kycRecordId: string;
+    periodicReviewPending: boolean;
+    nextReviewDueAt: string | null;
+    email: {
+      attempted: boolean;
+      delivered: boolean;
+      error: string | null;
+      reasonCode: string;
+    };
+  }> {
     return this.request(`/api/v1/admin/users/${userId}/force-kyc-rereview`, { method: "POST" });
   }
   async adminListContracts(params?: { page?: number; limit?: number; q?: string; status?: string }): Promise<unknown> {

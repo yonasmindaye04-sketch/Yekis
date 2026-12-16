@@ -1082,6 +1082,8 @@ export interface OpsActionModalProps {
   cancelLabel?: string;
   tone?: ActionTone;
   busy?: boolean;
+  /** Server-side validation/conflict feedback shown inside the open dialog. */
+  error?: string | null;
   disableSubmitUntilValid?: boolean;
   onConfirm: (result: { values: Record<string, string>; checked: boolean }) => void | Promise<void>;
   onCancel: () => void;
@@ -1097,6 +1099,7 @@ export function OpsActionModal({
   cancelLabel = "Cancel",
   tone = "primary",
   busy = false,
+  error = null,
   disableSubmitUntilValid = false,
   onConfirm,
   onCancel,
@@ -1110,7 +1113,10 @@ export function OpsActionModal({
     Object.fromEntries(fields.map((f) => [f.name, f.initialValue ?? ""])),
   );
   const [checked, setChecked] = useState(Boolean(checkbox?.defaultChecked));
-  const [validationErr, setValidationErr] = useState<string | null>(null);
+  const [validationErr, setValidationErr] = useState<{
+    field: string;
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     const dlg = dialogRef.current;
@@ -1172,20 +1178,28 @@ export function OpsActionModal({
     };
   }, [onCancel, busy]);
 
+  const fieldValidationMessage = (field: OpsActionField, value: string) => {
+    const val = value.trim();
+    if (field.required && !val) return `${field.label} is required.`;
+    if (field.minLength && val.length < field.minLength) {
+      return `${field.label} must be at least ${field.minLength} characters.`;
+    }
+    if (field.maxLength && val.length > field.maxLength) {
+      return `${field.label} cannot exceed ${field.maxLength} characters.`;
+    }
+    return null;
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     for (const f of fields) {
       const val = (values[f.name] ?? "").trim();
-      if (f.required && !val) {
-        setValidationErr(`${f.label} is required.`);
-        return;
-      }
-      if (f.minLength && val.length < f.minLength) {
-        setValidationErr(`${f.label} must be at least ${f.minLength} characters.`);
-        return;
-      }
-      if (f.maxLength && val.length > f.maxLength) {
-        setValidationErr(`${f.label} cannot exceed ${f.maxLength} characters.`);
+      const message = fieldValidationMessage(f, val);
+      if (message) {
+        setValidationErr({ field: f.name, message });
+        requestAnimationFrame(() => {
+          document.getElementById(`${fieldIdPrefix}-${f.name}`)?.focus();
+        });
         return;
       }
     }
@@ -1231,12 +1245,15 @@ export function OpsActionModal({
       </div>
 
       <form onSubmit={handleSubmit}>
-        {(fields.length > 0 || checkbox || validationErr) && (
+        {(fields.length > 0 || checkbox || validationErr || error) && (
           <div className="ops-dlg-body">
             {fields.map((f, idx) => {
               const val = values[f.name] ?? "";
               const trimmedLen = val.trim().length;
               const fieldId = `${fieldIdPrefix}-${f.name}`;
+              const fieldError =
+                validationErr?.field === f.name ? validationErr.message : null;
+              const fieldErrorId = `${fieldId}-error`;
               return (
                 <div className="field" key={f.name}>
                   <label className="field-l" htmlFor={fieldId}>
@@ -1257,15 +1274,25 @@ export function OpsActionModal({
                           : undefined
                       }
                       id={fieldId}
+                      name={f.name}
                       className="inp-t"
                       rows={3}
                       placeholder={f.placeholder}
                       value={val}
+                      required={f.required}
+                      minLength={f.minLength}
                       maxLength={f.maxLength}
+                      aria-invalid={fieldError ? "true" : "false"}
+                      aria-describedby={fieldError ? fieldErrorId : undefined}
                       autoFocus={idx === 0}
                       onChange={(e) => {
                         setValidationErr(null);
                         setValues((prev) => ({ ...prev, [f.name]: e.target.value }));
+                      }}
+                      onInvalid={(e) => {
+                        e.preventDefault();
+                        const message = fieldValidationMessage(f, e.currentTarget.value);
+                        if (message) setValidationErr({ field: f.name, message });
                       }}
                     />
                   ) : (
@@ -1278,17 +1305,32 @@ export function OpsActionModal({
                           : undefined
                       }
                       id={fieldId}
+                      name={f.name}
                       className="inp"
                       placeholder={f.placeholder}
                       value={val}
+                      required={f.required}
+                      minLength={f.minLength}
                       maxLength={f.maxLength}
+                      aria-invalid={fieldError ? "true" : "false"}
+                      aria-describedby={fieldError ? fieldErrorId : undefined}
                       autoFocus={idx === 0}
                       onChange={(e) => {
                         setValidationErr(null);
                         setValues((prev) => ({ ...prev, [f.name]: e.target.value }));
                       }}
+                      onInvalid={(e) => {
+                        e.preventDefault();
+                        const message = fieldValidationMessage(f, e.currentTarget.value);
+                        if (message) setValidationErr({ field: f.name, message });
+                      }}
                     />
                   )}
+                  {fieldError ? (
+                    <div id={fieldErrorId} className="ops-dlg-err" role="alert">
+                      {fieldError}
+                    </div>
+                  ) : null}
                 </div>
               );
             })}
@@ -1317,11 +1359,12 @@ export function OpsActionModal({
               </label>
             ) : null}
 
-            {validationErr ? (
+            {error ? (
               <div className="ops-dlg-err" role="alert">
-                {validationErr}
+                {error}
               </div>
             ) : null}
+
           </div>
         )}
 
