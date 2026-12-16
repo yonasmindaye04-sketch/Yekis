@@ -1,5 +1,5 @@
 /**
- * Canonical catalog of all 232 Yekis backend routes.
+ * Canonical catalog of all 258 Yekis backend routes.
  *
  * This is the single source of truth used by:
  *   1. `api-tests/generate-collections.mjs` -> generates Bruno (.bru) and Postman v2.1 collections
@@ -768,6 +768,12 @@ if (res.status === 200 && res.body?.contract?.id) {
     auth: "member",
     description: "Returns user wallet transaction movements.",
   }),
+  r("05-Contracts-and-Escrow", "GET", "/api/v1/escrow/wallet/receipt", "Get Wallet Movement Receipt", {
+    auth: "member",
+    query: { movementId: "ledger-nonexistent" },
+    expectedStatuses: [200, 400, 404],
+    description: "Renders the document for one wallet movement named by the id GET /wallet/transactions returns. The receipt number is derived rather than stored, and ownership is checked against the caller's own movements.",
+  }),
   r("05-Contracts-and-Escrow", "POST", "/api/v1/escrow/fund", "Fund Milestone via Provider", {
     auth: "member",
     body: {
@@ -1462,6 +1468,24 @@ if (res.status === 201 && res.body?.id) {
     pathParams: { userId: "{{clientId}}" },
     expectedStatuses: [200, 404],
     description: "Fetches detailed admin view for a user.",
+  }),
+  r("11-Admin-Staff-Finance-TMS-Broadcasts", "POST", "/api/v1/admin/users/:userId/message", "Message Member (Admin)", {
+    auth: "staff",
+    freshAuthSec: 300,
+    permission: "users.message",
+    pathParams: { userId: "{{clientId}}" },
+    body: { subject: "Automated verification check", message: "Automated verification message." },
+    expectedStatuses: [202, 400, 403, 404, 409],
+    description: "Sends one targeted message from an administrator to a member (step-up auth). Queued, so the accepted response is 202.",
+  }),
+  r("11-Admin-Staff-Finance-TMS-Broadcasts", "DELETE", "/api/v1/admin/users/:userId", "Close Account (Admin)", {
+    auth: "staff",
+    freshAuthSec: 300,
+    permission: "users.delete",
+    pathParams: { userId: "{{targetUserId}}" },
+    body: { reason: "Automated verification check closing a disposable test account." },
+    expectedStatuses: [200, 400, 403, 404, 409],
+    description: "Compliant account closure with an audited reason (step-up auth). Refuses staff accounts and an already-closed account, and answers 409 when erasure is blocked by retained financial records.",
   }),
   r("11-Admin-Staff-Finance-TMS-Broadcasts", "POST", "/api/v1/admin/users/:id/suspend", "Suspend Member Account", {
     auth: "staff",

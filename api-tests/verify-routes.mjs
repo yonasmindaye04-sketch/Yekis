@@ -2,7 +2,7 @@
 /**
  * Yekis Automated Live HTTP API & Route Verification Suite
  *
- * Verifies every route in `api-tests/route-catalog.mjs` (all 232 backend routes),
+ * Verifies every route in `api-tests/route-catalog.mjs` (all 258 backend routes),
  * security response headers, fail-closed auth, granular staff RBAC permissions,
  * step-up auth (`requireFreshAuth`), and end-to-end marketplace workflows.
  *
@@ -245,7 +245,7 @@ async function runContractChecks(baseUrl, rec) {
   );
 }
 
-// ── Suite 2: Full 232-Route Fail-Closed & Role Auth Matrix ──────────────────
+// ── Suite 2: Full 258-Route Fail-Closed & Role Auth Matrix ──────────────────
 const UNAUTH_BY_DESIGN_PATHS = new Set([
   "GET /health",
   "GET /api/v1/telegram/health",

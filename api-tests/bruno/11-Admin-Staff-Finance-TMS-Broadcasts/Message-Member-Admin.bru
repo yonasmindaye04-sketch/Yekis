@@ -1,0 +1,46 @@
+meta {
+  name: Message Member (Admin)
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/admin/users/:userId/message
+  body: json
+  auth: bearer
+}
+
+params:path {
+  userId: {{clientId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "subject": "Automated verification check",
+    "message": "Automated verification message."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([202,400,403,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/admin/users/:userId/message`
+  Auth: `staff`
+  Permission: `users.message`
+  Step-up auth: `requireFreshAuth(300)`
+
+  Sends one targeted message from an administrator to a member (step-up auth). Queued, so the accepted response is 202.
+}

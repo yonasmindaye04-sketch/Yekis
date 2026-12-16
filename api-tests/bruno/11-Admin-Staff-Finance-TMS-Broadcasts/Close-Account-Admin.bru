@@ -1,0 +1,45 @@
+meta {
+  name: Close Account (Admin)
+  type: http
+  seq: 10
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/admin/users/:userId
+  body: json
+  auth: bearer
+}
+
+params:path {
+  userId: {{targetUserId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "reason": "Automated verification check closing a disposable test account."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,403,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `DELETE /api/v1/admin/users/:userId`
+  Auth: `staff`
+  Permission: `users.delete`
+  Step-up auth: `requireFreshAuth(300)`
+
+  Compliant account closure with an audited reason (step-up auth). Refuses staff accounts and an already-closed account, and answers 409 when erasure is blocked by retained financial records.
+}

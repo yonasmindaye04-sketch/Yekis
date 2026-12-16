@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "yekis-api-route-suite-v1",
     "name": "Yekis API & Route Suite",
-    "description": "Complete API and route verification collection for Yekis (255 canonical routes across 13 modules).",
+    "description": "Complete API and route verification collection for Yekis (258 canonical routes across 13 modules).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -6075,6 +6075,61 @@
           "response": []
         },
         {
+          "name": "Get Wallet Movement Receipt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/escrow/wallet/receipt?movementId=ledger-nonexistent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "escrow",
+                "wallet",
+                "receipt"
+              ],
+              "query": [
+                {
+                  "key": "movementId",
+                  "value": "ledger-nonexistent"
+                }
+              ]
+            },
+            "description": "Route: `GET /api/v1/escrow/wallet/receipt`\nAuth: `member`\n\nRenders the document for one wallet movement named by the id GET /wallet/transactions returns. The receipt number is derived rather than stored, and ownership is checked against the caller's own movements.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,404]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
           "name": "Fund Milestone via Provider",
           "request": {
             "method": "POST",
@@ -11753,6 +11808,145 @@
                 "exec": [
                   "pm.test(\"Status is within expected contract\", function () {",
                   "  pm.expect([200,404]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Message Member (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/:userId/message",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                ":userId",
+                "message"
+              ],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{clientId}}"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/admin/users/:userId/message`\nAuth: `staff`\nPermission: `users.message`\nStep-up auth: `requireFreshAuth(300)`\n\nSends one targeted message from an administrator to a member (step-up auth). Queued, so the accepted response is 202.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Automated verification check\",\n  \"message\": \"Automated verification message.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([202,400,403,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Close Account (Admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/:userId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                ":userId"
+              ],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{targetUserId}}"
+                }
+              ]
+            },
+            "description": "Route: `DELETE /api/v1/admin/users/:userId`\nAuth: `staff`\nPermission: `users.delete`\nStep-up auth: `requireFreshAuth(300)`\n\nCompliant account closure with an audited reason (step-up auth). Refuses staff accounts and an already-closed account, and answers 409 when erasure is blocked by retained financial records.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Automated verification check closing a disposable test account.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,403,404,409]).to.include(pm.response.code);",
                   "});",
                   "pm.test(\"API response sets Cache-Control: no-store\", function () {",
                   "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
