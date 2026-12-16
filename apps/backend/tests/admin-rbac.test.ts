@@ -60,6 +60,21 @@ describe("Admin RBAC permission matrix", () => {
     expect(hasPermission("COMPLIANCE_OFFICER", "admins.manage")).toBe(false);
   });
 
+  it("assigns targeted messaging and account erasure to exact role sets", () => {
+    const rolesWith = (permission: (typeof PERMISSIONS)[number]) =>
+      STAFF_ROLES.filter((role) => hasPermission(role, permission));
+
+    expect(rolesWith("users.message")).toEqual([
+      "SUPER_ADMIN",
+      "ADMIN",
+      "OPERATIONS_ADMIN",
+      "COMPLIANCE_ADMIN",
+      "COMPLIANCE_OFFICER",
+      "SUPPORT",
+    ]);
+    expect(rolesWith("users.delete")).toEqual(["SUPER_ADMIN", "ADMIN"]);
+  });
+
   it("covers every staff role exactly once and uses only valid permission keys", () => {
     expect(STAFF_ROLES).toEqual([
       "SUPER_ADMIN",

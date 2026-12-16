@@ -42,6 +42,7 @@ import "./queue/tmsScan.worker.js";
 import "./queue/gigAutoRelease.worker.js";
 import "./queue/auditPurge.worker.js";
 import "./queue/broadcast.worker.js";
+import "./queue/publishing.worker.js";
 import "./queue/pushReminders.worker.js";
 import "./queue/chatReminder.worker.js";
 import "./queue/lifecycle.worker.js";

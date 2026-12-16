@@ -96,7 +96,11 @@ export default function Payouts({ focusId }: { focusId?: string }) {
     setReason("");
   }, [sel?.id, sel?.ref]);
 
-  const canSettlePayout = !ui.account || ui.hasPermission("payouts.settle");
+  // Sensitive money controls fail closed while the signed-in staff identity
+  // or permission matrix is unavailable. The backend still enforces the key.
+  const canSettlePayout = Boolean(
+    ui.account && ui.hasPermission("payouts.settle"),
+  );
 
   const openConfirmSettle = (outcome: "CONFIRMED" | "FAILED") => {
     if (!sel || busy) return;
@@ -409,10 +413,10 @@ export default function Payouts({ focusId }: { focusId?: string }) {
                 </div>
 
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button className="btn btn-ghost btn-sm" onClick={() => ui.navigate("users")}>
+                  <button className="btn btn-tone-info btn-subtle btn-sm" onClick={() => ui.navigate("users")}>
                     <ExternalLink size={13} /> Beneficiary Profile
                   </button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => ui.navigate("withholding")}>
+                  <button className="btn btn-tone-info btn-subtle btn-sm" onClick={() => ui.navigate("withholding")}>
                     <ExternalLink size={13} /> WHT Schedule
                   </button>
                 </div>
@@ -584,7 +588,7 @@ export default function Payouts({ focusId }: { focusId?: string }) {
                       <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
                         <button
                           type="button"
-                          className="btn btn-success"
+                          className="btn btn-tone-success"
                           disabled={lockInputs}
                           title={!canSettlePayout ? "Requires payouts.settle permission" : undefined}
                           onClick={() => openConfirmSettle("CONFIRMED")}
@@ -593,7 +597,7 @@ export default function Payouts({ focusId }: { focusId?: string }) {
                         </button>
                         <button
                           type="button"
-                          className="btn btn-danger"
+                          className="btn btn-tone-danger"
                           disabled={lockInputs}
                           title={!canSettlePayout ? "Requires payouts.settle permission" : undefined}
                           onClick={() => openConfirmSettle("FAILED")}
@@ -639,7 +643,7 @@ export default function Payouts({ focusId }: { focusId?: string }) {
         confirmLabel={
           confirmOutcome === "CONFIRMED" ? "Execute Disbursement Confirmation" : "Fail & Re-Credit Wallet"
         }
-        tone={confirmOutcome === "FAILED" ? "danger" : "primary"}
+        tone={confirmOutcome === "FAILED" ? "danger" : "success"}
         loading={busy}
         onConfirm={() => {
           if (confirmOutcome) void executeSettle(confirmOutcome);

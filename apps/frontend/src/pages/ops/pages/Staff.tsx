@@ -182,7 +182,7 @@ export default function StaffPage() {
                       <span style={{ display: "flex", gap: 6 }}>
                         <button
                           type="button"
-                          className="btn btn-primary btn-sm"
+                          className="btn btn-tone-success btn-sm"
                           disabled={busy}
                           onClick={() => void save(s.id)}
                         >
@@ -201,7 +201,7 @@ export default function StaffPage() {
                       <span style={{ display: "flex", gap: 6 }}>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
+                          className="btn btn-tone-info btn-subtle btn-sm"
                           disabled={busy || isSelf}
                           title={isSelf ? "You cannot modify your own staff role" : undefined}
                           onClick={() => {
@@ -213,7 +213,11 @@ export default function StaffPage() {
                         </button>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
+                          className={`btn btn-sm ${
+                            s.suspended
+                              ? "btn-tone-success btn-subtle"
+                              : "btn-tone-danger btn-subtle"
+                          }`}
                           disabled={busy || isSelf}
                           title={isSelf ? "You cannot suspend your own account" : undefined}
                           onClick={() =>

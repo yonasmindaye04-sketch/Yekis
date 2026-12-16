@@ -171,7 +171,7 @@ export default function FeaturedTalent() {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn btn-tone-success"
             disabled={busy || !userId.trim()}
             onClick={() => void pin()}
           >

@@ -1,12 +1,13 @@
 /* ────────────────────────────────────────────────────────────────────────
    BroadcastCenter.tsx — compose, preview, test and send broadcasts.
 
-   One draft reaches three destinations: Telegram DMs to bot users, one
-   allow-listed channel post, and email to verified, subscribed members. What
-   the preview shows is what the backend renders. Common announcements (a new
-   version, changed terms, maintenance, security notices) start from a preset
-   whose placeholders stay editable. Sending is save → confirm → queue,
-   because a delivered message cannot be recalled.
+   One draft reaches four destinations: Telegram DMs to bot users, one
+   allow-listed channel post, email to verified, subscribed members, and SMS
+   to verified phones that have not opted out. What the previews show is what
+   the backend renders. Common announcements (a new version, changed terms,
+   maintenance, security notices) start from a preset whose placeholders stay
+   editable. Sending is save → confirm → queue, because provider acceptance
+   cannot be recalled and is not a handset receipt.
    ──────────────────────────────────────────────────────────────────────── */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,6 +23,7 @@ import {
   RefreshCw,
   Save,
   Send,
+  Smartphone,
   Trash2,
   Users,
 } from "lucide-react";
@@ -34,6 +36,7 @@ import type {
   BroadcastDetail,
   BroadcastList,
   BroadcastPreset,
+  BroadcastStatus,
   BroadcastSummary,
 } from "../opsTypes";
 import {
@@ -50,7 +53,54 @@ import {
 
 const MAX_TEXT = 4096;
 const MAX_CAPTION = 1024;
+/** Mirrors the backend's SMS_CONTENT_LIMIT. The opt-out line is added later. */
+export const SMS_CONTENT_LIMIT = 1600;
 const PAGE_SIZE = 10;
+
+export type BroadcastConfigurationState =
+  | "loading"
+  | "available"
+  | "unavailable"
+  | "error";
+
+const SMS_PROVIDER_LABELS: Record<string, string> = {
+  smsethiopia: "SMSEthiopia",
+  textbee: "textbee",
+  smsgate: "SMSGate",
+  httpsms: "httpSMS",
+};
+
+/** Human-readable provider name without pretending an unknown id is known. */
+export function smsProviderLabel(provider: string | null | undefined): string | null {
+  const raw = provider?.trim() ?? "";
+  const id = raw.toLowerCase();
+  if (!id) return null;
+  return SMS_PROVIDER_LABELS[id] ?? raw;
+}
+
+const PRIVATE_BROADCAST_HOSTS = new Set([
+  "localhost",
+  "127.0.0.1",
+  "0.0.0.0",
+  "::1",
+  "0:0:0:0:0:0:0:1",
+]);
+
+/** Mirrors the backend's public-HTTPS URL check for broadcast links. */
+export function isPublishableBroadcastUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase();
+    if (PRIVATE_BROADCAST_HOSTS.has(host)) return false;
+    if (host.endsWith(".local") || host.endsWith(".localhost")) return false;
+    if (/^10\./.test(host) || /^192\.168\./.test(host)) return false;
+    if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const AUDIENCE_LABELS: Record<BroadcastAudience, string> = {
   ALL: "Everyone",
@@ -76,7 +126,7 @@ const STATUS_OPTIONS = [
   "CANCELLED",
 ] as const;
 
-interface FormState {
+export interface FormState {
   name: string;
   heading: string;
   body: string;
@@ -84,11 +134,13 @@ interface FormState {
   linkUrl: string;
   linkLabel: string;
   audience: BroadcastAudience;
- sendToUsers: boolean;
- /** Empty string means no channel; the API stores null. */
- channelTarget: string;
- sendToEmail: boolean;
- emailSubject: string;
+  sendToUsers: boolean;
+  /** Empty string means no channel; the API stores null. */
+  channelTarget: string;
+  sendToEmail: boolean;
+  emailSubject: string;
+  /** Whether this draft also goes out by SMS. */
+  sendToSms: boolean;
 }
 
 const EMPTY_FORM: FormState = {
@@ -99,10 +151,11 @@ const EMPTY_FORM: FormState = {
   linkUrl: "",
   linkLabel: "",
   audience: "ALL",
- sendToUsers: true,
- channelTarget: "",
- sendToEmail: false,
- emailSubject: "",
+  sendToUsers: true,
+  channelTarget: "",
+  sendToEmail: false,
+  emailSubject: "",
+  sendToSms: false,
 };
 
 const trimmed = (value: string) => value.trim();
@@ -117,10 +170,11 @@ function fromDetail(broadcast: BroadcastDetail): FormState {
     linkUrl: broadcast.linkUrl ?? "",
     linkLabel: broadcast.linkLabel ?? "",
     audience: broadcast.audience,
- sendToUsers: broadcast.sendToUsers,
- channelTarget: broadcast.channelTarget ?? "",
- sendToEmail: broadcast.sendToEmail,
- emailSubject: broadcast.emailSubject ?? "",
+    sendToUsers: broadcast.sendToUsers,
+    channelTarget: broadcast.channelTarget ?? "",
+    sendToEmail: broadcast.sendToEmail,
+    emailSubject: broadcast.emailSubject ?? "",
+    sendToSms: broadcast.sendToSms,
   };
 }
 
@@ -133,10 +187,11 @@ function toInput(form: FormState): TelegramBroadcastInput {
     linkUrl: orNull(form.linkUrl),
     linkLabel: form.linkUrl.trim() ? orNull(form.linkLabel) : null,
     audience: form.audience,
- sendToUsers: form.sendToUsers,
- channelTarget: form.channelTarget || null,
- sendToEmail: form.sendToEmail,
- emailSubject: orNull(form.emailSubject),
+    sendToUsers: form.sendToUsers,
+    channelTarget: form.channelTarget || null,
+    sendToEmail: form.sendToEmail,
+    emailSubject: orNull(form.emailSubject),
+    sendToSms: form.sendToSms,
   };
 }
 
@@ -148,6 +203,89 @@ function composedLength(form: FormState): number {
 
 function draftLimit(form: FormState): number {
   return form.imageUrl.trim() ? MAX_CAPTION : MAX_TEXT;
+}
+
+/** True only when a selected destination is delivered through Telegram. */
+export function hasTelegramBroadcastDestination(
+  form: Pick<FormState, "sendToUsers" | "channelTarget">,
+): boolean {
+  return form.sendToUsers || Boolean(form.channelTarget);
+}
+
+/**
+ * Whether the Telegram copy is over its channel-specific limit.
+ *
+ * An SMS-only draft is not subject to Telegram's text or photo-caption cap;
+ * it has its own 1,600-character SMS budget.
+ */
+export function exceedsTelegramBroadcastLimit(form: FormState): boolean {
+  return (
+    hasTelegramBroadcastDestination(form) && composedLength(form) > draftLimit(form)
+  );
+}
+
+/** The visible SMS copy, matching the backend's plain-text renderer. */
+export function smsComposedText(form: FormState): string {
+  const heading = trimmed(form.heading);
+  const body = trimmed(form.body);
+  const url = trimmed(form.linkUrl);
+  const link =
+    url && isPublishableBroadcastUrl(url)
+      ? `${trimmed(form.linkLabel) || "Open"}: ${url}`
+      : "";
+  return [heading, body, link].filter(Boolean).join("\n\n");
+}
+
+/** Visible SMS characters before the per-recipient opt-out line is appended. */
+export function smsComposedLength(form: FormState): number {
+  return smsComposedText(form).length;
+}
+
+/** Whether the visible SMS copy is over the provider's content budget. */
+export function exceedsSmsBroadcastLimit(form: FormState): boolean {
+  return form.sendToSms && smsComposedLength(form) > SMS_CONTENT_LIMIT;
+}
+
+export interface BroadcastCopyBudget {
+  channel: "telegram" | "sms";
+  label: string;
+  used: number;
+  limit: number;
+  over: boolean;
+}
+
+/**
+ * The copy budgets that apply to the selected destinations.
+ *
+ * Telegram and SMS count different text: Telegram counts the heading and body
+ * (or the whole image caption), while SMS also includes the visible button
+ * link. An SMS-only draft therefore never shows Telegram's 4,096/1,024
+ * character limits, and a mixed draft keeps both budgets.
+ */
+export function broadcastCopyBudgets(form: FormState): BroadcastCopyBudget[] {
+  const budgets: BroadcastCopyBudget[] = [];
+  if (hasTelegramBroadcastDestination(form)) {
+    const used = composedLength(form);
+    const limit = form.imageUrl.trim() ? MAX_CAPTION : MAX_TEXT;
+    budgets.push({
+      channel: "telegram",
+      label: form.imageUrl.trim() ? "Telegram caption" : "Telegram text",
+      used,
+      limit,
+      over: used > limit,
+    });
+  }
+  if (form.sendToSms) {
+    const used = smsComposedLength(form);
+    budgets.push({
+      channel: "sms",
+      label: "Visible SMS copy",
+      used,
+      limit: SMS_CONTENT_LIMIT,
+      over: used > SMS_CONTENT_LIMIT,
+    });
+  }
+  return budgets;
 }
 
 function describeError(error: unknown): string {
@@ -164,10 +302,350 @@ function canDelete(status: BroadcastSummary["status"]): boolean {
   return status === "DRAFT" || status === "CANCELLED" || status === "FAILED";
 }
 
+/** Fresh recipient counts for the destinations that use the audience. */
+export interface BroadcastReachCounts {
+  telegram: number | null;
+  email: number | null;
+  sms: number | null;
+}
+
+export function broadcastReachCounts(
+  form: Pick<FormState, "sendToUsers" | "sendToEmail" | "sendToSms">,
+  audience: BroadcastAudienceOption | null | undefined,
+): BroadcastReachCounts {
+  return {
+    telegram: form.sendToUsers ? (audience?.recipients ?? null) : null,
+    email: form.sendToEmail ? (audience?.emailRecipients ?? null) : null,
+    sms: form.sendToSms ? (audience?.smsRecipients ?? null) : null,
+  };
+}
+
+/** The immutable audience snapshot shown in an open Send confirmation. */
+export interface BroadcastSendPlan {
+  sendToUsers: boolean;
+  sendToEmail: boolean;
+  sendToSms: boolean;
+  channelTarget: string | null;
+  audienceLabel: string;
+  counts: BroadcastReachCounts;
+}
+
+export interface BroadcastSendConfirmation {
+  ok: boolean;
+  /** Destination labels whose fresh count is unavailable. */
+  missing: string[];
+  title: string;
+  description: string;
+  confirmLabel: string;
+}
+
+/**
+ * Builds the irreversible Send confirmation from fresh audience counts.
+ *
+ * A missing count is never treated as zero. The caller must keep the modal
+ * closed and ask the operator to recount until every audience-backed
+ * destination has a current count.
+ */
+export function buildBroadcastSendConfirmation(
+  input: BroadcastSendPlan,
+): BroadcastSendConfirmation {
+  const normalizeCount = (value: number | null | undefined): number | null =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0
+      ? Math.floor(value)
+      : null;
+  const telegramCount = normalizeCount(input.counts.telegram);
+  const emailCount = normalizeCount(input.counts.email);
+  const smsCount = normalizeCount(input.counts.sms);
+
+  const missing: string[] = [];
+  // Treat a missing or malformed count as unavailable. It must never become a
+  // zero in an irreversible confirmation.
+  if (input.sendToUsers && telegramCount === null) missing.push("Telegram");
+  if (input.sendToEmail && emailCount === null) missing.push("email");
+  if (input.sendToSms && smsCount === null) missing.push("SMS");
+
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      missing,
+      title: "Recipient counts unavailable",
+      description: `Fresh recipient counts are unavailable for ${missing.join(
+        ", ",
+      )}. Recount recipients before sending.`,
+      confirmLabel: "Recount recipients",
+    };
+  }
+
+  const parts: string[] = [];
+  if (input.sendToUsers) {
+    const count = telegramCount ?? 0;
+    parts.push(
+      count === 0
+        ? `no Telegram messages because no linked ${input.audienceLabel.toLowerCase()} members matched`
+        : `one Telegram message to each of ${count.toLocaleString()} linked ${input.audienceLabel.toLowerCase()} members; Telegram must accept each message`,
+    );
+  }
+  if (input.sendToEmail) {
+    const count = emailCount ?? 0;
+    parts.push(
+      count === 0
+        ? "no emails because no verified, subscribed addresses matched"
+        : `one email to each of ${count.toLocaleString()} verified, subscribed addresses; the email provider must accept each message`,
+    );
+  }
+  if (input.sendToSms) {
+    const count = smsCount ?? 0;
+    parts.push(
+      count === 0
+        ? "no SMS messages because no verified phones that have not opted out matched"
+        : `one SMS to each of ${count.toLocaleString()} verified phones that have not opted out; the SMS provider must accept each message`,
+    );
+  }
+  if (input.channelTarget) {
+    parts.push(
+      `one Telegram channel post in ${input.channelTarget}; Telegram must accept the post`,
+    );
+  }
+
+  const destinationCount =
+    Number(input.sendToUsers) +
+    Number(input.sendToEmail) +
+    Number(input.sendToSms) +
+    Number(Boolean(input.channelTarget));
+
+  return {
+    ok: true,
+    missing,
+    title:
+      destinationCount > 1
+        ? "Send to every selected destination?"
+        : input.channelTarget
+          ? "Post to the channel?"
+          : input.sendToEmail
+            ? "Email this broadcast?"
+            : input.sendToSms
+              ? "Text this broadcast?"
+              : "Send this broadcast?",
+    description: `This starts ${parts.join("; ")}. Sending starts immediately and cannot be recalled. Provider acceptance confirms that the provider accepted a message; it is not a handset receipt.`,
+    confirmLabel:
+      destinationCount > 1
+        ? "Send now"
+        : input.channelTarget
+          ? "Post now"
+          : input.sendToEmail
+            ? `Email ${(emailCount ?? 0).toLocaleString()}`
+            : input.sendToSms
+              ? `Text ${(smsCount ?? 0).toLocaleString()}`
+              : `Send to ${(telegramCount ?? 0).toLocaleString()}`,
+  };
+}
+
+export type SmsLegState =
+  | "not-started"
+  | "sending"
+  | "provider-unavailable"
+  | "no-recipients"
+  | "unconfirmed"
+  | "not-accepted"
+  | "partially-accepted"
+  | "accepted"
+  | "cancelled-before-acceptance"
+  | "cancelled-after-acceptance";
+
+export interface SmsLegStatus {
+  state: SmsLegState;
+  label: string;
+  detail: string;
+  isBad: boolean;
+}
+
+/**
+ * Derives the SMS leg from durable counters, status, and the recorded error.
+ *
+ * `smsSentAt` alone is not evidence: it is absent when a provider is
+ * unavailable and can also be absent after a cancellation that followed some
+ * accepted messages.
+ */
+export function deriveSmsLegStatus(input: {
+  status: BroadcastStatus;
+  recipientCount: number | null;
+  acceptedCount: number | null;
+  failedCount: number | null;
+  error: string | null;
+}): SmsLegStatus {
+  const providerUnavailable = Boolean(
+    input.error && /not configured|provider (?:is )?unavailable/i.test(input.error),
+  );
+  // Normalize absent or malformed counters to the same unknown state as an
+  // explicit null. A bad response must not turn an unknown outcome into zero.
+  const normalizeCounter = (value: number | null | undefined): number | null =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0
+      ? Math.floor(value)
+      : null;
+  const recipientCount = normalizeCounter(input.recipientCount);
+  const acceptedCount = normalizeCounter(input.acceptedCount);
+  const failedCount = normalizeCounter(input.failedCount);
+  // A durable accepted counter is stronger evidence than a stale aggregate
+  // error. Keep that acceptance visible (especially for a cancellation).
+  const providerUnavailableWithoutAcceptance =
+    providerUnavailable && !(acceptedCount !== null && acceptedCount > 0);
+  if (providerUnavailableWithoutAcceptance) {
+    return {
+      state: "provider-unavailable",
+      label: "SMS provider unavailable",
+      detail:
+        acceptedCount === null
+          ? `${input.error} The durable acceptance counter is unavailable, so this does not prove whether any message was accepted.`
+          : `${input.error} No provider acceptance was recorded.`,
+      isBad: true,
+    };
+  }
+
+  if (input.status === "DRAFT") {
+    return {
+      state: "not-started",
+      label: "Not sent",
+      detail: "The SMS leg has not started.",
+      isBad: false,
+    };
+  }
+  if (input.status === "SENDING") {
+    return {
+      state: "sending",
+      label: "Sending…",
+      detail:
+        acceptedCount !== null && acceptedCount > 0
+          ? `The provider has accepted ${acceptedCount.toLocaleString()} so far.`
+          : "Provider acceptance is recorded as messages are confirmed.",
+      isBad: false,
+    };
+  }
+  if (input.status === "CANCELLED") {
+    if (acceptedCount === null) {
+      return {
+        state: "unconfirmed",
+        label: "Cancelled; provider acceptance is unknown",
+        detail:
+          "The durable SMS acceptance counter is unavailable, so this cancellation cannot prove whether the provider accepted any message.",
+        isBad: true,
+      };
+    }
+    const accepted = acceptedCount;
+    if (accepted > 0) {
+      return {
+        state: "cancelled-after-acceptance",
+        label: `Cancelled after the provider accepted ${accepted.toLocaleString()}`,
+        detail:
+          "The provider accepted these messages before cancellation. Acceptance is not a handset receipt.",
+        isBad: false,
+      };
+    }
+    return {
+      state: "cancelled-before-acceptance",
+      label: "Cancelled before provider acceptance",
+      detail: "No provider acceptance was recorded before cancellation.",
+      isBad: true,
+    };
+  }
+  if (recipientCount === 0) {
+    return {
+      state: "no-recipients",
+      label: "No eligible SMS recipients",
+      detail: "No verified, subscribed phone matched; no provider acceptance was recorded.",
+      isBad: true,
+    };
+  }
+  if (acceptedCount === null) {
+    return {
+      state: "unconfirmed",
+      label: "Provider acceptance was not recorded",
+      detail:
+        "The durable SMS acceptance counter is unavailable, so the provider acceptance outcome is unknown.",
+      isBad: true,
+    };
+  }
+
+  const accepted = acceptedCount;
+  if (accepted === 0) {
+    return {
+      state: "not-accepted",
+      label: "Provider accepted 0 messages",
+      detail:
+        failedCount === null
+          ? "No provider acceptance was recorded; the failed-message counter is also unavailable. Acceptance is not a handset receipt."
+          : failedCount > 0
+            ? `The provider did not accept any of the ${recipientCount?.toLocaleString() ?? "known"} messages. Acceptance is not a handset receipt.`
+            : "No provider acceptance was recorded. Acceptance is not a handset receipt.",
+      isBad: true,
+    };
+  }
+  if (failedCount === null) {
+    return {
+      state: "partially-accepted",
+      label: `Provider accepted ${accepted.toLocaleString()} messages`,
+      detail:
+        "The failed-message counter is unavailable, so this does not prove that every other recipient was processed. Acceptance is not a handset receipt.",
+      isBad: true,
+    };
+  }
+  if (failedCount > 0) {
+    return {
+      state: "partially-accepted",
+      label: `Provider accepted ${accepted.toLocaleString()} of ${(
+        recipientCount ?? accepted + failedCount
+      ).toLocaleString()} messages`,
+      detail: `${failedCount.toLocaleString()} messages were not confirmed as accepted. Acceptance is not a handset receipt.`,
+      isBad: true,
+    };
+  }
+  return {
+    state: "accepted",
+    label: `Provider accepted ${accepted.toLocaleString()} messages`,
+    detail: "The provider accepted these messages. Acceptance is not a handset receipt.",
+    isBad: false,
+  };
+}
+
+/** Test-send wording never turns provider acceptance into handset delivery. */
+export function formatBroadcastTestToast(result: {
+  telegramSent: boolean;
+  emailSent: boolean;
+  smsSent: boolean;
+  warnings: string[];
+}): string {
+  const acceptedBy: string[] = [];
+  if (result.telegramSent) acceptedBy.push("Telegram");
+  if (result.emailSent) acceptedBy.push("the email provider");
+  if (result.smsSent) acceptedBy.push("the SMS provider");
+  const lead =
+    acceptedBy.length > 0
+      ? `Provider accepted the test through ${acceptedBy.join(" and ")}.`
+      : "No provider accepted the test.";
+  const warnings = result.warnings.length > 0 ? ` ${result.warnings.join(" ")}` : "";
+  return `${lead} Provider acceptance is not a handset receipt.${warnings}`;
+}
+
+/** Provider evidence wording for one durable delivery row. */
+export function describeSmsProviderEvidence(
+  provider: string | null | undefined,
+): string {
+  const providerId = provider?.trim();
+  return providerId
+    ? `Provider: ${providerId}`
+    : "No provider recorded for this row; a missing provider id does not prove whether a provider call was made.";
+}
+
+export const BROADCAST_CANCEL_COPY =
+  "Delivery stops after the batch already in flight. Messages already accepted by Telegram, the email provider, or the SMS provider cannot be recalled. Provider acceptance is not a handset receipt.";
+
 export default function BroadcastCenter() {
   const toast = useToast();
   const [audiences, setAudiences] = useState<BroadcastAudienceOption[]>([]);
- const [channels, setChannels] = useState<BroadcastChannels | null>(null);
+  const [audiencesLoading, setAudiencesLoading] = useState(true);
+  const [audiencesError, setAudiencesError] = useState<string | null>(null);
+  const [channels, setChannels] = useState<BroadcastChannels | null>(null);
+  const [channelsLoading, setChannelsLoading] = useState(true);
+  const [channelsError, setChannelsError] = useState<string | null>(null);
  const [presets, setPresets] = useState<BroadcastPreset[]>([]);
  const [presetKey, setPresetKey] = useState("");
   const [list, setList] = useState<BroadcastList | null>(null);
@@ -187,6 +665,8 @@ export default function BroadcastCenter() {
   const [confirm, setConfirm] = useState<null | {
     kind: "send" | "cancel" | "delete";
     id: string;
+    /** Frozen when the Send confirmation opens; later recounts cannot change it. */
+    plan?: BroadcastSendPlan;
   }>(null);
 
   const composerRef = useRef<HTMLDivElement | null>(null);
@@ -231,35 +711,49 @@ export default function BroadcastCenter() {
     void loadList();
   }, [loadList, reloadToken]);
 
- useEffect(() => {
- let alive = true;
- opsApi
- .broadcastChannels()
- .then((result) => {
- if (alive) setChannels(result);
- })
- .catch(() => {
- /* Channel publishing is optional; keep the composer member-only. */
- });
- return () => {
- alive = false;
- };
- }, [reloadToken]);
+  const loadChannels = useCallback(async (): Promise<BroadcastChannels | null> => {
+    setChannelsLoading(true);
+    setChannelsError(null);
+    try {
+      const result = await opsApi.broadcastChannels();
+      setChannels(result);
+      return result;
+    } catch (error) {
+      setChannels(null);
+      setChannelsError(describeError(error));
+      return null;
+    } finally {
+      setChannelsLoading(false);
+    }
+  }, []);
+
+  const loadAudiences = useCallback(
+    async (): Promise<BroadcastAudienceOption[] | null> => {
+      setAudiencesLoading(true);
+      setAudiencesError(null);
+      try {
+        const result = await opsApi.broadcastAudiences();
+        setAudiences(result.audiences);
+        return result.audiences;
+      } catch (error) {
+        // A failed recount must not leave stale numbers looking current.
+        setAudiences([]);
+        setAudiencesError(describeError(error));
+        return null;
+      } finally {
+        setAudiencesLoading(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
-    let alive = true;
-    opsApi
-      .broadcastAudiences()
-      .then((result) => {
-        if (alive) setAudiences(result.audiences);
-      })
-      .catch(() => {
-        /* The library error already explains a permissions or network failure. */
-      });
-    return () => {
-      alive = false;
-    };
-  }, [reloadToken]);
+    void loadChannels();
+  }, [loadChannels, reloadToken]);
+
+  useEffect(() => {
+    void loadAudiences();
+  }, [loadAudiences, reloadToken]);
 
   /* A run can take minutes. While this one is SENDING, poll the row so the
      counters and the cancel button track the worker instead of a snapshot. */
@@ -337,7 +831,7 @@ export default function BroadcastCenter() {
   };
 
   /** Creates or updates the draft; returns the saved row, or null on failure. */
-  const persist = async (): Promise<BroadcastDetail | null> => {
+  const persist = async (refreshAfter = true): Promise<BroadcastDetail | null> => {
     setFormError(null);
     try {
       const input = toInput(form);
@@ -347,7 +841,7 @@ export default function BroadcastCenter() {
       setSelected(saved);
       setEditingId(saved.id);
       setForm(fromDetail(saved));
-      refresh();
+      if (refreshAfter) refresh();
       return saved;
     } catch (error) {
       setFormError(describeError(error));
@@ -356,24 +850,43 @@ export default function BroadcastCenter() {
   };
 
   const validateForm = (): string | null => {
-    if (!form.sendToUsers && !form.channelTarget && !form.sendToEmail) {
-      return "Choose at least one destination: bot users, a channel, or email.";
-    }
-    if (form.sendToEmail && !emailConfigured) {
-      return "Email delivery is not configured on this server yet. Turn email off or ask a developer to add SMTP_HOST/SMTP_USER/SMTP_PASS or BREVO_API_KEY.";
-    }
-    if (form.channelTarget && !channelPublishing) {
-      return "That channel is not available on this server. Pick another destination.";
-    }
     if (!trimmed(form.name)) {
       return "Enter an internal name before saving or sending.";
+    }
+    if (!form.sendToUsers && !form.channelTarget && !form.sendToEmail && !form.sendToSms) {
+      return "Choose at least one destination: bot users, a channel, email, or SMS.";
+    }
+    if (form.sendToEmail && emailConfigurationState !== "available") {
+      return emailConfigurationState === "error"
+        ? "Could not confirm whether email delivery is configured. Retry the configuration check before sending email."
+        : emailConfigurationState === "loading"
+          ? "Email transport availability is still being checked. Wait for the configuration check before sending email."
+          : "Email delivery is not configured on this server yet. Turn email off or ask a developer to add SMTP_HOST/SMTP_USER/SMTP_PASS or BREVO_API_KEY.";
+    }
+    if (form.sendToSms && smsConfigurationState !== "available") {
+      return smsConfigurationState === "error"
+        ? "Could not confirm whether SMS delivery is configured. Retry the configuration check before sending SMS."
+        : smsConfigurationState === "loading"
+          ? "SMS provider availability is still being checked. Wait for the configuration check before sending SMS."
+          : "SMS delivery is not configured on this server yet. Turn SMS off or ask a developer to configure an SMS provider.";
+    }
+    if (form.channelTarget && channelConfigurationState !== "available") {
+      return channelConfigurationState === "error"
+        ? "Could not confirm whether channel publishing is available. Retry the configuration check before sending."
+        : channelConfigurationState === "loading"
+          ? "Channel publishing availability is still being checked. Wait for the configuration check before sending."
+          : "That channel is not available on this server. Pick another destination.";
     }
     if (!trimmed(form.body)) {
       return "Enter the message body before saving or sending.";
     }
-    if (composedLength(form) > draftLimit(form)) {
+    if (exceedsTelegramBroadcastLimit(form)) {
       bodyRef.current?.focus();
       return `The message is ${composedLength(form)} characters. Telegram accepts ${draftLimit(form)} with ${form.imageUrl.trim() ? "an image" : "text only"}. Shorten the body and retry.`;
+    }
+    if (exceedsSmsBroadcastLimit(form)) {
+      bodyRef.current?.focus();
+      return `The visible SMS copy is ${smsComposedLength(form)} characters. SMS accepts ${SMS_CONTENT_LIMIT}. Shorten the message and retry.`;
     }
     return null;
   };
@@ -415,15 +928,7 @@ export default function BroadcastCenter() {
     }
     try {
       const result = await opsApi.testBroadcast(id);
-      const sentBy = [
-        result.telegramSent ? "Telegram" : null,
-        result.emailSent ? "email" : null,
-      ].filter(Boolean);
-      toast(
-        result.warnings.length > 0
-          ? `Test sent by ${sentBy.join(" and ")}. ${result.warnings.join(" ")}`
-          : `Test sent by ${sentBy.join(" and ")}.`,
-      );
+      toast(formatBroadcastTestToast(result));
     } catch (error) {
       setFormError(describeError(error));
     } finally {
@@ -437,15 +942,59 @@ export default function BroadcastCenter() {
       setFormError(err);
       return;
     }
+
     setBusy("save");
-    const saved = await persist();
-    setBusy(null);
-    if (!saved) return;
-    if (saved.status !== "DRAFT") {
-      setFormError("This broadcast has already been sent or cancelled.");
-      return;
+    try {
+      const saved = await persist(false);
+      if (!saved) return;
+      if (saved.status !== "DRAFT") {
+        setFormError("This broadcast has already been sent or cancelled.");
+        return;
+      }
+
+      // Do not open an irreversible confirmation from a page-load snapshot or
+      // from a draft's zeroed counters. Fetch the audience again and freeze the
+      // returned counts and destinations into the plan shown to the operator.
+      // A channel-only post has no audience count, so an unrelated audience
+      // endpoint outage must not block it.
+      const usesAudience =
+        saved.sendToUsers || saved.sendToEmail || saved.sendToSms;
+      const freshAudiences = usesAudience ? await loadAudiences() : [];
+      if (usesAudience && !freshAudiences) {
+        setFormError(
+          "Could not load fresh recipient counts. Retry the recipient count before sending.",
+        );
+        return;
+      }
+
+      const freshAudience = freshAudiences?.find(
+        (option) => option.audience === saved.audience,
+      );
+      const plan: BroadcastSendPlan = {
+        sendToUsers: saved.sendToUsers,
+        sendToEmail: saved.sendToEmail,
+        sendToSms: saved.sendToSms,
+        channelTarget: saved.channelTarget,
+        audienceLabel:
+          freshAudience?.label ?? AUDIENCE_LABELS[saved.audience],
+        counts: broadcastReachCounts(
+          {
+            sendToUsers: saved.sendToUsers,
+            sendToEmail: saved.sendToEmail,
+            sendToSms: saved.sendToSms,
+          },
+          freshAudience,
+        ),
+      };
+      const confirmation = buildBroadcastSendConfirmation(plan);
+      if (!confirmation.ok) {
+        setFormError(confirmation.description);
+        return;
+      }
+      setConfirm({ kind: "send", id: saved.id, plan });
+    } finally {
+      setBusy(null);
     }
-    setConfirm({ kind: "send", id: saved.id });
   };
 
   const handleConfirm = async () => {
@@ -459,19 +1008,21 @@ export default function BroadcastCenter() {
         setSelected(detail);
         setEditingId(detail.id);
         setForm(fromDetail(detail));
-        const started: string[] = [];
-        if (detail.sendToUsers) {
-          started.push(`${detail.recipientCount.toLocaleString()} Telegram members`);
-        }
-        if (detail.sendToEmail) {
-          started.push(`${detail.emailRecipientCount.toLocaleString()} email recipients`);
-        }
-        if (detail.channelTarget) started.push(detail.channelTarget);
-        toast(`Delivery started for ${started.join(", ")}.`);
+        const destinations = [
+          detail.sendToUsers ? "Telegram" : null,
+          detail.sendToEmail ? "email" : null,
+          detail.sendToSms ? "SMS" : null,
+          detail.channelTarget ? `channel ${detail.channelTarget}` : null,
+        ].filter((part): part is string => part !== null);
+        toast(
+          `Broadcast queued for ${destinations.join(", ") || "the selected destinations"}. Provider acceptance is recorded separately; it is not a handset receipt.`,
+        );
       } else if (kind === "cancel") {
         const detail = await opsApi.cancelBroadcast(id);
         setSelected(detail);
-        toast("Broadcast cancelled. Messages delivered before the cancel stay delivered.");
+        toast(
+          "Broadcast cancelled. Messages already accepted by Telegram, the email provider, or the SMS provider cannot be recalled; provider acceptance is not a handset receipt.",
+        );
       } else {
         await opsApi.deleteBroadcast(id);
         if (editingId === id) startNew();
@@ -511,27 +1062,79 @@ export default function BroadcastCenter() {
   const audienceOption = audiences.find((option) => option.audience === form.audience);
   const reach = audienceOption?.recipients ?? null;
   const emailReach = audienceOption?.emailRecipients ?? null;
-  const emailConfigured = Boolean(channels?.emailConfigured);
+  const smsReach = audienceOption?.smsRecipients ?? null;
+  const emailConfigurationState: BroadcastConfigurationState = channelsError
+    ? "error"
+    : channelsLoading || !channels
+      ? "loading"
+      : channels.emailConfigured
+        ? "available"
+        : "unavailable";
+  const smsConfigurationState: BroadcastConfigurationState = channelsError
+    ? "error"
+    : channelsLoading || !channels
+      ? "loading"
+      : channels.smsConfigured
+        ? "available"
+        : "unavailable";
+  const channelConfigurationState: BroadcastConfigurationState = channelsError
+    ? "error"
+    : channelsLoading || !channels
+      ? "loading"
+      : channels.publishingEnabled && channels.channels.length > 0
+        ? "available"
+        : "unavailable";
+  const channelPublishing = channelConfigurationState === "available";
+  const smsProviderName = smsProviderLabel(channels?.smsProvider);
   const sendLabel =
-    form.sendToUsers && reach !== null && !form.channelTarget && !form.sendToEmail
+    form.sendToUsers && reach !== null && !form.channelTarget && !form.sendToEmail && !form.sendToSms
       ? ` Send to ${reach.toLocaleString()}`
       : form.sendToEmail && !form.sendToUsers && !form.channelTarget && emailReach !== null
         ? ` Email ${emailReach.toLocaleString()}`
-        : form.channelTarget && !form.sendToUsers && !form.sendToEmail
-          ? " Post broadcast"
-          : " Send broadcast";
+        : form.sendToSms && !form.sendToUsers && !form.channelTarget && !form.sendToEmail && smsReach !== null
+          ? ` SMS ${smsReach.toLocaleString()}`
+          : form.channelTarget && !form.sendToUsers && !form.sendToEmail && !form.sendToSms
+            ? " Post broadcast"
+            : " Send broadcast";
   const editable = !selected || selected.status === "DRAFT";
-  const overLimit = composedLength(form) > draftLimit(form);
- const channelOptions = channels?.channels ?? [];
- const channelPublishing = Boolean(channels?.publishingEnabled && channelOptions.length > 0);
+  const copyBudgets = broadcastCopyBudgets(form);
+  const overLimit = copyBudgets.some(
+    (budget) => budget.channel === "telegram" && budget.over,
+  );
+  const smsOverLimit = copyBudgets.some(
+    (budget) => budget.channel === "sms" && budget.over,
+  );
+  const overAnyLimit = overLimit || smsOverLimit;
+  const channelOptions = channels?.channels ?? [];
 
- const destinationsLabel = (broadcast: BroadcastSummary) => {
- const parts: string[] = [];
- if (broadcast.sendToUsers) parts.push(audienceLabel(broadcast.audience));
- if (broadcast.sendToEmail) parts.push("Email");
- if (broadcast.channelTarget) parts.push(broadcast.channelTarget);
- return parts.join(" + ");
- };
+  // SMS counters are nullable on the wire: null means the server has no
+  // durable count for this leg, which is not the same as zero accepted. The
+  // panel says so rather than printing "null" or inventing a number.
+  const showSmsCount = (value: number | null) =>
+    value === null ? "—" : value.toLocaleString();
+
+  const remainingSms = (sms: {
+    smsRecipientCount: number | null;
+    smsAcceptedCount: number | null;
+    smsFailedCount: number | null;
+  }) =>
+    sms.smsRecipientCount === null ||
+    sms.smsAcceptedCount === null ||
+    sms.smsFailedCount === null
+      ? "—"
+      : Math.max(
+          0,
+          sms.smsRecipientCount - sms.smsAcceptedCount - sms.smsFailedCount,
+        ).toLocaleString();
+
+  const destinationsLabel = (broadcast: BroadcastSummary) => {
+    const parts: string[] = [];
+    if (broadcast.sendToUsers) parts.push(audienceLabel(broadcast.audience));
+    if (broadcast.sendToEmail) parts.push("Email");
+    if (broadcast.sendToSms) parts.push("SMS");
+    if (broadcast.channelTarget) parts.push(broadcast.channelTarget);
+    return parts.join(" + ");
+  };
 
 
   const dirty = useMemo(() => {
@@ -547,63 +1150,37 @@ export default function BroadcastCenter() {
   const emailFailures = selected
     ? selected.emailDeliveries.filter((delivery) => delivery.status === "FAILED")
     : [];
+  const smsFailures = selected
+    ? selected.smsDeliveries.filter((delivery) => delivery.status === "FAILED")
+    : [];
+  const smsLegStatus = selected?.sendToSms
+    ? deriveSmsLegStatus({
+        status: selected.status,
+        recipientCount: selected.smsRecipientCount,
+        acceptedCount: selected.smsAcceptedCount,
+        failedCount: selected.smsFailedCount,
+        error: selected.smsError,
+      })
+    : null;
 
   const confirmView = (() => {
     if (!confirm) return null;
     if (confirm.kind === "send") {
-      const toUsers = selected?.sendToUsers ?? form.sendToUsers;
-      const toEmail = selected?.sendToEmail ?? form.sendToEmail;
-      const target = selected?.channelTarget ?? (form.channelTarget || null);
-      const telegramCount = toUsers
-        ? audiences.find((option) => option.audience === selected?.audience)?.recipients ??
-          selected?.recipientCount ??
-          0
-        : 0;
-      const emailCount = toEmail
-        ? audiences.find((option) => option.audience === selected?.audience)?.emailRecipients ??
-          selected?.emailRecipientCount ??
-          0
-        : 0;
-      const parts: string[] = [];
-      if (toUsers) {
-        parts.push(
-          `one Telegram message to each of ${telegramCount.toLocaleString()} reachable ${audienceLabel(selected?.audience ?? form.audience).toLowerCase()}`,
-        );
-      }
-      if (toEmail) {
-        parts.push(
-          `one email to each of ${emailCount.toLocaleString()} verified, subscribed addresses`,
-        );
-      }
-      if (target) parts.push(`one post in ${target}`);
-      const destinationCount = Number(toUsers) + Number(toEmail) + Number(Boolean(target));
+      // Only the frozen plan is used here. A background recount or list refresh
+      // must not change an irreversible confirmation that is already open.
+      if (!confirm.plan) return null;
+      const confirmation = buildBroadcastSendConfirmation(confirm.plan);
+      if (!confirmation.ok) return null;
       return {
-        title:
-          destinationCount > 1
-            ? "Send to every selected destination?"
-            : target
-              ? "Post to the channel?"
-              : toEmail
-                ? "Email this broadcast?"
-                : "Send this broadcast?",
-        description: `This sends ${parts.join(", ")}. Delivery starts immediately and cannot be recalled. Send a test first if you have not.`,
-        confirmLabel:
-          destinationCount > 1
-            ? "Send now"
-            : target
-              ? "Post now"
-              : toEmail
-                ? `Email ${emailCount.toLocaleString()}`
-                : telegramCount > 0
-                  ? `Send to ${telegramCount.toLocaleString()}`
-                  : "Send now",
+        title: confirmation.title,
+        description: confirmation.description,
+        confirmLabel: confirmation.confirmLabel,
       };
     }
-  if (confirm.kind === "cancel") {
+    if (confirm.kind === "cancel") {
       return {
         title: "Cancel this broadcast?",
-        description:
-          "Delivery stops after the batch already in flight. Messages sent before the cancel remain delivered and cannot be recalled.",
+        description: BROADCAST_CANCEL_COPY,
         confirmLabel: "Cancel broadcast",
       };
     }
@@ -752,9 +1329,13 @@ export default function BroadcastCenter() {
       <span>
         <strong>Bot users</strong>
         <small>
-          {reach !== null
-            ? reach.toLocaleString() + " reachable now"
-            : "Direct messages to the audience below"}
+          {audiencesLoading
+            ? "Counting reachable members…"
+            : audiencesError
+              ? "Recipient count unavailable. Retry the recount."
+              : reach !== null
+                ? `${reach.toLocaleString()} reachable now`
+                : "Recipient count unavailable"}
         </small>
       </span>
     </label>
@@ -764,7 +1345,7 @@ export default function BroadcastCenter() {
         name="postToChannel"
         type="checkbox"
         checked={form.channelTarget !== ""}
-        disabled={!channelPublishing}
+        disabled={!channelPublishing && !form.channelTarget}
         onChange={(event) => {
           setFormError(null);
           setForm((prev) => ({
@@ -776,9 +1357,13 @@ export default function BroadcastCenter() {
       <span>
         <strong>Telegram channel</strong>
         <small>
-          {channelPublishing
-            ? "One post in the selected channel"
-            : "No channel is allow-listed on this server"}
+          {channelConfigurationState === "loading"
+            ? "Checking channel publishing availability…"
+            : channelConfigurationState === "error"
+              ? "Could not confirm channel availability. Retry the configuration check."
+              : channelPublishing
+                ? "One post in the selected channel"
+                : "No channel is allow-listed on this server"}
         </small>
       </span>
     </label>
@@ -788,7 +1373,7 @@ export default function BroadcastCenter() {
         name="sendToEmail"
         type="checkbox"
         checked={form.sendToEmail}
-        disabled={!emailConfigured}
+        disabled={emailConfigurationState === "unavailable" && !form.sendToEmail}
         onChange={(event) => {
           setFormError(null);
           setForm((prev) => ({ ...prev, sendToEmail: event.target.checked }));
@@ -797,15 +1382,87 @@ export default function BroadcastCenter() {
       <span>
         <strong>Email</strong>
         <small>
-          {!emailConfigured
-            ? "No email transport is configured on this server"
-            : emailReach !== null
-              ? `${emailReach.toLocaleString()} verified, subscribed addresses`
-              : "One email per verified, subscribed member"}
+          {emailConfigurationState === "loading"
+            ? "Checking email transport availability…"
+            : emailConfigurationState === "error"
+              ? "Could not confirm email availability. Retry the configuration check."
+              : emailConfigurationState === "unavailable"
+                ? "No email transport is configured on this server"
+                : audiencesLoading
+                  ? "Counting verified, subscribed addresses…"
+                  : audiencesError
+                    ? "Recipient count unavailable. Retry the recount."
+                    : emailReach !== null
+                      ? `${emailReach.toLocaleString()} verified, subscribed addresses`
+                      : "Recipient count unavailable"}
+        </small>
+      </span>
+    </label>
+    <label className="bc-dest-opt" htmlFor="bc-send-sms">
+      <input
+        id="bc-send-sms"
+        name="sendToSms"
+        type="checkbox"
+        checked={form.sendToSms}
+        disabled={smsConfigurationState === "unavailable" && !form.sendToSms}
+        onChange={(event) => {
+          setFormError(null);
+          setForm((prev) => ({ ...prev, sendToSms: event.target.checked }));
+        }}
+      />
+      <span>
+        <strong>SMS</strong>
+        <small>
+          {smsConfigurationState === "loading"
+            ? "Checking SMS provider availability…"
+            : smsConfigurationState === "error"
+              ? "Could not confirm SMS provider availability. Retry the configuration check."
+              : smsConfigurationState === "unavailable"
+                ? "SMS delivery is not configured on this server."
+                : audiencesLoading
+                  ? "Counting verified phones that have not opted out…"
+                  : audiencesError
+                    ? "Recipient count unavailable. Retry the recount."
+                    : smsReach !== null
+                      ? `${smsReach.toLocaleString()} verified phones that have not opted out`
+                      : "Recipient count unavailable"}
+          {smsConfigurationState === "available" ? (
+            <span className="hint">
+              {smsProviderName
+                ? `Provider: ${smsProviderName}. Provider acceptance is recorded; it is not a handset receipt.`
+                : "No provider id was recorded for the server configuration; a missing provider id does not prove whether a provider call was made."}
+            </span>
+          ) : null}
         </small>
       </span>
     </label>
   </div>
+  {channelsError ? (
+    <div className="bc-error" role="alert">
+      <AlertTriangle size={13} aria-hidden="true" /> Could not load broadcast provider configuration: {channelsError}
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        disabled={busy !== null || channelsLoading}
+        onClick={() => void loadChannels()}
+      >
+        <RefreshCw size={13} /> Retry configuration check
+      </button>
+    </div>
+  ) : null}
+  {audiencesError ? (
+    <div className="bc-error" role="alert">
+      <AlertTriangle size={13} aria-hidden="true" /> Could not count broadcast recipients: {audiencesError}
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        disabled={busy !== null || audiencesLoading}
+        onClick={() => void loadAudiences()}
+      >
+        <RefreshCw size={13} /> Retry recipient count
+      </button>
+    </div>
+  ) : null}
   {form.channelTarget ? (
     <div className="bc-channel-pick">
       <label className="field-l" htmlFor="bc-channel">
@@ -858,12 +1515,14 @@ export default function BroadcastCenter() {
                         label: option.label,
                         recipients: option.recipients,
                         emailRecipients: option.emailRecipients,
+                        smsRecipients: option.smsRecipients,
                       }))
                     : (Object.keys(AUDIENCE_LABELS) as BroadcastAudience[]).map((audience) => ({
                         audience,
                         label: AUDIENCE_LABELS[audience],
                         recipients: null as number | null,
                         emailRecipients: null as number | null,
+                        smsRecipients: null as number | null,
                       }))
                   ).map((option) => (
                     <option key={option.audience} value={option.audience}>
@@ -874,14 +1533,21 @@ export default function BroadcastCenter() {
                       {option.emailRecipients !== null && form.sendToEmail
                         ? ` · ${option.emailRecipients.toLocaleString()} email`
                         : ""}
+                      {option.smsRecipients !== null && form.sendToSms
+                        ? ` · ${option.smsRecipients.toLocaleString()} SMS`
+                        : ""}
                     </option>
                   ))}
                 </select>
                 <p className="hint">
-                  {!form.sendToUsers && !form.sendToEmail && !form.channelTarget
+                  {!form.sendToUsers && !form.sendToEmail && !form.sendToSms && !form.channelTarget
  ? "Audience is ignored while every destination is off."
- : audienceOption?.description ??
-                    "Telegram counts members with a linked chat; email counts verified addresses that have not unsubscribed. Guests and suspended accounts are excluded."}
+ : audiencesLoading
+  ? "Counting the selected audience…"
+  : audiencesError
+  ? "Recipient counts are unavailable. Retry the count before sending."
+  : audienceOption?.description ??
+                    "Telegram counts members with a linked chat; email counts verified addresses that have not unsubscribed; SMS counts verified phones that have not opted out. Guests and suspended accounts are excluded."}
                 </p>
               </div>
 
@@ -936,8 +1602,15 @@ export default function BroadcastCenter() {
               <div className="field">
                 <label className="field-l" htmlFor="bc-body">
                   <span>Message</span>
-                  <em className={overLimit ? "over" : undefined}>
-                    {composedLength(form)}/{draftLimit(form)}
+                  <em className={overAnyLimit ? "over" : undefined}>
+                    {copyBudgets.length === 0
+                      ? "No channel copy limit"
+                      : copyBudgets
+                          .map(
+                            (budget) =>
+                              `${budget.label} ${budget.used.toLocaleString()}/${budget.limit.toLocaleString()}`,
+                          )
+                          .join(" · ")}
                   </em>
                 </label>
                 <textarea
@@ -950,17 +1623,31 @@ export default function BroadcastCenter() {
                   maxLength={MAX_TEXT}
                   required
                   readOnly={!editable}
-                  aria-invalid={overLimit}
-                  aria-describedby="bc-body-hint"
+                  aria-invalid={overAnyLimit}
+                  aria-describedby={[
+                    "bc-body-hint",
+                    overLimit ? "bc-telegram-limit-error" : null,
+                    smsOverLimit ? "bc-sms-limit-error" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                   onChange={(event) => {
                     setFormError(null);
                     setForm((prev) => ({ ...prev, body: event.target.value }));
                   }}
                 />
                 <p className="hint" id="bc-body-hint" aria-live="polite">
-                  {form.imageUrl.trim()
-                    ? `With an image Telegram allows ${MAX_CAPTION.toLocaleString()} caption characters. `
-                    : `Text-only messages allow ${MAX_TEXT.toLocaleString()} characters. `}
+                  {copyBudgets.length === 0
+                    ? "No Telegram or SMS character budget applies to this draft. "
+                    : copyBudgets
+                        .map((budget) =>
+                          budget.channel === "telegram"
+                            ? form.imageUrl.trim()
+                              ? `Telegram image captions allow ${MAX_CAPTION.toLocaleString()} characters. `
+                              : `Telegram text allows ${MAX_TEXT.toLocaleString()} characters. `
+                            : `The visible SMS copy is ${budget.used.toLocaleString()}/${budget.limit.toLocaleString()} characters. `,
+                        )
+                        .join("")}
                   Line breaks are kept. Markup is not interpreted: the backend escapes the text, so what you type is what members read.
                 </p>
               </div>
@@ -986,7 +1673,9 @@ export default function BroadcastCenter() {
                   }
                 />
                 <p className="hint" id="bc-image-hint">
-                  A public HTTPS image. With an image the whole caption (heading and body) must fit in 1,024 characters. If Telegram cannot fetch it, the message is sent as text.
+                  {hasTelegramBroadcastDestination(form)
+                    ? "A public HTTPS image. With an image the whole Telegram caption (heading and body) must fit in 1,024 characters. If Telegram cannot fetch it, the message is sent as text."
+                    : "Images are sent only through Telegram. This SMS-only draft will not include the image."}
                 </p>
               </div>
 
@@ -1036,8 +1725,14 @@ export default function BroadcastCenter() {
               </div>
 
               {overLimit ? (
-                <p className="bc-error" role="alert">
+                <p className="bc-error" id="bc-telegram-limit-error" role="alert">
                   <AlertTriangle size={13} aria-hidden="true" /> The message is over the Telegram limit. Shorten it, or remove the image to raise the limit to 4,096 characters.
+                </p>
+              ) : null}
+
+              {smsOverLimit ? (
+                <p className="bc-error" id="bc-sms-limit-error" role="alert">
+                  <AlertTriangle size={13} aria-hidden="true" /> The visible SMS copy is {smsComposedLength(form).toLocaleString()} characters, over the {SMS_CONTENT_LIMIT.toLocaleString()}-character limit. Shorten it before sending.
                 </p>
               ) : null}
 
@@ -1048,12 +1743,12 @@ export default function BroadcastCenter() {
               ) : null}
 
               <div className="bc-actions">
-                <button type="submit" className="btn btn-primary" disabled={busy !== null || !editable}>
+                <button type="submit" className="btn btn-tone-success" disabled={busy !== null || !editable}>
                   <Save size={14} /> {editingId ? "Save changes" : "Save draft"}
                 </button>
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-tone-info btn-subtle"
                   disabled={busy !== null}
                   onClick={() => void handleTest()}
                 >
@@ -1062,8 +1757,8 @@ export default function BroadcastCenter() {
                 {editable ? (
                   <button
                     type="button"
-                    className="btn btn-red"
-                    disabled={busy !== null || overLimit}
+                    className="btn btn-tone-danger"
+                    disabled={busy !== null || overAnyLimit}
                     onClick={() => void handleSendRequest()}
                   >
                     <Send size={14} />
@@ -1082,69 +1777,131 @@ export default function BroadcastCenter() {
         </div>
 
         <div className="bc-side">
-          <Card className="card-pad">
-            <h2 className="sec-title">
-              <Send size={16} /> Telegram preview
-            </h2>
-            <div className="bc-phone">
-              <div className="bc-bubble">
-                {form.imageUrl.trim() ? (
-                  <img
-                    className="bc-image"
-                    src={form.imageUrl.trim()}
-                    alt=""
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : null}
-                {form.heading.trim() ? (
-                  <strong>{form.heading.trim()}</strong>
-                ) : null}
-                <p>{form.body.trim() || "Your announcement appears here as members will see it."}</p>
-                {form.linkUrl.trim() ? (
-                  <span className="bc-link">
-                    <Link2 size={13} aria-hidden="true" />
-                    {form.linkLabel.trim() || "Open"}
-                  </span>
-                ) : null}
+          {hasTelegramBroadcastDestination(form) ? (
+            <Card className="card-pad">
+              <h2 className="sec-title">
+                <Send size={16} /> Telegram preview
+              </h2>
+              <div className="bc-phone">
+                <div className="bc-bubble">
+                  {form.imageUrl.trim() ? (
+                    <img
+                      className="bc-image"
+                      src={form.imageUrl.trim()}
+                      alt=""
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : null}
+                  {form.heading.trim() ? (
+                    <strong>{form.heading.trim()}</strong>
+                  ) : null}
+                  <p>{form.body.trim() || "Your announcement appears here as members will see it."}</p>
+                  {form.linkUrl.trim() ? (
+                    <span className="bc-link">
+                      <Link2 size={13} aria-hidden="true" />
+                      {form.linkLabel.trim() || "Open"}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="hint">
+                  Bold heading, exact line breaks and an inline button. Links inside the body are plain text, so use the button for the main call to action.
+                </p>
               </div>
-              <p className="hint">
-                Bold heading, exact line breaks and an inline button. Links inside the body are plain text, so use the button for the main call to action.
-              </p>
-            </div>
-          </Card>
+            </Card>
+          ) : null}
+
+          {form.sendToSms ? (
+            <Card className="card-pad">
+              <h2 className="sec-title">
+                <Smartphone size={16} /> SMS preview
+              </h2>
+              <div className="bc-phone">
+                <div className="bc-bubble" style={{ whiteSpace: "pre-wrap" }}>
+                  <p>
+                    {smsComposedText(form) ||
+                      "Your announcement appears here as members will receive it by SMS."}
+                  </p>
+                </div>
+                <p className="hint">
+                  Plain text only; exact line breaks are kept. Each live message adds a signed opt-out line and link after this copy. A test message is prefixed [Test] and omits the opt-out link.
+                </p>
+              </div>
+            </Card>
+          ) : null}
 
           <Card className="card-pad">
             <h2 className="sec-title">
               <Users size={16} /> Reach
             </h2>
             <span className="eyebrow">
-              {form.sendToUsers || form.sendToEmail ? audienceLabel(form.audience) : "No audience"}
+              {form.sendToUsers || form.sendToEmail || form.sendToSms ? audienceLabel(form.audience) : "No audience"}
             </span>
             <div className="bc-reach">
               <strong>
                 {!form.sendToUsers ? "—" : reach === null ? "—" : reach.toLocaleString()}
               </strong>
               <span className="hint">
-                {form.sendToUsers
-                  ? "Telegram members can receive this now"
-                  : "Telegram direct messages are off"}
+                {!form.sendToUsers
+                  ? "Telegram direct messages are off"
+                  : audiencesLoading
+                    ? "counting reachable members…"
+                    : audiencesError
+                      ? "recipient count unavailable"
+                      : reach === null
+                        ? "recipient count unavailable"
+                        : `${reach.toLocaleString()} linked members can receive this now`}
               </span>
             </div>
             {form.sendToEmail ? (
               <div className="bc-reach">
                 <strong>{emailReach === null ? "—" : emailReach.toLocaleString()}</strong>
                 <span className="hint">
-                  {emailConfigured
-                    ? "verified addresses can receive this email now"
-                    : "email is not configured on this server"}
+                  {emailConfigurationState === "loading"
+                    ? "checking email transport availability…"
+                    : emailConfigurationState === "error"
+                      ? "email availability could not be confirmed"
+                      : emailConfigurationState === "unavailable"
+                        ? "email is not configured on this server"
+                        : audiencesLoading
+                          ? "counting verified, subscribed addresses…"
+                          : audiencesError
+                            ? "recipient count unavailable"
+                            : emailReach === null
+                              ? "recipient count unavailable"
+                              : `${emailReach.toLocaleString()} verified addresses can receive this email now`}
+                </span>
+              </div>
+            ) : null}
+            {form.sendToSms ? (
+              <div className="bc-reach">
+                <strong>{smsReach === null ? "—" : smsReach.toLocaleString()}</strong>
+                <span className="hint">
+                  {smsConfigurationState === "loading"
+                    ? "checking SMS provider availability…"
+                    : smsConfigurationState === "error"
+                      ? "SMS availability could not be confirmed"
+                      : smsConfigurationState === "unavailable"
+                        ? "SMS is not configured on this server"
+                        : audiencesLoading
+                          ? "counting verified phones that have not opted out…"
+                          : audiencesError
+                            ? "recipient count unavailable"
+                            : smsReach === null
+                              ? "recipient count unavailable"
+                              : `${smsReach.toLocaleString()} verified phones can receive this SMS; ${
+                                  smsProviderName
+                                    ? `${smsProviderName} records provider acceptance, not a handset receipt`
+                                    : "no provider id was recorded, which does not prove whether a provider call was made"
+                                }`}
                 </span>
               </div>
             ) : null}
             <p className="hint">
-              Counted at the moment the page loads: Telegram needs a linked chat; email needs a
-              verified address that has not unsubscribed. Guests and suspended accounts are
-              excluded. The audience is resolved again when the send runs.
+              Counts are refreshed again before the Send confirmation opens: Telegram needs a
+              linked chat; email needs a verified address that has not unsubscribed; SMS needs a
+              verified phone that has not opted out. Guests and suspended accounts are excluded.
+              An unavailable count is shown as unavailable, never as zero.
             </p>
             <button type="button" className="btn btn-ghost btn-sm" disabled={busy !== null} onClick={refresh}>
               <RefreshCw size={13} /> Recount and refresh
@@ -1174,7 +1931,7 @@ export default function BroadcastCenter() {
  <strong>{selected.sendToUsers ? selected.recipientCount.toLocaleString() : "—"}</strong>
  </div>
  <div className="bc-stat">
- <span className="eyebrow">Delivered</span>
+ <span className="eyebrow">Accepted</span>
  <strong>{selected.sendToUsers ? selected.deliveredCount.toLocaleString() : "—"}</strong>
  </div>
  <div className="bc-stat">
@@ -1205,7 +1962,7 @@ export default function BroadcastCenter() {
                   <strong>{selected.emailRecipientCount.toLocaleString()}</strong>
                 </div>
                 <div className="bc-stat">
-                  <span className="eyebrow">Delivered</span>
+                  <span className="eyebrow">Accepted</span>
                   <strong>{selected.emailDeliveredCount.toLocaleString()}</strong>
                 </div>
                 <div className="bc-stat">
@@ -1244,6 +2001,52 @@ export default function BroadcastCenter() {
                 <span className="hint">
                   {selected.emailError ??
                     "Each recipient gets a signed unsubscribe link. Unverified addresses and opted-out members are skipped."}
+                </span>
+              </div>
+            </>
+          ) : null}
+
+          {selected.sendToSms ? (
+            <>
+              <h2 className="sec-title" style={{ marginTop: 16 }}>
+                <Smartphone size={15} /> SMS delivery
+              </h2>
+              <div className="bc-stats" aria-label="SMS delivery counters">
+                <div className="bc-stat">
+                  <span className="eyebrow">Recipients</span>
+                  <strong>{showSmsCount(selected.smsRecipientCount)}</strong>
+                </div>
+                <div className="bc-stat">
+                  <span className="eyebrow">Accepted</span>
+                  <strong>{showSmsCount(selected.smsAcceptedCount)}</strong>
+                </div>
+                <div className="bc-stat">
+                  <span className="eyebrow">Failed</span>
+                  <strong>{showSmsCount(selected.smsFailedCount)}</strong>
+                </div>
+                <div className="bc-stat">
+                  <span className="eyebrow">Remaining</span>
+                  <strong>{remainingSms(selected)}</strong>
+                </div>
+              </div>
+              <div
+                className={
+                  smsLegStatus?.isBad ||
+                  (selected.smsFailedCount ?? 0) > 0 ||
+                  selected.smsError
+                    ? "bc-channel-state is-bad"
+                    : "bc-channel-state"
+                }
+              >
+                <div>
+                  <span className="eyebrow">SMS</span>
+                  <strong>
+                    {smsLegStatus?.label ?? "Provider acceptance status unavailable"}
+                  </strong>
+                </div>
+                <span className="hint">
+                  {smsLegStatus?.detail ??
+                    "The durable provider-acceptance outcome is unavailable."}
                 </span>
               </div>
             </>
@@ -1320,6 +2123,36 @@ export default function BroadcastCenter() {
             </>
           ) : null}
 
+          {selected.sendToSms && smsFailures.length > 0 ? (
+            <>
+              <h2 className="sec-title" style={{ marginTop: 16 }}>
+                <Smartphone size={15} /> Failed SMS messages
+              </h2>
+              <ul className="bc-fail">
+                {smsFailures.slice(0, 20).map((delivery) => (
+                  <li key={delivery.id}>
+                    <span>
+                      <strong>{delivery.user?.displayName ?? delivery.phone}</strong>
+                      <br />
+                      {delivery.error ?? "The SMS provider refused the message."}
+                      <br />
+                      <span className="hint">
+                        {describeSmsProviderEvidence(delivery.provider)}
+                      </span>
+                    </span>
+                    <span className="mono">{delivery.phone}</span>
+                  </li>
+                ))}
+              </ul>
+              {selected.smsFailureCount > 20 ? (
+                <p className="hint">
+                  Showing the first 20 of {selected.smsFailureCount.toLocaleString()} failed
+                  messages. The API retains the full per-recipient log.
+                </p>
+              ) : null}
+            </>
+          ) : null}
+
           {selected.sendToEmail && emailFailures.length > 0 ? (
             <>
               <h2 className="sec-title" style={{ marginTop: 16 }}>
@@ -1350,7 +2183,7 @@ export default function BroadcastCenter() {
             {selected.status === "SENDING" ? (
               <button
                 type="button"
-                className="btn btn-red"
+                className="btn btn-tone-warning"
                 disabled={busy !== null}
                 onClick={() => setConfirm({ kind: "cancel", id: selected.id })}
               >
@@ -1368,7 +2201,7 @@ export default function BroadcastCenter() {
             {canDelete(selected.status) ? (
               <button
                 type="button"
-                className="btn btn-ghost"
+                className="btn btn-tone-danger btn-subtle"
                 disabled={busy !== null}
                 onClick={() => setConfirm({ kind: "delete", id: selected.id })}
               >
@@ -1458,7 +2291,7 @@ export default function BroadcastCenter() {
             </Empty>
           ) : (
             <OpsTable
-              heads={["Broadcast", "Audience", "Status", "Delivered", "Created", ""]}
+              heads={["Broadcast", "Audience", "Status", "Accepted", "Created", ""]}
               foot={(
                 <Pager
                   page={list.page}
@@ -1474,7 +2307,7 @@ export default function BroadcastCenter() {
                   <td className="cell-main">
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="btn btn-tone-info btn-subtle btn-sm"
                       style={{
                         maxWidth: 240,
                         overflow: "hidden",
@@ -1512,23 +2345,37 @@ export default function BroadcastCenter() {
                     {broadcast.sendToEmail ? (
                       <span className={broadcast.sendToUsers ? "hint" : undefined}>
                         {broadcast.sendToUsers ? " · " : ""}
-                        email {broadcast.emailDeliveredCount.toLocaleString()}/
+                        email accepted {broadcast.emailDeliveredCount.toLocaleString()}/
                         {broadcast.emailRecipientCount.toLocaleString()}
                         {broadcast.emailFailedCount > 0
                           ? ` · ${broadcast.emailFailedCount.toLocaleString()} failed`
                           : ""}
                       </span>
                     ) : null}
-                    {!broadcast.sendToUsers && !broadcast.sendToEmail ? (
+                    {broadcast.sendToSms ? (
+                      <span
+                        className={
+                          broadcast.sendToUsers || broadcast.sendToEmail ? "hint" : undefined
+                        }
+                      >
+                        {broadcast.sendToUsers || broadcast.sendToEmail ? " · " : ""}
+                        SMS accepted {showSmsCount(broadcast.smsAcceptedCount)}/
+                        {showSmsCount(broadcast.smsRecipientCount)}
+                        {(broadcast.smsFailedCount ?? 0) > 0
+                          ? ` · ${broadcast.smsFailedCount!.toLocaleString()} failed`
+                          : ""}
+                      </span>
+                    ) : null}
+                    {!broadcast.sendToUsers && !broadcast.sendToEmail && !broadcast.sendToSms ? (
                       <span className="hint">{broadcast.channelStatus ?? "channel"}</span>
                     ) : null}
                   </td>
-<td className="hint">{dts(broadcast.createdAt)}</td>
+                  <td className="hint">{dts(broadcast.createdAt)}</td>
                   <td>
                     <span className="bc-row-actions">
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
+                        className="btn btn-tone-info btn-subtle btn-sm"
                         onClick={() => void openBroadcast(broadcast.id)}
                       >
                         Open
@@ -1544,7 +2391,7 @@ export default function BroadcastCenter() {
                       {canDelete(broadcast.status) ? (
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
+                          className="btn btn-tone-danger btn-subtle btn-sm"
                           disabled={busy !== null}
                           onClick={() => setConfirm({ kind: "delete", id: broadcast.id })}
                         >
@@ -1565,7 +2412,7 @@ export default function BroadcastCenter() {
         title={confirmView?.title ?? ""}
         description={confirmView?.description}
         confirmLabel={confirmView?.confirmLabel ?? "Confirm"}
-        tone={confirm?.kind === "send" ? "primary" : "danger"}
+        tone={confirm?.kind === "cancel" ? "warning" : "danger"}
         busy={busy === "send" || busy === "cancel" || busy === "delete"}
         onConfirm={() => void handleConfirm()}
         onCancel={() => {
@@ -1575,4 +2422,3 @@ export default function BroadcastCenter() {
     </div>
   );
 }
-

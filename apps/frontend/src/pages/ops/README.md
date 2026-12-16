@@ -111,6 +111,57 @@ the light one. Icons and glyphs that sit on the console surface must use
 `var(--ops-text-3)` or another token; do not hardcode a hex, or the dark theme
 loses them.
 
+## Action button tones
+
+Every action button carries a tone that says **what the button does**, the same
+way on every tab — so a reviewer does not have to read the label to know that
+green commits, amber pauses and red destroys.
+
+| Tone | Class | Reads as | Examples |
+|---|---|---|---|
+| success | `btn-tone-success` | commit money, identity or access | Approve (KYC, receipts, gigs), Release / Full release, Credit, Confirm, Save, Reinstate, Resume, Close ticket |
+| warning | `btn-tone-warning` | stop, pause, ask, escalate | Hold, Pause, Escalate stage, Flag, Ask for clearer photo, Reopen |
+| danger | `btn-tone-danger` | refuse or destroy | Reject, Suspend, Ban, Delete, Fail payout, Confirm suspend, Send broadcast / Delete draft |
+| info | `btn-tone-info` | go and look, never writes | Inspect, Zoom, Open workbench, Open ledger, Jump to queue, Claim ticket |
+| accent | `btn-tone-accent` | take ownership of a decision | Claim case, Add evidence, Arbitration award |
+| primary | `btn-primary` | legacy brand-green default | kept for buttons outside the tone vocabulary |
+| none | `btn` / `btn-outline` / `btn-ghost` | chrome, not a decision | Refresh, Export CSV, Cancel, Dismiss, Show all |
+
+Two skins share one tone:
+
+- **Solid** (`btn-tone-*` on its own) — the decisive action of a group, white
+  label on the tone fill. Use it once per row or panel.
+- **Subtle** (`btn-tone-* btn-subtle`) — a secondary action of the same tone:
+  tone-coloured bold label and tone border on the panel background, promoted to
+  the solid fill on hover and focus. Use it when a row has three or four
+  same-weight choices (KYC: Reject / Ask for clearer photo / Approve) so the
+  colours distinguish without four loud fills in a row.
+
+Colour is never the only signal: the label stays on every button, and the
+neutral chrome is deliberately uncoloured so a real decision never competes
+with Refresh or Export.
+
+The tokens (`--tone-{success,warning,danger,info,accent}-{fill,hover,edge,ink}`)
+live on `.ops-root`; the dark theme only re-points the `-ink` values to the
+lighter shade. Fills and labels clear WCAG AA (≥4.5:1) in both themes, and the
+focus ring uses each tone's own `-edge` colour (`--ops-btn-ring`). The legacy
+aliases (`.btn-green`, `.btn-amber`, `.btn-red`, `.btn-success`, `.btn-warn`,
+`.btn-danger`, `.ui-button-destructive`, …) map onto the same tokens, so old
+markup follows the vocabulary.
+
+In TSX, prefer the helpers over raw class strings:
+
+```tsx
+import { Button, toneButtonClass } from "../components/ui";
+
+<Button variant="success">Approve</Button>              {/* solid */}
+<Button variant="danger" subtle>Delete</Button>   {/* subtle */}
+<button className={`${toneButtonClass("warning")} btn-subtle`}>Pause</button>
+```
+
+`ConfirmActionModal` and `OpsActionModal` take the same `tone`, so the
+confirmation's confirm button matches the button that opened it.
+
 ## Listing, search and paging
 
 `useListPage(fetcher, limit, deps)` pushes `page`, `limit` and `q` to the

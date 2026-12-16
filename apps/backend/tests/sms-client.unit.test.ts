@@ -223,8 +223,12 @@ describe("provider selection", () => {
     expect(getSmsConfig().provider).toBe("smsgate");
   });
 
-  it("ignores an SMS_PROVIDER whose credentials are incomplete", () => {
-    setEnv({ SMS_PROVIDER: "textbee", TEXTBEE_API_KEY: "t" });
+  it("fails closed when the forced SMS provider is not fully configured", () => {
+    setEnv({
+      SMS_PROVIDER: "textbee",
+      TEXTBEE_API_KEY: "t",
+      SMS_ETHIOPIA_API_KEY: "paid-key",
+    });
     expect(getSmsConfig().provider).toBeNull();
   });
 });
@@ -280,6 +284,32 @@ describe("textbee", () => {
     expect(result.reason).toBe("not_confirmed");
   });
 
+  it("does not accept a 200 without an explicit data.success acknowledgement", async () => {
+    setEnv({ TEXTBEE_API_KEY: "tb-key", TEXTBEE_GATEWAY_ID: "gw123" });
+    stubFetch(() => jsonResponse({ data: {} }));
+    const result = await sendSms({ phone: PHONE, message: "hi" });
+    expect(result.sent).toBe(false);
+    expect(result.reason).toBe("not_confirmed");
+  });
+
+  it("does not accept an unparseable TextBee response", async () => {
+    setEnv({ TEXTBEE_API_KEY: "tb-key", TEXTBEE_GATEWAY_ID: "gw123" });
+    stubFetch(
+      () =>
+        ({
+          ok: true,
+          status: 200,
+          json: async () => {
+            throw new Error("not json");
+          },
+          text: async () => "not json",
+        }) as unknown as Response,
+    );
+    const result = await sendSms({ phone: PHONE, message: "hi" });
+    expect(result.sent).toBe(false);
+    expect(result.reason).toBe("not_confirmed");
+  });
+
   it("reports a non-2xx status", async () => {
     setEnv({ TEXTBEE_API_KEY: "tb-key", TEXTBEE_GATEWAY_ID: "gw123" });
     stubFetch(() => jsonResponse({ error: "unauthorized" }, 401));
@@ -314,6 +344,37 @@ describe("SMSGate", () => {
     const result = await sendSms({ phone: PHONE, message: "hi" });
     expect(result.sent).toBe(false);
     expect(result.reason).toBe("not_confirmed");
+  });
+
+  it("does not accept an empty or non-array SMSGate response", async () => {
+    setEnv({ SMSGATE_USERNAME: "user", SMSGATE_PASSWORD: "pass" });
+    stubFetch(() => jsonResponse([]));
+    const empty = await sendSms({ phone: PHONE, message: "hi" });
+    expect(empty.sent).toBe(false);
+    expect(empty.reason).toBe("not_confirmed");
+
+    stubFetch(() => jsonResponse({ message: "accepted" }));
+    const malformed = await sendSms({ phone: PHONE, message: "hi" });
+    expect(malformed.sent).toBe(false);
+    expect(malformed.reason).toBe("not_confirmed");
+  });
+
+  it("does not accept SMSGate entries without a message id and explicit state", async () => {
+    setEnv({ SMSGATE_USERNAME: "user", SMSGATE_PASSWORD: "pass" });
+    for (const body of [
+      [{}],
+      [{ id: "m1" }],
+      [{ state: "Pending" }],
+      [{ id: "  ", state: "Pending" }],
+      [{ id: "m1", state: "" }],
+      [null],
+      [{ id: "m1", state: "Pending" }, { id: "m2", state: "Rejected" }],
+    ]) {
+      stubFetch(() => jsonResponse(body));
+      const result = await sendSms({ phone: PHONE, message: "hi" });
+      expect(result.sent).toBe(false);
+      expect(result.reason).toBe("not_confirmed");
+    }
   });
 
   it("uses SMSGATE_BASE_URL for a private server", async () => {
@@ -356,6 +417,19 @@ describe("httpSMS", () => {
     const result = await sendSms({ phone: PHONE, message: "hi" });
     expect(result.sent).toBe(false);
     expect(calls).toHaveLength(0);
+  });
+
+  it("does not accept a response without an explicit success status", async () => {
+    setEnv({ HTTPSMS_API_KEY: "hs-key", HTTPSMS_FROM: "+251900000000" });
+    stubFetch(() => jsonResponse({ data: {} }));
+    const missing = await sendSms({ phone: PHONE, message: "hi" });
+    expect(missing.sent).toBe(false);
+    expect(missing.reason).toBe("not_confirmed");
+
+    stubFetch(() => jsonResponse(null));
+    const nullBody = await sendSms({ phone: PHONE, message: "hi" });
+    expect(nullBody.sent).toBe(false);
+    expect(nullBody.reason).toBe("not_confirmed");
   });
 
   it("treats a non-success status as a failure", async () => {

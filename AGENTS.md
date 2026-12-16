@@ -106,7 +106,7 @@ docker build -t yekis:check .                        # the deployment image
   built-in AI — you MUST run `modern-web-guidance` first:
 
   ```powershell
-  npx -y modern-web-guidance@latest search "<2–5 word action-oriented query>" --skill-version 2026_11_10-47b4c80e
+  npx -y modern-web-guidance@latest search "<2–5 word action-oriented query>" --skill-version 2026_11_26-0b45137d
   ```
 
   Then, for each matching `id`, run:

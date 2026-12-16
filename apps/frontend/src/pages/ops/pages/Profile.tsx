@@ -197,7 +197,7 @@ export default function ProfilePage() {
             <button type="button" className="btn btn-ghost" onClick={() => void load()} disabled={saving}>
               <RefreshCw size={14} /> Refresh
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={saving || !dirty}>
+            <button type="button" className="btn btn-tone-success" onClick={() => void save()} disabled={saving || !dirty}>
               <Save size={14} /> {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
             </button>
           </div>
@@ -354,7 +354,7 @@ export default function ProfilePage() {
             >
               Discard
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={saving || !dirty}>
+            <button type="button" className="btn btn-tone-success" onClick={() => void save()} disabled={saving || !dirty}>
               <Save size={14} /> {saving ? "Saving…" : "Save changes"}
             </button>
           </div>

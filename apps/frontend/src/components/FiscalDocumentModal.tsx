@@ -13,6 +13,8 @@ export interface FiscalDocumentData {
   freelancerFeeRate?: number;
   language?: ReceiptLanguage;
   movementId?: string;
+  /** The receipt number the server derives for this movement (also emailed). */
+  receiptNumber?: string;
   movementTitle?: string;
   movementDescription?: string;
   movementCategory?: string;
@@ -236,9 +238,11 @@ export function FiscalDocumentSheet({
       <header className="yk-wallet-statement__header">
         <div>
           <p className="yk-wallet-statement__eyebrow">Yekis · Wallet activity</p>
-          <h2 id="yk-wallet-statement-title">Transaction statement</h2>
+          <h2 id="yk-wallet-statement-title">Receipt</h2>
           <p id="yk-wallet-statement-description">
-            A summary of the wallet movement recorded by Yekis. This is not a tax invoice or payment-provider receipt.
+            Yekis&apos;s own record of this movement in your wallet. It is not a tax invoice and not a
+            receipt issued by a payment provider — keep it alongside the SMS or bank confirmation
+            from the rail that actually moved the money.
           </p>
         </div>
         <span className="yk-wallet-statement__status">
@@ -247,6 +251,12 @@ export function FiscalDocumentSheet({
       </header>
 
       <dl className="yk-wallet-statement__grid">
+        <div>
+          <dt>Receipt number</dt>
+          {/* The same number the receipt email quotes, so a member can match
+              the screen, the PDF and the letter to one movement. */}
+          <dd className="yk-wallet-statement__mono">{data.receiptNumber || "—"}</dd>
+        </div>
         <div>
           <dt>Transaction</dt>
           <dd>{data.movementTitle || "Wallet movement"}</dd>

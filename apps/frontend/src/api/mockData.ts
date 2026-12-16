@@ -120,6 +120,10 @@ class MockStore {
   })();
 
   walletMinor = 31920000;
+  /** Accounts closed by the compliant admin-erasure flow in the demo store. */
+  erasedUsers: Record<string, boolean> = {};
+  /** Admin actions recorded in the mock immutable-audit view. */
+  adminAuditLogs: Array<Record<string, unknown>> = [];
   /** The outstanding withdrawal approval code, mirroring the backend's one-shot challenge. */
   withdrawalOtp: string | null = null;
 
@@ -1956,6 +1960,18 @@ class MockStore {
       return bodyRaw as Record<string, unknown>;
     })();
 
+    // Broadcast operations need real durable delivery state. Returning the
+    // generic fallback object here would make an empty draft look valid and
+    // would fabricate audience, provider, and delivery counters.
+    if (cleanPath === "/broadcasts" || cleanPath.startsWith("/broadcasts/")) {
+      const error = new Error(
+        "Broadcast operations are unsupported in offline demo mode. Connect the API to load, compose, or send a broadcast.",
+      ) as Error & { code: string; status: number };
+      error.code = "MOCK_BROADCAST_UNSUPPORTED";
+      error.status = 501;
+      throw error;
+    }
+
     // Auth & Session
     if (cleanPath === "/users/me" || cleanPath === "/auth/me") {
       return this.getCurrentUser();
@@ -3594,29 +3610,35 @@ class MockStore {
         "dashboard.view",
         "users.view",
         "users.suspend",
-        "admins.manage",
-        "contracts.view",
-        "escrow.view",
-        "payments.view",
-        "payouts.view",
-        "payouts.settle",
-        "reconciliation.view",
-        "ledger.view",
-        "reports.view",
-        "receipts.view",
-        "topups.review",
-        "kyc.review",
-        "tms.review",
-        "disputes.view",
-        "disputes.mediate",
-        "disputes.resolve",
-        "support.handle",
+        "users.message",
+        "users.delete",
         "profiles.moderate",
         "gigs.moderate",
         "featured.manage",
         "bot.manage",
+        "kyc.review",
+        "topups.review",
+        "tms.review",
+        "support.handle",
+        "disputes.view",
+        "disputes.mediate",
+        "disputes.resolve",
+        "contracts.view",
+        "escrow.view",
+        "escrow.freeze",
+        "escrow.release",
+        "payments.view",
+        "payouts.view",
+        "payouts.settle",
+        "ledger.view",
+        "reconciliation.view",
+        "reports.view",
+        "receipts.view",
         "monitoring.view",
         "audit.view",
+        "admins.manage",
+        "settings.manage",
+        "incidents.manage",
       ];
       return {
         permissions: allPerms,
@@ -3627,6 +3649,7 @@ class MockStore {
             "dashboard.view",
             "users.view",
             "users.suspend",
+            "users.message",
             "contracts.view",
             "escrow.view",
             "payments.view",
@@ -3634,9 +3657,6 @@ class MockStore {
             "payouts.settle",
             "disputes.view",
             "support.handle",
-            "gigs.moderate",
-            "featured.manage",
-            "bot.manage",
             "monitoring.view",
             "receipts.view",
           ],
@@ -3658,7 +3678,6 @@ class MockStore {
             "dashboard.view",
             "users.view",
             "contracts.view",
-            "escrow.view",
             "disputes.view",
             "disputes.mediate",
             "disputes.resolve",
@@ -3666,6 +3685,7 @@ class MockStore {
           COMPLIANCE_ADMIN: [
             "dashboard.view",
             "users.view",
+            "users.message",
             "kyc.review",
             "tms.review",
             "support.handle",
@@ -3675,10 +3695,12 @@ class MockStore {
             "audit.view",
             "topups.review",
             "profiles.moderate",
+            "incidents.manage",
           ],
           COMPLIANCE_OFFICER: [
             "dashboard.view",
             "users.view",
+            "users.message",
             "kyc.review",
             "tms.review",
             "support.handle",
@@ -3688,8 +3710,9 @@ class MockStore {
             "audit.view",
             "topups.review",
             "profiles.moderate",
+            "incidents.manage",
           ],
-          SUPPORT: ["dashboard.view", "users.view", "contracts.view", "support.handle"],
+          SUPPORT: ["dashboard.view", "users.view", "users.message", "support.handle"],
         },
       };
     }
@@ -4398,7 +4421,10 @@ class MockStore {
           displayName: "Abebe Kebede",
           role: "CLIENT",
           staffRole: null,
-          isSuspended: Boolean((this as unknown as { suspendedUsers?: Record<string, boolean> }).suspendedUsers?.["usr-client-01"]),
+          isSuspended:
+            Boolean(this.erasedUsers["usr-client-01"]) ||
+            Boolean((this as unknown as { suspendedUsers?: Record<string, boolean> }).suspendedUsers?.["usr-client-01"]),
+          isErased: Boolean(this.erasedUsers["usr-client-01"]),
           cachedKycTier: "TIER_2",
           cachedKycStatus: "VERIFIED",
           createdAt: isoDaysAgo(45),
@@ -4411,7 +4437,10 @@ class MockStore {
           displayName: "Hanna Tadesse",
           role: "FREELANCER",
           staffRole: null,
-          isSuspended: Boolean((this as unknown as { suspendedUsers?: Record<string, boolean> }).suspendedUsers?.["usr-free-01"]),
+          isSuspended:
+            Boolean(this.erasedUsers["usr-free-01"]) ||
+            Boolean((this as unknown as { suspendedUsers?: Record<string, boolean> }).suspendedUsers?.["usr-free-01"]),
+          isErased: Boolean(this.erasedUsers["usr-free-01"]),
           cachedKycTier: "TIER_2",
           cachedKycStatus: "VERIFIED",
           createdAt: isoDaysAgo(60),
@@ -4424,7 +4453,10 @@ class MockStore {
           displayName: "Dawit Mekonnen",
           role: "BOTH",
           staffRole: null,
-          isSuspended: Boolean((this as unknown as { suspendedUsers?: Record<string, boolean> }).suspendedUsers?.["usr-both-01"]),
+          isSuspended:
+            Boolean(this.erasedUsers["usr-both-01"]) ||
+            Boolean((this as unknown as { suspendedUsers?: Record<string, boolean> }).suspendedUsers?.["usr-both-01"]),
+          isErased: Boolean(this.erasedUsers["usr-both-01"]),
           cachedKycTier: "TIER_3",
           cachedKycStatus: "VERIFIED",
           createdAt: isoDaysAgo(30),
@@ -4437,7 +4469,10 @@ class MockStore {
           displayName: "Meron Alemu",
           role: "FREELANCER",
           staffRole: null,
-          isSuspended: Boolean((this as unknown as { suspendedUsers?: Record<string, boolean> }).suspendedUsers?.["usr-free-03"]),
+          isSuspended:
+            Boolean(this.erasedUsers["usr-free-03"]) ||
+            Boolean((this as unknown as { suspendedUsers?: Record<string, boolean> }).suspendedUsers?.["usr-free-03"]),
+          isErased: Boolean(this.erasedUsers["usr-free-03"]),
           cachedKycTier: "TIER_3",
           cachedKycStatus: "VERIFIED",
           createdAt: isoDaysAgo(75),
@@ -4446,7 +4481,16 @@ class MockStore {
       const query = new URLSearchParams(path.includes("?") ? path.split("?")[1] : "");
       const q = (query.get("q") || "").trim().toLowerCase();
       const roleFilter = (query.get("role") || "").trim().toUpperCase();
-      const items = allUsers.filter((u) => {
+      const visibleUsers = allUsers.map((u) =>
+        this.erasedUsers[u.id]
+          ? {
+              ...u,
+              email: `erased-${u.ucid}@erased.invalid`,
+              displayName: "",
+            }
+          : u,
+      );
+      const items = visibleUsers.filter((u) => {
         if (roleFilter && u.role !== roleFilter) return false;
         if (q) {
           const hay = `${u.displayName} ${u.email} ${u.phone} ${u.ucid}`.toLowerCase();
@@ -4455,6 +4499,129 @@ class MockStore {
         return true;
       });
       return { items, total: items.length, page: 1, pageSize: 25 };
+    }
+    if (cleanPath.match(/^\/admin\/users\/[^/]+\/message$/) && method === "POST") {
+      const uid = cleanPath.split("/")[3];
+      const messageBody = (parsedBody ?? {}) as { message?: string; subject?: string };
+      const message = String(messageBody.message ?? "").trim();
+      const subject = String(messageBody.subject ?? "").trim();
+      if (this.erasedUsers[uid]) {
+        const error = new Error(
+          "This account is already closed and its personal data has been erased.",
+        ) as Error & { code: string };
+        error.code = "ACCOUNT_ALREADY_CLOSED";
+        throw error;
+      }
+      if (!message || message.length > 4000 || subject.length > 120) {
+        const error = new Error(
+          "A message of at most 4,000 characters and an optional subject of at most 120 characters are required.",
+        ) as Error & { code: string };
+        error.code = "VALIDATION_ERROR";
+        throw error;
+      }
+      const createdAt = new Date().toISOString();
+      const auditId = Date.now();
+      this.adminAuditLogs.push(
+        {
+          id: `aud-admin-message-${auditId}-requested`,
+          userId: "usr-admin-01",
+          eventType: "ADMIN_MESSAGE_REQUESTED",
+          entityType: "User",
+          entityId: uid,
+          actorRole: "SUPER_ADMIN",
+          action: "ADMIN_MESSAGE_REQUESTED",
+          metadata: { targetUserId: uid, subject: subject || null, messageLength: message.length },
+          ipAddress: "196.188.42.19",
+          createdAt,
+        },
+        {
+          id: `aud-admin-message-${auditId}-sent`,
+          userId: "usr-admin-01",
+          eventType: "ADMIN_MESSAGE_SENT",
+          entityType: "User",
+          entityId: uid,
+          actorRole: "SUPER_ADMIN",
+          action: "ADMIN_MESSAGE_SENT",
+          metadata: { targetUserId: uid, subject: subject || null, messageLength: message.length },
+          ipAddress: "196.188.42.19",
+          createdAt,
+        },
+      );
+      return {
+        id: uid,
+        targetUserId: uid,
+        queued: true,
+        type: "admin-message",
+      };
+    }
+    if (cleanPath.match(/^\/admin\/users\/[^/]+$/) && method === "DELETE") {
+      const uid = cleanPath.split("/")[3];
+      const deleteBody = (parsedBody ?? {}) as { reason?: string };
+      const reason = String(deleteBody.reason ?? "").trim();
+      if (this.erasedUsers[uid]) {
+        const error = new Error(
+          "This account is already closed and its personal data has been erased.",
+        ) as Error & { code: string };
+        error.code = "ACCOUNT_ALREADY_CLOSED";
+        throw error;
+      }
+      if (reason.length < 20 || reason.length > 1000) {
+        const error = new Error(
+          "A deletion reason between 20 and 1,000 characters is required.",
+        ) as Error & { code: string };
+        error.code = "VALIDATION_ERROR";
+        throw error;
+      }
+      this.erasedUsers[uid] = true;
+      const storeWithSusp = this as unknown as { suspendedUsers?: Record<string, boolean> };
+      if (!storeWithSusp.suspendedUsers) storeWithSusp.suspendedUsers = {};
+      storeWithSusp.suspendedUsers[uid] = true;
+      const createdAt = new Date().toISOString();
+      const auditId = Date.now();
+      this.adminAuditLogs.push(
+        {
+          id: `aud-admin-deletion-${auditId}-requested`,
+          userId: "usr-admin-01",
+          eventType: "ADMIN_USER_DELETION_REQUESTED",
+          entityType: "User",
+          entityId: uid,
+          actorRole: "SUPER_ADMIN",
+          action: "ADMIN_USER_DELETION_REQUESTED",
+          metadata: { targetUserId: uid, reason },
+          ipAddress: "196.188.42.19",
+          createdAt,
+        },
+        {
+          id: `aud-admin-deletion-${auditId}-completed`,
+          userId: "usr-admin-01",
+          eventType: "ADMIN_USER_DELETED",
+          entityType: "User",
+          entityId: uid,
+          actorRole: "SUPER_ADMIN",
+          action: "ADMIN_USER_DELETED",
+          metadata: { targetUserId: uid, reason, performedAt: createdAt },
+          ipAddress: "196.188.42.19",
+          createdAt,
+        },
+        {
+          id: `aud-admin-deletion-${auditId}-privacy`,
+          userId: "usr-admin-01",
+          eventType: "PRIVACY_DATA_ERASED",
+          entityType: "User",
+          entityId: uid,
+          actorRole: "SUPER_ADMIN",
+          action: "PRIVACY_DATA_ERASED",
+          metadata: { targetUserId: uid, reason, performedAt: createdAt },
+          ipAddress: "196.188.42.19",
+          createdAt,
+        },
+      );
+      return {
+        id: uid,
+        accountClosed: true,
+        performedAt: createdAt,
+        retained: ["Financial and AML records required by law"],
+      };
     }
     if (cleanPath.match(/^\/admin\/users\/[^/]+\/(suspend|unsuspend|force-kyc-rereview)$/) && method === "POST") {
       const uid = cleanPath.split("/")[3];
@@ -4468,12 +4635,19 @@ class MockStore {
         kycRecordId: "kyc-1",
         periodicReviewPending: true,
         nextReviewDueAt: isoDaysFromNow(14),
+        email: {
+          attempted: true,
+          delivered: true,
+          error: null,
+          reasonCode: "TRANSPORT_ACCEPTED",
+        },
       };
     }
     if (cleanPath.startsWith("/admin/users/")) {
       const uid = cleanPath.split("/")[3] || "usr-free-01";
       const storeWithSusp = this as unknown as { suspendedUsers?: Record<string, boolean> };
       const isSuspended = Boolean(storeWithSusp.suspendedUsers?.[uid]);
+      const isErased = Boolean(this.erasedUsers[uid]);
       const profiles: Record<string, {
         user: {
           id: string;
@@ -4483,6 +4657,7 @@ class MockStore {
           displayName: string;
           role: "CLIENT" | "FREELANCER" | "BOTH";
           isSuspended: boolean;
+          isErased: boolean;
           cachedKycTier: string;
           cachedKycStatus: string;
           profileCompleteness: number;
@@ -4499,7 +4674,14 @@ class MockStore {
           gigOrders: number;
         };
         recentConversations: Array<{ id: string; subject: string; status: string; updatedAt: string }>;
-        recentAudit: Array<{ id: string; eventType: string; entityType: string; action: string | null; createdAt: string }>;
+        recentAudit: Array<{
+          id: string;
+          eventType: string;
+          entityType: string;
+          action: string | null;
+          createdAt: string;
+          metadata?: Record<string, unknown> | null;
+        }>;
       }> = {
         "usr-client-01": {
           user: {
@@ -4509,7 +4691,8 @@ class MockStore {
             phone: "+251911234567",
             displayName: "Abebe Kebede",
             role: "CLIENT",
-            isSuspended,
+            isSuspended: isErased || isSuspended,
+            isErased,
             cachedKycTier: "TIER_2",
             cachedKycStatus: "VERIFIED",
             profileCompleteness: 95,
@@ -4543,7 +4726,8 @@ class MockStore {
             phone: "+251922345678",
             displayName: "Hanna Tadesse",
             role: "FREELANCER",
-            isSuspended,
+            isSuspended: isErased || isSuspended,
+            isErased,
             cachedKycTier: "TIER_2",
             cachedKycStatus: "VERIFIED",
             profileCompleteness: 98,
@@ -4576,7 +4760,8 @@ class MockStore {
             phone: "+251933456789",
             displayName: "Dawit Mekonnen",
             role: "BOTH",
-            isSuspended,
+            isSuspended: isErased || isSuspended,
+            isErased,
             cachedKycTier: "TIER_3",
             cachedKycStatus: "VERIFIED",
             profileCompleteness: 100,
@@ -4609,7 +4794,8 @@ class MockStore {
             phone: "+251944112233",
             displayName: "Meron Alemu",
             role: "FREELANCER",
-            isSuspended,
+            isSuspended: isErased || isSuspended,
+            isErased,
             cachedKycTier: "TIER_3",
             cachedKycStatus: "VERIFIED",
             profileCompleteness: 96,
@@ -4634,7 +4820,35 @@ class MockStore {
           ],
         },
       };
-      return profiles[uid] ?? profiles["usr-free-01"];
+      const profile = profiles[uid] ?? profiles["usr-free-01"];
+      if (isErased) {
+        profile.user.email = `erased-${profile.user.ucid}@erased.invalid`;
+        profile.user.displayName = "";
+        profile.user.isSuspended = true;
+        profile.user.isErased = true;
+      }
+      const targetAudit = this.adminAuditLogs
+        .filter(
+          (entry) =>
+            entry.entityId === uid ||
+            (typeof entry.metadata === "object" &&
+              entry.metadata !== null &&
+              (entry.metadata as Record<string, unknown>).targetUserId === uid),
+        )
+        .map((entry) => ({
+          id: String(entry.id),
+          eventType: String(entry.eventType),
+          entityType: String(entry.entityType),
+          action: typeof entry.action === "string" ? entry.action : null,
+          createdAt: String(entry.createdAt),
+          metadata:
+            typeof entry.metadata === "object" && entry.metadata !== null
+              ? (entry.metadata as Record<string, unknown>)
+              : null,
+        }))
+        .reverse();
+      profile.recentAudit = [...targetAudit, ...profile.recentAudit];
+      return profile;
     }
 
     if (cleanPath === "/admin/staff") {
@@ -5345,6 +5559,7 @@ class MockStore {
 
     if (cleanPath === "/admin/audit-logs") {
       const items = [
+        ...this.adminAuditLogs,
         {
           id: "aud-1",
           userId: "usr-admin-01",
@@ -5380,6 +5595,21 @@ class MockStore {
           amountMinor: 5800000,
           ipAddress: "196.188.42.31",
           createdAt: isoDaysAgo(1.8),
+        },
+        {
+          id: "aud-4",
+          userId: "usr-admin-01",
+          eventType: "ADMIN_USER_DELETION_REQUESTED",
+          entityType: "User",
+          entityId: "usr-free-03",
+          actorRole: "SUPER_ADMIN",
+          action: "ADMIN_USER_DELETION_REQUESTED",
+          metadata: {
+            targetUserId: "usr-free-03",
+            reason: "Repeated off-platform payment solicitation after formal warnings.",
+          },
+          ipAddress: "196.188.42.19",
+          createdAt: isoDaysAgo(2.4),
         },
       ];
       return { items, total: items.length, page: 1, limit: 25 };

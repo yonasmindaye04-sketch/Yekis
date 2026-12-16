@@ -28,6 +28,8 @@ import {
   PayoutRailRejectedError,
 } from "./escrow.service.js";
 import { getEscrowFeeConfig } from "./fees.js";
+import { resolveMoneyStampsForUser } from "../finance/moneyMovements.js";
+import { formatReceiptNumber } from "../finance/receiptNumber.js";
 import { WithdrawalHeldForReviewError } from "../tms/tms.service.js";
 import {
   requestWithdrawalOtp,
@@ -366,6 +368,96 @@ escrowRouter.get(
       return res.json({ movements, total: movements.length });
     } catch (err) {
       logger.error({ err }, "Failed to fetch user transaction movements");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
+/**
+ * The receipt for one money movement, as the wallet lists it.
+ *
+ * `movementId` is the id `GET /wallet/transactions` already returns
+ * (`ledger-<entryId>`, `topup-<id>` or `payout-<id>`), so a member never has
+ * to know which ledger table their movement lives in.
+ *
+ * The receipt number is derived, not stored (`finance/receiptNumber.ts`), so
+ * this route and the receipt email describe the same movement with the same
+ * identifier. Ownership is checked twice: the membership below decides which
+ * movements exist for this member, and a milestone stamp is only issued to the
+ * party whose wallet actually moved.
+ */
+escrowRouter.get(
+  "/wallet/receipt",
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    const movementId =
+      typeof req.query.movementId === "string" ? req.query.movementId : "";
+    if (!movementId) {
+      return res.status(400).json({ error: "VALIDATION_ERROR", field: "movementId" });
+    }
+    try {
+      const stamps = await resolveMoneyStampsForUser({
+        userId: req.user!.id,
+        walletMovementId: movementId,
+      });
+      const stamp = stamps[0];
+      if (!stamp) return res.status(404).json({ error: "RECEIPT_NOT_FOUND" });
+
+      // The list already knows this movement; reuse it so the receipt's title,
+      // category and direction are worded exactly as the row the member found.
+      const movements = await getUserTransactionMovements(req.user!.id);
+      const listed = movements.find((m) => m.id === movementId);
+
+      // A milestone has two sides: the client funded it, the freelancer was
+      // paid by it. The side this member's wallet was on decides the wording.
+      const isFunding = stamp.reference.startsWith("escrow-fund-");
+      const category = listed?.category ??
+        (stamp.subject === "WalletTopUp"
+          ? "TOP_UP"
+          : stamp.subject === "PayoutTransaction"
+            ? "PAYOUT"
+            : isFunding
+              ? "ESCROW_LOCK"
+              : "MILESTONE_RELEASE");
+
+      return res.json({
+        receiptNumber: formatReceiptNumber({
+          category,
+          issuedAt: stamp.recordedAt,
+          reference: stamp.reference,
+        }),
+        movementId,
+        title:
+          listed?.title ??
+          (stamp.subject === "WalletTopUp"
+            ? "Wallet top-up"
+            : stamp.subject === "PayoutTransaction"
+              ? "Withdrawal payout"
+              : isFunding
+                ? "Escrow funding"
+                : "Milestone release"),
+        description: listed?.description ?? "",
+        category,
+        direction: listed?.direction ?? (isFunding ? "OUT" : "IN"),
+        status: listed?.status ?? "COMPLETED",
+        statusLabel: stamp.statusLabel,
+        issuedAtIso: stamp.recordedAt.toISOString(),
+        amountMinor: stamp.amountMinor,
+        feeMinor: stamp.feeMinor ?? 0,
+        netAmountMinor: stamp.netMinor ?? stamp.amountMinor,
+        currency: "ETB",
+        paymentRail: stamp.rail ?? null,
+        providerReference: stamp.providerReference ?? null,
+        contractId: stamp.contractId ?? null,
+        contractTitle: stamp.contractTitle ?? null,
+        milestoneTitle: stamp.milestoneTitle ?? null,
+        counterpartyName: stamp.counterpartyName ?? null,
+        counterpartyRole: stamp.counterpartyRole ?? null,
+        /** The member's own uploaded proof, reopenable through the top-up route. */
+        receiptTopUpId: stamp.receiptTopUpId ?? null,
+      });
+    } catch (err) {
+      logger.error({ err, movementId }, "Failed to build a wallet receipt");
       return res.status(500).json({ error: "INTERNAL_ERROR" });
     }
   },

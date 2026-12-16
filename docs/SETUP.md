@@ -397,6 +397,81 @@ pnpm api:verify:ephemeral
 
 For interactive Postman/Newman or Bruno testing across all 232 backend routes, see `api-tests/README.md`.
 
+### Backend integration tests use real Postgres
+
+The integration command requires the Docker Postgres and Redis services and a
+**dedicated** `marketplace_test` database. Create that database once (skip this
+command when it already exists):
+
+```powershell
+docker compose exec postgres psql -U marketplace -d postgres -c "CREATE DATABASE marketplace_test;"
+```
+
+Set these values in `apps/backend/.env` (the local Compose credentials shown
+here are development-only):
+
+```dotenv
+DATABASE_URL_TEST=postgresql://marketplace:marketplace_dev_only@127.0.0.1:5433/marketplace_test?schema=public
+REDIS_URL_TEST=redis://127.0.0.1:6379/1
+```
+
+Then run:
+
+```powershell
+pnpm --filter backend test       # real Postgres + Redis integration suites
+pnpm --filter backend test:unit  # DB-free backend unit + frontend suites
+```
+
+`tests/global-setup.ts` runs `prisma migrate deploy` on `marketplace_test`
+before any test file starts. Both global and worker setup overwrite
+`DATABASE_URL` with `DATABASE_URL_TEST`, and refuse a missing URL or any
+database name without `_test`: integration cleanup must never reach development
+data. The integration run excludes every `*.unit.test.ts(x)` file, so Prisma
+mocks belong only to `test:unit`. `tests/integration-harness.unit.test.ts`
+asserts both that discovery rule and the absence of Prisma module mocks in
+integration files. Integration files run one at a time to bound Postgres
+connections and native worker memory.
+
+Use `apps/backend/tests/helpers/factories.ts` for new scenarios instead of
+repeating entity setup. It exports `createTestUser`, `createTestContract`,
+`createTestMilestone` and `createTestLedgerJournal`; the contract factory can
+create missing participants and their job, and the journal factory posts a real
+balanced double entry through `postJournalEntry`. Pass the transaction client
+so the whole scenario is atomic:
+
+```ts
+const fixture = await prisma.$transaction(async (tx) => {
+  const graph = await createTestContract(tx, { amountMinor: 250_000 });
+  const milestone = await createTestMilestone(tx, {
+    contractId: graph.contract.id,
+    amountMinor: 250_000,
+  });
+  const ledger = await createTestLedgerJournal(tx, {
+    referenceType: "ESCROW_FUND",
+    referenceId: milestone.id,
+    amountMinor: 250_000,
+  });
+  return { graph, milestone, ledger };
+});
+```
+
+Committed fixtures are **not** rolled back automatically. Each suite must clean
+up only the IDs it created, as `tests/integration-factories.test.ts` does. For a
+rolled-back scenario, keep the assertions inside the transaction and throw a
+sentinel to roll it back deliberately; do not point the suite at another
+database to avoid cleanup.
+
+The settlement asset accounts (`1000-ASSET-TELEBIRR`, `1010-ASSET-CBE`,
+`1020-ASSET-MPESA`) and the platform accounts of the chart of accounts are
+**shared** by every suite in the database. A suite that deletes a journal which
+posted to one of them must re-derive that account's cached balance from the
+entries that remain - `recomputeCachedBalances` in
+`apps/backend/tests/helpers/ledgerInvariants.ts` does exactly that. Subtracting
+the suite's own movement from the cached balance instead is order-dependent:
+another suite may have posted or removed entries on the same account in
+between, and the resulting write can drive the account below zero, which the
+`LedgerAccount_balance_check` constraint rejects with `23514`.
+
 To populate a fresh database with the local demo accounts (requires
 `SEED_DEMO_PASSWORD`, see [Demo accounts](#demo-accounts-seed_demo_password)):
 

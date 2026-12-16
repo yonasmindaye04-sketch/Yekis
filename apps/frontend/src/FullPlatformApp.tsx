@@ -880,6 +880,7 @@ function FullPlatformAppInner() {
     () => currentHashParam("orderId"),
   );
   const [focusChatConversationId, setFocusChatConversationId] = useState<string | null>(null);
+  const [focusWalletMovementId, setFocusWalletMovementId] = useState<string | null>(null);
   const [marketingPage, setMarketingPage] = useState<MarketingPage>(
     () => resolveMarketingPageFromLocation() ?? "home",
   );
@@ -1168,6 +1169,10 @@ function FullPlatformAppInner() {
     // `?orderId=` is already restored by the `gigOrdersFocusId` initialiser
     // above, which reads the same hash parameter; doing it here as well would
     // be a second, disagreeing source for one piece of state.
+    // A receipt link names the movement it documents. The wallet opens it, so
+    // the member who clicked "view receipt" lands on the document rather than
+    // on the full list.
+    setFocusWalletMovementId(params.get("walletMovementId"));
   }, [hashLocation.key, hashLocation.pathname, hashLocation.search, user]);
 
   // Keep public marketing subpage in sync with hash routes (#/faq, #/fees, etc.)
@@ -4380,6 +4385,7 @@ const loadWorkspace = async () => {
               topUps={topUps}
               onChanged={loadWorkspace}
               role={marketplaceRole}
+              focusMovementId={focusWalletMovementId}
               onReturnToFunding={(ctx) => {
                 clearFundReturnContext();
                 if (ctx.returnView === "contracts") {

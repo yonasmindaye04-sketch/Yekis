@@ -56,3 +56,25 @@ export function canonicalChatAttachmentUrl(url: string): string | null {
 export function chatAttachmentUrl(key: string): string {
   return `${CHAT_ATTACHMENT_URL_PREFIX}${encodeURIComponent(key)}`;
 }
+
+/**
+ * Resolves a stored attachment reference back to its object-store key.
+ *
+ * Chat rows store the public serving URL, not the raw storage key. Erasure
+ * must decode that URL before it can delete the object; passing the URL to the
+ * S3 client as a key creates a second, orphaned object under the wrong name.
+ * A raw key is accepted too because older rows predate the serving URL.
+ */
+export function chatAttachmentStorageKey(reference: string): string | null {
+  if (isChatAttachmentKey(reference)) return reference;
+  if (!reference.startsWith(CHAT_ATTACHMENT_URL_PREFIX)) return null;
+
+  try {
+    const key = decodeURIComponent(
+      reference.slice(CHAT_ATTACHMENT_URL_PREFIX.length),
+    );
+    return isChatAttachmentKey(key) ? key : null;
+  } catch {
+    return null;
+  }
+}

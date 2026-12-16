@@ -15,6 +15,12 @@ export const PERMISSIONS = [
   "dashboard.view",
   "users.view",
   "users.suspend",
+  // Targeted, auditable communication with one member. This is deliberately
+  // separate from broadcast publishing: it cannot fan out to an audience.
+  "users.message",
+  // Compliant account erasure/closure. Held only by full-access roles because
+  // it closes an account and changes its legal retention state.
+  "users.delete",
   "profiles.moderate",
   "gigs.moderate",
   "featured.manage",
@@ -64,12 +70,14 @@ const ALL = PERMISSIONS.slice();
 const SUPPORT_SET: readonly PermissionKey[] = [
   "dashboard.view",
   "users.view",
+  "users.message",
   "support.handle",
 ];
 
 const COMPLIANCE_SET: readonly PermissionKey[] = [
   "dashboard.view",
   "users.view",
+  "users.message",
   "kyc.review",
   "profiles.moderate",
   "tms.review",
@@ -97,6 +105,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, readonly PermissionKey[]> = {
     "dashboard.view",
     "users.view",
     "users.suspend",
+    "users.message",
     "contracts.view",
     "escrow.view",
     "payments.view",
@@ -169,6 +178,13 @@ export function requirePermission(key: PermissionKey) {
         .status(403)
         .json({ error: "PERMISSION_DENIED", required: key });
     }
+
+    // The authorization decision and the audit attribution must describe the
+    // same role. The session check already refreshed the role, but a role
+    // change can land between that read and this one; copy the role that was
+    // actually authorised onto the request so a deletion audit cannot claim
+    // a different role from the one that passed the guard.
+    req.user.staffRole = user.staffRole;
     next();
   };
 }

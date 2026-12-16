@@ -7,7 +7,12 @@ import {
   uploadTopUpReceipt,
   getSignedObjectUrl,
 } from "../../lib/objectStore.js";
-import { notificationQueue } from "../../queue/queues.js";
+import {
+  notifyTopUpCredited,
+  notifyTopUpRejected,
+  notifyTopUpFailed,
+  notifyTopUpSettled,
+} from "../notifications/moneyNotices.js";
 import { recordWalletTopUpLedger } from "../finance/ledger.service.js";
 import { logger } from "../../lib/logger.js";
 import { env } from "../../config/env.js";
@@ -394,7 +399,7 @@ export async function approveTopUp(params: {
     },
   });
 
-  await notificationQueue.add("topup-approved", {
+  await notifyTopUpCredited({
     userId: topUp.userId,
     topUpId: topUp.id,
     message: "Your top-up has been approved and credited to your wallet.",
@@ -449,7 +454,7 @@ export async function rejectTopUp(params: {
     metadata: { reason: params.rejectionReason, previousStatus: topUp.status },
   });
 
-  await notificationQueue.add("topup-rejected", {
+  await notifyTopUpRejected({
     userId: topUp.userId,
     topUpId: topUp.id,
     message: `Your top-up could not be verified: ${params.rejectionReason}`,
@@ -591,7 +596,7 @@ export async function resolveUncreditedProviderPayment(params: {
   });
 
   if (params.decision === "CREDIT") {
-    await notificationQueue.add("topup-approved", {
+    await notifyTopUpCredited({
       userId: topUp.userId,
       topUpId: topUp.id,
       message:
@@ -1113,8 +1118,9 @@ export async function handleTopUpWebhook(params: {
       },
     });
 
-    await notificationQueue.add("topup-failed", {
+    await notifyTopUpFailed({
       userId: topUp.userId,
+      topUpId: topUp.id,
       message: `Your wallet top-up of ETB ${(topUp.amountMinor / 100).toFixed(2)} was not successful. Please try again.`,
     });
 
@@ -1168,8 +1174,9 @@ export async function handleTopUpWebhook(params: {
     },
   });
 
-  await notificationQueue.add("topup-success", {
+  await notifyTopUpSettled({
     userId: topUp.userId,
+    topUpId: topUp.id,
     message: `Your wallet has been credited with ETB ${(topUp.amountMinor / 100).toFixed(2)}. Funds are ready to use!`,
   });
 

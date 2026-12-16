@@ -349,12 +349,12 @@ export default function Reconciliation({ focusId }: { focusId?: string }) {
 
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {ui.can("ledger") ? (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => ui.navigate("ledger")}>
+                    <button type="button" className="btn btn-tone-info btn-subtle btn-sm" onClick={() => ui.navigate("ledger")}>
                       <ExternalLink size={13} /> Double-Entry Ledger
                     </button>
                   ) : null}
                   {ui.can("payments") ? (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => ui.navigate("payments")}>
+                    <button type="button" className="btn btn-tone-info btn-subtle btn-sm" onClick={() => ui.navigate("payments")}>
                       <ExternalLink size={13} /> Inbound Payments
                     </button>
                   ) : null}
@@ -500,7 +500,7 @@ export default function Reconciliation({ focusId }: { focusId?: string }) {
                   {ui.can("ledger") ? (
                     <button
                       type="button"
-                      className="btn btn-outline"
+                      className="btn btn-tone-info btn-subtle"
                       onClick={() => ui.navigate("ledger")}
                     >
                       <BookOpen size={14} /> Inspect Ledger Journal
@@ -509,7 +509,7 @@ export default function Reconciliation({ focusId }: { focusId?: string }) {
                   {ui.can("escrow") ? (
                     <button
                       type="button"
-                      className="btn btn-outline"
+                      className="btn btn-tone-info btn-subtle"
                       onClick={() => ui.navigate("escrow")}
                     >
                       <ExternalLink size={14} /> Hold / Inspect Escrow
@@ -518,7 +518,7 @@ export default function Reconciliation({ focusId }: { focusId?: string }) {
                   {ui.can("payments") ? (
                     <button
                       type="button"
-                      className="btn btn-outline"
+                      className="btn btn-tone-info btn-subtle"
                       onClick={() => ui.navigate("payments")}
                     >
                       <ExternalLink size={14} /> Inbound Payments

@@ -403,6 +403,8 @@ export interface RawUserRow {
   role: PrismaUserRole;
   staffRole: PrismaStaffRole | null;
   isSuspended: boolean;
+  /** True after the compliant erasure workflow has closed the account. */
+  isErased?: boolean;
   cachedKycTier: PrismaKycTier | null;
   cachedKycStatus: PrismaKycStatus | null;
   createdAt: string;
@@ -419,6 +421,7 @@ export interface RawUserSummary {
     role?: PrismaUserRole;
     staffRole?: PrismaStaffRole | null;
     isSuspended?: boolean;
+    isErased?: boolean;
     cachedKycTier: PrismaKycTier | null;
     cachedKycStatus: PrismaKycStatus | null;
     createdAt?: string;
@@ -440,7 +443,15 @@ export interface RawUserSummary {
     gigOrders: number;
   };
   recentConversations: Array<{ id: string; subject: string; status: string; updatedAt: string }>;
-  recentAudit: Array<{ id: string; eventType: string; entityType: string; entityId: string; createdAt: string; actorRole: string | null }>;
+  recentAudit: Array<{
+    id: string;
+    eventType: string;
+    entityType: string;
+    entityId: string;
+    createdAt: string;
+    actorRole: string | null;
+    metadata?: Record<string, unknown> | null;
+  }>;
 }
 export interface RawStaffRow {
   id: string;
@@ -711,6 +722,7 @@ export interface RawAuditLog {
   eventType: string;
   entityType: string;
   entityId: string;
+  metadata?: Record<string, unknown> | null;
   actorRole: string | null;
   action: string | null;
   amountMinor: number | null;
@@ -784,4 +796,149 @@ export interface RawGigModeration {
   updatedAt: string;
   freelancer: { id: string; email: string; displayName: string | null; ucid: string };
   packages: Array<{ id: string; tier: string; priceMinor: number; deliveryDays: number }>;
+}
+
+/* ── broadcasts ── */
+export interface RawBroadcastAudienceOption {
+  audience: "ALL" | "CLIENTS" | "FREELANCERS" | "STAFF" | "KYC_VERIFIED";
+  label: string;
+  description: string;
+  recipients: number;
+  emailRecipients: number;
+  /** Absent on an older API; the console treats it as zero, never as SMS-ready. */
+  smsRecipients?: number;
+}
+
+export interface RawBroadcastChannels {
+  publishingEnabled: boolean;
+  channels: Array<{ id: string; label: string }>;
+  emailConfigured: boolean;
+  /** Absent on an older API; this does not mean SMS is available. */
+  smsConfigured?: boolean;
+  smsProvider?: string | null;
+}
+
+export interface RawBroadcastPreset {
+  key: string;
+  label: string;
+  description: string;
+  category: "PRODUCT" | "LEGAL" | "OPERATIONS" | "SECURITY";
+  name: string;
+  heading: string;
+  body: string;
+  emailSubject: string;
+  linkLabel: string | null;
+  linkUrl: string | null;
+  audience: RawBroadcastAudienceOption["audience"];
+  placeholders: string[];
+}
+
+export interface RawBroadcastAuthor {
+  id: string;
+  email: string;
+  displayName: string | null;
+}
+
+export interface RawBroadcastDeliveryRow {
+  id: string;
+  userId: string;
+  chatId: string;
+  status: "SENT" | "FAILED";
+  error: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  user?: { id: string; email: string; displayName: string | null } | null;
+}
+
+export interface RawBroadcastEmailDeliveryRow {
+  id: string;
+  userId: string;
+  email: string;
+  status: "SENT" | "FAILED";
+  messageId: string | null;
+  error: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  user?: { id: string; displayName: string | null } | null;
+}
+
+export interface RawBroadcastSmsDeliveryRow {
+  id: string;
+  userId: string;
+  phone: string;
+  status: "SENT" | "FAILED";
+  provider: string | null;
+  error: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  user?: { id: string; displayName: string | null } | null;
+}
+
+export interface RawBroadcastSummary {
+  id: string;
+  name: string;
+  heading: string | null;
+  body: string;
+  imageUrl: string | null;
+  linkUrl: string | null;
+  linkLabel: string | null;
+  audience: RawBroadcastAudienceOption["audience"];
+  sendToUsers: boolean;
+  channelTarget: string | null;
+  channelStatus: "SENT" | "FAILED" | null;
+  channelMessageId: string | null;
+  channelError: string | null;
+  channelSentAt: string | null;
+  sendToEmail: boolean;
+  emailSubject: string | null;
+  emailRecipientCount: number;
+  emailDeliveredCount: number;
+  emailFailedCount: number;
+  emailError: string | null;
+  emailSentAt: string | null;
+  /** Absent on an older API; the console treats it as an SMS-disabled draft. */
+  sendToSms?: boolean;
+  smsRecipientCount?: number;
+  smsDeliveredCount?: number;
+  smsFailedCount?: number;
+  smsError?: string | null;
+  smsSentAt?: string | null;
+  status: "DRAFT" | "SENDING" | "SENT" | "PARTIAL" | "FAILED" | "CANCELLED";
+  recipientCount: number;
+  deliveredCount: number;
+  failedCount: number;
+  lastError: string | null;
+  queuedAt: string | null;
+  startedAt: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: RawBroadcastAuthor;
+  sentBy: RawBroadcastAuthor | null;
+}
+
+export interface RawBroadcastDetail extends RawBroadcastSummary {
+  deliveries: RawBroadcastDeliveryRow[];
+  failureCount: number;
+  emailDeliveries: RawBroadcastEmailDeliveryRow[];
+  emailFailureCount: number;
+  smsDeliveries?: RawBroadcastSmsDeliveryRow[];
+  smsFailureCount?: number;
+}
+
+export interface RawBroadcastList {
+  items: RawBroadcastSummary[];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
+
+export interface RawBroadcastTestResult {
+  sent: boolean;
+  telegramSent: boolean;
+  emailSent: boolean;
+  /** Absent on an older API; it must not be inferred from the other legs. */
+  smsSent?: boolean;
+  warnings: string[];
 }

@@ -359,9 +359,12 @@ export async function getChatAttachmentStream(storageKey: string) {
  * falls back to that copy when the bucket is unreachable — so deleting only
  * the bucket object would leave the file fully readable through the API.
  *
- * Deletion is best-effort by design: a missing object is already gone, and a
- * store that is down must not abort the erasure of the database rows. The
- * return value says what actually happened so the caller can record it.
+ * Deletion reports what actually happened at each location. A missing object
+ * counts as deleted (it is already gone); a store that is down or a backup
+ * file that cannot be removed is reported as a failure. Callers that must not
+ * leave personal bytes behind — notably the PDPP erasure service — treat any
+ * failed location as a reason to withhold the closure and retry later, while
+ * other callers may choose a best-effort policy of their own.
  *
  * NOTE ON WORM STORAGE: if object lock is later enabled in compliance mode,
  * the store will reject the delete rather than removing the bytes, and a

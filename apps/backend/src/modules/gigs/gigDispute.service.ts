@@ -390,12 +390,28 @@ export async function resolveGigDispute(params: {
   await notificationQueue.add("dispute-resolved", {
     userId: order.clientId,
     disputeId: dispute.id,
-    message: "Your gig order dispute has been resolved.",
+    // The receipt for a resolved dispute is the movement it settled: a refund
+    // to the client, a release to the freelancer, or a split of both.
+    milestoneId: order.id,
+    gigOrderId: order.id,
+    message:
+      params.outcome === "RELEASE_TO_FREELANCER"
+        ? "Your gig order dispute has been resolved and the funds were released to the freelancer."
+        : params.outcome === "REFUND_TO_CLIENT"
+          ? "Your gig order dispute has been resolved and the funds were refunded to your wallet."
+          : "Your gig order dispute has been resolved and the funds were split.",
   });
   await notificationQueue.add("dispute-resolved", {
     userId: order.gig.freelancerId,
     disputeId: dispute.id,
-    message: "Your gig order dispute has been resolved.",
+    milestoneId: order.id,
+    gigOrderId: order.id,
+    message:
+      params.outcome === "RELEASE_TO_FREELANCER"
+        ? "Your gig order dispute has been resolved and the funds were released to your wallet."
+        : params.outcome === "REFUND_TO_CLIENT"
+          ? "Your gig order dispute has been resolved and the funds were refunded to the client."
+          : "Your gig order dispute has been resolved and the funds were split.",
   });
 
   if (params.outcome === "RELEASE_TO_FREELANCER") {

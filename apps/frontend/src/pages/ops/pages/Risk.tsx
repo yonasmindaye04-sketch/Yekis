@@ -319,7 +319,7 @@ export default function Risk({ focusId }: { focusId?: string }) {
                   <td>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="btn btn-tone-info btn-subtle btn-sm"
                       onClick={(e) => {
                         e.stopPropagation();
                         setOpenId(openId === f.id ? null : f.id);
@@ -361,7 +361,7 @@ export default function Risk({ focusId }: { focusId?: string }) {
                               {latePaymentTopUpId(f) && f.status === "OPEN" ? (
                                 <button
                                   type="button"
-                                  className="btn btn-primary btn-sm"
+                                  className="btn btn-tone-success btn-sm"
                                   onClick={() => setDialog({ kind: "credit", flag: f })}
                                 >
                                   <ShieldCheck size={13} /> Credit client
@@ -369,7 +369,7 @@ export default function Risk({ focusId }: { focusId?: string }) {
                               ) : null}
                               <button
                                 type="button"
-                                className="btn btn-red btn-sm"
+                                className="btn btn-tone-danger btn-sm"
                                 disabled={f.status !== "OPEN"}
                                 title={f.status !== "OPEN" ? "STR can only be filed on OPEN flags" : undefined}
                                 onClick={() => setDialog({ kind: "str", flag: f })}
@@ -387,7 +387,7 @@ export default function Risk({ focusId }: { focusId?: string }) {
                               </button>
                               <button
                                 type="button"
-                                className="btn btn-ghost btn-sm"
+                                className="btn btn-tone-success btn-subtle btn-sm"
                                 onClick={() => setDialog({ kind: "lift", flag: f })}
                               >
                                 <Unlock size={13} /> Lift hold
@@ -465,6 +465,7 @@ export default function Risk({ focusId }: { focusId?: string }) {
             : undefined
         }
         confirmLabel="Credit client"
+        tone="success"
         busy={busy}
         fields={[
           {
@@ -515,6 +516,7 @@ export default function Risk({ focusId }: { focusId?: string }) {
             : undefined
         }
         confirmLabel="Lift Compliance Hold"
+        tone="success"
         busy={busy}
         fields={[
           {

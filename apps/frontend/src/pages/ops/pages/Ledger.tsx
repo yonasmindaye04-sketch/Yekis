@@ -275,13 +275,13 @@ export default function Ledger({ focusId }: { focusId?: string }) {
                 </div>
 
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={openVoucher}>
+                  <button type="button" className="btn btn-tone-info btn-subtle btn-sm" onClick={openVoucher}>
                     <Eye size={13} /> Inspect Voucher
                   </button>
                   {ui.can("reconciliation") ? (
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="btn btn-tone-info btn-subtle btn-sm"
                       onClick={() => ui.navigate("reconciliation")}
                     >
                       <ExternalLink size={13} /> Recon Queue
@@ -430,7 +430,7 @@ export default function Ledger({ focusId }: { focusId?: string }) {
                 </p>
 
                 <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
-                  <Button variant="outline" onClick={openVoucher}>
+                  <Button variant="info" subtle onClick={openVoucher}>
                     <Eye size={14} /> Inspect Accounting Voucher
                   </Button>
                   <Button
@@ -451,7 +451,7 @@ export default function Ledger({ focusId }: { focusId?: string }) {
                   {ui.can("reconciliation") ? (
                     <button
                       type="button"
-                      className="btn btn-outline"
+                      className="btn btn-tone-info btn-subtle"
                       onClick={() => ui.navigate("reconciliation")}
                     >
                       <ExternalLink size={14} /> Open Reconciliation Queue

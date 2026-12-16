@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { prisma } from "../src/lib/prisma.js";
 import { CHART_OF_ACCOUNTS } from "../src/modules/finance/ledger.service.js";
+import { recomputeCachedBalances } from "./helpers/ledgerInvariants.js";
 import {
   handleTopUpWebhook,
   approveTopUp,
@@ -106,33 +107,28 @@ async function cleanup() {
   const codes = [userAccountCode(userId)].filter(Boolean);
 
   if (journalIds.length) {
-    const entries = await prisma.ledgerEntry.findMany({
+    const touched = await prisma.ledgerEntry.findMany({
       where: { journalId: { in: journalIds } },
-      select: {
-        accountId: true,
-        debitMinor: true,
-        creditMinor: true,
-        account: { select: { type: true } },
-      },
+      select: { account: { select: { code: true } } },
     });
-    // Undo exactly the movement this run's journals caused. Subtracting rather
-    // than resetting to a snapshot: other test files post to the same shared
-    // settlement accounts in parallel, and clobbering their balance would make
-    // the suite order-dependent.
-    for (const e of entries) {
-      const delta =
-        e.account.type === "ASSET" || e.account.type === "EXPENSE"
-          ? e.debitMinor - e.creditMinor
-          : e.creditMinor - e.debitMinor;
-      if (delta === 0) continue;
-      await prisma.ledgerAccount.update({
-        where: { id: e.accountId },
-        data: { balanceMinor: { decrement: delta } },
-      });
-    }
+    const touchedCodes = Array.from(new Set(touched.map((e) => e.account.code)));
+
     await prisma.ledgerEntry.deleteMany({ where: { journalId: { in: journalIds } } });
     await prisma.ledgerJournal.deleteMany({ where: { id: { in: journalIds } } });
     journalIds.length = 0;
+
+    // Re-derive the cached balances of the accounts this run touched, instead
+    // of subtracting this run's movement from them.
+    //
+    // The settlement asset accounts are SHARED with every other suite in this
+    // database, and each of those suites posts to them and removes its own
+    // entries again. Subtracting a delta from a cache that no longer reflects
+    // the entries that remain drives the account negative, and the
+    // `LedgerAccount_balance_check` constraint then refuses the write (23514)
+    // - failing the cleanup of a suite that has already asserted everything it
+    // came to assert. Re-deriving the cache from the remaining entries is
+    // idempotent and does not depend on the order the suites ran in.
+    await recomputeCachedBalances(touchedCodes);
   }
 
   if (ids.length) {

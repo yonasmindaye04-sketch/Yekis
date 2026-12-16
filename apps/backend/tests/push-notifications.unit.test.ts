@@ -15,10 +15,17 @@ describe("pushUrlFor", () => {
 
   it("uses the entity parameter the target view understands", () => {
     const [path, query] = pushUrlFor("topup-approved", {
-      topUpId: "top_9",
+      walletMovementId: "topup-top_9",
     }).split("?");
     expect(path.endsWith("/#/wallet")).toBe(true);
-    expect(new URLSearchParams(query).get("topUpId")).toBe("top_9");
+    // The wallet expands the movement named by `movement`, so a receipt mail
+    // that linked with `topUpId` would land on the wallet with no receipt open.
+    expect(new URLSearchParams(query).get("walletMovementId")).toBe("topup-top_9");
+  });
+
+  it("opens the wallet with no query when a money event names no movement", () => {
+    const url = pushUrlFor("escrow-released", { milestoneId: "ms_1" });
+    expect(url.endsWith("/#/wallet")).toBe(true);
   });
 
   it("opens the right view with no query when metadata is absent", () => {

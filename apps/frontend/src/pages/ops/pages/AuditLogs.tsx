@@ -1,8 +1,8 @@
 /* ────────────────────────────────────────────────────────────────────────
    AuditLogs.tsx — immutable audit trail.
-   GET /admin/audit-logs (audit.view). The route has no date filter and no
-   server-side text search, so the query narrows the loaded page; paging is
-   server-side.
+   GET /admin/audit-logs (audit.view). Search and paging are server-side;
+   the API also supports from/to date bounds that this console does not yet
+   expose as controls.
    ──────────────────────────────────────────────────────────────────────── */
 
 import { FileText, RefreshCw, Search } from "lucide-react";
@@ -20,6 +20,25 @@ import {
   Pager,
   Pill,
 } from "../components/ui";
+
+function metadataString(
+  metadata: Record<string, unknown> | null | undefined,
+  key: string,
+): string | null {
+  const value = metadata?.[key];
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function auditTargetId(row: RawAuditLog): string | null {
+  return (
+    metadataString(row.metadata, "targetUserId") ??
+    (row.entityType === "User" ? row.entityId : null)
+  );
+}
+
+function auditReason(row: RawAuditLog): string | null {
+  return metadataString(row.metadata, "reason");
+}
 
 export default function AuditLogs() {
   const list = useListPage<RawAuditLog>(opsListApi.auditLogs);
@@ -44,8 +63,8 @@ export default function AuditLogs() {
         <div className="f-search">
           <Search size={15} />
           <input
-            aria-label="Search audit logs by event, entity, action, actor or user ID"
-            placeholder="Search event, entity, action, actor or user ID…"
+            aria-label="Search audit logs by event, entity, action, actor, user ID or IP address"
+            placeholder="Search event, entity, action, actor, user ID or IP…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -60,19 +79,22 @@ export default function AuditLogs() {
         <LoadingBox />
       ) : (
         <OpsTable
-          heads={["Event", "Entity", "Action", "Actor", "Amount", "IP", "When"]}
+          heads={["Event", "Entity", "Action", "Actor", "Evidence", "Amount", "IP", "When"]}
           foot={
             <Pager page={page} pages={pages} total={total} onPage={setPage} unit="entries" />
           }
         >
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={7}>
+              <td colSpan={8}>
                 <Empty icon={FileText}>No audit entries match.</Empty>
               </td>
             </tr>
           ) : (
-            rows.map((r) => (
+            rows.map((r) => {
+              const targetId = auditTargetId(r);
+              const reason = auditReason(r);
+              return (
               <tr key={r.id}>
                 <td>
                   <div className="cell-main">{r.eventType.replace(/_/g, " ")}</div>
@@ -90,6 +112,23 @@ export default function AuditLogs() {
                   )}
                 </td>
                 <td style={{ fontSize: 12.5 }}>{r.actorRole ?? "—"}</td>
+                <td style={{ fontSize: 12.5, maxWidth: 320, overflowWrap: "anywhere" }}>
+                  {targetId ? (
+                    <div>
+                      <span className="cell-sub">Target</span>{" "}
+                      <span className="mono">{targetId}</span>
+                    </div>
+                  ) : null}
+                  {reason ? (
+                    <div style={{ color: "var(--ops-text)", marginTop: targetId ? 4 : 0 }}>
+                      <span className="cell-sub">Reason</span>{" "}
+                      <span>{reason}</span>
+                    </div>
+                  ) : null}
+                  {!targetId && !reason ? (
+                    <span style={{ color: "var(--ops-text-3)" }}>—</span>
+                  ) : null}
+                </td>
                 <td className="amount">
                   {r.amountMinor != null ? (r.amountMinor / 100).toLocaleString() : "—"}
                 </td>
@@ -100,15 +139,17 @@ export default function AuditLogs() {
                   {dts(r.createdAt)}
                 </td>
               </tr>
-            ))
+              );
+            })
           )}
         </OpsTable>
       )}
       <div className="kbd-hint" style={{ marginTop: 10 }}>
         Server-side search matches <span className="mono">eventType</span>,{" "}
         <span className="mono">entityType</span>, <span className="mono">entityId</span>,{" "}
-        <span className="mono">action</span>, <span className="mono">actorRole</span>, and{" "}
-        <span className="mono">userId</span>.
+        <span className="mono">action</span>, <span className="mono">actorRole</span>,{" "}
+        <span className="mono">userId</span>, and <span className="mono">ipAddress</span>.
+        Deletion targets and mandatory reasons appear in the Evidence column.
       </div>
     </div>
   );

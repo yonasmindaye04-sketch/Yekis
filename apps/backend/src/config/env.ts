@@ -289,6 +289,23 @@ const EnvSchema = z.object({
    * targets the API accepts; the bot must be an administrator of each one.
    */
   PUBLISHING_ALLOWED_CHANNELS: z.string().optional(),
+  /**
+   * Kill switch for the publish pipeline (`modules/publishing/`): when a gig
+   * passes staff moderation into ACTIVE, or a client posts a job brief, the bot
+   * announces it in the channels above. Unset means OFF, so enabling channel
+   * announcements is a deliberate act rather than a side effect of the bot
+   * running. Flipping it on or off needs no code change.
+   */
+  PUBLISH_CHANNEL_ANNOUNCEMENTS: z
+    .string()
+    .optional()
+    .transform((v) => v === "true"),
+  /**
+   * Optional discussion group that every new job brief is also posted to.
+   * Same format as PUBLISHING_ALLOWED_CHANNELS (`@name` or `-100...`); the bot
+   * must be an administrator there. Unset means "channels only".
+   */
+  PUBLISHING_JOB_CHAT_ID: z.string().optional(),
   // Social sign-in (oauth.service.ts). Each provider independently gated:
   // unset = button hidden client-side + endpoint returns 503.
   APPLE_CLIENT_ID: z.string().optional(),

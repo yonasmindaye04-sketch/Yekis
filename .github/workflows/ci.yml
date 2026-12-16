@@ -226,10 +226,9 @@ jobs:
           DATABASE_URL: postgresql://marketplace:marketplace_dev_only@localhost:5433/marketplace_test
 
       # The suites that need neither Postgres nor Redis: the backend's own
-      # `*.unit.test.ts` files and the frontend's guide tests, which live
-      # outside apps/backend and are therefore invisible to `pnpm test`.
-      # They had a config but no script that ran it, so they were never
-      # executed by anything.
+      # `*.unit.test.ts` files and the frontend tests, which live outside
+      # apps/backend. The integration config explicitly excludes unit files,
+      # so Prisma mocks cannot leak into the real-Postgres run.
       #
       # The backend files still import `config/env.ts`, and that module
       # validates at import time and exits when a required variable is absent

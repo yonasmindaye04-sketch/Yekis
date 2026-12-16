@@ -327,12 +327,12 @@ export default function Payments({ focusId }: { focusId?: string }) {
 
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <button
-                    className="btn btn-ghost btn-sm"
+                    className="btn btn-tone-info btn-subtle btn-sm"
                     onClick={() => ui.navigate("reconciliation")}
                   >
                     <ExternalLink size={13} /> Open Reconciliation
                   </button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => ui.navigate("contracts")}>
+                  <button className="btn btn-tone-info btn-subtle btn-sm" onClick={() => ui.navigate("contracts")}>
                     <ExternalLink size={13} /> View Contract
                   </button>
                 </div>
@@ -440,7 +440,7 @@ export default function Payments({ focusId }: { focusId?: string }) {
                   {ui.can("escrow") ? (
                     <button
                       type="button"
-                      className="btn btn-outline"
+                      className="btn btn-tone-info btn-subtle"
                       onClick={() => ui.navigate("escrow")}
                     >
                       <ExternalLink size={14} /> Manage Linked Escrow
@@ -449,7 +449,7 @@ export default function Payments({ focusId }: { focusId?: string }) {
                   {ui.can("reconciliation") ? (
                     <button
                       type="button"
-                      className="btn btn-outline"
+                      className="btn btn-tone-info btn-subtle"
                       onClick={() => ui.navigate("reconciliation")}
                     >
                       <ExternalLink size={14} /> Open Reconciliation
@@ -458,7 +458,7 @@ export default function Payments({ focusId }: { focusId?: string }) {
                   {ui.can("ledger") ? (
                     <button
                       type="button"
-                      className="btn btn-outline"
+                      className="btn btn-tone-info btn-subtle"
                       onClick={() => ui.navigate("ledger")}
                     >
                       <ExternalLink size={14} /> Inspect Ledger Journal
@@ -467,7 +467,7 @@ export default function Payments({ focusId }: { focusId?: string }) {
                   {ui.can("dispute-queue") ? (
                     <button
                       type="button"
-                      className="btn btn-outline"
+                      className="btn btn-tone-info btn-subtle"
                       onClick={() => ui.navigate("dispute-queue")}
                     >
                       <ExternalLink size={14} /> Dispute Mediation

@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma.js";
 import { sendSms } from "./sms.client.js";
 import { sendTelegramPush } from "./telegram.client.js";
 import { logger } from "../../lib/logger.js";
+import { STAFF_ALERT_PERMISSIONS } from "../../lib/staffAlerts.js";
 
 // === MAIN FUNCTIONS ===
 export class NotificationNotFoundError extends Error {}
@@ -35,7 +36,12 @@ const CRITICAL_NOTIFICATION_TYPES = new Set([
   "account-erased",
 ]);
 
-import { sendPlatformMovementEmail } from "../../lib/email/email.service.js";
+import { sendPlatformMovementEmail, sendMoneyReceiptEmail } from "../../lib/email/email.service.js";
+import { formatReceiptNumber, type ReceiptCategory } from "../finance/receiptNumber.js";
+import { pushUrlFor } from "./push.service.js";
+import type { MoneyStamp } from "../finance/moneyMovements.js";
+import { resolveMoneyStamps } from "../finance/moneyMovements.js";
+import { isErasedUserEmail } from "../privacy/privacy.service.js";
 
 /**
  * Notification types that must NOT produce a per-event email.
@@ -55,7 +61,56 @@ import { sendPlatformMovementEmail } from "../../lib/email/email.service.js";
  */
 const EMAIL_EXEMPT_NOTIFICATION_TYPES: ReadonlySet<string> = new Set([
   "new-message",
+  // The erasure notice is queued after the login email has already been
+  // replaced with a non-routable @erased.invalid address. Attempting email
+  // delivery would send to a deliberately invalid destination; the retained
+  // phone can still receive the SMS notice.
+  "account-erased",
+  // Staff-facing queue alerts (lib/staffAlerts.ts). They are about other
+  // members' money, so they are not the addressee's receipt; a reviewer works
+  // in the operations console, not in an inbox. The member those alerts are
+  // *about* still receives their own receipt below.
+  //
+  // `security-breach` is deliberately excluded: the same string is a staff
+  // queue event AND the member-facing breach notice in
+  // CRITICAL_NOTIFICATION_TYPES. The person whose account was breached has to
+  // be emailed — it is the one notice they cannot be left to discover in the
+  // app — so exempting the key wholesale silenced them too.
+  ...Object.keys(STAFF_ALERT_PERMISSIONS).filter(
+    (eventType) => eventType !== "security-breach",
+  ),
 ]);
+
+/**
+ * Every money event that emails a receipt, and how that receipt reads in the
+ * member's inbox.
+ *
+ * The receipt number comes from the movement itself (`finance/receiptNumber.ts`),
+ * so the letter and the wallet render the same identifier for the same money.
+ * `email` decides whether the receipt is also sent by mail: a top-up awaiting
+ * staff verification has not moved money yet, so it only gets an inbox record.
+ */
+const MONEY_RECEIPT_EVENTS: Record<
+  string,
+  {
+    title: string;
+    category: ReceiptCategory;
+    /** Recorded money moved. A "false" event is still a receipt in the app. */
+    email: boolean;
+  }
+> = {
+  "topup-success": { title: "Wallet top-up credited", category: "TOP_UP", email: true },
+  "topup-approved": { title: "Wallet top-up credited", category: "TOP_UP", email: true },
+  "topup-rejected": { title: "Wallet top-up rejected", category: "TOP_UP", email: true },
+  "topup-failed": { title: "TeleBirr checkout did not complete", category: "TOP_UP", email: true },
+  "escrow-funded": { title: "Escrow funded", category: "ESCROW_LOCK", email: true },
+  "payment-debited": { title: "Payment debited from your wallet", category: "ESCROW_LOCK", email: true },
+  "escrow-released": { title: "Milestone released", category: "MILESTONE_RELEASE", email: true },
+  "gig-order-funded": { title: "Gig order funded into escrow", category: "ESCROW_LOCK", email: true },
+  "gig-order-completed": { title: "Gig order released", category: "MILESTONE_RELEASE", email: true },
+  "payout-completed": { title: "Withdrawal paid out", category: "PAYOUT", email: true },
+  "payout-failed": { title: "Withdrawal failed and refunded", category: "PAYOUT", email: true },
+};
 
 /** Whether a notification type is worth an email on its own. */
 export function emailsForNotificationType(type: string): boolean {
@@ -88,6 +143,8 @@ function formatNotificationTitle(type: string): string {
       return "Contract Fully Executed";
     case "new-message":
       return "New Chat Message";
+    case "admin-message":
+      return "Message from Yekis";
     case "security-breach":
       return "Security Notice";
     case "SUPPORT_REQUEST_CREATED":
@@ -154,6 +211,49 @@ function formatNotificationTitle(type: string): string {
 }
 
 /**
+ * The money movements a notification is about.
+ *
+ * The resolvers live in `finance/moneyMovements.ts` beside the receipt rules,
+ * so the movement an email describes and the movement the wallet's receipt
+ * endpoint returns are read by the same code. The addressee is a party to the
+ * movement either way; the receipt endpoint additionally checks whose wallet
+ * actually moved.
+ */
+async function resolveNotificationStamps(
+  type: string,
+  userId: string,
+  metadata: Record<string, unknown> | undefined,
+): Promise<MoneyStamp[]> {
+  try {
+    const stamps = await resolveMoneyStamps({ type, metadata });
+    // `escrow-funded` is addressed to the freelancer but stamps the client's
+    // funded milestone; the escrow-released event stamps the release. Pick the
+    // one this member's own wallet is on the right side of.
+    if (type === "escrow-released") {
+      return stamps.filter((s) => s.reference.startsWith("escrow-release-"));
+    }
+    if (type === "escrow-funded" || type === "payment-debited") {
+      return stamps.filter((s) => s.reference.startsWith("escrow-fund-"));
+    }
+    if (type === "dispute-resolved") return stamps;
+    return stamps.filter((s) => s.subject !== "Milestone");
+  } catch (err) {
+    logger.warn({ err, type, userId }, "Could not resolve the money movement behind a notification");
+    return [];
+  }
+}
+
+/** The emails one notification call is expected to write. */
+interface PendingEmail {
+  kind: "receipt" | "movement";
+  receipt?: MoneyStamp;
+  email: string;
+  recipientName?: string;
+  title: string;
+  message: string;
+}
+
+/**
  * The single entry point the BullMQ worker calls for every job on the
  * "notifications" queue — persists the in-app record, then fans out to
  * SMS (if critical), Email (except for the types in
@@ -175,6 +275,19 @@ export async function processNotification(params: {
     return;
   }
 
+  // An account-erased job is the one notice that must still be written after
+  // closure. Every other queued message belongs to the pre-closure lifecycle:
+  // processing it now would recreate personal content that the erasure just
+  // removed and could send it through email, Telegram, SMS or Web Push after
+  // the account was closed.
+  if (params.type !== "account-erased" && isErasedUserEmail(user.email)) {
+    logger.warn(
+      { userId: params.userId, type: params.type },
+      "Notification for an erased account — dropping.",
+    );
+    return;
+  }
+
   const notification = await prisma.notification.create({
     data: {
       userId: params.userId,
@@ -185,27 +298,111 @@ export async function processNotification(params: {
   });
 
   const isCritical = CRITICAL_NOTIFICATION_TYPES.has(params.type);
-  // Exempt types (chat) reach the inbox, the socket and Web Push above and
-  // below; only the email leg is skipped, and a batched reminder covers it.
+  // Exempt types (chat, staff queue alerts) reach the inbox, the socket and
+  // Web Push above and below; only the email leg is skipped.
   const shouldEmail =
     emailsForNotificationType(params.type) &&
     Boolean(user.email) &&
     !user.email.endsWith("@yekis.local");
+
+  const recipientName = user.displayName || user.firstName || undefined;
+
+  // Money events email a receipt per movement; everything else keeps the
+  // movement-alert letter. Both are transactional and cannot be unsubscribed.
+  const receiptCopy = MONEY_RECEIPT_EVENTS[params.type];
+  const emails: PendingEmail[] = [];
+  if (shouldEmail) {
+    if (receiptCopy) {
+      const stamps = await resolveNotificationStamps(params.type, params.userId, params.metadata);
+      if (stamps.length > 0) {
+        for (const stamp of stamps) {
+          emails.push({
+            kind: "receipt",
+            receipt: stamp,
+            email: user.email!,
+            recipientName,
+            title: receiptCopy.title,
+            message: params.message,
+          });
+        }
+      } else if (receiptCopy.email) {
+        // The movement could not be read back (deleted row, a producer that
+        // named no movement). Still answer on the same event, honestly.
+        logger.warn(
+          { type: params.type, userId: params.userId },
+          "Money event has no readable movement — falling back to a movement alert",
+        );
+        emails.push({
+          kind: "movement",
+          email: user.email!,
+          recipientName,
+          title: formatNotificationTitle(params.type),
+          message: params.message,
+        });
+      }
+    } else {
+      emails.push({
+        kind: "movement",
+        email: user.email!,
+        recipientName,
+        title: formatNotificationTitle(params.type),
+        message: params.message,
+      });
+    }
+  }
 
   void Promise.allSettled([
     isCritical
       ? sendSms({ phone: user.phone, message: params.message })
       : Promise.resolve({ sent: false }),
     sendTelegramPush({ userId: params.userId, message: params.message }),
-    shouldEmail
-      ? sendPlatformMovementEmail({
-          email: user.email!,
-          recipientName: user.displayName || user.firstName || undefined,
-          title: formatNotificationTitle(params.type),
-          message: params.message,
-          eventType: params.type,
-        })
-      : Promise.resolve({ success: true }),
+    Promise.all(
+      emails.map((pending) =>
+        pending.kind === "receipt" && pending.receipt
+          ? sendMoneyReceiptEmail({
+              email: pending.email,
+              recipientName: pending.recipientName,
+              receiptNumber: formatReceiptNumber({
+                category: receiptCopy!.category,
+                issuedAt: pending.receipt.recordedAt,
+                reference: pending.receipt.reference,
+              }),
+              title: pending.title,
+              description: pending.message,
+              amountEtb: pending.receipt.amountMinor / 100,
+              feeEtb:
+                pending.receipt.feeMinor !== undefined
+                  ? pending.receipt.feeMinor / 100
+                  : undefined,
+              netEtb:
+                pending.receipt.netMinor !== undefined
+                  ? pending.receipt.netMinor / 100
+                  : undefined,
+              contractTitle: pending.receipt.contractTitle ?? undefined,
+              milestoneTitle: pending.receipt.milestoneTitle ?? undefined,
+              rail: pending.receipt.rail ?? undefined,
+              providerReference: pending.receipt.providerReference ?? undefined,
+              statusLabel: pending.receipt.statusLabel,
+              issuedAt: pending.receipt.recordedAt,
+              // Keyed on the notification type, not the word "wallet":
+              // `pushUrlFor` looks the view up from the type's own route
+              // (a gig order belongs on the order receipt, everything else on
+              // the wallet). The movement id then expands that exact row.
+              receiptUrl: pushUrlFor(params.type, {
+                walletMovementId: pending.receipt.walletMovementId,
+                milestoneId: pending.receipt.subjectId,
+                gigOrderId: pending.receipt.subjectId,
+              }),
+            })
+          : sendPlatformMovementEmail({
+              email: pending.email,
+              recipientName: pending.recipientName,
+              title: pending.title,
+              message: pending.message,
+              eventType: params.type,
+            }),
+      ),
+    ),
   ]).then(async (results) => {
     if (
       isCritical &&
