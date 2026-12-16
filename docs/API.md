@@ -630,6 +630,31 @@ The rules are enforced on the server:
 
 `503 RETENTION_METRICS_UNAVAILABLE` is returned when the query fails. The console renders that as an error rather than as an empty console, so a broken query can never be mistaken for "no members".
 
+## Lifecycle runtime controls (`/api/v1/admin/lifecycle`)
+
+The live switches for **lifecycle messaging only**. `LIFECYCLE_MESSAGING_ENABLED`
+stays the default-off fallback; these routes are how staff pause traffic or hold
+one template without a redeploy. Transactional email is never affected.
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/lifecycle/controls` | Staff (`engagement.view`) | Fresh control state: `{ asOf, paused, global, templates }`. `global` is the `LifecycleControl` row (or `null`), and `templates` lists every lifecycle template with `{ templateKey, disabled, disabledAt, disabledByUserId, reason, updatedAt }` |
+| `PUT` | `/api/v1/admin/lifecycle/controls/global` | Staff (`settings.manage`: SUPER_ADMIN/ADMIN) | Body `{ paused: boolean, reason: string (3-300 chars) }`. Pauses/resumes all lifecycle sends and returns the updated row |
+| `PUT` | `/api/v1/admin/lifecycle/controls/templates/:templateKey` | Staff (`settings.manage`: SUPER_ADMIN/ADMIN) | Body `{ disabled: boolean, reason: string (3-300 chars) }`. Disables/re-enables one template and returns the updated row |
+
+Every mutation writes the `LifecycleControl` row **and** an `AuditLog` row in one
+transaction (`LIFECYCLE_CONTROL_DISABLED` or `LIFECYCLE_CONTROL_ENABLED`,
+`entityType = "LifecycleControl"`, `entityId = "global"` or
+`"template:<templateKey>"`), carrying the actor, role, request id, IP, reason and
+the previous/new state. Resuming keeps the row with `disabledAt = null` and the
+new actor/reason, so the history explains both directions.
+
+The dispatch tick reads the table on every run through a 5-second cache and
+**fails closed**: an unreadable control table means no lifecycle send.
+`400 VALIDATION_ERROR` covers an invalid body, `404 LIFECYCLE_TEMPLATE_NOT_FOUND`
+an unknown template key, and `503 LIFECYCLE_CONTROLS_UNAVAILABLE` an unreadable
+control table on the read route.
+
 **Push is a delivery channel, not a second inbox.** Every event still writes the `Notification` row first, then `notify:*` reaches an open socket, then `web-push` attempts the OS notification. A row pushed once is retried as a single unread digest after `PUSH_REMINDER_COOLDOWN_MINUTES` and at most `PUSH_REMINDER_MAX_COUNT` times; both defaults (60 minutes, 2) are operator-configurable and `0` disables reminders without disabling the immediate push. Stale endpoints are deleted on a `404`/`410` response. Push requires HTTPS (or `localhost`), a configured VAPID key pair and a root-scoped `/sw.js`.
 
 ## Support Chat

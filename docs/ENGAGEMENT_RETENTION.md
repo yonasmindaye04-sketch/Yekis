@@ -413,6 +413,51 @@ other way.
   refresh is not a full member scan. A cache failure recomputes; it never
   fabricates.
 
+## Step 5 - safety rails (implemented 2026-12-16)
+
+Lifecycle delivery now has the operational rails required before it can be
+switched on for real members. `LIFECYCLE_MESSAGING_ENABLED` is still `false`
+by default, and none of these rails touches transactional mail.
+
+- **Dry run (`LIFECYCLE_DRY_RUN`, default `false`).** The dispatch tick runs the
+  full pipeline - runtime controls, candidate selection, allowlist, gates,
+  quiet hours, rendering, per-member lock and the in-lock cap re-check - but
+  delivers nothing. A message that would have been sent is written as
+  `SKIPPED` with `skipReason = "dry_run"` under a separate **`dryrun:`**
+  dedupe namespace, so a dry run can never block the later real send. It does
+  not advance `lastMessageAt`, the lapse counter or the real 24-hour
+  allowance; the tick summary reports these as `wouldSend`, not `sent`.
+- **Rollout allowlist (`LIFECYCLE_ALLOWLIST_USER_IDS`, default empty =
+  everyone).** A comma-separated set of member ids is checked **before the
+  gates**. An unlisted candidate is counted (`notAllowlisted`) but gets no
+  `MessageSend` row, no gate reason and no allowance spent. Rollout order:
+  dry run, then a staff allowlist for 7 days, then everyone.
+- **Audited runtime pause in Postgres.** `LifecycleControl` holds `global`
+  (pause everything) and `template:<templateKey>` (disable one template)
+  rows. Staff change them through `GET`/`PUT
+  /api/v1/admin/lifecycle/controls...` (`engagement.view` to read,
+  `settings.manage` to mutate); every change requires a 3-300 character
+  reason and writes an `AuditLog` row with who/when/why in the same
+  transaction. The tick reads the table every run through a 5-second cache,
+  and a write invalidates that cache. **If the pause state cannot be read,
+  lifecycle does not send** (`controlReadFailed`, alert
+  `lifecycle-control-read-failed`); a failed read is never cached. The env
+  var remains the default-off fallback, not a runtime toggle.
+- **Stale-SENDING reaper.** Every tick, even with the env switch off, rows
+  still `SENDING` after 30 minutes become `FAILED` with `failureReason =
+  "stale"`. A non-zero count logs `alert: "lifecycle-stale-sending"` and
+  notifies staff with `engagement.view`. A reaper failure is logged and
+  counted without aborting the rest of the tick.
+
+The dispatch summary now also reports `dryRun`, `wouldSend`, `notAllowlisted`,
+`templateDisabled`, `staleReaped`, `paused` and `controlReadFailed` alongside
+the existing counters, so an operations log line says exactly why nothing went
+out. Regression coverage includes a **transactional password-reset email still
+going out while lifecycle is paused**, a dry-run row not blocking the real
+send, an allowlisted/unlisted pair proving the allowlist runs before the
+gates, fail-closed behaviour with the control table renamed away, and the
+30-minute reaper boundary.
+
 ## Approved rules for later phases
 
 These are implementation constraints, not claims that the behaviour already
