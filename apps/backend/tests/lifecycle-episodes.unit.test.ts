@@ -14,6 +14,8 @@ vi.mock("../src/config/env.js", () => ({
     LIFECYCLE_QUIET_END_HOUR: 7,
     LIFECYCLE_TIMEZONE: "Africa/Addis_Ababa",
     LIFECYCLE_MESSAGING_ENABLED: false,
+    LIFECYCLE_DRY_RUN: false,
+    LIFECYCLE_ALLOWLIST_USER_IDS: [],
     FRONTEND_URL: "https://yekis.io",
     JWT_ACCESS_SECRET: "unit-test-secret-for-hmac-signing",
   },
