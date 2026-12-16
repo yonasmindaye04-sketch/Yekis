@@ -10,6 +10,7 @@
  */
 
 import { useMemo, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -40,7 +41,7 @@ import type {
 import { ActionCenter, buildActionItems } from "../components/actionCenter";
 import type { ActionItem } from "../components/actionCenter";
 import { AreaChart, BarChart, ChartLegend, Donut, HBars } from "../components/charts";
-import { ErrorBox, LoadingBox, PageHead, Pill } from "../components/ui";
+import { Empty, ErrorBox, LoadingBox, OpsTable, PageHead, Pill } from "../components/ui";
 import { useShadcnLayout } from "../../../components/dashboard/ShadcnLayoutContext";
 
 type TimeRange = "7d" | "30d" | "90d" | "12m";
@@ -248,11 +249,11 @@ export default function Overview() {
       }
     });
     return [
-      { label: "Active Custody", value: groups.held, color: "#16a34a" },
-      { label: "In Review", value: groups.submitted, color: "#0d9488" },
-      { label: "Disputed", value: groups.disputed, color: "#dc2626" },
-      { label: "Admin Hold", value: groups.adminHold, color: "#d97706" },
-      { label: "Released", value: groups.released, color: "#64748b" },
+      { label: "Active Custody", value: groups.held, color: "var(--ops-green)" },
+      { label: "In Review", value: groups.submitted, color: "var(--ops-sky)" },
+      { label: "Disputed", value: groups.disputed, color: "var(--ops-red)" },
+      { label: "Admin Hold", value: groups.adminHold, color: "var(--ops-amber)" },
+      { label: "Released", value: groups.released, color: "var(--ops-text-3)" },
     ].filter((s) => s.value > 0);
   }, [data]);
 
@@ -470,7 +471,15 @@ export default function Overview() {
 
   if (loading && !data) return <LoadingBox />;
   if (error) return <ErrorBox error={error} reload={reload} />;
-  if (!data || !seriesData) return null;
+  if (!data || !seriesData) {
+    return (
+      <Empty
+        title="No overview data is available"
+        description="Refresh the command center to request the latest operational snapshot."
+        action={<button type="button" className="btn btn-outline" onClick={reload}>Refresh</button>}
+      />
+    );
+  }
 
   const m = data.metrics;
   const openRiskCount = data.riskFlags.filter(
@@ -513,6 +522,40 @@ export default function Overview() {
     setExpandedKpi((cur) => (cur === id ? null : id));
   };
 
+  const onDashboardTabKeyDown = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    const views = ["dashboard-1", "dashboard-2"] as const;
+    let next: number;
+    if (event.key === "ArrowRight") next = (index + 1) % views.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + views.length) % views.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = views.length - 1;
+    else return;
+    event.preventDefault();
+    const view = views[next];
+    setDashboardVariant(view);
+    document.getElementById(`overview-tab-${view}`)?.focus();
+  };
+
+  const onConsoleTabKeyDown = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    const views = ["table", "kanban", "calendar"] as const;
+    let next: number;
+    if (event.key === "ArrowRight") next = (index + 1) % views.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + views.length) % views.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = views.length - 1;
+    else return;
+    event.preventDefault();
+    const view = views[next];
+    setOpsSubTab(view);
+    document.getElementById(`overview-tab-${view}`)?.focus();
+  };
+
   return (
     <div className="fade">
       <PageHead
@@ -527,18 +570,26 @@ export default function Overview() {
             <button
               type="button"
               role="tab"
+              id="overview-tab-dashboard-1"
+              aria-controls="overview-panel-dashboard-1"
               aria-selected={dashboardVariant === "dashboard-1"}
+              tabIndex={dashboardVariant === "dashboard-1" ? 0 : -1}
               className={`sh-seg-btn ${dashboardVariant === "dashboard-1" ? "active" : ""}`}
               onClick={() => setDashboardVariant("dashboard-1")}
+              onKeyDown={(event) => onDashboardTabKeyDown(event, 0)}
             >
               Executive Command
             </button>
             <button
               type="button"
               role="tab"
+              id="overview-tab-dashboard-2"
+              aria-controls="overview-panel-dashboard-2"
               aria-selected={dashboardVariant === "dashboard-2"}
+              tabIndex={dashboardVariant === "dashboard-2" ? 0 : -1}
               className={`sh-seg-btn ${dashboardVariant === "dashboard-2" ? "active" : ""}`}
               onClick={() => setDashboardVariant("dashboard-2")}
+              onKeyDown={(event) => onDashboardTabKeyDown(event, 1)}
             >
               Operations Console
             </button>
@@ -549,27 +600,39 @@ export default function Overview() {
               <button
                 type="button"
                 role="tab"
+                id="overview-tab-table"
+                aria-controls="overview-panel-table"
                 aria-selected={opsSubTab === "table"}
+                tabIndex={opsSubTab === "table" ? 0 : -1}
                 className={`sh-seg-btn ${opsSubTab === "table" ? "active" : ""}`}
                 onClick={() => setOpsSubTab("table")}
+                onKeyDown={(event) => onConsoleTabKeyDown(event, 0)}
               >
                 <Table2 size={13} /> Ledger
               </button>
               <button
                 type="button"
                 role="tab"
+                id="overview-tab-kanban"
+                aria-controls="overview-panel-kanban"
                 aria-selected={opsSubTab === "kanban"}
+                tabIndex={opsSubTab === "kanban" ? 0 : -1}
                 className={`sh-seg-btn ${opsSubTab === "kanban" ? "active" : ""}`}
                 onClick={() => setOpsSubTab("kanban")}
+                onKeyDown={(event) => onConsoleTabKeyDown(event, 1)}
               >
                 <Kanban size={13} /> Workboard
               </button>
               <button
                 type="button"
                 role="tab"
+                id="overview-tab-calendar"
+                aria-controls="overview-panel-calendar"
                 aria-selected={opsSubTab === "calendar"}
+                tabIndex={opsSubTab === "calendar" ? 0 : -1}
                 className={`sh-seg-btn ${opsSubTab === "calendar" ? "active" : ""}`}
                 onClick={() => setOpsSubTab("calendar")}
+                onKeyDown={(event) => onConsoleTabKeyDown(event, 2)}
               >
                 <Calendar size={13} /> SLA Schedule
               </button>
@@ -585,6 +648,7 @@ export default function Overview() {
                   key={r}
                   type="button"
                   className={`sh-seg-btn ${timeRange === r ? "active" : ""}`}
+                  aria-pressed={timeRange === r}
                   onClick={() => setTimeRange(r)}
                 >
                   {r.toUpperCase()}
@@ -611,6 +675,11 @@ export default function Overview() {
         </div>
       </div>
 
+      <div
+        role="tabpanel"
+        id={`overview-panel-${dashboardVariant}`}
+        aria-labelledby={`overview-tab-${dashboardVariant}`}
+      >
       {dashboardVariant === "dashboard-1" ? (
         <>
           {/* Expandable KPI Trend Cards (flat hairline + bare Lucide icons + drill-down drawers) */}
@@ -619,7 +688,7 @@ export default function Overview() {
               <button
                 type="button"
                 aria-expanded={expandedKpi === "escrow"}
-                style={{ all: "unset", display: "block", width: "100%", cursor: "pointer", textAlign: "inherit" }}
+                className="sh-kpi-trigger"
                 onClick={() => toggleKpi("escrow")}
               >
                 <div className="sh-kpi-top">
@@ -674,7 +743,7 @@ export default function Overview() {
               <button
                 type="button"
                 aria-expanded={expandedKpi === "disputes"}
-                style={{ all: "unset", display: "block", width: "100%", cursor: "pointer", textAlign: "inherit" }}
+                className="sh-kpi-trigger"
                 onClick={() => toggleKpi("disputes")}
               >
                 <div className="sh-kpi-top">
@@ -747,7 +816,7 @@ export default function Overview() {
               <button
                 type="button"
                 aria-expanded={expandedKpi === "payouts"}
-                style={{ all: "unset", display: "block", width: "100%", cursor: "pointer", textAlign: "inherit" }}
+                className="sh-kpi-trigger"
                 onClick={() => toggleKpi("payouts")}
               >
                 <div className="sh-kpi-top">
@@ -806,7 +875,7 @@ export default function Overview() {
               <button
                 type="button"
                 aria-expanded={expandedKpi === "compliance"}
-                style={{ all: "unset", display: "block", width: "100%", cursor: "pointer", textAlign: "inherit" }}
+                className="sh-kpi-trigger"
                 onClick={() => toggleKpi("compliance")}
               >
                 <div className="sh-kpi-top">
@@ -883,7 +952,7 @@ export default function Overview() {
                   <AreaChart
                     labels={seriesData.labels}
                     values={seriesData.paymentValues}
-                    color="#16a34a"
+                    color="var(--ops-green)"
                     unit="ETB"
                   />
                   <div className="sh-chart-summary-bar">
@@ -926,8 +995,8 @@ export default function Overview() {
                 </div>
                 <ChartLegend
                   series={[
-                    { name: "Confirmed", color: "#2563eb" },
-                    { name: "Failed", color: "#dc2626" },
+                    { name: "Confirmed", color: "var(--ops-blue)" },
+                    { name: "Failed", color: "var(--ops-red)" },
                   ]}
                 />
               </div>
@@ -935,8 +1004,8 @@ export default function Overview() {
                 <BarChart
                   labels={seriesData.labels}
                   series={[
-                    { name: "Confirmed", values: seriesData.payoutSettledBuckets, color: "#2563eb" },
-                    { name: "Failed", values: seriesData.payoutFailedBuckets, color: "#dc2626" },
+                    { name: "Confirmed", values: seriesData.payoutSettledBuckets, color: "var(--ops-blue)" },
+                    { name: "Failed", values: seriesData.payoutFailedBuckets, color: "var(--ops-red)" },
                   ]}
                 />
               ) : (
@@ -993,12 +1062,12 @@ export default function Overview() {
               </div>
               <HBars
                 rows={[
-                  { label: "Pending KYC", value: m.pendingIdentity, color: "#0d9488" },
-                  { label: "Open Disputes", value: m.openDisputes, color: "#dc2626" },
-                  { label: "Pending Payouts", value: m.pendingPayouts, color: "#16a34a" },
-                  { label: "Open AML Flags", value: openRiskCount, color: "#d97706" },
-                  { label: "Recon Exceptions", value: reconExceptions, color: "#7c3aed" },
-                  { label: "Support Tickets", value: m.openSupportTickets, color: "#2563eb" },
+                  { label: "Pending KYC", value: m.pendingIdentity, color: "var(--ops-sky)" },
+                  { label: "Open Disputes", value: m.openDisputes, color: "var(--ops-red)" },
+                  { label: "Pending Payouts", value: m.pendingPayouts, color: "var(--ops-green)" },
+                  { label: "Open AML Flags", value: openRiskCount, color: "var(--ops-amber)" },
+                  { label: "Recon Exceptions", value: reconExceptions, color: "var(--ops-violet)" },
+                  { label: "Support Tickets", value: m.openSupportTickets, color: "var(--ops-blue)" },
                 ]}
               />
             </section>
@@ -1163,7 +1232,13 @@ export default function Overview() {
             </section>
           </div>
         </>
-      ) : opsSubTab === "table" ? (
+      ) : (
+      <div
+        role="tabpanel"
+        id={`overview-panel-${opsSubTab}`}
+        aria-labelledby={`overview-tab-${opsSubTab}`}
+      >
+      {opsSubTab === "table" ? (
         <section className="sh-card">
           <div className="sh-card-header">
             <div>
@@ -1176,6 +1251,7 @@ export default function Overview() {
               <div className="f-search" style={{ minWidth: 220 }}>
                 <Search size={14} />
                 <input
+                  aria-label="Filter operational records"
                   placeholder="Filter ID, party, title or status…"
                   value={tableSearch}
                   onChange={(e) => setTableSearch(e.target.value)}
@@ -1187,6 +1263,7 @@ export default function Overview() {
                     key={k}
                     type="button"
                     className={`sh-seg-btn ${tableFilter === k ? "active" : ""}`}
+                    aria-pressed={tableFilter === k}
                     onClick={() => setTableFilter(k)}
                   >
                     {k === "ALL" ? "All" : k.charAt(0) + k.slice(1).toLowerCase()}
@@ -1196,59 +1273,49 @@ export default function Overview() {
             </div>
           </div>
 
-          <div className="tbl-wrap" tabIndex={0} role="region" aria-label="Cross-Queue Operations Ledger">
-            <table className="tbl">
-              <thead>
-                <tr>
-                  <th>Queue</th>
-                  <th>ID</th>
-                  <th>Record / Subject</th>
-                  <th>Counterparty</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                  <th>Recorded</th>
-                </tr>
-              </thead>
-              <tbody>
-                {unifiedRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} style={{ textAlign: "center", padding: 24, color: "var(--ops-text-3)" }}>
-                      No matching operational records in the current overview snapshot.
-                    </td>
-                  </tr>
-                ) : (
-                  unifiedRows.slice(0, 40).map((r) => (
-                    <tr
-                      key={`${r.kind}-${r.id}`}
-                      tabIndex={0}
-                      style={{ cursor: "pointer" }}
+          <OpsTable
+            bare
+            heads={["Queue", "ID", "Record / Subject", "Counterparty", "Amount", "Status", "Recorded", ""]}
+          >
+            {unifiedRows.length === 0 ? (
+              <tr>
+                <td colSpan={8}>
+                  <Empty
+                    title="No operational records match"
+                    description="Clear the search or choose another record type to see the current overview snapshot."
+                  />
+                </td>
+              </tr>
+            ) : (
+              unifiedRows.slice(0, 40).map((r) => (
+                <tr key={`${r.kind}-${r.id}`}>
+                  <td style={{ fontWeight: 700 }}>{r.kind}</td>
+                  <td className="mono">{r.id}</td>
+                  <td className="cell-main cell-wrap">{r.title}</td>
+                  <td className="cell-wrap">{r.party}</td>
+                  <td className="amount">
+                    {r.amountMinor !== null ? fmt(r.amountMinor) : "—"}
+                  </td>
+                  <td>
+                    <Pill s={r.status} />
+                  </td>
+                  <td className="mono" style={{ fontSize: 12 }}>
+                    {r.when ? dts(r.when) : "—"}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      aria-label={`Open ${r.kind.toLowerCase()} ${r.id}`}
                       onClick={() => ui.navigate(r.page, r.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          ui.navigate(r.page, r.id);
-                        }
-                      }}
                     >
-                      <td style={{ fontWeight: 700 }}>{r.kind}</td>
-                      <td className="mono">{r.id}</td>
-                      <td className="cell-main">{r.title}</td>
-                      <td>{r.party}</td>
-                      <td className="amount">
-                        {r.amountMinor !== null ? fmt(r.amountMinor) : "—"}
-                      </td>
-                      <td>
-                        <Pill s={r.status} />
-                      </td>
-                      <td className="mono" style={{ fontSize: 12 }}>
-                        {r.when ? dts(r.when) : "—"}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                      Open <ArrowRight size={12} aria-hidden="true" />
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </OpsTable>
         </section>
       ) : opsSubTab === "kanban" ? (
         <div className="ops-overview-kanban-grid">
@@ -1270,9 +1337,10 @@ export default function Overview() {
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {col.items.length === 0 ? (
-                  <div style={{ fontSize: 12, color: "var(--ops-text-3)", padding: "12px 0" }}>
-                    No items in this column.
-                  </div>
+                  <Empty
+                    title="No items in this column"
+                    description="Records move here as their workflow state changes."
+                  />
                 ) : (
                   col.items.slice(0, 12).map((item) => (
                     <button
@@ -1368,6 +1436,9 @@ export default function Overview() {
           )}
         </section>
       )}
+      </div>
+      )}
+      </div>
     </div>
   );
 }

@@ -259,7 +259,11 @@ export default function Reconciliation({ focusId }: { focusId?: string }) {
 
       {rows.length === 0 ? (
         <Card>
-          <Empty icon={Scale}>No provider transactions match this filter.</Empty>
+          <Empty
+            icon={Scale}
+            title="No provider transactions found"
+            description="Clear the search or change the reconciliation status and rail filters."
+          />
         </Card>
       ) : (
         <div className="queue-wrap">

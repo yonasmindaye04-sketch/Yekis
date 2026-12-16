@@ -618,6 +618,7 @@ The rules are enforced on the server:
 
 - **Real accounts only.** The same eligibility filter as the event log and the proof statistics excludes staff, demo/seed accounts, automated test addresses, guest contacts and suspended accounts. A contract counts only when both of its parties are real members.
 - **Threshold per figure.** A journey population below `RETENTION_METRICS_MIN_BASE` publishes nothing at all — not a partial ladder and not a zero. A registration month below `RETENTION_METRICS_MIN_COHORT` is withheld entirely, and `notes` says how many months were withheld.
+- **The population is still reported.** `journeys[].eligible` is always the eligible population, even while the ladder is withheld (`members` stays `null` and `steps` stays empty). The console uses it to show progress toward publication — "N of MIN eligible members" — instead of an unexplained blank card. It is an aggregate count, never a member list.
 - **A nested ladder.** Each step of `journeys[].steps` requires every earlier step, so the counts can never run backwards.
 - **Not measurable is not zero.** A month that has not finished, one the event log did not cover, and one whose records have passed the retention window all arrive with `active: null` and a `reason` — the console renders a dash and the explanation, never a fabricated zero.
 - **Dated.** `asOf` is the moment the figures were computed, and `coverage.eventLogFrom` is the first tracked activity on record.

@@ -201,9 +201,11 @@ export default function FeaturedTalent() {
             {featured.length === 0 ? (
               <tr>
                 <td colSpan={5}>
-                  <Empty icon={Sparkles}>
-                    No featured freelancers in the active carousel yet.
-                  </Empty>
+                  <Empty
+                    icon={Sparkles}
+                    title="No featured freelancers yet"
+                    description="Pin a freelancer above to add them to the active public carousel."
+                  />
                 </td>
               </tr>
             ) : (

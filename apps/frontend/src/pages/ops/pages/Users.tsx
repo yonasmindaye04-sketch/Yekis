@@ -357,7 +357,11 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
           foot={<Pager page={page} pages={pages} total={total} onPage={setPage} unit="accounts" />}
         >
           {rows.length === 0 ? (
-            <tr><td colSpan={7}><Empty icon={UsersIcon}>No users match this search.</Empty></td></tr>
+            <tr><td colSpan={7}><Empty
+                icon={UsersIcon}
+                title="No users found"
+                description="Try another email, phone, name, UCID, or role to find an account."
+              /></td></tr>
           ) : (
             rows.map((u) => (
               <tr
@@ -373,7 +377,7 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
                 }}
               >
                 <td><div className="cell-main">{u.name.trim() || u.email}</div><div className="cell-sub mono">{u.ucid}</div></td>
-                <td><div style={{ fontSize: 12.5 }}>{u.email}</div><div className="cell-sub">{u.phone}</div></td>
+                <td><div style={{ fontSize: 12.5 }} className="cell-wrap">{u.email}</div><div className="cell-sub">{u.phone}</div></td>
                 <td><Pill s={u.role} /></td>
                 <td><Pill s={u.kyc} /></td>
                 <td><Pill s={u.suspended ? "SUSPENDED" : "ACTIVE"} /></td>

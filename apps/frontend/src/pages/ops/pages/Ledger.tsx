@@ -203,7 +203,11 @@ export default function Ledger({ focusId }: { focusId?: string }) {
 
       {rows.length === 0 ? (
         <Card>
-          <Empty icon={BookOpen}>No journal entries match.</Empty>
+          <Empty
+            icon={BookOpen}
+            title="No journal entries match"
+            description="Try another search or select all journal types to inspect the ledger."
+          />
         </Card>
       ) : (
         <div className="queue-wrap">

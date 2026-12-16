@@ -220,7 +220,11 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
 
       {rows.length === 0 ? (
         <Card>
-          <Empty icon={FileText}>No withholding tax periods found.</Empty>
+          <Empty
+            icon={FileText}
+            title="No withholding periods found"
+            description="Periods appear after withholding is recorded. Refresh to check the latest filings."
+          />
         </Card>
       ) : (
         <div className="queue-wrap">

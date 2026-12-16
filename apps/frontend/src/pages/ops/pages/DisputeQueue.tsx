@@ -17,7 +17,7 @@ import {
   Search,
   TrendingUp,
 } from "lucide-react";
-import { dt, dts, fmt2, opsApi, opsListApi } from "../opsApi";
+import { dt, dts, fmt, fmt2, opsApi, opsListApi } from "../opsApi";
 import { useListPage } from "../opsList";
 import { DISPUTE_STAGES } from "../opsConst";
 import type { DisputeItem, DisputeOutcome, DisputeSplitPreview } from "../opsTypes";
@@ -306,7 +306,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
         />
         <Kv
           k="Escrow in view"
-          v={fmt2(visibleRows.reduce((s, d) => s + d.amt, 0))}
+          v={fmt(visibleRows.reduce((s, d) => s + d.amt, 0))}
           title="Open Escrow Oversight Workbench"
           onClick={() => ui.navigate("escrow")}
         />
@@ -357,7 +357,11 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
         <div className="queue-list">
           {visibleRows.length === 0 ? (
             <Card className="card-pad" style={{ padding: "36px 16px", textAlign: "center" }}>
-              <Empty icon={Scale}>No active disputes in this view.</Empty>
+              <Empty
+                icon={Scale}
+                title="No disputes in this view"
+                description="Choose another stage or clear the SLA and search filters to find cases."
+              />
             </Card>
           ) : (
             visibleRows.map((d) => (
@@ -689,11 +693,11 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
         ) : (
           <Card className="queue-detail">
             <div className="empty-detail">
-              <Scale size={40} style={{ color: "var(--ops-text-3)" }} />
-              <p>Select a dispute to mediate.</p>
-              <span className="kbd-hint">
-                Tip: use <span className="kbd">↑</span> <span className="kbd">↓</span> arrows to navigate
-              </span>
+              <Empty
+                icon={Scale}
+                title="Select a dispute to mediate"
+                description="Choose a case from the queue to read both sides, inspect the evidence and record a resolution. Use ↑ ↓ to move between cases."
+              />
             </div>
           </Card>
         )}

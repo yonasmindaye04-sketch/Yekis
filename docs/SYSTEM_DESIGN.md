@@ -2564,7 +2564,8 @@ The member workspace and the operations console both mount the same panel (`apps
 * **A nested ladder.** Each step requires every earlier step, so the counts can never run backwards: `Registered → Contact verified → Identity verified → First marketplace action → Contract signed → Milestone completed`. "Profile started" is deliberately **not** a step: a member may transact without completing a profile, so including it would report a requirement the marketplace does not have.
 * **One definition of value.** The "first marketplace action" step uses `hasMarketplaceValueFacts()` from `lifecycle.ts` — the same predicate the lifecycle scan uses to decide that a member is ACTIVE. The console cannot report a funnel the platform does not believe.
 * **Honest coverage.** A month that has not finished, a month the event log did not cover, and a month whose records have passed `ENGAGEMENT_EVENT_RETENTION_MONTHS` are reported as **not measurable**, never as zero. "Not measurable" and "nobody came back" are different facts.
-* **Verification:** `tests/retention-metrics.unit.test.ts` (26 tests: the catalogue, the threshold, the nested ladder, the cohort table, coverage gaps, cohort isolation, eligibility) and `apps/frontend/tests/retention-metrics-page.test.tsx` (6 tests: a withheld figure is explained, not filled in).
+* **The population survives suppression.** `RetentionJourney.eligible` is the eligible population and is returned even when the ladder is withheld, so `Member Retention` can render an eligibility card per journey with a progress meter toward `RETENTION_METRICS_MIN_BASE` ("N of MIN eligible members") instead of an empty panel. `members` and `steps` stay withheld exactly as before; no figure is published early.
+* **Verification:** `tests/retention-metrics.unit.test.ts` (26 tests: the catalogue, the threshold, the nested ladder, the cohort table, coverage gaps, cohort isolation, eligibility, `eligible` surviving suppression) and `apps/frontend/tests/retention-metrics-page.test.tsx` (7 tests: a withheld figure is explained, not filled in, and the eligibility progress is shown).
 
 **Not built yet:** referral tracking and A/B experiments. No member count, earning, testimonial or platform performance claim is sourced from this module.
 
@@ -3193,6 +3194,31 @@ The **topbar** was already frozen the same way (`position: sticky; top: 0`),
 and the **ops console** sidebar was already `position: fixed`
 (`apps/frontend/src/styles/ops-console.css`). The browser-platform sidebar was
 the only one that scrolled.
+
+The ops console's visual layer is `apps/frontend/src/styles/ops-rebrand.css`,
+imported by `OpsConsole.tsx` **after** `shadcn-dashboard.css` and
+`ops-console.css`, so it is the last word on console presentation without
+rewriting the structural rules those files own. It holds the console's neutral
+token set (`--ops-bg`, `--ops-panel`, `--ops-text`, `--ops-border`, the brand
+green), the Inter face loaded from `apps/frontend/index.html`, the 256 px
+sidebar / 60 px header shell, table and KPI surfaces, and the shared empty
+state. Two invariants apply to every rule in it:
+
+* All geometry lives in un-themed base rules; the `:root[data-theme="dark"]`
+  blocks may only change `color`, `background`, `border-color`, `box-shadow`
+  and `opacity` (`docs/theme-parity/README.md`).
+* Status, severity and badge indicators are **bold coloured text only** — no
+  tinted pill, border, dot pseudo-element or icon tile (`docs/rule.md`). The
+  notification bell's unread marker is therefore the `.notif-count` numeral
+  rather than a coloured dot, and the Action Center has no blinking severity
+  chip.
+
+Touch ergonomics are declared in the same file: at `<= 1024px` the header,
+drawer, tab and bot controls are 44 px, range segments and document tiles keep
+a 44 px target, the 24 px profile switch grows a transparent `::after` hit area
+instead of a bigger track, and at `<= 768px` the YekisBot launcher/panel and
+toasts sit above the fixed bottom nav while the bottom-nav labels wrap to two
+lines instead of truncating.
 
 > Note: the Telegram Mini App (`App.tsx`) does **not** use this sidebar — it
 > uses the horizontal browser-tab navigation (`platform-tab-bar`, also

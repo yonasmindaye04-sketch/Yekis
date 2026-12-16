@@ -342,18 +342,16 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
         <div className="queue-list">
           {rows.length === 0 ? (
             <Card className="card-pad" style={{ padding: "36px 16px", textAlign: "center" }}>
-              <Empty icon={ShieldCheck}>
-                No profile reports match this filter.{" "}
-                {status !== "ALL" ? (
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    style={{ marginLeft: 8 }}
-                    onClick={() => setStatus("ALL")}
-                  >
+              <Empty
+                icon={ShieldCheck}
+                title="No profile reports found"
+                description="Clear the filters or show all reports to review member moderation history."
+                action={status !== "ALL" ? (
+                  <button className="btn btn-outline btn-sm" onClick={() => setStatus("ALL")}>
                     Show all reports
                   </button>
-                ) : null}
-              </Empty>
+                ) : undefined}
+              />
             </Card>
           ) : (
             rows.map((r) => (
@@ -676,12 +674,11 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
         ) : (
           <Card className="queue-detail">
             <div className="empty-detail">
-              <UserCheck size={40} style={{ color: "var(--ops-text-3)" }} />
-              <p>Select a profile report to inspect details and take enforcement action.</p>
-              <span className="kbd-hint">
-                Tip: use <span className="kbd">↑</span> <span className="kbd">↓</span> arrows to
-                navigate the queue
-              </span>
+              <Empty
+                icon={UserCheck}
+                title="Select a profile report to inspect"
+                description="Choose a report from the queue to read the allegation, review the reported profile and decide on enforcement. Use ↑ ↓ to move between reports."
+              />
             </div>
           </Card>
         )}

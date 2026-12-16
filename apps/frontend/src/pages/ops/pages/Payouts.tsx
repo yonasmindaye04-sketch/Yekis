@@ -333,7 +333,11 @@ export default function Payouts({ focusId }: { focusId?: string }) {
 
       {rows.length === 0 ? (
         <Card>
-          <Empty icon={Wallet}>No payouts match this filter.</Empty>
+          <Empty
+            icon={Wallet}
+            title="No payouts found"
+            description="Clear the search or change the status and rail filters to inspect disbursements."
+          />
         </Card>
       ) : (
         <div className="queue-wrap">

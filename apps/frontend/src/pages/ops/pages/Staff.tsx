@@ -6,7 +6,7 @@
    ──────────────────────────────────────────────────────────────────────── */
 
 import { useMemo, useState } from "react";
-import { Check, RefreshCw, Shield, UserCheck, UserX } from "lucide-react";
+import { Check, Pencil, RefreshCw, Shield, UserCheck, UserX } from "lucide-react";
 import { opsApi, opsListApi, useApi } from "../opsApi";
 import type { StaffMember, StaffRole } from "../opsTypes";
 import { useListPage } from "../opsList";
@@ -127,7 +127,11 @@ export default function StaffPage() {
           {rows.length === 0 ? (
             <tr>
               <td colSpan={6}>
-                <Empty icon={Shield}>No staff accounts found.</Empty>
+                <Empty
+                  icon={Shield}
+                  title="No staff accounts found"
+                  description="Refresh the directory or check whether your role can view staff accounts."
+                />
               </td>
             </tr>
           ) : (
@@ -144,7 +148,7 @@ export default function StaffPage() {
                     ) : null}
                   </td>
                   <td className="mono" style={{ fontSize: 12, color: "var(--ops-text-2)" }}>
-                    {s.ucid}
+                    <span className="cell-truncate" title={s.ucid}>{s.ucid}</span>
                   </td>
                   <td>
                     <Pill s={s.userRole} />
@@ -203,25 +207,32 @@ export default function StaffPage() {
                           type="button"
                           className="btn btn-ghost btn-sm"
                           disabled={busy || isSelf}
-                          title={isSelf ? "You cannot modify your own staff role" : undefined}
+                          title={isSelf ? "You cannot modify your own staff role" : "Edit staff role"}
+                          aria-label={`Edit staff role for ${s.email}`}
                           onClick={() => {
                             setEditId(s.id);
                             setDraft(s.staffRole);
                           }}
                         >
-                          Edit role
+                          <Pencil size={12} aria-hidden="true" /> Edit
                         </button>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
+                          className="btn btn-ghost btn-sm btn-icon"
                           disabled={busy || isSelf}
-                          title={isSelf ? "You cannot suspend your own account" : undefined}
+                          title={
+                            isSelf
+                              ? "You cannot suspend your own account"
+                              : s.suspended
+                                ? `Reactivate ${s.email}`
+                                : `Suspend ${s.email}`
+                          }
+                          aria-label={s.suspended ? `Reactivate ${s.email}` : `Suspend ${s.email}`}
                           onClick={() =>
                             s.suspended ? void reactivate(s) : setSuspendTarget(s)
                           }
                         >
-                          {s.suspended ? <UserCheck size={12} /> : <UserX size={12} />}
-                          {s.suspended ? "Reactivate" : "Suspend"}
+                          {s.suspended ? <UserCheck size={14} aria-hidden="true" /> : <UserX size={14} aria-hidden="true" />}
                         </button>
                       </span>
                     )}

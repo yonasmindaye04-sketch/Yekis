@@ -279,7 +279,11 @@ export default function Risk({ focusId }: { focusId?: string }) {
         {rows.length === 0 ? (
           <tr>
             <td colSpan={8}>
-              <Empty icon={ShieldAlert}>No flags match these filters.</Empty>
+              <Empty
+                icon={ShieldAlert}
+                title="No risk flags found"
+                description="Clear the search or change the rule and status filters to inspect compliance alerts."
+              />
             </td>
           </tr>
         ) : (

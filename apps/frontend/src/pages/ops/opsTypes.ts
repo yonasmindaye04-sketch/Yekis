@@ -94,6 +94,8 @@ export interface RetentionJourney {
   role: "CLIENT" | "FREELANCER";
   label: string;
   published: boolean;
+  /** Eligible population, present even while the ladder is withheld. */
+  eligible: number;
   members: number | null;
   steps: RetentionFunnelStep[];
   suppressionReason: string | null;

@@ -378,7 +378,11 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
         <div className="queue-list">
           {rows.length === 0 ? (
             <Card className="card-pad" style={{ padding: "36px 16px", textAlign: "center" }}>
-              <Empty icon={ShieldCheck}>No KYC applications in this view.</Empty>
+              <Empty
+                icon={ShieldCheck}
+                title="No KYC applications in this view"
+                description="Choose another status or clear the search to find identity reviews."
+              />
             </Card>
           ) : (
             rows.map((k) => (
@@ -681,11 +685,11 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
         ) : (
           <Card className="queue-detail">
             <div className="empty-detail">
-              <UserCheck size={40} style={{ color: "var(--ops-text-3)" }} />
-              <p>Select a record to review.</p>
-              <span className="kbd-hint">
-                Tip: use <span className="kbd">↑</span> <span className="kbd">↓</span> arrows to navigate the queue
-              </span>
+              <Empty
+                icon={UserCheck}
+                title="Select a record to review"
+                description="Choose an application from the queue to inspect its evidence, automated checks and decision history. Use ↑ ↓ to move between records."
+              />
             </div>
           </Card>
         )}
