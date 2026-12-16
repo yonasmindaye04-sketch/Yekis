@@ -2,6 +2,7 @@
 import nodemailer from "nodemailer";
 import { env } from "../../config/env.js";
 import { logger } from "../logger.js";
+import { emailLogoUrl } from "./emailBrand.js";
 
 // === TYPES ===
 export interface EmailPayload {
@@ -339,6 +340,89 @@ export async function sendEmail(
 }
 
 /**
+ * Shared visual tokens for every transactional email.
+ *
+ * Literal hex values, not CSS custom properties: no email client resolves
+ * `var()` reliably and Gmail drops parts of <style> blocks, so every colour is
+ * also inlined at the point of use. The dark-mode block at the bottom of the
+ * shell is a progressive enhancement; the inline values are the baseline.
+ */
+const EMAIL = {
+  ink: "#0B1220",
+  body: "#334155",
+  muted: "#5B6B80",
+  faint: "#64748B",
+  line: "#E2E8F0",
+  page: "#EEF2F6",
+  surface: "#F6F8FA",
+  brand: "#0B5B3B",
+  brandInk: "#14532D",
+  brandWash: "#ECFDF3",
+  danger: "#B42318",
+  dangerInk: "#7A271A",
+  dangerWash: "#FEF3F2",
+} as const;
+
+/**
+ * A table-backed call-to-action.
+ *
+ * The background sits on the <td>, not only the <a>: Outlook's Word engine
+ * ignores padding on inline links, so the anchor alone collapses into an
+ * unreadable green sliver. With the colour on the cell and generous padding on
+ * the link, every client shows a button and the rounded corner is decoration
+ * that clients without border-radius can drop without losing the control.
+ */
+function emailButton(label: string, url: string): string {
+  const safeUrl = escapeHtml(url);
+  const safeLabel = escapeHtml(label);
+  return `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin: 28px auto 12px;">
+      <tr>
+        <td align="center" bgcolor="${EMAIL.brand}" style="border-radius: 10px; mso-padding-alt: 13px 28px;">
+          <a href="${safeUrl}" target="_blank" rel="noopener" style="display: inline-block; padding: 13px 28px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 700; line-height: 20px; color: #FFFFFF; text-decoration: none; border-radius: 10px;">${safeLabel}</a>
+        </td>
+      </tr>
+    </table>`;
+}
+
+/**
+ * A left-accented notice. `innerHtml` is built by the caller and must already
+ * be escaped; the accent bar and text colour are chosen so the notice still
+ * reads as a notice when a client strips the background.
+ */
+function emailCallout(
+  innerHtml: string,
+  tone: "success" | "danger" = "success",
+): string {
+  const palette =
+    tone === "danger"
+      ? { bg: EMAIL.dangerWash, border: EMAIL.danger, text: EMAIL.dangerInk }
+      : { bg: EMAIL.brandWash, border: EMAIL.brand, text: EMAIL.brandInk };
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 24px 0 0;">
+      <tr>
+        <td style="background-color: ${palette.bg}; border-left: 4px solid ${palette.border}; border-radius: 6px; padding: 14px 16px; font-size: 13px; line-height: 1.65; color: ${palette.text};">
+          ${innerHtml}
+        </td>
+      </tr>
+    </table>`;
+}
+
+/** Small uppercase label used above a value or a secondary action. */
+function emailSectionLabel(text: string): string {
+  return `<p class="email-muted" style="margin: 26px 0 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: ${EMAIL.muted};">${escapeHtml(text)}</p>`;
+}
+
+/**
+ * A copy-friendly value (token, reset link, code). `word-break: break-all` is
+ * what stops a long reset URL from widening the 600px card on a phone.
+ */
+function emailValueBox(value: string, variant: "code" | "url" = "url"): string {
+  const isCode = variant === "code";
+  return `<div class="email-surface" style="background-color: ${EMAIL.surface}; border: 1px solid ${EMAIL.line}; border-radius: 8px; padding: ${isCode ? "14px 16px" : "12px 14px"}; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Courier New', monospace; font-size: ${isCode ? "14px" : "12px"}; font-weight: ${isCode ? "700" : "500"}; letter-spacing: ${isCode ? "0.06em" : "0"}; line-height: 1.6; color: ${EMAIL.ink}; word-break: break-all;">${escapeHtml(value)}</div>`;
+}
+
+/**
  * Unified Corporate Email Shell for Transactional Notifications
  */
 interface CorporateEmailShellOptions {
@@ -355,6 +439,12 @@ function wrapCorporateEmail({
   bodyContent,
 }: CorporateEmailShellOptions): string {
   const currentYear = new Date().getFullYear();
+  // The label is only honest where it is true. Production mail must not tell a
+  // member their account notice came from a testing environment.
+  const environmentNote =
+    env.NODE_ENV === "production"
+      ? ""
+      : `<br />Testing &amp; Verification Environment`;
   return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en">
   <head>
@@ -369,41 +459,70 @@ function wrapCorporateEmail({
     </style>
     <![endif]-->
     <style type="text/css">
-      body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; background-color: #f1f5f9; }
+      body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; background-color: ${EMAIL.page}; }
       table { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
       img { border: 0; height: auto; line-height: 100%; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic; }
+      a { color: ${EMAIL.brand}; }
       @media only screen and (max-width: 620px) {
-        .email-container { width: 100% !important; max-width: 100% !important; margin: 0 !important; border-radius: 0 !important; }
-        .email-body { padding: 22px 18px !important; }
-        .email-header { padding: 18px 18px !important; border-radius: 0 !important; }
-        .email-footer { padding: 20px 18px !important; border-radius: 0 !important; }
+        .email-container { width: 100% !important; max-width: 100% !important; margin: 0 !important; border-radius: 0 !important; border-left: 0 !important; border-right: 0 !important; }
+        .email-body { padding: 26px 20px 24px !important; }
+        .email-header { padding: 18px 20px !important; }
+        .email-footer { padding: 20px 20px !important; }
+        .email-title { font-size: 22px !important; }
+        .email-tagline { display: none !important; }
+        .email-badge { font-size: 9px !important; letter-spacing: 0.05em !important; padding: 5px 8px !important; }
       }
+      @media (prefers-color-scheme: dark) {
+        .email-page { background-color: #070B10 !important; }
+        .email-card { background-color: #0F1620 !important; border-color: #243040 !important; }
+        .email-body-cell { background-color: #0F1620 !important; }
+        .email-title { color: #F8FAFC !important; }
+        .email-text { color: #CBD5E1 !important; }
+        .email-muted { color: #94A3B8 !important; }
+        .email-surface { background-color: #131C27 !important; border-color: #263447 !important; color: #E2E8F0 !important; }
+        .email-footer { background-color: #0B1118 !important; border-color: #22303F !important; }
+        .email-footer-text { color: #94A3B8 !important; }
+        .email-footer-faint { color: #64748B !important; }
+      }
+      [data-ogsc] .email-page { background-color: #070B10 !important; }
+      [data-ogsc] .email-card { background-color: #0F1620 !important; border-color: #243040 !important; }
+      [data-ogsc] .email-body-cell { background-color: #0F1620 !important; }
+      [data-ogsc] .email-title { color: #F8FAFC !important; }
+      [data-ogsc] .email-text { color: #CBD5E1 !important; }
+      [data-ogsc] .email-muted { color: #94A3B8 !important; }
+      [data-ogsc] .email-surface { background-color: #131C27 !important; border-color: #263447 !important; color: #E2E8F0 !important; }
+      [data-ogsc] .email-footer { background-color: #0B1118 !important; border-color: #22303F !important; }
+      [data-ogsc] .email-footer-text { color: #94A3B8 !important; }
+      [data-ogsc] .email-footer-faint { color: #64748B !important; }
     </style>
   </head>
-  <body style="margin: 0; padding: 24px 12px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a;">
+  <body class="email-page" style="margin: 0; padding: 28px 12px; background-color: ${EMAIL.page}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: ${EMAIL.ink};">
     <div style="display:none;font-size:1px;color:#ffffff;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
-      ${escapeHtml(preheader)}
+      ${escapeHtml(preheader)}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;
     </div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       <tr>
         <td align="center">
-          <table role="presentation" class="email-container" width="580" cellpadding="0" cellspacing="0" border="0" style="max-width: 580px; width: 100%; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
+          <table role="presentation" class="email-container email-card" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; width: 100%; background-color: #FFFFFF; border: 1px solid ${EMAIL.line}; border-radius: 14px; overflow: hidden; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);">
+            <tr>
+              <td style="height: 4px; background-color: #16A34A; line-height: 4px; font-size: 0;">&nbsp;</td>
+            </tr>
             <!-- Corporate Brand Header -->
             <tr>
-              <td class="email-header" style="background-color: #0b1116; padding: 24px 28px; border-bottom: 1px solid #1e293b;">
+              <td class="email-header" style="background-color: #0A1015; padding: 22px 28px;">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td align="left" style="vertical-align: middle;">
                       <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                         <tr>
-                          <td style="width: 38px; height: 38px; background-color: #14573a; border-radius: 8px; text-align: center; vertical-align: middle; color: #ffffff; font-size: 19px; font-weight: 900; letter-spacing: -0.5px;">
-                            YJ
+                          <td width="44" height="44" align="center" valign="middle" style="width: 44px; height: 44px; background-color: #FFFFFF; border-radius: 12px;">
+                            <img src="${escapeHtml(emailLogoUrl())}" width="40" height="40" alt="Yekis" style="display: inline-block; width: 40px; height: 40px; border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic;" />
                           </td>
                           <td style="padding-left: 12px; vertical-align: middle;">
-                            <div style="font-size: 19px; font-weight: 800; letter-spacing: -0.02em; color: #ffffff; line-height: 1;">
+                            <div style="font-size: 20px; font-weight: 800; letter-spacing: 0.01em; color: #FFFFFF; line-height: 1.1;">
                               YEKIS
                             </div>
-                            <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: #94a3b8; text-transform: uppercase; margin-top: 3px;">
+                            <div class="email-tagline" style="font-size: 10px; font-weight: 600; letter-spacing: 0.14em; color: #94A3B8; text-transform: uppercase; margin-top: 4px;">
                               Ethiopian Freelance &amp; Escrow
                             </div>
                           </td>
@@ -411,7 +530,7 @@ function wrapCorporateEmail({
                       </table>
                     </td>
                     <td align="right" style="vertical-align: middle;">
-                      <span style="font-size: 11px; font-weight: 700; letter-spacing: 0.05em; color: #22c55e; text-transform: uppercase; border: 1px solid rgba(34, 197, 94, 0.35); padding: 5px 11px; border-radius: 6px; background-color: rgba(34, 197, 94, 0.08); display: inline-block;">
+                      <span class="email-badge" style="display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: #4ADE80; text-transform: uppercase; border: 1px solid #1E5A3C; padding: 6px 10px; border-radius: 20px; background-color: #12251C; white-space: nowrap;">
                         ${escapeHtml(categoryBadge)}
                       </span>
                     </td>
@@ -422,20 +541,21 @@ function wrapCorporateEmail({
 
             <!-- Main Content Area -->
             <tr>
-              <td class="email-body" style="padding: 32px 28px; background-color: #ffffff;">
+              <td class="email-body email-body-cell" style="padding: 34px 32px 30px; background-color: #FFFFFF;">
                 ${bodyContent}
               </td>
             </tr>
 
             <!-- Corporate Footer -->
             <tr>
-              <td class="email-footer" style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 24px 28px; text-align: center;">
-                <p style="margin: 0; font-size: 12px; line-height: 1.6; color: #64748b;">
-                  <strong style="color: #0f172a;">Yekis Technologies PLC</strong> &bull; Addis Ababa, Ethiopia<br />
-                  Secure Ethiopian Freelance Marketplace &amp; Professional Digital Infrastructure.<br />
-                  <span style="font-size: 11px; color: #94a3b8; margin-top: 6px; display: inline-block;">
-                    &copy; ${currentYear} Yekis Technologies PLC. All rights reserved. &bull; Testing &amp; Verification Environment
-                  </span>
+              <td class="email-footer" style="background-color: #F7F9FB; border-top: 1px solid ${EMAIL.line}; padding: 22px 32px; text-align: center;">
+                <p class="email-footer-text" style="margin: 0; font-size: 12px; line-height: 1.7; color: ${EMAIL.muted};">
+                  <strong class="email-title" style="color: ${EMAIL.ink};">Yekis Technologies PLC</strong> &bull; Addis Ababa, Ethiopia<br />
+                  Secure Ethiopian Freelance Marketplace &amp; Professional Digital Infrastructure.
+                </p>
+                <p class="email-footer-faint" style="margin: 10px 0 0; font-size: 11px; line-height: 1.7; color: ${EMAIL.faint};">
+                  You received this email because of activity on your Yekis account.<br />
+                  &copy; ${currentYear} Yekis Technologies PLC. All rights reserved.${environmentNote}
                 </p>
               </td>
             </tr>
@@ -456,40 +576,32 @@ export async function sendPasswordResetEmail(
   const resetUrl =
     options.resetUrl ||
     `${env.FRONTEND_URL}/reset-password?token=${encodeURIComponent(options.token)}`;
-  const userName = options.name ? escapeHtml(options.name) : "Yekis Member";
+  // Keep the raw name for the text alternative; escaping belongs at the point
+  // where the value enters HTML, or the plain-text part would show `&amp;`.
+  const userName = options.name || "Yekis Member";
 
   const bodyContent = `
-    <h2 style="margin: 0 0 14px; font-size: 20px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em;">Password Reset Request</h2>
-    <p style="margin: 0 0 12px; font-size: 15px; line-height: 1.5; color: #334155;">Hello ${userName},</p>
-    <p style="margin: 0 0 20px; font-size: 15px; line-height: 1.5; color: #475569;">
-      We received a request to reset the password for your Yekis account. Click the button below to choose a new password:
+    <h1 class="email-title" style="margin: 0 0 10px; font-size: 24px; line-height: 1.3; font-weight: 700; color: ${EMAIL.ink}; letter-spacing: -0.02em;">Reset your password</h1>
+    <p class="email-text" style="margin: 0 0 14px; font-size: 15px; line-height: 1.6; color: ${EMAIL.body};">Hello ${escapeHtml(userName)},</p>
+    <p class="email-text" style="margin: 0 0 4px; font-size: 15px; line-height: 1.7; color: ${EMAIL.body};">
+      We received a request to reset the password for your Yekis account. Choose a new password with the button below.
     </p>
 
-    <div style="text-align: center; margin: 24px 0;">
-      <a href="${resetUrl}" style="display: inline-block; background-color: #16a34a; color: #ffffff !important; padding: 13px 28px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 15px; box-shadow: 0 2px 4px rgba(22, 163, 74, 0.2);">
-        Reset Password
-      </a>
-    </div>
+    ${emailButton("Choose a new password", resetUrl)}
 
-    <p style="margin: 20px 0 8px; font-size: 13px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em;">
-      Or enter this verification token manually:
-    </p>
-    <div style="background-color: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 14px; font-weight: 700; color: #0f172a; word-break: break-all;">
-      ${escapeHtml(options.token)}
-    </div>
+    ${emailSectionLabel("Or open this link")}
+    ${emailValueBox(resetUrl)}
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f0fdf4; border-left: 4px solid #16a34a; border-radius: 4px; padding: 12px 14px; margin-top: 24px;">
-      <tr>
-        <td style="font-size: 13px; line-height: 1.5; color: #166534;">
-          <strong>Security Notice:</strong> This password reset link and token expire in 1 hour. If you did not make this request, you can safely disregard this email. Your password remains unchanged.
-        </td>
-      </tr>
-    </table>
+    ${emailSectionLabel("Or enter this token in the app")}
+    ${emailValueBox(options.token, "code")}
+
+    ${emailCallout("<strong>Security notice.</strong> This link and token expire in 1 hour and can be used once. If you did not request a reset, ignore this email — your password is unchanged.")}
   `;
 
   const html = wrapCorporateEmail({
     title: "Reset your Yekis password",
-    preheader: "Instructions to securely reset your Yekis account password.",
+    preheader:
+      "Choose a new password for your Yekis account. This link expires in 1 hour.",
     categoryBadge: "Account Security",
     bodyContent,
   });
@@ -498,7 +610,7 @@ export async function sendPasswordResetEmail(
     to: options.email,
     subject: "Reset your Yekis password",
     html,
-    text: `Password Reset Request\n\nHello ${userName},\n\nClick the link below to reset your password:\n${resetUrl}\n\nOr enter this token: ${options.token}\n\nThis token expires in 1 hour. If you did not request this, ignore this email.`,
+    text: `Reset your Yekis password\n\nHello ${userName},\n\nWe received a request to reset the password for your Yekis account. Choose a new password with the link below.\n\n${resetUrl}\n\nOr enter this token in the app:\n${options.token}\n\nSecurity notice: This link and token expire in 1 hour and can be used once. If you did not request a reset, ignore this email — your password is unchanged.`,
   });
 }
 
@@ -517,32 +629,25 @@ export async function sendEmailAddressChangedNoticeEmail(options: {
   newEmail: string;
   name?: string;
 }) {
-  const userName = options.name ? escapeHtml(options.name) : "Yekis Member";
-  const newEmail = escapeHtml(options.newEmail);
+  const userName = options.name || "Yekis Member";
 
   const bodyContent = `
-    <h2 style="margin: 0 0 14px; font-size: 20px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em;">Your sign-in email was changed</h2>
-    <p style="margin: 0 0 12px; font-size: 15px; line-height: 1.5; color: #334155;">Hello ${userName},</p>
-    <p style="margin: 0 0 20px; font-size: 15px; line-height: 1.5; color: #475569;">
-      The email address on your Yekis account was changed to
-      <strong>${newEmail}</strong>. This address is no longer the recovery
-      address for the account.
+    <h1 class="email-title" style="margin: 0 0 10px; font-size: 24px; line-height: 1.3; font-weight: 700; color: ${EMAIL.ink}; letter-spacing: -0.02em;">Your sign-in email was changed</h1>
+    <p class="email-text" style="margin: 0 0 14px; font-size: 15px; line-height: 1.6; color: ${EMAIL.body};">Hello ${escapeHtml(userName)},</p>
+    <p class="email-text" style="margin: 0 0 4px; font-size: 15px; line-height: 1.7; color: ${EMAIL.body};">
+      The email address on your Yekis account was changed. This address is no longer the recovery address for the account.
     </p>
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #fef2f2; border-left: 4px solid #dc2626; border-radius: 4px; padding: 12px 14px; margin-top: 12px;">
-      <tr>
-        <td style="font-size: 13px; line-height: 1.5; color: #991b1b;">
-          <strong>If you did not make this change</strong>, sign in immediately
-          and review Settings → Security, then change your password. Contact
-          support if you can no longer sign in.
-        </td>
-      </tr>
-    </table>
+    ${emailSectionLabel("New sign-in address")}
+    ${emailValueBox(options.newEmail)}
+
+    ${emailCallout("<strong>If you did not make this change</strong>, sign in immediately and review Settings → Security, then change your password. Contact support if you can no longer sign in.", "danger")}
   `;
 
   const html = wrapCorporateEmail({
     title: "Your Yekis sign-in email changed",
-    preheader: "The email address on your account was changed.",
+    preheader:
+      "The sign-in email on your Yekis account was changed. Review this if it was not you.",
     categoryBadge: "Account Security",
     bodyContent,
   });
@@ -573,66 +678,60 @@ export async function sendInvoiceReceiptEmail(options: InvoiceEmailOptions) {
   });
 
   const bodyContent = `
-    <h2 style="margin: 0 0 12px; font-size: 20px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em;">Payment Confirmation &amp; Receipt</h2>
-    <p style="margin: 0 0 14px; font-size: 15px; line-height: 1.5; color: #334155;">Hello ${recipient},</p>
-    <p style="margin: 0 0 20px; font-size: 15px; line-height: 1.5; color: #475569;">
-      This email confirms that Yekis is holding your payment for the milestone below, pending your approval:
+    <h1 class="email-title" style="margin: 0 0 10px; font-size: 24px; line-height: 1.3; font-weight: 700; color: ${EMAIL.ink}; letter-spacing: -0.02em;">Payment confirmation</h1>
+    <p class="email-text" style="margin: 0 0 14px; font-size: 15px; line-height: 1.6; color: ${EMAIL.body};">Hello ${recipient},</p>
+    <p class="email-text" style="margin: 0 0 22px; font-size: 15px; line-height: 1.7; color: ${EMAIL.body};">
+      This email confirms that Yekis is holding your payment for the milestone below, pending your approval.
     </p>
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 20px; padding: 14px 16px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${EMAIL.surface}; border: 1px solid ${EMAIL.line}; border-radius: 10px; margin-bottom: 22px;">
       <tr>
-        <td width="50%" style="padding: 6px 0; vertical-align: top;">
-          <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">Invoice Number</div>
-          <div style="font-size: 14px; font-weight: 600; color: #0f172a; margin-top: 2px;">${escapeHtml(options.invoiceNumber)}</div>
+        <td width="50%" style="padding: 16px 18px 6px; vertical-align: top;">
+          <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: ${EMAIL.muted}; text-transform: uppercase;">Invoice number</div>
+          <div style="font-size: 14px; font-weight: 700; color: ${EMAIL.ink}; margin-top: 4px;">${escapeHtml(options.invoiceNumber)}</div>
         </td>
-        <td width="50%" style="padding: 6px 0; vertical-align: top;">
-          <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">Transaction Date</div>
-          <div style="font-size: 14px; font-weight: 600; color: #0f172a; margin-top: 2px;">${dateStr}</div>
+        <td width="50%" style="padding: 16px 18px 6px; vertical-align: top;">
+          <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: ${EMAIL.muted}; text-transform: uppercase;">Transaction date</div>
+          <div style="font-size: 14px; font-weight: 700; color: ${EMAIL.ink}; margin-top: 4px;">${dateStr}</div>
         </td>
       </tr>
       <tr>
-        <td width="50%" style="padding: 8px 0 2px; vertical-align: top;">
-          <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">Client / Payer</div>
-          <div style="font-size: 14px; font-weight: 600; color: #0f172a; margin-top: 2px;">${escapeHtml(options.payerName)}</div>
+        <td width="50%" style="padding: 8px 18px 16px; vertical-align: top;">
+          <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: ${EMAIL.muted}; text-transform: uppercase;">Client / Payer</div>
+          <div style="font-size: 14px; font-weight: 600; color: ${EMAIL.ink}; margin-top: 4px;">${escapeHtml(options.payerName)}</div>
         </td>
-        <td width="50%" style="padding: 8px 0 2px; vertical-align: top;">
-          <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">Freelancer / Payee</div>
-          <div style="font-size: 14px; font-weight: 600; color: #0f172a; margin-top: 2px;">${escapeHtml(options.payeeName)}</div>
+        <td width="50%" style="padding: 8px 18px 16px; vertical-align: top;">
+          <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: ${EMAIL.muted}; text-transform: uppercase;">Freelancer / Payee</div>
+          <div style="font-size: 14px; font-weight: 600; color: ${EMAIL.ink}; margin-top: 4px;">${escapeHtml(options.payeeName)}</div>
         </td>
       </tr>
     </table>
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border: 1px solid #e2e8f0; border-radius: 8px; margin: 18px 0; overflow: hidden;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #FFFFFF; border: 1px solid ${EMAIL.line}; border-radius: 10px; margin: 0 0 6px; overflow: hidden;">
       <thead>
-        <tr style="background-color: #f1f5f9; border-bottom: 1px solid #e2e8f0;">
-          <th align="left" style="padding: 10px 14px; font-size: 12px; font-weight: 700; color: #475569; text-transform: uppercase;">Milestone Description</th>
-          <th align="right" style="padding: 10px 14px; font-size: 12px; font-weight: 700; color: #475569; text-transform: uppercase;">Amount (ETB)</th>
+        <tr style="background-color: ${EMAIL.surface}; border-bottom: 1px solid ${EMAIL.line};">
+          <th align="left" style="padding: 11px 16px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: ${EMAIL.muted}; text-transform: uppercase;">Milestone description</th>
+          <th align="right" style="padding: 11px 16px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: ${EMAIL.muted}; text-transform: uppercase;">Amount (ETB)</th>
         </tr>
       </thead>
       <tbody>
         <tr>
-          <td style="padding: 14px; border-bottom: 1px solid #e2e8f0; font-size: 14px; color: #0f172a;">
+          <td style="padding: 15px 16px; border-bottom: 1px solid ${EMAIL.line}; font-size: 14px; color: ${EMAIL.ink};">
             <strong>${escapeHtml(options.milestoneTitle)}</strong>
-            ${options.contractTitle ? `<br /><span style="font-size: 12px; color: #64748b;">Contract: ${escapeHtml(options.contractTitle)}</span>` : ""}
+            ${options.contractTitle ? `<br /><span style="font-size: 12px; color: ${EMAIL.muted};">Contract: ${escapeHtml(options.contractTitle)}</span>` : ""}
           </td>
-          <td align="right" style="padding: 14px; border-bottom: 1px solid #e2e8f0; font-size: 15px; font-weight: 600; color: #0f172a;">
+          <td align="right" style="padding: 15px 16px; border-bottom: 1px solid ${EMAIL.line}; font-size: 15px; font-weight: 600; color: ${EMAIL.ink}; white-space: nowrap;">
             ETB ${formattedAmount}
           </td>
         </tr>
-        <tr style="background-color: #f8fafc;">
-          <td style="padding: 12px 14px; font-size: 14px; font-weight: 700; color: #0f172a;">Total held</td>
-          <td align="right" style="padding: 12px 14px; font-size: 16px; font-weight: 800; color: #16a34a;">ETB ${formattedAmount}</td>
+        <tr style="background-color: ${EMAIL.surface};">
+          <td style="padding: 13px 16px; font-size: 14px; font-weight: 700; color: ${EMAIL.ink};">Total held</td>
+          <td align="right" style="padding: 13px 16px; font-size: 17px; font-weight: 800; color: ${EMAIL.brand}; white-space: nowrap;">ETB ${formattedAmount}</td>
         </tr>
       </tbody>
     </table>
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f0fdf4; border-left: 4px solid #16a34a; border-radius: 4px; padding: 12px 14px; margin-top: 18px;">
-      <tr>
-        <td style="font-size: 13px; line-height: 1.5; color: #166534;">
-          <strong>How this payment is held:</strong> Yekis holds this amount until the milestone is delivered. It is released when you approve the delivered work, or automatically after ${env.AUTO_RELEASE_WINDOW_DAYS} days if you do not respond. If either party raises a dispute, the amount stays held until that dispute is resolved.
-        </td>
-      </tr>
-    </table>
+    ${emailCallout(`<strong>How this payment is held:</strong> Yekis holds this amount until the milestone is delivered. It is released when you approve the delivered work, or automatically after ${env.AUTO_RELEASE_WINDOW_DAYS} days if you do not respond. If either party raises a dispute, the amount stays held until that dispute is resolved.`)}
   `;
 
   const html = wrapCorporateEmail({
@@ -656,29 +755,42 @@ export async function sendInvoiceReceiptEmail(options: InvoiceEmailOptions) {
 export async function sendPlatformMovementEmail(
   options: PlatformMovementEmailOptions,
 ) {
-  const recipient = options.recipientName
-    ? escapeHtml(options.recipientName)
-    : "Member";
+  const recipient = options.recipientName || "Member";
   const actionUrl = options.actionUrl || `${env.FRONTEND_URL}`;
   const actionText = options.actionText || "View in Workspace";
 
   const bodyContent = `
-    <h2 style="margin: 0 0 14px; font-size: 20px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em;">${escapeHtml(options.title)}</h2>
-    <p style="margin: 0 0 12px; font-size: 15px; line-height: 1.5; color: #334155;">Hello ${recipient},</p>
-    <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 18px; margin: 18px 0; font-size: 15px; line-height: 1.6; color: #334155;">
-      ${escapeHtml(options.message)}
-    </div>
-    <div style="text-align: center; margin: 24px 0 10px;">
-      <a href="${actionUrl}" style="display: inline-block; background-color: #16a34a; color: #ffffff !important; padding: 12px 26px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 15px;">
-        ${escapeHtml(actionText)}
-      </a>
-    </div>
+    <h1 class="email-title" style="margin: 0 0 10px; font-size: 24px; line-height: 1.3; font-weight: 700; color: ${EMAIL.ink}; letter-spacing: -0.02em;">${escapeHtml(options.title)}</h1>
+    <p class="email-text" style="margin: 0 0 16px; font-size: 15px; line-height: 1.6; color: ${EMAIL.body};">Hello ${escapeHtml(recipient)},</p>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr>
+        <td style="background-color: ${EMAIL.surface}; border: 1px solid ${EMAIL.line}; border-left: 4px solid ${EMAIL.brand}; border-radius: 8px; padding: 18px 20px; font-size: 15px; line-height: 1.7; color: ${EMAIL.body};">
+          ${escapeHtml(options.message)}
+        </td>
+      </tr>
+    </table>
+
+    ${emailButton(actionText, actionUrl)}
   `;
+
+  const isMoneyEvent =
+    options.eventType.startsWith("escrow") ||
+    options.eventType.startsWith("gig") ||
+    options.eventType.startsWith("payment") ||
+    options.eventType.startsWith("payout") ||
+    options.eventType.startsWith("topup") ||
+    options.eventType.startsWith("dispute");
+  const badge = options.eventType.startsWith("security")
+    ? "Account Security"
+    : isMoneyEvent
+      ? "Account Activity"
+      : "Workspace Update";
 
   const html = wrapCorporateEmail({
     title: options.title,
-    preheader: options.message.slice(0, 100),
-    categoryBadge: "Workspace Update",
+    preheader: options.message.slice(0, 110),
+    categoryBadge: badge,
     bodyContent,
   });
 
@@ -924,49 +1036,62 @@ export async function sendChatReminderEmail(options: ChatReminderEmailOptions) {
       : `${total} conversations are waiting for your reply`;
 
   const rows = shown
-    .map((conversation) => {
+    .map((conversation, index) => {
       const title = conversation.subject
         ? escapeHtml(conversation.subject)
         : "New message";
+      const initials = conversation.senderName
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((word) => Array.from(word)[0]?.toUpperCase() ?? "")
+        .join("");
       return `
         <tr>
-          <td style="padding: 14px 0; border-bottom: 1px solid #e2e8f0;">
-            <div style="font-size: 15px; font-weight: 700; color: #0f172a;">
-              ${escapeHtml(conversation.senderName)}
-            </div>
-            <div style="font-size: 12px; font-weight: 600; color: #16a34a; margin-top: 2px;">
-              ${title} &bull; waiting ${escapeHtml(conversation.waitingFor)}
-            </div>
-            <div style="font-size: 14px; line-height: 1.5; color: #475569; margin-top: 6px;">
-              ${escapeHtml(conversation.preview)}
-            </div>
+          <td style="padding: ${index === 0 ? "0" : "10px"} 0 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${EMAIL.surface}; border: 1px solid ${EMAIL.line}; border-radius: 10px;">
+              <tr>
+                <td width="44" style="padding: 14px 0 14px 16px; vertical-align: top;">
+                  <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                      <td width="36" height="36" align="center" valign="middle" style="width: 36px; height: 36px; background-color: ${EMAIL.brandWash}; border-radius: 18px; color: ${EMAIL.brand}; font-size: 13px; font-weight: 800; letter-spacing: 0.02em;">${escapeHtml(initials)}</td>
+                    </tr>
+                  </table>
+                </td>
+                <td style="padding: 14px 16px 14px 12px; vertical-align: top;">
+                  <div style="font-size: 15px; font-weight: 700; color: ${EMAIL.ink};">${escapeHtml(conversation.senderName)}</div>
+                  <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: ${EMAIL.brand}; margin-top: 3px; text-transform: uppercase;">
+                    ${title} &bull; waiting ${escapeHtml(conversation.waitingFor)}
+                  </div>
+                  <div style="font-size: 14px; line-height: 1.6; color: ${EMAIL.body}; margin-top: 7px;">
+                    ${escapeHtml(conversation.preview)}
+                  </div>
+                </td>
+              </tr>
+            </table>
           </td>
         </tr>`;
     })
     .join("");
 
   const bodyContent = `
-    <h2 style="margin: 0 0 14px; font-size: 20px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em;">${escapeHtml(headline)}</h2>
-    <p style="margin: 0 0 12px; font-size: 15px; line-height: 1.5; color: #334155;">Hello ${recipient},</p>
-    <p style="margin: 0 0 4px; font-size: 15px; line-height: 1.5; color: #475569;">
-      These conversations have messages you have not replied to yet. A short answer now keeps the work moving:
+    <h1 class="email-title" style="margin: 0 0 10px; font-size: 24px; line-height: 1.3; font-weight: 700; color: ${EMAIL.ink}; letter-spacing: -0.02em;">${escapeHtml(headline)}</h1>
+    <p class="email-text" style="margin: 0 0 14px; font-size: 15px; line-height: 1.6; color: ${EMAIL.body};">Hello ${recipient},</p>
+    <p class="email-text" style="margin: 0 0 18px; font-size: 15px; line-height: 1.7; color: ${EMAIL.body};">
+      These conversations have messages you have not replied to yet. A short answer now keeps the work moving.
     </p>
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 12px 0 6px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       <tbody>
         ${rows}
       </tbody>
     </table>
 
-    ${hiddenCount > 0 ? `<p style="margin: 10px 0 0; font-size: 13px; line-height: 1.6; color: #475569;">…and ${hiddenCount} more ${hiddenCount === 1 ? "conversation" : "conversations"} waiting in Messages.</p>` : ""}
+    ${hiddenCount > 0 ? `<p class="email-muted" style="margin: 12px 0 0; font-size: 13px; line-height: 1.6; color: ${EMAIL.muted};">and ${hiddenCount} more ${hiddenCount === 1 ? "conversation" : "conversations"} waiting in Messages.</p>` : ""}
 
-    <div style="text-align: center; margin: 24px 0 10px;">
-      <a href="${shown[0]?.url ?? `${env.FRONTEND_URL}/#/chat`}" style="display: inline-block; background-color: #16a34a; color: #ffffff !important; padding: 12px 26px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 15px;">
-        Open Messages
-      </a>
-    </div>
+    ${emailButton("Open Messages", shown[0]?.url ?? `${env.FRONTEND_URL}/#/chat`)}
 
-    <p style="margin: 16px 0 0; font-size: 13px; line-height: 1.6; color: #64748b;">
+    <p class="email-muted" style="margin: 18px 0 0; font-size: 13px; line-height: 1.6; color: ${EMAIL.muted};">
       This is a single reminder — Yekis does not email you for every message you receive.
     </p>
   `;
@@ -1021,36 +1146,29 @@ export async function sendEmailVerificationCodeEmail(
     : "Confirm your email address";
 
   const bodyContent = `
-    <h2 style="margin: 0 0 12px; font-size: 22px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em;">${purposeLabel}</h2>
-    <p style="margin: 0 0 18px; font-size: 15px; line-height: 1.5; color: #475569;">
-      Enter this 6-digit verification code in Yekis to verify your email address and continue setting up your account:
+    <h1 class="email-title" style="margin: 0 0 10px; font-size: 24px; line-height: 1.3; font-weight: 700; color: ${EMAIL.ink}; letter-spacing: -0.02em;">${purposeLabel}</h1>
+    <p class="email-text" style="margin: 0 0 6px; font-size: 15px; line-height: 1.7; color: ${EMAIL.body};">
+      Enter this 6-digit code in Yekis to verify your email address and continue setting up your account.
     </p>
 
     <!-- Verification Code Card -->
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 22px 0;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 24px 0 0;">
       <tr>
-        <td align="center" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 22px 16px;">
-          <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #64748b; text-transform: uppercase; margin-bottom: 8px;">
-            One-Time Security Code
+        <td align="center" style="background-color: ${EMAIL.surface}; border: 1px solid ${EMAIL.line}; border-radius: 12px; padding: 26px 18px;">
+          <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.12em; color: ${EMAIL.muted}; text-transform: uppercase; margin-bottom: 10px;">
+            Your verification code
           </div>
-          <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Courier New', monospace; font-size: 36px; font-weight: 800; letter-spacing: 12px; color: #0f172a; line-height: 1.2;">
+          <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Courier New', monospace; font-size: 38px; font-weight: 800; letter-spacing: 10px; color: ${EMAIL.ink}; line-height: 1.2; word-break: break-all;">
             ${code}
           </div>
-          <div style="font-size: 12px; color: #16a34a; font-weight: 600; margin-top: 8px;">
-            Valid for 10 minutes &bull; Single-use security token
+          <div style="font-size: 12px; font-weight: 600; color: ${EMAIL.brand}; margin-top: 10px;">
+            Expires in 10 minutes &bull; single-use code
           </div>
         </td>
       </tr>
     </table>
 
-    <!-- Security Warning Card -->
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f0fdf4; border-left: 4px solid #16a34a; border-radius: 4px; padding: 12px 14px; margin-top: 18px;">
-      <tr>
-        <td style="font-size: 13px; line-height: 1.5; color: #166534;">
-          <strong>Security Notice:</strong> Yekis staff will never ask for your verification code by phone, chat, or email. Do not share this code with anyone. If you did not request this code, you can safely ignore this email.
-        </td>
-      </tr>
-    </table>
+    ${emailCallout("<strong>Security notice.</strong> Yekis staff will never ask for this code by phone, chat, or email. Do not share it with anyone. If you did not request it, you can safely ignore this email.")}
   `;
 
   const html = wrapCorporateEmail({

@@ -66,6 +66,13 @@ describe("Chat router surface", () => {
     expect(has("PATCH", "/admin/conversations/:conversationId/status")).toBe(true);
   });
 
+  it("exposes staff-initiated member messaging for case workspaces", () => {
+    // Compliance officers ask a member to confirm a flagged detail before
+    // deciding a risk flag; deleting either route would only surface as a 404.
+    expect(has("GET", "/admin/users/:userId/thread")).toBe(true);
+    expect(has("POST", "/admin/conversations/message-user")).toBe(true);
+  });
+
   it("exposes the YekisBot assistant endpoints", () => {
     expect(has("POST", "/conversations/:conversationId/assistant/suggest-replies")).toBe(true);
     expect(has("POST", "/conversations/:conversationId/assistant/summarize")).toBe(true);

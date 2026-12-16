@@ -652,6 +652,9 @@ export function Kv({
   onClick,
   active,
   title,
+  tone,
+  icon: Icon,
+  hint,
   children,
 }: {
   k: string;
@@ -660,15 +663,25 @@ export function Kv({
   onClick?: () => void;
   active?: boolean;
   title?: string;
+  /**
+   * Colour-codes a KPI without changing its geometry. The label, value and
+   * bare icon share the tone; the card keeps its surface and border so the
+   * console does not turn into a wall of coloured blocks.
+   */
+  tone?: "neutral" | "info" | "warn" | "danger" | "success" | "violet";
+  icon?: LucideIcon;
+  /** One short line explaining what the number means or what clicking does. */
+  hint?: string;
   children?: ReactNode;
 }) {
   return (
     <div
-      className={cn("kv", onClick && "kv-clickable", active && "kv-active")}
+      className={cn("kv", onClick && "kv-clickable", active && "kv-active", tone && `kv-tone-${tone}`)}
       onClick={onClick}
       title={title}
       role={onClick ? "button" : undefined}
       tabIndex={onClick ? 0 : undefined}
+      aria-pressed={onClick ? Boolean(active) : undefined}
       onKeyDown={
         onClick
           ? (e) => {
@@ -681,12 +694,16 @@ export function Kv({
       }
     >
       <div className="kv-k">
-        <span>{k}</span>
-        {onClick ? <ArrowUpRight size={11} className="kv-go" /> : null}
+        <span className="kv-k-label">
+          {Icon ? <Icon size={14} aria-hidden="true" /> : null}
+          <span>{k}</span>
+        </span>
+        {onClick ? <ArrowUpRight size={11} className="kv-go" aria-hidden="true" /> : null}
       </div>
       <div className="kv-v" style={warn ? { color: "var(--ops-red)" } : undefined}>
         {v ?? children}
       </div>
+      {hint ? <div className="kv-hint">{hint}</div> : null}
     </div>
   );
 }

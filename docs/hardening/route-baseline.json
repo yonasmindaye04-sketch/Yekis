@@ -1,7 +1,7 @@
 {
   "$comment": "Committed route inventory. Regenerate with: npx tsx scripts/route-audit.ts --write-baseline",
-  "generatedAt": "2026-12-14T21:31:30.539Z",
-  "count": 259,
+  "generatedAt": "2026-12-16T10:52:08.225Z",
+  "count": 261,
   "routes": [
     "DELETE /api/v1/admin/users/:userId",
     "DELETE /api/v1/auth/oauth/google/link",
@@ -46,6 +46,7 @@
     "GET /api/v1/broadcasts/channels",
     "GET /api/v1/broadcasts/presets",
     "GET /api/v1/chat/admin/conversations",
+    "GET /api/v1/chat/admin/users/:userId/thread",
     "GET /api/v1/chat/attachments/:key(*)",
     "GET /api/v1/chat/conversations",
     "GET /api/v1/chat/conversations/:conversationId/messages",
@@ -177,6 +178,7 @@
     "POST /api/v1/broadcasts/:id/send",
     "POST /api/v1/broadcasts/:id/test",
     "POST /api/v1/chat/admin/conversations/:conversationId/claim",
+    "POST /api/v1/chat/admin/conversations/message-user",
     "POST /api/v1/chat/conversations",
     "POST /api/v1/chat/conversations/:conversationId/assistant/extract-deal",
     "POST /api/v1/chat/conversations/:conversationId/assistant/suggest-replies",

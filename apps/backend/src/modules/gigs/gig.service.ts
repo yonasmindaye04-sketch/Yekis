@@ -555,7 +555,7 @@ export async function fundGigOrderFromWallet(params: {
     event: "gig-order-funded",
     userId: order.gig.freelancerId,
     gigOrderId: order.id,
-    message: "A gig order has been funded â€” you can begin work.",
+    message: "A gig order has been funded — you can begin work.",
   });
 
   return prisma.gigOrder.findUniqueOrThrow({ where: { id: order.id } });

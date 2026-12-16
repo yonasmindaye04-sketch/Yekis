@@ -2241,6 +2241,48 @@ export class ApiClient {
     });
   }
 
+  /**
+   * The member's newest support thread, for a case workspace.
+   *
+   * Compliance, dispute and KYC officers need context before they ask a member
+   * to confirm something, so this returns the thread even when it is closed.
+   */
+  async getStaffUserSupportThread(userId: string): Promise<{
+    conversation: {
+      id: string;
+      subject: string;
+      status: string;
+      updatedAt: string;
+      assignedStaff: { id: string; name: string } | null;
+    } | null;
+    messages: ChatMessage[];
+  }> {
+    return this.request(`/api/v1/chat/admin/users/${userId}/thread`);
+  }
+
+  /**
+   * Start or continue a staff-initiated support conversation with a member.
+   * Used by the case workspaces (Risk & Fraud, disputes) where the officer is
+   * the one who needs confirmation before deciding the case.
+   */
+  async messageMemberAsStaff(input: {
+    userId: string;
+    subject: string;
+    body: string;
+    flagId?: string;
+  }): Promise<{
+    conversationId: string;
+    subject: string;
+    status: string;
+    reused: boolean;
+    message: ChatMessage;
+  }> {
+    return this.request(`/api/v1/chat/admin/conversations/message-user`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async getKycReviewQueue(params?: { page?: number; pageSize?: number; search?: string; status?: string }): Promise<PaginatedResponse<any>> {
     const searchParams = new URLSearchParams();

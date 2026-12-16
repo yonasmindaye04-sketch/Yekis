@@ -40,7 +40,7 @@ const SUBMITTED_KYC_WHERE = {
   ],
 };
 
-const REVIEW_CYCLE_MONTHS = 12; // periodic refresh cadence for Tier 2/3 â€” confirm exact cadence with counsel
+const REVIEW_CYCLE_MONTHS = 12; // periodic refresh cadence for Tier 2/3 — confirm exact cadence with counsel
 
 function monthsFromNow(months: number): Date {
   const d = new Date();
@@ -295,7 +295,7 @@ export async function submitKycDocument(params: {
       eventType: "kyc-pending-review",
       message:
         `KYC Tier 1 submission from user ${params.userId} needs manual review` +
-        ` â€” Fayda ${failureKind === "UNAVAILABLE" ? "service unavailable" : `returned ${failureKind}`}.`,
+        ` — Fayda ${failureKind === "UNAVAILABLE" ? "service unavailable" : `returned ${failureKind}`}.`,
       metadata: {
         kycRecordId: kyc.id,
         targetUserId: params.userId,
@@ -346,7 +346,7 @@ export async function submitKycDocument(params: {
       eventType: "kyc-duplicate-identity-pending-review",
       message:
         `User ${params.userId} submitted a Fayda identity already linked to user ` +
-        `${existingWithSameBiometric.id} â€” manual review required.`,
+        `${existingWithSameBiometric.id} — manual review required.`,
       metadata: {
         kycRecordId: kyc.id,
         targetUserId: params.userId,

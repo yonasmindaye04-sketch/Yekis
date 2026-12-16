@@ -478,7 +478,7 @@ export async function handlePaymentWebhook(params: {
   if (!transaction) {
     logger.warn(
       { providerTransactionId: params.providerTransactionId },
-      "Webhook received for unknown transaction â€” ignoring.",
+      "Webhook received for unknown transaction — ignoring.",
     );
     return;
   }
@@ -486,7 +486,7 @@ export async function handlePaymentWebhook(params: {
   if (transaction.provider !== params.provider) {
     logger.error(
       { transactionId: transaction.id, expectedProvider: transaction.provider, receivedProvider: params.provider },
-      "Payment callback provider does not match the stored transaction â€” rejecting.",
+      "Payment callback provider does not match the stored transaction — rejecting.",
     );
     throw new Error("PAYMENT_PROVIDER_MISMATCH");
   }
@@ -1086,7 +1086,7 @@ export async function releaseMilestoneFunds(
     if (err instanceof MilestoneReleaseClaimLostError) {
       logger.info(
         { milestoneId, freelancerId },
-        "Release claim lost â€” another path (explicit accept / auto-release / dispute) settled this milestone first.",
+        "Release claim lost — another path (explicit accept / auto-release / dispute) settled this milestone first.",
       );
       return;
     }
@@ -1232,7 +1232,7 @@ export async function withdrawFromWallet(params: {
   });
   if (!identityMatches) {
     throw new WithdrawalHeldForReviewError(
-      "Withdrawal destination does not match the identity on file â€” held for compliance review.",
+      "Withdrawal destination does not match the identity on file — held for compliance review.",
     );
   }
 
