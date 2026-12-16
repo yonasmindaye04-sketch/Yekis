@@ -1,0 +1,39 @@
+meta {
+  name: Update Lifecycle Preferences
+  type: http
+  seq: 9
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/notifications/lifecycle-preferences
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "muted": false
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `PATCH /api/v1/notifications/lifecycle-preferences`
+  Auth: `member`
+
+  Pauses or resumes reminders and/or sets the channel (TELEGRAM | EMAIL | IN_APP, null restores the default order). 400 VALIDATION_ERROR when nothing is supplied, 400 UNSUPPORTED_CHANNEL for anything else — SMS is deliberately not offered.
+}

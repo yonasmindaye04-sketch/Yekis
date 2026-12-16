@@ -114,6 +114,40 @@ function formatNotificationTitle(type: string): string {
       return "VAT Threshold Reached";
     case "account-erased":
       return "Your Data Has Been Erased";
+    case "dispute-mutual-withdrawal-proposed":
+      return "Dispute Withdrawal Proposed";
+    case "dispute-mutual-withdrawal-confirmed":
+      return "Dispute Withdrawal Confirmed";
+    case "kyc-periodic-review-due":
+      return "Identity Review Due";
+    case "gig-approved":
+      return "Your Gig Is Live";
+    case "gig-rejected":
+      return "Gig Review Update";
+    case "gig-order-funded":
+      return "Gig Order Funded";
+    case "gig-delivery-submitted":
+      return "Gig Delivery Submitted";
+    case "gig-revision-requested":
+      return "Revision Requested";
+    case "gig-order-completed":
+      return "Gig Order Completed";
+    case "job-updated":
+      return "Job Update";
+    case "payment-debited":
+      return "Payment Sent";
+    case "payout-completed":
+      return "Payout Completed";
+    case "payout-failed":
+      return "Payout Needs Attention";
+    case "topup-approved":
+      return "Top-up Approved";
+    case "topup-success":
+      return "Top-up Added to Your Wallet";
+    case "topup-rejected":
+      return "Top-up Rejected";
+    case "topup-failed":
+      return "Top-up Failed";
     default:
       return "Account Movement Update";
   }

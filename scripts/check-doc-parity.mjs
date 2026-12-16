@@ -177,12 +177,22 @@ if (fs.existsSync(roadmapPath)) {
     }
     const c = counts.get(k);
     const status = (line.split("|")[2] ?? "").trim();
-    if (status.startsWith("✅")) c.impl++;
-    else if (status.startsWith("🟡") || status.startsWith("⟡")) c.part++;
-    else if (status.startsWith("🔵")) c.stub++;
-    else if (status.startsWith("⛔")) c.blk++;
-    else if (status.startsWith("⚪")) c.not++;
-    else if (status.startsWith("⚠️")) c.div++;
+    // The status column is a small word vocabulary — "Implemented", "Partial",
+    // "Stub / Mock", "Blocked — External", "Not Started", "Divergence" — usually
+    // wrapped in bold, and it may carry commentary after an em dash. It used to
+    // be an emoji vocabulary; RULE.md section 1 forbids emoji in documentation,
+    // so the words are authoritative and the glyphs are gone. Classification is
+    // by the leading word, so formatting does not change a count; "Partial /
+    // Divergence" is tested before "Partial" because it is the narrower
+    // category. Strip the bold markup wherever it sits: "**Not Started** — N/A"
+    // is still a "Not Started" row.
+    const word = status.replace(/\*\*/g, "").trim();
+    if (/^Implemented\b/.test(word)) c.impl++;
+    else if (/^Partial\s*\/\s*Divergence\b/.test(word)) c.div++;
+    else if (/^Partial\b|^Needs real traffic\b/.test(word)) c.part++;
+    else if (/^Stub\b/.test(word)) c.stub++;
+    else if (/^Blocked\b/.test(word)) c.blk++;
+    else if (/^Not Started\b/.test(word)) c.not++;
   }
 
   // The summary table's own rows, in order.

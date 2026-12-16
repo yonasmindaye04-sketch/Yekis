@@ -63,33 +63,24 @@
 
 import { logger } from "../lib/logger.js";
 import { prisma } from "../lib/prisma.js";
+import {
+  AUTOMATED_TEST_EMAIL_PATTERN,
+  NEVER_TARGET_SUFFIXES,
+  PROTECTED_EMAILS,
+  SEEDED_DEMO_EMAILS,
+} from "../lib/demoAccounts.js";
 
 export const DEMO_CLEANUP_ENV = "DEMO_CLEANUP";
 export const DEMO_CLEANUP_DRY_RUN = "dry-run";
 export const DEMO_CLEANUP_CONFIRM = "confirm";
 
-/**
- * The accounts `prisma/seed.ts` creates that are not the administrator.
- * `admin@yekis.et` is deliberately absent: it is the credential the founder
- * keeps.
- */
-export const SEEDED_DEMO_EMAILS: readonly string[] = [
-  "compliance@yekis.et",
-  "support@yekis.et",
-  "seller@yekis.et",
-  "client@yekis.et",
-  "freelancer@yekis.et",
-  "newbie@yekis.et",
-];
-
-/**
- * RFC 2606 reserves `example.com` for documentation and testing, so every
- * address under it is an automated fixture and never a real member.
- */
-export const AUTOMATED_TEST_EMAIL_PATTERN = "%@example.com";
-
-/** Never deleted, whatever else matches. */
-export const PROTECTED_EMAILS: readonly string[] = ["admin@yekis.et"];
+// Re-exported so existing callers and tests keep one import path. The lists
+// themselves live in lib/demoAccounts.ts, which has no database dependency.
+export {
+  AUTOMATED_TEST_EMAIL_PATTERN,
+  PROTECTED_EMAILS,
+  SEEDED_DEMO_EMAILS,
+};
 
 /**
  * The only staff accounts that may be deleted. `seed.ts` creates them with a
@@ -97,13 +88,6 @@ export const PROTECTED_EMAILS: readonly string[] = ["admin@yekis.et"];
  * exception; any other staff account is refused.
  */
 const DEMO_STAFF_EMAILS: readonly string[] = ["compliance@yekis.et", "support@yekis.et"];
-
-/** Real-member domains that must never match the target selector. */
-const NEVER_TARGET_SUFFIXES: readonly string[] = [
-  "@guest.invalid",
-  "@erased.invalid",
-  "@yekis.local",
-];
 
 /** A runaway selector must fail rather than delete a crowd. */
 const MAX_TARGETS = 100;

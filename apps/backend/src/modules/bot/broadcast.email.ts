@@ -1,6 +1,7 @@
 // === IMPORTS ===
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "../../config/env.js";
+import { emailLogoUrl } from "../../lib/email/emailBrand.js";
 import { isPublishableWebUrl } from "./utils/deepLink.js";
 
 // === TYPES ===
@@ -76,6 +77,57 @@ export function broadcastUnsubscribeUrl(userId: string): string {
   const token = createBroadcastUnsubscribeToken(userId);
   const base = env.FRONTEND_URL.replace(/\/+$/, "");
   return `${base}/#/unsubscribe?token=${encodeURIComponent(token)}`;
+}
+
+// === LIFECYCLE UNSUBSCRIBE TOKEN ========================================
+//
+// A SECOND, SEPARATE TOKEN
+//
+// The broadcast token and the lifecycle token are signed over different
+// messages, so one cannot be replayed as the other. A broadcast opt-out
+// removes the member from product announcements; a lifecycle opt-out pauses
+// the behavioural reminders. They are different decisions and the member
+// makes them in different places, so the tokens are different too.
+//
+// The lifecycle token only ever sets `NotificationPreference.lifecycleMutedAt`.
+// It cannot touch the broadcast opt-out, the marketing consent or anything
+// else on the account.
+// ==========================================================================
+
+export function createLifecycleUnsubscribeToken(userId: string): string {
+  const payload = `v1.${userId}`;
+  const signature = createHmac("sha256", env.JWT_ACCESS_SECRET)
+    .update(`email-lifecycle-unsubscribe:${payload}`)
+    .digest("base64url");
+  return `${payload}.${signature}`;
+}
+
+/** The user id inside a valid lifecycle token, or null for anything tampered with. */
+export function verifyLifecycleUnsubscribeToken(token: string): string | null {
+  const parts = token.trim().split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") return null;
+  const [, userId, supplied] = parts;
+  if (!userId || !supplied) return null;
+  const expected = createHmac("sha256", env.JWT_ACCESS_SECRET)
+    .update(`email-lifecycle-unsubscribe:v1.${userId}`)
+    .digest("base64url");
+  const a = Buffer.from(supplied);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  return userId;
+}
+
+/**
+ * The link at the bottom of a lifecycle email.
+ *
+ * `scope=lifecycle` tells the public unsubscribe page which decision is
+ * being made, so the page can say the right thing and the API can verify the
+ * right token.
+ */
+export function lifecycleUnsubscribeUrl(userId: string): string {
+  const token = createLifecycleUnsubscribeToken(userId);
+  const base = env.FRONTEND_URL.replace(/\/+$/, "");
+  return `${base}/#/unsubscribe?scope=lifecycle&token=${encodeURIComponent(token)}`;
 }
 
 // === RENDERING ===
@@ -178,7 +230,9 @@ export function renderBroadcastEmail(
               <td style="background-color: #0b1116; padding: 24px 30px;">
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td style="width: 38px; height: 38px; background-color: #14573a; border-radius: 8px; text-align: center; vertical-align: middle; color: #ffffff; font-size: 19px; font-weight: 900; letter-spacing: -0.5px;">YJ</td>
+                    <td width="44" height="44" align="center" valign="middle" style="width: 44px; height: 44px; background-color: #ffffff; border-radius: 12px;">
+                      <img src="${escapeHtml(emailLogoUrl())}" width="40" height="40" alt="Yekis" style="display: inline-block; width: 40px; height: 40px; border: 0; -ms-interpolation-mode: bicubic;" />
+                    </td>
                     <td style="padding-left: 12px; vertical-align: middle;">
                       <div style="font-size: 19px; font-weight: 800; letter-spacing: -0.02em; color: #ffffff; line-height: 1;">YEKIS</div>
                       <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.05em; color: #94a3b8; text-transform: uppercase; margin-top: 3px;">Product update</div>

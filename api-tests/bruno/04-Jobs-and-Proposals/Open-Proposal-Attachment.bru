@@ -1,0 +1,38 @@
+meta {
+  name: Open Proposal Attachment
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/api/v1/jobs/proposals/:proposalId/attachments/:attachmentIndex
+  body: none
+  auth: bearer
+}
+
+params:path {
+  proposalId: {{proposalId}}
+  attachmentIndex: 0
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,403,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/jobs/proposals/:proposalId/attachments/:attachmentIndex`
+  Auth: `member`
+
+  Streams one attachment of a proposal. The bucket is private, so the file is served through the API only after the service confirms the caller is a party — the freelancer who sent it or the client who posted the job; 400 for a non-integer index, 403 for anyone else.
+}

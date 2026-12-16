@@ -339,10 +339,33 @@ export function validateProductionEnv(env) {
   }
 
   // --- SMS -----------------------------------------------------------------
-  if (!has("SMS_ETHIOPIA_API_KEY")) {
+  // SMSEthiopia is one option among several. A free Android-phone gateway
+  // (textbee, SMSGate, httpSMS) delivers the same codes at no per-message cost,
+  // so only the complete absence of any provider is a problem.
+  const smsProviders = [
+    ["SMSEthiopia", ["SMS_ETHIOPIA_API_KEY"]],
+    ["textbee", ["TEXTBEE_API_KEY", "TEXTBEE_GATEWAY_ID"]],
+    ["SMSGate", ["SMSGATE_USERNAME", "SMSGATE_PASSWORD"]],
+    ["httpSMS", ["HTTPSMS_API_KEY", "HTTPSMS_FROM"]],
+  ].filter(([, keys]) => keys.every((k) => has(k)));
+  if (smsProviders.length === 0) {
     warn(
-      "SMS_ETHIOPIA_API_KEY is unset; withdrawal approval codes can only reach members with a linked Telegram chat.",
+      "No SMS provider is configured (SMSEthiopia, textbee, SMSGate or httpSMS); withdrawal approval codes can only reach members with a linked Telegram chat.",
     );
+  }
+  const forcedSms = get("SMS_PROVIDER");
+  if (forcedSms) {
+    const known = {
+      smsethiopia: "SMSEthiopia",
+      textbee: "textbee",
+      smsgate: "SMSGate",
+      httpsms: "httpSMS",
+    };
+    if (!known[forcedSms]) {
+      fail('SMS_PROVIDER must be "smsethiopia", "textbee", "smsgate" or "httpsms".');
+    } else if (!smsProviders.some(([name]) => name === known[forcedSms])) {
+      fail(`SMS_PROVIDER=${forcedSms} is set but that provider's variables are incomplete.`);
+    }
   }
 
   // --- Social sign-in ------------------------------------------------------

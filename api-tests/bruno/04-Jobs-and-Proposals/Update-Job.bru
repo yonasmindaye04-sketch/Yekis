@@ -1,0 +1,43 @@
+meta {
+  name: Update Job
+  type: http
+  seq: 7
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/jobs/:jobId
+  body: json
+  auth: bearer
+}
+
+params:path {
+  jobId: {{jobId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "title": "Updated API Test Job"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,403,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `PATCH /api/v1/jobs/:jobId`
+  Auth: `member`
+
+  Edits a brief the caller owns. Scoped to the owner, so another member's job answers 403 rather than being modified.
+}

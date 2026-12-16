@@ -5,6 +5,7 @@ import { logger } from "../../lib/logger.js";
 import { isDevCodeDisclosureAllowed } from "../../config/env.js";
 import { sendSms } from "../notifications/sms.client.js";
 import { sendVerificationCodeViaTelegram } from "../notifications/telegram.client.js";
+import { track } from "../../lib/engagement/events.js";
 
 // === TYPES ===
 export class PhoneCodeNotFoundError extends Error {}
@@ -380,6 +381,15 @@ export async function verifyPhoneCode(params: {
     }
   });
 
+  // Theirs adds the engagement event, ours adds `accountUpdated`. Keep both:
+  // `accountUpdated` is what SettingsWorkspace reads to tell "the code was
+  // right" apart from "the account now records this number as proven", which
+  // differ on the registration path, and deleting it here would silently
+  // reinstate the stale-UI bug that field exists to prevent.
+  if (params.userId && purpose === "PHONE_VERIFICATION") {
+    track({ userId: params.userId, eventName: "phone.verified" });
+  }
+
   return { verified: true, accountUpdated };
 }
 
@@ -406,6 +416,105 @@ export async function hasRecentVerifiedCode(
     select: { verifiedAt: true },
   });
   return row !== null;
+}
+
+export class PhoneInUseError extends Error {}
+
+/**
+ * Starts "this is my payout number" for the SIGNED-IN account.
+ *
+ * This is the flow that was missing. `POST /auth/phone/code` proves a number,
+ * but it can only stamp `phoneVerifiedAt` when the number already equals
+ * `User.phone` — and an account created through Telegram, Google or Apple has
+ * no typed number at all, only the reserved `+2510…` placeholder. So those
+ * accounts could see a number that was never theirs, could not replace it, and
+ * could not pass the withdrawal gate either. The code is issued for the number
+ * the member just typed, bound to their user id, and `confirmPhoneChange`
+ * writes it onto the account once it checks out.
+ */
+export async function startPhoneChange(params: {
+  userId: string;
+  phone: string;
+  /** Overrides the SMS wording; `{code}` is replaced with the code. */
+  message?: string;
+}): Promise<PhoneChallenge> {
+  const phone = normalizePhone(params.phone);
+
+  if (!/^\+251[79]\d{8}$/.test(phone)) {
+    throw new PhoneCodeInvalidError(
+      "Enter an Ethiopian mobile number, for example 0912345678.",
+    );
+  }
+
+  // Refuse a number another account already holds BEFORE spending an SMS on it.
+  // The same unique column is the real guarantee (see confirmPhoneChange); this
+  // check only turns the common case into a readable message instead of a raw
+  // constraint violation after the member has waited for a code.
+  const holder = await prisma.user.findUnique({
+    where: { phone },
+    select: { id: true },
+  });
+  if (holder && holder.id !== params.userId) {
+    throw new PhoneInUseError("That number is already used by another account.");
+  }
+
+  return requestPhoneCode({
+    phone,
+    userId: params.userId,
+    purpose: "PHONE_VERIFICATION",
+    ...(params.message ? { message: params.message } : {}),
+  });
+}
+
+/**
+ * Checks the code and, only if it matches, replaces the account's number.
+ *
+ * The two writes are one transaction so there is no moment where the account
+ * carries the new number without the proof — which would put it right back
+ * into the state this whole flow exists to fix.
+ */
+export async function confirmPhoneChange(params: {
+  userId: string;
+  phone: string;
+  code: string;
+}): Promise<{ phone: string }> {
+  const phone = normalizePhone(params.phone);
+
+  await verifyPhoneCode({
+    phone,
+    code: params.code,
+    userId: params.userId,
+    purpose: "PHONE_VERIFICATION",
+  });
+
+  const holder = await prisma.user.findUnique({
+    where: { phone },
+    select: { id: true },
+  });
+  if (holder && holder.id !== params.userId) {
+    throw new PhoneInUseError("That number is already used by another account.");
+  }
+
+  try {
+    await prisma.user.update({
+      where: { id: params.userId },
+      data: { phone, phoneVerifiedAt: new Date() },
+    });
+  } catch (err) {
+    // Two members can prove the same number at the same moment; the unique
+    // column decides, and the loser is told plainly rather than with a 500.
+    if ((err as { code?: string }).code === "P2002") {
+      throw new PhoneInUseError("That number is already used by another account.");
+    }
+    throw err;
+  }
+
+  // Any other live code for this number is now obsolete.
+  await prisma.phoneVerificationCode.deleteMany({
+    where: { phone, purpose: "PHONE_VERIFICATION", verifiedAt: null },
+  });
+
+  return { phone };
 }
 
 /**

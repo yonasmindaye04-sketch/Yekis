@@ -1,0 +1,1019 @@
+/* === Gig orders: the client's own order list and its receipt ===
+   Layout lives here only. Any theme-conditional rule recolorization belongs in
+   the theme blocks, and no rule here uses a low-opacity status pill: statuses
+   are bold text on a full-strength border. */
+
+.gi-orders {
+  display: grid;
+  gap: 16px;
+}
+
+.gi-orders-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gi-orders-head h2 {
+  margin: 0 0 2px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.gi-orders-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gi-orders-filter {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-elevated);
+}
+
+.gi-order-chip {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gi-order-chip.is-active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.gi-order-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.gi-order-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.gi-order-row:hover,
+.gi-order-row:focus-visible {
+  border-color: var(--color-primary);
+}
+
+.gi-order-row-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gi-order-row-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8rem;
+}
+
+.gi-order-row-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gi-order-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1.5px solid currentColor;
+  border-radius: 7px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.gi-order-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.gi-order-tone-warn {
+  color: var(--color-warning, var(--color-text));
+}
+
+.gi-order-tone-live {
+  color: var(--color-primary);
+}
+
+.gi-order-tone-action {
+  color: var(--color-warning, var(--color-primary));
+}
+
+.gi-order-tone-danger {
+  color: var(--color-error);
+}
+
+.gi-order-tone-done {
+  color: var(--color-success-text, var(--color-primary));
+}
+
+.gi-order-tone-muted {
+  color: var(--color-text-secondary);
+}
+
+.gi-order-mono {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+}
+
+.gi-order-muted {
+  color: var(--color-text-secondary);
+  font-size: 0.86rem;
+}
+
+.gi-order-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gi-order-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gi-order-btn-secondary:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.gi-order-btn-primary {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-foreground, #ffffff);
+}
+
+.gi-order-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+/* --- Review form on a completed order --- */
+
+.gi-order-review {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.gi-order-review h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.gi-order-review-field {
+  display: grid;
+  grid-template-columns: minmax(130px, 170px) 1fr auto;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.86rem;
+  color: var(--color-text);
+}
+
+.gi-order-review-field input[type="range"] {
+  width: 100%;
+  accent-color: var(--color-primary);
+}
+
+.gi-order-review-field strong {
+  font-variant-numeric: tabular-nums;
+  min-width: 42px;
+  text-align: right;
+}
+
+.gi-order-review-comment {
+  grid-template-columns: 1fr;
+}
+
+.gi-order-review-comment textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.88rem;
+  resize: vertical;
+}
+
+@media (max-width: 560px) {
+  .gi-order-review-field {
+    grid-template-columns: 1fr auto;
+  }
+  .gi-order-review-field span {
+    grid-column: 1 / -1;
+  }
+}
+
+.gi-order-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  min-height: 36px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* --- Receipt document ---
+   The receipt is a document first and a screen second: a branded header, a
+   clear total, a progress rail and a ledger of recorded facts. Actions live
+   outside the paper so a printed copy never carries buttons or forms. */
+
+.gi-order-receipt {
+  display: grid;
+  gap: 16px;
+}
+
+.gi-receipt-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gi-receipt-print {
+  flex: none;
+}
+
+.gi-receipt-doc {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-lg);
+}
+
+.gi-receipt-accent {
+  display: block;
+  height: 6px;
+  background: var(--color-primary);
+}
+
+.gi-receipt-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: clamp(20px, 4vw, 32px);
+}
+
+.gi-receipt-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.gi-receipt-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.gi-receipt-brand-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.gi-receipt-brand-text strong {
+  font-family: var(--font-heading);
+  font-size: 1.1rem;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+
+.gi-receipt-brand-text small {
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.gi-receipt-head-side {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  text-align: right;
+}
+
+.gi-receipt-kind {
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.gi-receipt-title-block {
+  display: grid;
+  gap: 8px;
+  padding: 0 clamp(20px, 4vw, 32px) clamp(22px, 4vw, 32px);
+}
+
+.gi-receipt-title-block h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: clamp(1.45rem, 1.1rem + 1.4vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.gi-receipt-intro {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.86rem;
+}
+
+.gi-order-eyebrow {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.gi-receipt-parties {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  padding: clamp(18px, 3vw, 24px) clamp(20px, 4vw, 32px);
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-subtle);
+}
+
+.gi-receipt-party {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gi-receipt-label {
+  color: var(--color-text-secondary);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.gi-receipt-party strong {
+  font-size: 1rem;
+  font-weight: 750;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.gi-receipt-role {
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+}
+
+.gi-receipt-summary {
+  display: grid;
+  padding: clamp(20px, 4vw, 30px) clamp(20px, 4vw, 32px);
+}
+
+.gi-receipt-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.gi-receipt-section-head h3,
+.gi-receipt-progress h3,
+.gi-receipt-details h3 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 0.95rem;
+  font-weight: 750;
+  color: var(--color-text);
+}
+
+.gi-receipt-tier {
+  color: var(--color-text-secondary);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.gi-receipt-line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.gi-receipt-line-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gi-receipt-line-main strong {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.gi-receipt-line-main small {
+  color: var(--color-text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.gi-receipt-line-amount {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.gi-receipt-total {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 20px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}
+
+.gi-receipt-total > span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gi-receipt-total-label {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.gi-receipt-total small {
+  max-width: 42ch;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  opacity: 0.86;
+}
+
+.gi-receipt-total strong {
+  flex: none;
+  font-family: var(--font-heading);
+  font-size: clamp(1.4rem, 1rem + 1.6vw, 2rem);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gi-receipt-progress,
+.gi-receipt-details {
+  display: grid;
+  gap: 16px;
+  padding: clamp(20px, 4vw, 28px) clamp(20px, 4vw, 32px);
+  border-top: 1px solid var(--color-border);
+}
+
+.gi-order-timeline {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gi-order-step {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding-right: 10px;
+  color: var(--color-text-secondary);
+  font-size: 0.74rem;
+  line-height: 1.3;
+}
+
+.gi-order-step::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: 24px;
+  right: 4px;
+  height: 2px;
+  background: var(--color-border);
+}
+
+.gi-order-step:last-child::before {
+  display: none;
+}
+
+.gi-order-step-dot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: 0.62rem;
+  font-weight: 800;
+  flex: none;
+}
+
+.gi-order-step.is-reached {
+  color: var(--color-text);
+}
+
+.gi-order-step.is-reached .gi-order-step-dot {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}
+
+.gi-order-step.is-reached::before {
+  background: var(--color-primary);
+}
+
+.gi-order-step.is-current .gi-order-step-label {
+  font-weight: 800;
+}
+
+.gi-order-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px 22px;
+  margin: 0;
+}
+
+.gi-order-facts div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gi-order-facts dt {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+.gi-order-facts dd {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.gi-order-reviewed {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.gi-receipt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px clamp(20px, 4vw, 32px) 22px;
+  border-top: 1px dashed var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+}
+
+.gi-order-actions {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-bg-subtle);
+}
+
+.gi-order-receipt-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media screen and (max-width: 720px) {
+  .gi-order-timeline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gi-order-step {
+    grid-template-columns: 22px minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
+    padding: 0 0 16px;
+  }
+  .gi-order-step:last-child {
+    padding-bottom: 0;
+  }
+  .gi-order-step::before {
+    top: 22px;
+    bottom: 0;
+    left: 10px;
+    right: auto;
+    width: 2px;
+    height: auto;
+  }
+  .gi-order-step-label {
+    padding-top: 3px;
+  }
+}
+
+@media (max-width: 560px) {
+  .gi-receipt-head {
+    flex-direction: column;
+  }
+  .gi-receipt-head-side {
+    justify-items: start;
+    text-align: left;
+  }
+  .gi-receipt-parties {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gi-receipt-total {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .gi-receipt-line {
+    gap: 12px;
+  }
+  .gi-receipt-foot {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .gi-order-row-side {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* The document is printed from a body-level copy created on demand. The app
+   shell is taken out of the print flow, so a tall workspace cannot add blank
+   pages behind the receipt. */
+.gi-print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  body:has(.gi-print-root) > *:not(.gi-print-root) {
+    display: none !important;
+  }
+
+  .gi-print-root {
+    display: block !important;
+  }
+
+  .gi-print-root .gi-receipt-doc {
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .gi-receipt-doc {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .gi-receipt-accent {
+    background: #16a34a !important;
+  }
+  .gi-receipt-mark {
+    background: #16a34a !important;
+    color: #ffffff !important;
+  }
+  .gi-receipt-parties {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+  }
+  .gi-receipt-total {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+  }
+  .gi-receipt-total small {
+    opacity: 1 !important;
+  }
+  .gi-receipt-title-block h2,
+  .gi-receipt-party strong,
+  .gi-receipt-line-main strong,
+  .gi-receipt-line-amount,
+  .gi-receipt-total-label,
+  .gi-receipt-total strong,
+  .gi-receipt-section-head h3,
+  .gi-receipt-progress h3,
+  .gi-receipt-details h3,
+  .gi-order-facts dd,
+  .gi-order-step.is-reached,
+  .gi-order-step.is-current {
+    color: #0f172a !important;
+  }
+  .gi-order-status {
+    color: #0f172a !important;
+  }
+  .gi-order-step-dot {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #94a3b8 !important;
+  }
+  .gi-order-step.is-reached .gi-order-step-dot {
+    background: #16a34a !important;
+    color: #ffffff !important;
+    border-color: #16a34a !important;
+  }
+  .gi-order-step::before {
+    background: #cbd5e1 !important;
+  }
+  .gi-order-step.is-reached::before {
+    background: #16a34a !important;
+  }
+  .gi-receipt-line,
+  .gi-receipt-progress,
+  .gi-receipt-details,
+  .gi-receipt-foot {
+    border-color: #cbd5e1 !important;
+  }
+}
+
+/* --- Seller order book (GigSellerDashboard, Orders tab) --- */
+
+.gi-seller-orders {
+  display: grid;
+  gap: 14px;
+}
+
+/* Gigs / Orders tabs in the seller dashboard. Layout is theme-invariant; only
+   the active tab's colour changes with the theme. */
+.gi-seller-tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-elevated);
+}
+
+.gi-seller-tab {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gi-seller-tab.is-active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.gi-seller-orders-title {
+  margin: 0 0 2px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.gi-seller-orders-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.gi-seller-orders-summary > div {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-elevated);
+}
+
+.gi-seller-orders-summary span {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+.gi-seller-orders-summary strong {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.gi-seller-orders-summary small {
+  font-size: 0.74rem;
+  color: var(--color-text-secondary);
+}
+
+.gi-seller-order {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-elevated);
+}
+
+.gi-seller-order-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gi-seller-order-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gi-order-action-box {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.gi-order-action-form {
+  display: grid;
+  gap: 10px;
+}
+
+.gi-order-field {
+  display: grid;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.gi-order-field input,
+.gi-order-field textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 400;
+}
+
+.gi-order-field input:user-invalid,
+.gi-order-field textarea:user-invalid {
+  border-color: var(--color-danger, #dc2626);
+}
+
+.gi-order-revision-alert {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-warning, #d97706);
+  border-radius: 8px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  font-size: 0.86rem;
+}
+
+.gi-order-revision-alert p {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.gi-seller-delivery-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+
+.gi-seller-delivery-form .gi-order-field {
+  flex: 1 1 240px;
+}
+
+.gi-order-success {
+  margin: 0;
+  color: var(--color-success-text, #15803d);
+  font-size: 0.86rem;
+  font-weight: 700;
+}

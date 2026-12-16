@@ -64,15 +64,10 @@ const TARGET_VIEW: Record<string, string> = {
   "dispute-resolved": "cases",
   "dispute-mutual-withdrawal-proposed": "cases",
   "dispute-mutual-withdrawal-confirmed": "cases",
-  // Every gig-order event lands on Orders, where the order, its receipt and
-  // its trail live. "gigs" is the marketplace: opening it from "your order was
-  // funded" dropped the member on a listing page with no sign of the order.
-  "gig-order-funded": "orders",
-  "gig-delivery-submitted": "orders",
-  "gig-revision-requested": "orders",
-  "gig-order-completed": "orders",
-  "gig-order-acknowledged": "orders",
-  "gig-order-cancelled": "orders",
+  "gig-order-funded": "gig-orders",
+  "gig-delivery-submitted": "gig-orders",
+  "gig-revision-requested": "gig-orders",
+  "gig-order-completed": "gig-orders",
   "gig-approved": "my-gigs",
   "gig-rejected": "my-gigs",
   "kyc-periodic-review-due": "verification",
@@ -80,16 +75,33 @@ const TARGET_VIEW: Record<string, string> = {
   "job-alert": "jobs",
 };
 
+/**
+ * The metadata key that carries the record id for each view. These are the keys
+ * the producing services actually put on `notificationQueue.add(...)`.
+ */
 const TARGET_QUERY: Record<string, string> = {
   chat: "conversationId",
   proposals: "proposalId",
   contracts: "contractId",
   cases: "disputeId",
-  orders: "orderId",
-  gigs: "gigId",
+  "gig-orders": "gigOrderId",
   "my-gigs": "gigId",
   jobs: "jobId",
   wallet: "topUpId",
+};
+
+/**
+ * Workspace views that are hashed routes of their own rather than a single
+ * segment under `/app/`. A notification for a gig order opens the order
+ * receipt (`#/app/gigs/orders?orderId=...`); pointing it at `#/gigs` would
+ * only open the marketplace, where the order cannot be seen at all.
+ *
+ * `param` renames the metadata key on the way out when the client route reads
+ * a different name than the producer writes: the frontend orders view reads
+ * `orderId` (see `currentHashParam("orderId")` in workspaceRoutes.ts).
+ */
+const TARGET_PATH: Record<string, { path: string; param?: string }> = {
+  "gig-orders": { path: "app/gigs/orders", param: "orderId" },
 };
 
 function frontendOrigin(): string {
@@ -102,27 +114,22 @@ export function pushUrlFor(
 ): string {
   const view = TARGET_VIEW[type] ?? "overview";
   const param = TARGET_QUERY[view];
-  /**
-   * The producers of gig notifications name the id `gigOrderId` (it is the
-   * foreign key on the row they are describing), while the Orders view reads
-   * `orderId`. Both spellings are accepted rather than rewriting every
-   * producer, and a payload carrying neither simply opens the view.
-   */
-  const rawValue =
-    param && metadata
-      ? metadata[param] ?? (view === "orders" ? metadata.gigOrderId : undefined)
-      : undefined;
-  const value = typeof rawValue === "string" ? rawValue : null;
+  const route = TARGET_PATH[view];
+  const value =
+    param && metadata && typeof metadata[param] === "string"
+      ? (metadata[param] as string)
+      : null;
   const query = value
-    ? `?${new URLSearchParams({ [param!]: value }).toString()}`
+    ? `?${new URLSearchParams({ [route?.param ?? param!]: value }).toString()}`
     : "";
-  return `${frontendOrigin()}/#/${view}${query}`;
+  return `${frontendOrigin()}/#/${route?.path ?? view}${query}`;
 }
 
 const TITLES: Record<string, string> = {
   "new-message": "New message on Yekis",
   "job-posted": "New job on Yekis",
   "job-alert": "A job matches your skills",
+  "job-updated": "A brief you bid on was updated",
   "proposal-received": "New proposal received",
   "proposal-accepted": "Your proposal was accepted",
   "proposal-rejected": "Proposal update",

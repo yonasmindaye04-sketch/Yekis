@@ -62,7 +62,7 @@ Yekis has a serious amount of good engineering hiding under a product that does 
 
 ## B. Journey tables
 
-Legend for **States**: schema states / transitions actually enforced in code. "✗ no route" means the service function exists and is correct but is not exposed over HTTP.
+Legend for **States**: schema states / transitions actually enforced in code. " no route" means the service function exists and is correct but is not exposed over HTTP.
 
 ### B.1 CLIENT — job-based journey
 
@@ -92,13 +92,13 @@ Legend for **States**: schema states / transitions actually enforced in code. "�
 | # | Step | Route / component | API | States | Guards | Issues |
 |---|---|---|---|---|---|---|
 | 1 | Search gigs | `gigs` view → `GigMarketplace.tsx` | `GET /gigs/search` | ACTIVE only | none (public) | Works live and is unauthenticated. Filters exist server-side (price range, query) but the UI exposes only a category dropdown — **no search box, no price filter, no sort, no pagination controls** despite `GigSearchQuery` supporting all of them (`packages/schemas/src/index.ts:394-402`). |
-| 2 | Order | `GigMarketplace.tsx:61-77` | `POST /gigs/orders` | PENDING_PAYMENT | `requireKycVerified("TIER_1")` | `totalChargeMinor` is returned **only after** funding (`:69`). The pre-order card shows price/days/revisions but **not the amount that will be charged including the 5 % client fee**. |
-| 3 | Fund | same handler | `POST /gigs/orders/:id/fund` | PENDING_PAYMENT → ESCROW_HELD | `requireKycVerified("TIER_1")` | **The only working money path in the product.** `createGigOrder` + `fund` are chained in one handler with no confirm and no idempotency key; the debit is read-then-write (`gig.service.ts:422,428-441`) → overdraw race (F-07). **No rate limit on a wallet-debiting endpoint.** |
-| 4 | Track order | — | `GET /gigs/orders/:id` | — | party | **No list endpoint for buyer or seller** (`GET /gigs/orders` → 404 live). A buyer has no "my orders" screen at all; gig notifications deep-link to the **browse** page (`notificationTargets.ts:94-97`). |
-| 5 | Accept delivery | — | `POST /gigs/orders/:id/accept` | SUBMITTED_FOR_REVIEW → COMPLETED | client only | Works live. Same no-confirm/no-receipt problem. |
+| 2 | Order | `GigMarketplace.tsx:61-77` | `POST /gigs/orders` | PENDING_PAYMENT | `requireKycVerified("TIER_1")` | `totalChargeMinor` is returned **only after** funding (`:69`). The pre-order card shows price/days/revisions but **not the amount that will be charged including the 5 % client fee**. **Resolved (2026-12-10)**: the order button now opens `BuyConfirmDialog`, which states the amount, package, seller, delivery window and escrow behaviour before anything is created. The amount it shows is `package.priceMinor + round(price * clientFeeRate)`, with the rate read from `GET /escrow/fee-config` — the same `calculateFees()` input that `fund` charges — so the figure on the confirmation is the figure debited. |
+| 3 | Fund | same handler | `POST /gigs/orders/:id/fund` | PENDING_PAYMENT → ESCROW_HELD | `requireKycVerified("TIER_1")` | **The only working money path in the product.** `createGigOrder` + `fund` are chained in one handler with no confirm and no idempotency key; the debit is read-then-write (`gig.service.ts:422,428-441`) → overdraw race (F-07). **No rate limit on a wallet-debiting endpoint.** **Partly resolved (2026-12-10)**: the chain now runs only after an explicit acknowledgement in `BuyConfirmDialog`, and a wallet shortfall is named before the member commits instead of after the funding call fails. The idempotency key, the read-then-write debit and the rate limit are **still open**. |
+| 4 | Track order | — | `GET /gigs/orders/:id` | — | party | **No list endpoint for buyer or seller** (`GET /gigs/orders` → 404 live). A buyer has no "my orders" screen at all; gig notifications deep-link to the **browse** page (`notificationTargets.ts:94-97`). **Resolved (2026-12-10)**: `GET /gigs/orders` and `GET /gigs/mine/orders` list each party's orders; `GigOrdersPage` (`#/app/gigs/orders`) renders the list and the receipt, the seller dashboard has an Orders tab, and `pushUrlFor()` plus `notificationTargets.ts` now deep-link gig events to `#/app/gigs/orders?orderId=...`. |
+| 5 | Accept delivery | — | `POST /gigs/orders/:id/accept` | SUBMITTED_FOR_REVIEW → COMPLETED | client only | Works live. Same no-confirm/no-receipt problem. **Partly resolved (2026-12-10)**: the receipt exists — `GigOrdersPage` shows the amount charged, the escrow state and the auto-release date, and a `COMPLETED` order offers the review form. Accept itself still has no confirmation step. |
 | 6 | Request revision | — | `POST /gigs/orders/:id/revision` | → REQUESTED | client only | Works live and increments `revisionsUsed` correctly. No cap enforcement visible in the UI when `maxRevisions` is exhausted. |
 | 7 | Dispute | — | `POST /gigs/orders/:id/dispute` | → DISPUTED | client only | **No staff alert is sent for gig disputes** (`gigDispute.service.ts:110`) → they never appear in the mediation queue bell. |
-| 8 | Review | — | `POST /gigs/orders/:id/review` | blind → revealed | client only | Created with `isBlind: true` and **never revealed**: `reviewReveal.worker.ts` queries `prisma.review`, never `prisma.gigReview`, so the review is permanently invisible (F-18). `Gig.ratingAverage` is never written but is the public sort key (`gig.service.ts:175`). |
+| 8 | Review | — | `POST /gigs/orders/:id/review` | blind → revealed | client only | Created with `isBlind: true` and **never revealed**: `reviewReveal.worker.ts` queries `prisma.review`, never `prisma.gigReview`, so the review is permanently invisible (F-18). `Gig.ratingAverage` is never written but is the public sort key (`gig.service.ts:175`). **Partly resolved (2026-12-10)**: the receipt now offers the review form on a `COMPLETED` order, so a review can at least be written from the UI. The reveal worker and `ratingAverage` are **still open**; the marketplace no longer fabricates a `5.0` rating or `12` reviews for an unreviewed gig — it says "No reviews yet". |
 
 ### B.3 FREELANCER journey
 
@@ -115,7 +115,7 @@ Legend for **States**: schema states / transitions actually enforced in code. "�
 | 9 | Auto-release | `queue/autoRelease.worker.ts` | — | SUBMITTED_FOR_REVIEW → RELEASED after `AUTO_RELEASE_WINDOW_DAYS` | — | Worker + 24 h warning exist and are well built, but **unreachable in practice** because no milestone can reach `SUBMITTED_FOR_REVIEW` over HTTP. `.env` sets 5 days, code default is 7, the service agreement says 7 — **three different numbers**. |
 | 10 | Get paid | wallet view | `GET /escrow/wallet` | — | party | Balance + pending shown correctly. **No transaction history**, no fee breakdown, no per-milestone earnings statement. |
 | 11 | Withdraw | `BrowserWallet.tsx:182-234` | `POST /escrow/wallet/withdraw` | — | `requireKycVerified("TIER_2")` + `requireFreshAuth(300)` | Live: `403 KYC_TIER_INSUFFICIENT "This action requires TIER_2, current tier is TIER_1."` — **no path to Tier 2 offered, no explanation of why 30 % withholding is the alternative**. Fire-and-forget, no confirm, no fee preview (0.5 % is computed server-side and hardcoded at `escrow.service.ts:811`). **No withdrawal history anywhere.** Active-contract blocking applies to `role === "CLIENT"` only (`:715`) → a `BOTH` user bypasses it entirely (F-22). |
-| 12 | Create / manage gigs | `my-gigs` view → `GigSellerDashboard.tsx` | `POST /gigs`, `PATCH /gigs/:id`, `POST /gigs/:id/status` | DRAFT→ACTIVE→PAUSED/REJECTED/ARCHIVED | owner for edits; staff for publish | **The only status enum in the entire app with real human copy** (`:125-151`) — a good pattern to extend everywhere. Problems: seller **cannot self-publish** (staff-only, by design) but **is never notified when approved or rejected** (F-19); the rejection reason is written to the audit log only and never shown; **pause/archive buttons have no in-flight guard**; **no seller order list**; no earnings view. |
+| 12 | Create / manage gigs | `my-gigs` view → `GigSellerDashboard.tsx` | `POST /gigs`, `PATCH /gigs/:id`, `POST /gigs/:id/status` | DRAFT→ACTIVE→PAUSED/REJECTED/ARCHIVED | owner for edits; staff for publish | **The only status enum in the entire app with real human copy** (`:125-151`) — a good pattern to extend everywhere. Problems: seller **cannot self-publish** (staff-only, by design) but **is never notified when approved or rejected** (F-19); the rejection reason is written to the audit log only and never shown; **pause/archive buttons have no in-flight guard**; **no seller order list**; no earnings view. **Partly resolved (2026-12-10)**: the dashboard now has a **Gigs / Orders** tab (`SellerGigOrders`) backed by `GET /gigs/mine/orders`, showing the order book, an active count and settled earnings. Notifications on approve/reject, the rejection reason and the in-flight pause guard are **still open**. |
 | 13 | Gig dispute | — | `POST /gigs/orders/:id/dispute`, `/evidence`, `/resolve` | DISPUTED → RESOLVED | party / staff | No staff alert; no SLA. |
 
 ### B.4 BOTH / shared
@@ -136,7 +136,7 @@ Legend for **States**: schema states / transitions actually enforced in code. "�
 
 ## C. State machines
 
-Legend: `-->` legal and enforced · `-.->` legal in schema but **not enforced in code** · `==>` **illegal / should not be possible but is** · `❌` state with no exit · `⚠️` reachable only through a dead path.
+Legend: `-->` legal and enforced · `-.->` legal in schema but **not enforced in code** · `==>` **illegal / should not be possible but is** · `` state with no exit · `` reachable only through a dead path.
 
 ### C.1 Job
 ```mermaid
@@ -192,7 +192,7 @@ stateDiagram-v2
     COMPLETED --> [*]
     CANCELLED --> [*]
     note right of CANCELLED
-      ⚠️ UNREACHABLE IN PRODUCTION.
+       UNREACHABLE IN PRODUCTION.
       cancellableUntil is never written by
       createContractFromProposal, and the check
       at :232 treats null as expired.
@@ -209,12 +209,12 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> PAYMENT_PENDING: contract created (milestones seeded)
-    PAYMENT_PENDING --> ESCROW_HELD: fundMilestoneFromWallet (:198-214) ⚠️NO ROUTE
+    PAYMENT_PENDING --> ESCROW_HELD: fundMilestoneFromWallet (:198-214) NO ROUTE
     PAYMENT_PENDING --> ESCROW_HELD: handlePaymentWebhook (:339-342) webhook-only
     ESCROW_HELD --> WORK_IN_PROGRESS: -.-> never written by any code -.->
-    ESCROW_HELD --> SUBMITTED_FOR_REVIEW: submitMilestone (:412-423) ⚠️NO ROUTE
+    ESCROW_HELD --> SUBMITTED_FOR_REVIEW: submitMilestone (:412-423) NO ROUTE
     SUBMITTED_FOR_REVIEW --> ACCEPTED: -.-> NEVER WRITTEN (dead enum value) -.->
-    SUBMITTED_FOR_REVIEW --> RELEASED: acceptMilestone → releaseMilestoneFunds ⚠️NO ROUTE
+    SUBMITTED_FOR_REVIEW --> RELEASED: acceptMilestone → releaseMilestoneFunds NO ROUTE
     SUBMITTED_FOR_REVIEW --> RELEASED: autoRelease worker (worker:81)
     SUBMITTED_FOR_REVIEW --> DISPUTED: raiseDispute (dispute.service.ts:93)
     ESCROW_HELD --> DISPUTED: raiseDispute (dispute.service.ts:57-72)
@@ -226,12 +226,12 @@ stateDiagram-v2
     REFUNDED --> [*]
     PARTIAL_REFUND --> [*]
     note right of ACCEPTED
-      ❌ DEAD STATE. Defined in the schema and
+       DEAD STATE. Defined in the schema and
       in the ops console's state map, but no
       transition ever writes it.
     end note
     note right of REFUNDED
-      ⚠️ refundMilestoneToClient has NO state
+       refundMilestoneToClient has NO state
       guard (:959-973) — it will happily credit a
       wallet for a milestone that is already
       RELEASED (see C.5 double-resolution)
@@ -253,13 +253,13 @@ stateDiagram-v2
     STAGE_3_MEDIATION --> RESOLVED: mutual withdrawal
     RESOLVED --> STAGE_4_ARBITRATION: ==ILLEGAL BUT ALLOWED== escalateToArbitration accepts stage RESOLVED (dispute.service.ts:507)
     note right of RESOLVED
-      🔴 The RESOLVED → ARBITRATION edge means a
+       The RESOLVED → ARBITRATION edge means a
       settled dispute can be re-resolved and money
       moves a second time. resolveDispute has no
       "already resolved" guard.
     end note
     note right of STAGE_1_NEGOTIATION
-      ❌ NO AUTO-ADVANCE. negotiationDeadlineAt is
+       NO AUTO-ADVANCE. negotiationDeadlineAt is
       only read to gate the button; no worker
       exists. A dispute can sit here forever.
       No deadline is displayed anywhere in the UI.
@@ -279,9 +279,9 @@ stateDiagram-v2
     APPROVED --> [*]
     REJECTED --> [*]
     FAILED --> [*]
-    FLAGGED --> ❌ NO EXIT
+    FLAGGED -->  NO EXIT
     note right of FLAGGED
-      ❌ STUCK FUNDS + total silence.
+       STUCK FUNDS + total silence.
       No user notification, no staff alert
       (notifyStaffOfEvent is called at :59 and
       :465 but not inside flagTopUpSuspicious).
@@ -300,7 +300,7 @@ stateDiagram-v2
     CONFIRMED --> [*]
     FAILED --> [*]
     note right of PROCESSING
-      ⚠️ No webhook route exists for payout
+       No webhook route exists for payout
       settlement; PROCESSING is resolved by staff
       action only. No user-facing timeout.
     end note
@@ -324,7 +324,7 @@ stateDiagram-v2
     REJECTED --> [*]
     ARCHIVED --> [*]
     note right of DRAFT
-      ❌ Gigs have NO moderation deadline in the
+       Gigs have NO moderation deadline in the
       schema. A DRAFT gig can sit unreviewed
       forever with no staff queue alert and no
       notification to the seller.
@@ -351,7 +351,7 @@ stateDiagram-v2
     COMPLETED --> [*]
     CANCELLED --> [*]
     note right of SUBMITTED_FOR_REVIEW
-      ⚠️ revisionsUsed is incremented but
+       revisionsUsed is incremented but
       maxRevisions is NOT enforced server-side
       (schema.prisma:1102 vs gig.service.ts:517)
     end note
@@ -369,13 +369,13 @@ stateDiagram-v2
     BLIND --> REVEALED: 14-day sweep (reviewReveal.worker.ts:37-60)
     REVEALED --> [*]
     note right of BLIND
-      🔴 recalculateUserRating is only called when
+       recalculateUserRating is only called when
       allReviews.length >= 2 (:73), but the query
       is where:{contractId} on a @unique column —
       so length can never be 2 and ratingBayesian
       Score is NEVER written. ratingAverage is a
-      raw mean, so 1 review of 5★ outranks 500
-      reviews of 4.9★, and the "Top rated" carousel
+      raw mean, so 1 review of 5 outranks 500
+      reviews of 4.9, and the "Top rated" carousel
       tier (featured.service.ts:54,62,130) is
       permanently empty.
     end note
@@ -388,8 +388,8 @@ stateDiagram-v2
 ### C.11 KYC
 ```mermaid
 stateDiagram-v2
-    [*] --> VERIFIED: Telegram signup (telegram.service.ts:237,308) 🔴 NO DOCUMENT
-    [*] --> VERIFIED: Google/Apple/Facebook signup (oauth.service.ts:269) 🔴 NO DOCUMENT
+    [*] --> VERIFIED: Telegram signup (telegram.service.ts:237,308)  NO DOCUMENT
+    [*] --> VERIFIED: Google/Apple/Facebook signup (oauth.service.ts:269)  NO DOCUMENT
     [*] --> PENDING: password signup (KycRecord default)
     PENDING --> UNDER_REVIEW: submit document → Fayda unavailable/reject (:166-180)
     PENDING --> VERIFIED: Fayda affirmative + not duplicate (:256-286)
@@ -399,7 +399,7 @@ stateDiagram-v2
     VERIFIED --> [*]
     REJECTED --> UNDER_REVIEW: resubmit (:139)
     note right of VERIFIED
-      🔴 Three of the five entry edges grant
+       Three of the five entry edges grant
       VERIFIED with no evidence at all, which
       is the exact condition requireKycVerified
       exists to prevent.
@@ -519,7 +519,7 @@ Severity: **P0** money or security · **P1** broken or confusing flow · **P2** 
 
 ### F-16 · P1 · A special character in a job title permanently wedges the contract
 **Evidence:** `apps/backend/src/modules/contracts/serviceAgreement.template.ts:39` uses `StandardFonts.Helvetica` (WinAnsi), which throws on emoji, CJK, Ethiopic and some curly quotes. `:130-131` draws `jobTitle` and `jobDescription` **raw**, with no escaping and no length cap. `generateServiceAgreementPdf` is awaited at `apps/backend/src/modules/contracts/contracts.service.ts:53-66`, inside `createContractFromProposal`, which is called from `apps/backend/src/modules/jobs/proposals.service.ts:218` — **after** the accept transaction has already committed the proposal to `ACCEPTED` and the job to `IN_PROGRESS` (`:159-193`).
-**Trigger:** post a job titled `🚀 Rocket site`, get a proposal accepted → the request 500s, no contract exists, and because the accept path guards on `status: "OPEN"` the job can never be accepted again. Escrow money would be stuck if funding existed (F-03).
+**Trigger:** post a job titled ` Rocket site`, get a proposal accepted → the request 500s, no contract exists, and because the accept path guards on `status: "OPEN"` the job can never be accepted again. Escrow money would be stuck if funding existed (F-03).
 **Fix:** normalise text to WinAnsi before drawing (or embed a Unicode font), and generate the PDF **before** the accept transaction or in a retryable outbox.
 **Effort:** M.
 
@@ -531,7 +531,7 @@ Severity: **P0** money or security · **P1** broken or confusing flow · **P2** 
 
 ### F-18 · P1 · Gig reviews and the Bayesian rating control are both dead
 **Evidence:** `createGigReview` sets `isBlind: true` (`apps/backend/src/modules/gigs/gig.service.ts:653`) and nothing ever reveals it — `queue/reviewReveal.worker.ts` queries `prisma.review`, never `prisma.gigReview`, and `gigReview` has no reader anywhere. `Gig.ratingAverage` is never written, yet public search sorts on it (`gig.service.ts:175`) — a constant sort key. For contract reviews, `recalculateUserRating` is called only when `allReviews.length >= 2` (`reviews/review.service.ts:73`), but the query filters `where: { contractId }` on a `@unique` column (`schema.prisma:794`) so the count can never be 2; `ratingBayesianScore` is therefore written **only** at `review.service.ts:112`, which is unreachable. The live path (`queue/reviewReveal.worker.ts:47-58`) sets `ratingAverage` to a raw mean. `featured.service.ts:54,62,130` filter and sort by `ratingBayesianScore`, which defaults to 0 — so the "Top rated" carousel tier is permanently empty. The schema comment at `schema.prisma:228` ("Bayesian average, not raw mean") is false.
-**Impact:** one 5★ review outranks 500 reviews at 4.9★; the review system cannot be gamed because it is not functioning.
+**Impact:** one 5 review outranks 500 reviews at 4.9; the review system cannot be gamed because it is not functioning.
 **Fix:** run the recalculation unconditionally (or from the reveal worker), write `ratingBayesianScore` there, add a `gigReview` branch to the reveal worker and write `Gig.ratingAverage`/`ratingCount`.
 **Effort:** M.
 
@@ -650,7 +650,7 @@ Plus `POST /api/v1/wallet/topups/checkout/:topUpId/simulate-success` exists in t
 | Fee + receipt breakdown before and after payment | **Absent** | `fees.ts:21-53` computes it; nothing renders it | **High** | M |
 | Receipts / invoices downloadable by the user | **Partial** | An invoice email is sent on wallet funding (`escrow.service.ts:248`) but is unreachable (F-03), is English-only, and there is **no** receipt screen or document hash (`schema.prisma:422`) | High | M |
 | Withdrawal / payout history | **Absent** | `PayoutTransaction` exists (`schema.prisma:1259-1280`) but there is **no user-facing route** — only `/admin/payouts`. `BrowserWallet` shows top-ups only (`:797-886`). | **High** — trust | M |
-| Gig order list (buyer and seller) | **Absent** | `GET /gigs/orders` → 404 (live) | **High** | M |
+| Gig order list (buyer and seller) | **Resolved 2026-12-10** | `GET /gigs/orders` + `GET /gigs/mine/orders` | — |
 | Dispute SLA display + automatic stage advance | **Absent** | Deadlines written, never displayed or enforced (F-11, C.5) | **High** | M |
 | Review reminders / review prompts | **Absent** | No prompt in any UI; no notification (F-11) | High | S |
 | Notification preferences | **Absent** | Column + dead read, no endpoint (F-24) | High | M |

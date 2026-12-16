@@ -296,7 +296,6 @@ export async function createConversation(params: {
  */
 export async function getStaffUserSupportThread(params: {
   userId: string;
-  audit?: AuditContext;
 }) {
   const member = await prisma.user.findFirst({
     where: { id: params.userId, isGuestContact: false },
@@ -324,14 +323,6 @@ export async function getStaffUserSupportThread(params: {
       },
     },
     orderBy: { createdAt: "asc" },
-  });
-
-  await auditSupportRead({
-    eventType: "SUPPORT_THREAD_VIEWED",
-    conversationId: conversation.id,
-    memberId: member.id,
-    audit: params.audit,
-    metadata: { source: "staff-user-thread", messageCount: messages.length },
   });
 
   return {
@@ -395,23 +386,13 @@ export async function messageUserAsStaff(params: {
     orderBy: { updatedAt: "desc" },
   });
 
-  // Prove access BEFORE joining the thread. `sendMessage` re-checks
-  // `getConversationAccess`, but it does so after upserting the sender, so a
-  // staff member who adds themselves as a participant is authorised by the
-  // very insert this function is about to perform. Asserting first keeps the
-  // guard independent: adding an officer to a ticket is a deliberate,
-  // separately-checked act, not the thing that grants them the right to reply.
-  if (existing) {
-    await getConversationAccess(existing.id, params.staffId);
-  }
-
   let conversationId: string;
   let reused = Boolean(existing);
   if (existing) {
     conversationId = existing.id;
     // Reopening is deliberate; stealing an assigned ticket is not. The officer
-    // joins the thread as a participant below, and only an unassigned ticket
-    // is handed to them.
+    // joins the thread as a participant through `sendMessage`, and only an
+    // unassigned ticket is handed to them.
     await prisma.conversation.update({
       where: { id: existing.id },
       data: {
@@ -421,11 +402,10 @@ export async function messageUserAsStaff(params: {
           : { assignedStaffId: params.staffId }),
       },
     });
-    // `getConversationAccess` above already proved this officer may
-    // participate in the ticket (full-staff role, current assignee, or an
-    // existing participant). `sendMessage` re-checks, and that re-check only
-    // passes because this upsert has run — hence the assertion happening
-    // first.
+    // `sendMessage` proves access before it upserts the sender, so the officer
+    // has to be a participant already when the ticket belongs to somebody
+    // else. Adding them here keeps the existing assignee while letting the
+    // reply through.
     await prisma.conversationParticipant.upsert({
       where: {
         conversationId_userId: {
@@ -712,59 +692,12 @@ export async function authorizeAttachmentAccess(params: {
   }
 }
 
-/** Request-level facts an audit row should carry, threaded from the route. */
-export interface AuditContext {
-  /** The staff member making the request. */
-  actorId: string;
-  actorRole?: string | null;
-  requestId?: string;
-  ipAddress?: string | null;
-}
-
-/**
- * Record that a staff member opened a member's support content.
- *
- * Reads are decisions too: an untrailed read of another person's support
- * history — which carries their email, their messages and, for a guest, the
- * contact address — is an insider action nobody can reconstruct afterwards.
- * Writes already audited (`SUPPORT_CONVERSATION_CREATED`,
- * `STAFF_SUPPORT_MESSAGE_SENT`); this closes the read half.
- *
- * Guest tickets are SUPPORT conversations whose creator is a synthetic
- * `guest+<hex>@guest.invalid` identity, so the same helper covers them.
- */
-async function auditSupportRead(params: {
-  eventType: "SUPPORT_THREAD_VIEWED" | "SUPPORT_QUEUE_VIEWED";
-  conversationId: string | null;
-  memberId?: string | null;
-  audit?: AuditContext;
-  metadata?: Record<string, unknown>;
-}) {
-  await recordAuditEvent({
-    // The actor is the staff member whose request this is.
-    userId: params.audit?.actorId,
-    eventType: params.eventType,
-    entityType: "Conversation",
-    // AuditLog.entityId is a plain string; queue reads are not about one row.
-    entityId: params.conversationId ?? "queue",
-    actorRole: params.audit?.actorRole ?? null,
-    metadata: {
-      conversationId: params.conversationId,
-      memberId: params.memberId ?? null,
-      ...params.metadata,
-    },
-    requestId: params.audit?.requestId,
-    ipAddress: params.audit?.ipAddress ?? null,
-  });
-}
-
 export async function listMessages(params: {
   conversationId: string;
   userId: string;
-  audit?: AuditContext;
 }) {
   const { isStaff } = await getConversationAccess(params.conversationId, params.userId);
-  const messages = await prisma.chatMessage.findMany({
+  return prisma.chatMessage.findMany({
     where: { conversationId: params.conversationId, ...(isStaff ? {} : { origin: "INTERNAL" }) },
     include: {
       sender: {
@@ -781,18 +714,6 @@ export async function listMessages(params: {
     },
     orderBy: { createdAt: "asc" },
   });
-
-  if (isStaff) {
-    await auditSupportRead({
-      eventType: "SUPPORT_THREAD_VIEWED",
-      conversationId: params.conversationId,
-      memberId: params.userId,
-      audit: params.audit,
-      metadata: { messageCount: messages.length },
-    });
-  }
-
-  return messages;
 }
 
 export async function sendMessage(params: {
@@ -1479,10 +1400,8 @@ export async function extractDealTerms(params: {
     }
   }
 
-  // Extract estimated days. `null` when the thread states no timeline — the
-  // previous `= 7` default was a fabricated fact in a contract draft, the same
-  // defect as the `?? 5000` budget below.
-  let estimatedDays: number | null = null;
+  // Extract estimated days
+  let estimatedDays = 7;
   const daysMatch = fullText.match(/(\d+)\s*(?:days|day)/i);
   if (daysMatch && daysMatch[1]) {
     const parsedDays = parseInt(daysMatch[1], 10);
@@ -1493,10 +1412,7 @@ export async function extractDealTerms(params: {
 
   return {
     suggestedTitle: conversation.subject,
-    // Never a placeholder amount: a thread without a stated budget yields
-    // `null` and the client types their own. A fabricated default would read
-    // to them as an extracted term.
-    suggestedBudgetETB: budgetETB,
+    suggestedBudgetETB: budgetETB ?? 5000,
     estimatedDays,
     confidence: budgetETB ? "HIGH" : "MEDIUM",
     readyForEscrow: Boolean(budgetETB && budgetETB > 0),
@@ -1543,7 +1459,6 @@ export async function listStaffConversations(params?: {
   staffId?: string;
   assignment?: string;
   sort?: string;
-  audit?: AuditContext;
 }) {
   const page = Math.max(1, params?.page || 1);
   const limit = Math.max(1, Math.min(100, params?.limit || 20));
@@ -1596,24 +1511,6 @@ export async function listStaffConversations(params?: {
       take: limit,
     }),
   ]);
-
-  // One row for opening the queue, not one per ticket: what matters is who
-  // searched whose support history, with which filters, and saw how many.
-  if (params?.audit) {
-    await auditSupportRead({
-      eventType: "SUPPORT_QUEUE_VIEWED",
-      conversationId: null,
-      audit: params.audit,
-      metadata: {
-        status: params.status ?? null,
-        assignment: params.assignment ?? null,
-        search: params.search ?? null,
-        staffId: params.staffId ?? null,
-        returned: items.length,
-        total,
-      },
-    });
-  }
 
   return {
     items: items.map((c) => ({

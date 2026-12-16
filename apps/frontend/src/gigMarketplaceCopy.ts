@@ -69,6 +69,23 @@ export type GigMarketplaceCopy = {
   cardDelivery: (days: number) => string;
   startingAt: string;
   viewPackagesBtn: string;
+  /** Pre-order confirmation (the order debits the wallet immediately). */
+  buyConfirmTitle: string;
+  buyConfirmDescription: (amountFormatted: string) => string;
+  buyConfirmLabel: string;
+  buyCancelLabel: string;
+  buyRowPackage: string;
+  buyRowSeller: string;
+  buyRowDelivery: string;
+  buyRowEscrow: string;
+  buyRowEscrowValue: string;
+  buyCheckboxLabel: string;
+  /** Shown when the wallet cannot cover the package: how short, and what is in it. */
+  walletShortfall: (shortfallFormatted: string, balanceFormatted: string) => string;
+  buyViewOrdersBtn: string;
+  viewOrdersBtn: string;
+  /** "No reviews yet" — never a fabricated 5.0 for an unrated gig. */
+  noReviewsYet: string;
 };
 
 export const GIG_MARKETPLACE_COPY: Record<Language, GigMarketplaceCopy> = {
@@ -163,6 +180,22 @@ export const GIG_MARKETPLACE_COPY: Record<Language, GigMarketplaceCopy> = {
     cardDelivery: (days) => `${days}d delivery`,
     startingAt: "Starting at",
     viewPackagesBtn: "View Packages",
+    buyConfirmTitle: "Confirm this order",
+    buyConfirmDescription: (amt) =>
+      `Placing the order holds ${amt} from your Yekis wallet in escrow. The freelancer is paid only when you accept the delivery, or automatically after the review window.`,
+    buyConfirmLabel: "Place order and fund escrow",
+    buyCancelLabel: "Not yet",
+    buyRowPackage: "Package",
+    buyRowSeller: "Freelancer",
+    buyRowDelivery: "Delivery",
+    buyRowEscrow: "From wallet to escrow",
+    buyRowEscrowValue: "Refundable until you accept",
+    buyCheckboxLabel: "I understand the money leaves my wallet now and is held in escrow.",
+    walletShortfall: (short, balance) =>
+      `Your wallet holds ${balance}, so it is ${short} short of this order. Top up your wallet first - the order cannot be funded until it can.`,
+    buyViewOrdersBtn: "View my orders",
+    viewOrdersBtn: "My orders",
+    noReviewsYet: "No reviews yet",
   },
   am: {
     categories: {
@@ -248,6 +281,22 @@ export const GIG_MARKETPLACE_COPY: Record<Language, GigMarketplaceCopy> = {
     cardDelivery: (days) => `በ${days}ቀ አቅርቦት`,
     startingAt: "መነሻ ዋጋ",
     viewPackagesBtn: "ጥቅሎችን ይመልከቱ",
+    buyConfirmTitle: "ይህን ትዕዛዝ ያረጋግጡ",
+    buyConfirmDescription: (amt) =>
+      `ትዕዛዙን ሲሰጡ ${amt} ከYekis ቦርሳዎ ወስጥ በኤስክሮ ይዞ ይቆያል። ባለሙያው የሚከፈለው ሥራውን ሲቀበሉ ብቻ ነው፤ ካልተቀበሉት ከግምገማ ጊዜው በኋላ በራስ-ሰር ይለቀቃል።`,
+    buyConfirmLabel: "ትዕዛዝ ይፍጠሩ እና ኤስክሮ ይሙሉ",
+    buyCancelLabel: "አሁን አይደለም",
+    buyRowPackage: "ጥቅል",
+    buyRowSeller: "ባለሙያ",
+    buyRowDelivery: "የአቅርቦት ጊዜ",
+    buyRowEscrow: "ከቦርሳ ወደ ኤስክሮ",
+    buyRowEscrowValue: "እስኪቀበሉ ድረስ ሊመለስ ይችላል",
+    buyCheckboxLabel: "ገንዘቡ አሁን ከቦርሳዬ እንደሚወጣ እና በኤስክሮ እንደሚያዝ ተረድቻለሁ።",
+    walletShortfall: (short, balance) =>
+      `በቦርሳዎ ውስጥ ${balance} ብቻ ነው፤ ለዚህ ትእዛዝ ${short} ይጎድላል። ቦርሳዎን በመጀመሪያ ይሙሉ - በቂ ገንዘብ እስኪኖር ድረስ ትእዛዙ ሊያስገቡ አይችሉም።`,
+    buyViewOrdersBtn: "ትዕዛዞቼን ይመልከቱ",
+    viewOrdersBtn: "ትዕዛዞቼ",
+    noReviewsYet: "እስካሁን ግምገማ የለም",
   },
   om: {
     categories: {
@@ -335,6 +384,22 @@ export const GIG_MARKETPLACE_COPY: Record<Language, GigMarketplaceCopy> = {
     cardDelivery: (days) => `Guyyaa ${days}n`,
     startingAt: "Gatii ka'umsaa",
     viewPackagesBtn: "Paakeejii Ilaali",
+    buyConfirmTitle: "Ajaja kana mirkaneessi",
+    buyConfirmDescription: (amt) =>
+      `Ajaja kana gochuun ${amt} harka qalqalloo Yekis kee irraa eegaa ta'ee bittaa keessa hambisa. Hojjetaan yeroo dhiyeessii fudhattu qofa kaffalama; yoo hin fudhanne yeroon sakatta'a booda ofumaan gadhiifama.`,
+    buyConfirmLabel: "Ajaja uumi; bittaa guuti",
+    buyCancelLabel: "Ammas miti",
+    buyRowPackage: "Paakeejii",
+    buyRowSeller: "Hojjetaa",
+    buyRowDelivery: "Yeroo dhiyeessii",
+    buyRowEscrow: "Harka qalqalloo irraa gara bittaatti",
+    buyRowEscrowValue: "Hanga fudhattuutti deebifamuu danda'a",
+    buyCheckboxLabel: "Maallaqni amma harka qalqalloo koo irraa bahii bittaa keessa akka eegamu hubadheera.",
+    walletShortfall: (short, balance) =>
+      `Harka qalqalloo kee keessa ${balance} qofa jira; ajaja kanaaf ${short} hir'isa. Dura harka qalqalloo kee guuti - hanga guutuutti ajajni hin danda'amu.`,
+    buyViewOrdersBtn: "Ajajawwan koo ilaali",
+    viewOrdersBtn: "Ajajawwan koo",
+    noReviewsYet: "Hanga ammaatti yaada hin jiru",
   },
   ti: {
     categories: {
@@ -421,5 +486,21 @@ export const GIG_MARKETPLACE_COPY: Record<Language, GigMarketplaceCopy> = {
     cardDelivery: (days) => `ኣብ ${days}መ`,
     startingAt: "መበገሲ ዋጋ",
     viewPackagesBtn: "ፓኬጃት ርአ",
+    buyConfirmTitle: "ነዚ ትእዛዝ ኣረጋግጹ",
+    buyConfirmDescription: (amt) =>
+      `ትእዛዝ ክትህብ ${amt} ካብ Yekis ቦርሳኻ ተቐዲሉ ኣብ ኤስክሮ ይቕመጥ። እቲ ሰራሕተኛ ዝኽፈሎ ምስ ትቕበሎ ጥራይ እዩ፤ እንተዘይተቐቢልካዮ ድሕሪ ግዜ ገምጋም ብራሱ ይለቀቕ።`,
+    buyConfirmLabel: "ትእዛዝ ፍጠር፡ ኤስክሮ ምላእ",
+    buyCancelLabel: "ሕጂ ኣይኮነን",
+    buyRowPackage: "ጥሽጢ",
+    buyRowSeller: "ሰራሕተኛ",
+    buyRowDelivery: "ግዜ መብጽሒ",
+    buyRowEscrow: "ካብ ቦርሳ ናብ ኤስክሮ",
+    buyRowEscrowValue: "ክሳት ትቕበሎ ክምለስ ይኽእል",
+    buyCheckboxLabel: "ገንዘብ ሕጂ ካብ ቦርሳይ ከም ዝወጽእን ኣብ ኤስክሮ ከም ዝሕዝን ተረዲአ ኣለኹ።",
+    walletShortfall: (short, balance) =>
+      `ኣብ ቦርሳኻ ${balance} ጥራይ ኣሎ፤ ነዚ ትእዛዝ ${short} ይጎድል። መጀመርታ ቦርሳኻ ምላእ - ክሳብ ዝኣክል ትእዛዝ ክትህብ ኣይትኽእልን።`,
+    buyViewOrdersBtn: "ትእዛዛተይ ርአ",
+    viewOrdersBtn: "ትእዛዛተይ",
+    noReviewsYet: "ክሳብ ሕጂ ገምጋም የለን",
   },
 };

@@ -5,15 +5,19 @@ import { rateLimit } from "../../lib/rateLimit.js";
 import { optionalAuth, type AuthedRequest } from "../../middleware/auth.js";
 import { logger } from "../../lib/logger.js";
 import { isDevCodeDisclosureAllowed } from "../../config/env.js";
+import { requireAuth } from "../../middleware/auth.js";
 import {
   requestPhoneCode,
   verifyPhoneCode,
+  startPhoneChange,
+  confirmPhoneChange,
   PhoneCodeNotFoundError,
   PhoneCodeExpiredError,
   PhoneCodeAttemptsExceededError,
   PhoneCodeRateLimitedError,
   PhoneCodeDeliveryFailedError,
   PhoneCodeInvalidError,
+  PhoneInUseError,
   PhoneNumberMismatchError,
   PhoneSessionExpiredError,
 } from "./phone-verification.service.js";
@@ -83,6 +87,13 @@ export function handlePhoneVerificationError(
   }
   if (err instanceof PhoneCodeAttemptsExceededError) {
     res.status(429).json({ error: "TOO_MANY_ATTEMPTS", message: err.message });
+    return true;
+  }
+  if (err instanceof PhoneInUseError) {
+    // 409, not 400: nothing is wrong with the request, the number is simply
+    // spoken for. The client shows it on the field instead of as a crashed
+    // form.
+    res.status(409).json({ error: "PHONE_IN_USE", message: err.message });
     return true;
   }
   if (
@@ -160,6 +171,79 @@ export function registerPhoneVerificationRoutes(router: Router): void {
       } catch (err) {
         if (handlePhoneVerificationError(err, res)) return;
         logger.error({ err }, "Failed to verify phone code");
+        return res.status(500).json({ error: "INTERNAL_ERROR" });
+      }
+    },
+  );
+
+  /**
+   * "This is my payout number" for a SIGNED-IN account.
+   *
+   * The two routes above prove a number but cannot attach a DIFFERENT one to an
+   * account: they only stamp `phoneVerifiedAt` when the proven number is
+   * already `User.phone`. Social sign-ups hold the reserved `+2510…`
+   * placeholder, so those members had no way to tell the platform their real
+   * number at all — and the account kept a number nobody typed, with the
+   * withdrawal gate refusing every payout.
+   *
+   * These two are the missing half. They are authenticated (there must be an
+   * account to attach the number to) and they replace `User.phone` only after
+   * the code checks out, in one transaction.
+   */
+  router.post(
+    "/phone/change/start",
+    requireAuth,
+    phoneSendLimiter,
+    async (req: AuthedRequest, res: Response) => {
+      const parsed = PhoneRequest.safeParse(req.body);
+      if (!parsed.success) {
+        return res
+          .status(400)
+          .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+      }
+      try {
+        const challenge = await startPhoneChange({
+          userId: req.user!.id,
+          phone: parsed.data.phone,
+        });
+        return res.json({
+          sent: true,
+          expiresAt: challenge.expiresAt,
+          retryAfterSec: challenge.retryAfterSec,
+          ...(challenge.channel ? { channel: challenge.channel } : {}),
+          ...(challenge.devCode && isDevCodeDisclosureAllowed()
+            ? { devCode: challenge.devCode }
+            : {}),
+        });
+      } catch (err) {
+        if (handlePhoneVerificationError(err, res)) return;
+        logger.error({ err }, "Failed to start phone change");
+        return res.status(500).json({ error: "INTERNAL_ERROR" });
+      }
+    },
+  );
+
+  router.post(
+    "/phone/change/confirm",
+    requireAuth,
+    phoneCheckLimiter,
+    async (req: AuthedRequest, res: Response) => {
+      const parsed = PhoneVerify.safeParse(req.body);
+      if (!parsed.success) {
+        return res
+          .status(400)
+          .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+      }
+      try {
+        const result = await confirmPhoneChange({
+          userId: req.user!.id,
+          phone: parsed.data.phone,
+          code: parsed.data.code,
+        });
+        return res.json({ verified: true, phone: result.phone });
+      } catch (err) {
+        if (handlePhoneVerificationError(err, res)) return;
+        logger.error({ err }, "Failed to confirm phone change");
         return res.status(500).json({ error: "INTERNAL_ERROR" });
       }
     },

@@ -10,9 +10,12 @@ import {
   Gavel,
   MessageSquare,
   Paperclip,
+  Pencil,
+  Plus,
   Search,
   Send,
   Star,
+  Trash2,
   UserRound,
   WalletCards,
   X,
@@ -44,6 +47,19 @@ import { saveFundReturnContext } from "./utils/fundReturnContext";
 
 // === INTERFACES & TYPES ===
 type MarketplaceRole = "CLIENT" | "FREELANCER" | "BOTH";
+
+/** One editable row of a freelancer's proposal milestone breakdown. */
+type ProposalMilestoneDraft = {
+  title: string;
+  amountEtb: string;
+  dueDate: string;
+};
+
+const emptyProposalMilestone = (): ProposalMilestoneDraft => ({
+  title: "",
+  amountEtb: "",
+  dueDate: "",
+});
 type BudgetPreset =
   | "ALL"
   | "UNDER_10K"
@@ -181,6 +197,7 @@ export function JobsWorkspace({
   onOpenChat,
   onSelectProfile,
   onOpenContract,
+  onEditJob,
 }: {
   role: MarketplaceRole;
   openJobs: Job[];
@@ -210,6 +227,13 @@ export function JobsWorkspace({
    * exists, and both sides have to sign it before any money moves.
    */
   onOpenContract?: (contractId: string) => void;
+  /**
+   * Loads an OPEN brief into the posting form for editing.
+   *
+   * Absent when the shell has no publish form to edit (or the brief is no
+   * longer editable), in which case no edit button is rendered.
+   */
+  onEditJob?: (job: Job) => void;
 }) {
   const { language, t } = useI18n();
   const copy = WORKFLOW_WORKSPACE_COPY[language] ?? WORKFLOW_WORKSPACE_COPY.en;
@@ -230,6 +254,9 @@ export function JobsWorkspace({
   const [amount, setAmount] = useState("");
   const [days, setDays] = useState("7");
   const [dueDate, setDueDate] = useState("");
+  const [proposalMilestones, setProposalMilestones] = useState<
+    ProposalMilestoneDraft[]
+  >([emptyProposalMilestone()]);
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -244,6 +271,9 @@ export function JobsWorkspace({
     proposalId: string;
     jobId: string;
     freelancerName: string;
+    jobTitle: string;
+    quotedAmountMinor: number;
+    milestones: Proposal["milestoneBreakdown"];
   } | null>(null);
 
   const refresh = useCallback(async () => {
@@ -325,6 +355,62 @@ export function JobsWorkspace({
     }
   };
 
+  /**
+   * Opens the proposal form for a brief.
+   *
+   * The client's suggested milestones are a starting point, not a constraint:
+   * the freelancer may add or remove rows and change every amount. The only
+   * hard rule is that the rows add up to the quote, which is what the server
+   * locks into the contract when the proposal is accepted.
+   */
+  const openProposalForm = (job: Job) => {
+    const deadline = job.deadline ? job.deadline.slice(0, 10) : "";
+    const suggested = (job.proposedMilestones ?? []).map((milestone) => ({
+      title: milestone.title ?? "",
+      amountEtb: String(
+        (milestone.amount?.amountMinor ??
+          (milestone as unknown as { amountMinor?: number }).amountMinor ??
+          0) / 100,
+      ),
+      dueDate: String(milestone.dueDate ?? "").slice(0, 10),
+    }));
+    const drafts =
+      suggested.length > 0
+        ? suggested
+        : [
+            {
+              title: copy.jobs.defaultMilestoneTitle,
+              amountEtb: String(job.budgetMaxMinor / 100),
+              dueDate: deadline,
+            },
+          ];
+    const suggestedTotal = drafts.reduce((sum, milestone) => {
+      const amount = Number(milestone.amountEtb);
+      return sum + (Number.isFinite(amount) ? amount : 0);
+    }, 0);
+    setProposalMilestones(drafts);
+    setAmount(
+      String(
+        suggestedTotal > 0 ? suggestedTotal : job.budgetMaxMinor / 100,
+      ),
+    );
+    setDueDate(deadline);
+    setDetailJobId(null);
+    setSelectedJobId(job.id);
+    setErrorMessage("");
+  };
+
+  const updateProposalMilestone = (
+    index: number,
+    patch: Partial<ProposalMilestoneDraft>,
+  ) => {
+    setProposalMilestones((current) =>
+      current.map((milestone, i) =>
+        i === index ? { ...milestone, ...patch } : milestone,
+      ),
+    );
+  };
+
   const submitProposal = async (job: Job) => {
     const amountMinor = Math.round(Number(amount) * 100);
     if (
@@ -334,6 +420,35 @@ export function JobsWorkspace({
       !dueDate
     ) {
       setErrorMessage(copy.jobs.validationError);
+      return;
+    }
+
+    const milestones = proposalMilestones.map((milestone) => {
+      const milestoneAmountMinor = Math.round(Number(milestone.amountEtb) * 100);
+      return {
+        title: milestone.title.trim(),
+        amountMinor: milestoneAmountMinor,
+        dueDate: milestone.dueDate,
+      };
+    });
+    if (
+      milestones.some(
+        (milestone) =>
+          milestone.title.length < 3 ||
+          !Number.isFinite(milestone.amountMinor) ||
+          milestone.amountMinor <= 0 ||
+          !milestone.dueDate,
+      )
+    ) {
+      setErrorMessage(copy.jobs.validationError);
+      return;
+    }
+    const breakdownMinor = milestones.reduce(
+      (sum, milestone) => sum + milestone.amountMinor,
+      0,
+    );
+    if (breakdownMinor !== amountMinor) {
+      setErrorMessage(copy.jobs.milestoneBreakdownMismatch);
       return;
     }
 
@@ -352,9 +467,7 @@ export function JobsWorkspace({
         coverLetter: coverLetter.trim(),
         quotedAmountMinor: amountMinor,
         estimatedDays: Number(days),
-        milestoneBreakdown: [
-          { title: copy.jobs.defaultMilestoneTitle, amountMinor, dueDate },
-        ],
+        milestoneBreakdown: milestones,
         attachmentPaths,
       });
       events.proposalSubmitted();
@@ -363,6 +476,7 @@ export function JobsWorkspace({
       setAmount("");
       setDueDate("");
       setAttachments([]);
+      setProposalMilestones([emptyProposalMilestone()]);
       setSelectedJobId(null);
       await Promise.all([refresh(), onChanged().catch(() => {})]);
     } catch (err) {
@@ -412,9 +526,21 @@ export function JobsWorkspace({
                     <span className="sh-mono">{date(job.deadline)}</span>
                   </small>
                 </div>
-                <span className="sh-kbd">
-                  {copy.jobs.proposalsCount(proposalsByJob[job.id]?.length ?? 0)}
-                </span>
+                <div className="workflow-actions">
+                  <span className="sh-kbd">
+                    {copy.jobs.proposalsCount(proposalsByJob[job.id]?.length ?? 0)}
+                  </span>
+                  {onEditJob && job.status === "OPEN" && (
+                    <button
+                      type="button"
+                      className="sh-btn sh-btn-secondary"
+                      onClick={() => onEditJob(job)}
+                    >
+                      <Pencil size={13} aria-hidden="true" />{" "}
+                      {copy.jobs.editBriefBtn}
+                    </button>
+                  )}
+                </div>
               </div>
             </article>
           ))}
@@ -580,6 +706,27 @@ export function JobsWorkspace({
                         <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--color-text-secondary)", lineHeight: 1.45 }}>
                           {proposal.coverLetter}
                         </p>
+                        {proposal.milestoneBreakdown?.length > 0 && (
+                          <details className="proposal-milestones">
+                            <summary className="sh-cell-meta">
+                              {copy.jobs.milestonesHeading} (
+                              {proposal.milestoneBreakdown.length})
+                            </summary>
+                            <ul>
+                              {proposal.milestoneBreakdown.map(
+                                (milestone, index) => (
+                                  <li key={index}>
+                                    <span>{milestone.title}</span>
+                                    <span className="sh-mono">
+                                      {money(milestone.amount.amountMinor)} ·{" "}
+                                      {date(milestone.dueDate)}
+                                    </span>
+                                  </li>
+                                ),
+                              )}
+                            </ul>
+                          </details>
+                        )}
                         <ProposalAttachments
                           proposal={proposal}
                           onOpen={(proposalId, index) =>
@@ -643,6 +790,9 @@ export function JobsWorkspace({
                                 proposalId: proposal.id,
                                 jobId: job.id,
                                 freelancerName: flName,
+                                jobTitle: job.title,
+                                quotedAmountMinor: proposal.quotedAmountMinor,
+                                milestones: proposal.milestoneBreakdown ?? [],
                               })
                             }
                           >
@@ -764,6 +914,14 @@ export function JobsWorkspace({
 
     return true;
   });
+
+  const proposalMilestoneTotalMinor = proposalMilestones.reduce(
+    (sum, milestone) => {
+      const amountMinor = Math.round(Number(milestone.amountEtb) * 100);
+      return sum + (Number.isFinite(amountMinor) ? amountMinor : 0);
+    },
+    0,
+  );
 
   return (
     <div className="workflow-stack">
@@ -1154,8 +1312,7 @@ export function JobsWorkspace({
                                 className="sh-btn sh-btn-primary"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setDetailJobId(null);
-                                  setSelectedJobId(job.id);
+                                  openProposalForm(job);
                                 }}
                               >
                                 {jf.applyBtn}
@@ -1176,8 +1333,7 @@ export function JobsWorkspace({
                             className="sh-btn sh-btn-primary"
                             style={{ marginTop: 12 }}
                             onClick={() => {
-                              setDetailJobId(null);
-                              setSelectedJobId(job.id);
+                              openProposalForm(job);
                             }}
                           >
                             {jf.submitProposalTitle} <ArrowRight size={14} />
@@ -1246,6 +1402,107 @@ export function JobsWorkspace({
                             onChange={(event) => setDueDate(event.target.value)}
                           />
                         </label>
+
+                        <div
+                          className="proposal-milestone-builder form-wide"
+                          style={{ gridColumn: "1 / -1" }}
+                        >
+                          <strong style={{ fontSize: "0.9rem" }}>
+                            {copy.jobs.proposalMilestonesLabel}
+                          </strong>
+                          <p
+                            className="sh-cell-meta"
+                            style={{ margin: "4px 0 10px" }}
+                          >
+                            {copy.jobs.proposalMilestonesDesc}
+                          </p>
+                          <div className="milestone-plan-rows">
+                            {proposalMilestones.map((milestone, index) => (
+                              <div className="milestone-plan-row" key={index}>
+                                <label>
+                                  {copy.jobs.milestoneTitleLabel}
+                                  <input
+                                    value={milestone.title}
+                                    onChange={(event) =>
+                                      updateProposalMilestone(index, {
+                                        title: event.target.value,
+                                      })
+                                    }
+                                    minLength={3}
+                                    required
+                                  />
+                                </label>
+                                <label>
+                                  {copy.jobs.milestoneAmountLabel}
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    value={milestone.amountEtb}
+                                    onChange={(event) =>
+                                      updateProposalMilestone(index, {
+                                        amountEtb: event.target.value,
+                                      })
+                                    }
+                                    required
+                                  />
+                                </label>
+                                <label>
+                                  {jf.dueDateLabel}
+                                  <input
+                                    type="date"
+                                    value={milestone.dueDate}
+                                    onChange={(event) =>
+                                      updateProposalMilestone(index, {
+                                        dueDate: event.target.value,
+                                      })
+                                    }
+                                    required
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  className="sh-icon-only-btn milestone-remove"
+                                  aria-label={copy.jobs.removeMilestoneAria(
+                                    index + 1,
+                                  )}
+                                  disabled={proposalMilestones.length <= 1}
+                                  onClick={() =>
+                                    setProposalMilestones((current) =>
+                                      current.length <= 1
+                                        ? current
+                                        : current.filter((_, i) => i !== index),
+                                    )
+                                  }
+                                >
+                                  <Trash2 size={15} aria-hidden="true" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                          <div className="milestone-plan-actions">
+                            <button
+                              type="button"
+                              className="sh-btn sh-btn-secondary"
+                              onClick={() =>
+                                setProposalMilestones((current) => [
+                                  ...current,
+                                  emptyProposalMilestone(),
+                                ])
+                              }
+                            >
+                              <Plus size={14} aria-hidden="true" />{" "}
+                              {copy.jobs.addMilestoneBtn}
+                            </button>
+                            <span className="sh-cell-meta sh-mono">
+                              {money(proposalMilestoneTotalMinor)} /{" "}
+                              {money(
+                                Number.isFinite(Number(amount))
+                                  ? Math.round(Number(amount) * 100)
+                                  : 0,
+                              )}
+                            </span>
+                          </div>
+                        </div>
 
                         {/* Inline Escrow & Net Payout Breakdown (FR-02) */}
                         <div style={{ gridColumn: "1 / -1" }}>
@@ -1342,6 +1599,26 @@ export function JobsWorkspace({
           pendingAccept
             ? `${jf.acceptConfirmDescPrefix} ${pendingAccept.freelancerName} — ${jf.acceptConfirmDescSuffix}`
             : ""
+        }
+        summaryRows={
+          pendingAccept
+            ? [
+                {
+                  label: copy.jobs.briefSummaryLabel,
+                  value: pendingAccept.jobTitle,
+                },
+                {
+                  label: jf.quoteEtbLabel,
+                  value: money(pendingAccept.quotedAmountMinor),
+                },
+                ...pendingAccept.milestones.map((milestone, index) => ({
+                  label: `${copy.jobs.milestoneTitleLabel} ${index + 1}`,
+                  value: `${milestone.title} — ${money(
+                    milestone.amount.amountMinor,
+                  )} · ${date(milestone.dueDate)}`,
+                })),
+              ]
+            : undefined
         }
         confirmLabel={jf.acceptConfirmBtn}
         cancelLabel={t.workspace.gigsFlow.cancelBtn}

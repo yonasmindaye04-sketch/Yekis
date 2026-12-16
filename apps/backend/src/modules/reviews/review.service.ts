@@ -2,7 +2,10 @@
 import { prisma } from "../../lib/prisma.js";
 import { logger } from "../../lib/logger.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import { track } from "../../lib/engagement/events.js";
 import { sanitizeContactInfo } from "../../middleware/circumvention.middleware.js";
+import { resolveUserDisplayName } from "../../lib/userDisplayName.js";
+import { invalidateFeaturedCarouselCache } from "../featured/featured.service.js";
 
 // === MAIN FUNCTIONS ===
 export async function submitReview(
@@ -90,19 +93,45 @@ export async function submitReview(
     await recalculateUserRating(contract.freelancerId);
   }
 
+  track({
+    userId: authorId,
+    eventName: "review.submitted",
+    metadata: { reviewId: review.id, contractId, rating },
+  });
+
   return review;
 }
 
 export async function recalculateUserRating(userId: string) {
-  const userReviews = await prisma.review.findMany({
-    where: { targetUserId: userId, isEligible: true, isBlind: false },
-  });
+  const [contractReviews, gigReviews] = await Promise.all([
+    prisma.review.findMany({
+      where: { targetUserId: userId, isEligible: true, isBlind: false },
+      select: { rating: true },
+    }),
+    prisma.gigReview.findMany({
+      where: { targetUserId: userId, isBlind: false },
+      select: { rating: true },
+    }),
+  ]);
 
-  const v = userReviews.length;
-  if (v === 0) return;
+  const allRatings = [...contractReviews, ...gigReviews];
+  const v = allRatings.length;
 
-  const totalScore = userReviews.reduce(
-    (sum: number, r: any) => sum + r.rating,
+  if (v === 0) {
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        ratingAverage: 0,
+        ratingCount: 0,
+        ratingBayesianScore: 0,
+      },
+    });
+    await invalidateFeaturedCarouselCache();
+    return;
+  }
+
+  const totalScore = allRatings.reduce(
+    (sum: number, r: { rating: number }) => sum + r.rating,
     0,
   );
   const R = totalScore / v;
@@ -121,6 +150,8 @@ export async function recalculateUserRating(userId: string) {
       ratingBayesianScore: bayesianScore,
     },
   });
+
+  await invalidateFeaturedCarouselCache();
 }
 
 export async function getReviewsForUser(
@@ -130,24 +161,88 @@ export async function getReviewsForUser(
 ) {
   const skip = (page - 1) * limit;
 
-  const reviews = await prisma.review.findMany({
-    where: { targetUserId, isEligible: true, isBlind: false },
-    orderBy: { createdAt: "desc" },
-    skip,
-    take: limit,
-    include: {
-      author: {
-        select: {
-          displayName: true,
+  const [contractReviews, gigReviews] = await Promise.all([
+    prisma.review.findMany({
+      where: { targetUserId, isEligible: true, isBlind: false },
+      orderBy: { createdAt: "desc" },
+      include: {
+        author: {
+          select: {
+            firstName: true,
+            lastName: true,
+            displayName: true,
+            kyc: { select: { fullName: true } },
+          },
+        },
+        contract: {
+          select: {
+            id: true,
+            job: { select: { title: true } },
+          },
         },
       },
-    },
-  });
+    }),
+    prisma.gigReview.findMany({
+      where: { targetUserId, isBlind: false },
+      orderBy: { createdAt: "desc" },
+      include: {
+        author: {
+          select: {
+            firstName: true,
+            lastName: true,
+            displayName: true,
+            kyc: { select: { fullName: true } },
+          },
+        },
+        order: {
+          select: {
+            id: true,
+            gig: { select: { title: true } },
+          },
+        },
+      },
+    }),
+  ]);
 
-  return reviews.map((r: any) => ({
-    ...r,
-    authorName: r.author?.displayName || "Anonymous",
-  }));
+  const formatAuthorName = (author?: {
+    firstName?: string | null;
+    lastName?: string | null;
+    displayName?: string | null;
+    kyc?: { fullName?: string | null } | null;
+  } | null) =>
+    resolveUserDisplayName({
+      displayName: author?.displayName,
+      firstName: author?.firstName,
+      lastName: author?.lastName,
+      kycFullName: author?.kyc?.fullName,
+    }) || "Anonymous";
+
+  const combined = [
+    ...contractReviews.map((r) => {
+      const authorName = formatAuthorName(r.author);
+      return {
+        ...r,
+        author: { displayName: authorName },
+        authorName,
+        source: "CONTRACT" as const,
+        projectTitle: r.contract?.job?.title ?? null,
+      };
+    }),
+    ...gigReviews.map((r) => {
+      const authorName = formatAuthorName(r.author);
+      return {
+        ...r,
+        author: { displayName: authorName },
+        authorName,
+        source: "GIG" as const,
+        projectTitle: r.order?.gig?.title ?? null,
+      };
+    }),
+  ].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+
+  return combined.slice(skip, skip + limit);
 }
 
 export async function respondToReview(

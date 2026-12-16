@@ -11,7 +11,7 @@ import {
 } from "../../schemas";
 import { z } from "zod";
 import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
-import { requirePermission } from "../admin/permissions.js";
+import { hasPermission, requirePermission } from "../admin/permissions.js";
 import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import { env } from "../../config/env.js";
@@ -415,10 +415,19 @@ topupsRouter.get(
 topupsRouter.get(
   "/:topUpId/receipt-url",
   requireAuth,
-  requirePermission("topups.review"),
   async (req: AuthedRequest, res) => {
     try {
-      const result = await getReceiptViewUrl(req.params.topUpId as string);
+      // Owners may view their own uploaded evidence; staff access remains tied
+      // to the current database role rather than a possibly stale JWT claim.
+      const viewer = await prisma.user.findUnique({
+        where: { id: req.user!.id },
+        select: { staffRole: true },
+      });
+      const result = await getReceiptViewUrl(
+        req.params.topUpId as string,
+        req.user!.id,
+        hasPermission(viewer?.staffRole, "topups.review"),
+      );
       return res.json(result);
     } catch (err) {
       if (handleKnownErrors(err, res)) return;

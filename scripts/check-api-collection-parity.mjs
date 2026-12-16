@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Verifies 100% parity between:
  *   1. `docs/hardening/route-baseline.json` (committed 232-route inventory)

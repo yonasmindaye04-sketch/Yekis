@@ -205,6 +205,12 @@ if (res.status === 200 && res.body?.accessToken) {
     auth: "member",
     description: "Bumps sessionVersion server-side to revoke the current session.",
   }),
+  r("01-Auth-and-Verification", "POST", "/api/v1/email/unsubscribe", "Unsubscribe From Email", {
+    auth: "public",
+    body: { token: "placeholder-unsubscribe-token-min-10-chars" },
+    expectedStatuses: [200, 400, 429],
+    description: "One-click unsubscribe reached from a link in an email, so it is public and carries its own signed token. `scope=lifecycle` silences behavioural reminders, otherwise it silences broadcasts; 400 INVALID_TOKEN for a bad token. Rate limited.",
+  }),
   r("01-Auth-and-Verification", "POST", "/api/v1/auth/reset-password-request", "Request Password Reset", {
     auth: "public",
     body: { email: "{{clientEmail}}" },
@@ -250,6 +256,39 @@ if (res.status === 200 && res.body?.accessToken) {
     body: { phone: "{{registerPhone}}", code: "{{phoneOtpCode}}" },
     expectedStatuses: [200, 400, 410],
     description: "Verifies a 6-digit phone OTP and stamps phoneVerifiedAt if signed in.",
+  }),
+  r("01-Auth-and-Verification", "POST", "/api/v1/auth/phone/change/start", "Start Phone Number Change", {
+    auth: "member",
+    body: { phone: "{{registerPhone}}" },
+    expectedStatuses: [200, 400, 409, 429, 503],
+    description: "Attaches a real number to a signed-in account whose `phone` is still the reserved placeholder: validates +251[79]XXXXXXXX, refuses a number another account holds (409 PHONE_IN_USE) and sends the code to the NEW number. `User.phone` is not moved until the confirm step.",
+  }),
+  r("01-Auth-and-Verification", "POST", "/api/v1/auth/phone/change/confirm", "Confirm Phone Number Change", {
+    auth: "member",
+    body: { phone: "{{registerPhone}}", code: "{{phoneOtpCode}}" },
+    expectedStatuses: [200, 400, 409, 410, 429],
+    description: "Checks the code against the new number, re-checks that nobody claimed it meanwhile, then moves User.phone and stamps phoneVerifiedAt in one transaction. Until this succeeds the payout gate (PHONE_NOT_VERIFIED) stays shut.",
+  }),
+  r("01-Auth-and-Verification", "POST", "/api/v1/auth/email/address/start", "Start Email Address Change", {
+    auth: "member",
+    freshAuthSec: 300,
+    body: { email: "**replace**" },
+    expectedStatuses: [200, 400, 409, 429, 503],
+    description: "Sends a code to a NEW email address for the signed-in account. Requires a recent sign-in (requireRecentAuth 300 s); refuses an address another account holds.",
+  }),
+  r("01-Auth-and-Verification", "POST", "/api/v1/auth/email/address/check", "Confirm Email Address Change", {
+    auth: "member",
+    freshAuthSec: 300,
+    body: { email: "**replace**", code: "{{emailOtpCode}}" },
+    expectedStatuses: [200, 400, 409, 410, 429],
+    description: "Checks the code against the new address and moves the account's email. Requires a recent sign-in (requireRecentAuth 300 s).",
+  }),
+  r("01-Auth-and-Verification", "POST", "/api/v1/auth/password/set", "Set Password", {
+    auth: "member",
+    freshAuthSec: 300,
+    body: { newPassword: "placeholder-password-min-10-chars" },
+    expectedStatuses: [200, 400, 401],
+    description: "Sets a password for an account created through a federated provider. Requires a recent sign-in and a password of at least 10 characters.",
   }),
   r("01-Auth-and-Verification", "POST", "/api/v1/auth/oauth/google", "Google OAuth Sign-in", {
     auth: "public",
@@ -598,6 +637,13 @@ if (res.status === 200 && res.body?.accessToken) {
     expectedStatuses: [200, 404],
     description: "Fetches a single job by ID.",
   }),
+  r("04-Jobs-and-Proposals", "PATCH", "/api/v1/jobs/:jobId", "Update Job", {
+    auth: "member",
+    pathParams: { jobId: "{{jobId}}" },
+    body: { title: "Updated API Test Job" },
+    expectedStatuses: [200, 400, 403, 404, 409],
+    description: "Edits a brief the caller owns. Scoped to the owner, so another member's job answers 403 rather than being modified.",
+  }),
   r("04-Jobs-and-Proposals", "POST", "/api/v1/jobs/:jobId/cancel", "Cancel Open Job", {
     auth: "member",
     pathParams: { jobId: "{{jobId}}" },
@@ -658,6 +704,13 @@ if (res.status === 200 && res.body?.contract?.id) {
     pathParams: { proposalId: "{{proposalId}}" },
     expectedStatuses: [200, 404, 409],
     description: "Freelancer withdraws a pending proposal.",
+  }),
+  r("04-Jobs-and-Proposals", "GET", "/api/v1/jobs/proposals/:proposalId/attachments/:attachmentIndex", "Open Proposal Attachment", {
+    auth: "member",
+    tokenVar: "freelancerToken",
+    pathParams: { proposalId: "{{proposalId}}", attachmentIndex: "0" },
+    expectedStatuses: [200, 400, 403, 404],
+    description: "Streams one attachment of a proposal. The bucket is private, so the file is served through the API only after the service confirms the caller is a party — the freelancer who sent it or the client who posted the job; 400 for a non-integer index, 403 for anyone else.",
   }),
 
   // ── 05 - Contracts & Escrow ───────────────────────────────────────────────
@@ -852,6 +905,21 @@ if (res.status === 200 && res.body?.contract?.id) {
     expectedStatuses: [200, 404, 409],
     description: "Flags manual top-up for AML/TMS inspection.",
   }),
+  r("06-Wallet-TopUps", "POST", "/api/v1/wallet/topups/:topUpId/provider-payment/credit", "Credit Provider Top-Up (Staff)", {
+    auth: "staff",
+    permission: "topups.review",
+    pathParams: { topUpId: "{{topUpId}}" },
+    expectedStatuses: [200, 403, 404, 409],
+    description: "Credits a provider-initiated top-up after an officer confirms the payment. CREDIT vs DISMISS is decided by the URL, never the body, so `{decision:\"DISMISS\"}` posted here cannot change what was clicked.",
+  }),
+  r("06-Wallet-TopUps", "POST", "/api/v1/wallet/topups/:topUpId/provider-payment/dismiss", "Dismiss Provider Top-Up (Staff)", {
+    auth: "staff",
+    permission: "topups.review",
+    pathParams: { topUpId: "{{topUpId}}" },
+    body: { reason: "No matching provider payment found for this reference." },
+    expectedStatuses: [200, 400, 403, 404, 409],
+    description: "Dismisses a provider-initiated top-up without crediting the wallet, recording the reason. The decision comes from the URL, not the body.",
+  }),
 
   // ── 07 - Gigs & Gig Orders ────────────────────────────────────────────────
   r("07-Gigs-and-Gig-Orders", "GET", "/api/v1/gigs/mine", "List My Gigs (Freelancer)", {
@@ -933,6 +1001,18 @@ if (res.status === 201 && res.body?.id) {
     expectedStatuses: [201, 404],
     postScript: `if (res.status === 201 && res.body?.id) setVar("gigOrderId", res.body.id);`,
     description: "Client orders a gig package.",
+  }),
+  r("07-Gigs-and-Gig-Orders", "GET", "/api/v1/gigs/orders", "List My Gig Orders (Client)", {
+    auth: "member",
+    query: { limit: "20" },
+    expectedStatuses: [200, 400],
+    description: "Lists the caller's own gig orders as their client side — `?status=<GigOrderStatus>&limit=1..100` (default 50), newest first, returns `{ items, total }`. Scoped server-side by `clientId`; an unknown status is 400 VALIDATION_ERROR.",
+  }),
+  r("07-Gigs-and-Gig-Orders", "GET", "/api/v1/gigs/mine/orders", "List Gig Orders On My Gigs (Seller)", {
+    auth: "member",
+    query: { limit: "20" },
+    expectedStatuses: [200, 400],
+    description: "Lists orders placed on the caller's own gigs — same query and response shape as the client list, scoped through `gig.freelancerId` so a seller never passes an owner id.",
   }),
   r("07-Gigs-and-Gig-Orders", "GET", "/api/v1/gigs/orders/:orderId", "Get Gig Order Detail", {
     auth: "member",
@@ -1189,6 +1269,23 @@ if (res.status === 201 && res.body?.id) {
     expectedStatuses: [200, 403, 404],
     description: "Extracts structured deal terms from conversation history.",
   }),
+  r("09-Chat-and-Support", "GET", "/api/v1/ai/status", "Assistant Status", {
+    auth: "member",
+    expectedStatuses: [200],
+    description: "Lets the launcher be honest about what it is: `mode` is \"ai\" when a provider is configured and \"knowledge\" otherwise, with the corpus size as the boundary of what the assistant actually knows.",
+  }),
+  r("09-Chat-and-Support", "POST", "/api/v1/ai/ask", "Ask The Assistant", {
+    auth: "member",
+    body: { question: "How do I withdraw money from my wallet?" },
+    expectedStatuses: [200, 400, 429, 503],
+    description: "Answers a support question — generated when a provider is configured, quoted from the knowledge corpus when not. Rate limited.",
+  }),
+  r("09-Chat-and-Support", "POST", "/api/v1/ai/feedback", "Rate An Assistant Answer", {
+    auth: "member",
+    body: { helpful: true },
+    expectedStatuses: [200, 400],
+    description: "Records whether one assistant answer helped, so the corpus can be corrected from real questions.",
+  }),
   r("09-Chat-and-Support", "GET", "/api/v1/chat/admin/conversations", "Staff Support Queue", {
     auth: "staff",
     permission: "support.handle",
@@ -1218,6 +1315,18 @@ if (res.status === 201 && res.body?.id) {
     expectedStatuses: [200, 404],
     description: "Sets support conversation status to OPEN or CLOSED.",
   }),
+  r("09-Chat-and-Support", "GET", "/api/v1/chat/admin/users/:userId/thread", "Read Member Support Thread (Staff)", {
+    auth: "staff",
+    pathParams: { userId: "{{clientId}}" },
+    expectedStatuses: [200, 403, 404],
+    description: "Loads every support conversation of one member. Gated on requireStaffRole (COMPLIANCE_OFFICER, ADMIN, SUPPORT, SUPER_ADMIN, OPERATIONS_ADMIN, COMPLIANCE_ADMIN), so an officer can read the history before replying.",
+  }),
+  r("09-Chat-and-Support", "POST", "/api/v1/chat/admin/conversations/message-user", "Message Member From Support Desk (Staff)", {
+    auth: "staff",
+    body: { userId: "{{clientId}}", body: "Message sent from the support desk by the API test suite." },
+    expectedStatuses: [200, 201, 400, 403, 404],
+    description: "Starts or continues a support conversation with one member on behalf of staff, gated on the same requireStaffRole list as the thread reader.",
+  }),
 
   // ── 10 - Notifications & Featured ─────────────────────────────────────────
   r("10-Notifications-and-Featured", "GET", "/api/v1/notifications", "List Notifications", {
@@ -1234,6 +1343,44 @@ if (res.status === 201 && res.body?.id) {
   r("10-Notifications-and-Featured", "POST", "/api/v1/notifications/read-all", "Mark All Notifications Read", {
     auth: "member",
     description: "Marks all caller notifications as read.",
+  }),
+  r("10-Notifications-and-Featured", "GET", "/api/v1/notifications/push/config", "Get Push Config", {
+    auth: "member",
+    expectedStatuses: [200],
+    description: "Reports whether Web Push is configured, the VAPID public key and the caller's device count. `requireAuth`; answers 200 with `enabled:false` rather than 503 when the host has no VAPID keys.",
+  }),
+  r("10-Notifications-and-Featured", "POST", "/api/v1/notifications/push/subscribe", "Subscribe To Push", {
+    auth: "member",
+    body: { endpoint: "{{pushEndpoint}}", keys: { p256dh: "{{pushP256dh}}", auth: "{{pushAuth}}" } },
+    expectedStatuses: [201, 400, 503],
+    description: "Stores the caller's Web Push subscription (201); 503 PUSH_NOT_CONFIGURED when the host has no VAPID keys, 400 VALIDATION_ERROR for a malformed subscription.",
+  }),
+  r("10-Notifications-and-Featured", "DELETE", "/api/v1/notifications/push/subscribe", "Unsubscribe From Push", {
+    auth: "member",
+    body: { endpoint: "{{pushEndpoint}}" },
+    expectedStatuses: [200, 400],
+    description: "Removes the caller's subscription for one endpoint and returns the remaining device count; 400 when no endpoint is supplied.",
+  }),
+  r("10-Notifications-and-Featured", "POST", "/api/v1/notifications/push/test", "Send Test Push", {
+    auth: "member",
+    expectedStatuses: [200, 409, 503],
+    description: "Sends a test push to the caller's own devices; 409 NO_ACTIVE_SUBSCRIPTION when none accepted it, 503 PUSH_NOT_CONFIGURED without VAPID keys.",
+  }),
+  r("10-Notifications-and-Featured", "GET", "/api/v1/notifications/lifecycle-preferences", "Get Lifecycle Preferences", {
+    auth: "member",
+    expectedStatuses: [200],
+    description: "The member's own behavioural-reminder choice (`muted`, `channel`, `updatedAt`) — the authenticated way to change what the email unsubscribe link and the Telegram button also write.",
+  }),
+  r("10-Notifications-and-Featured", "PATCH", "/api/v1/notifications/lifecycle-preferences", "Update Lifecycle Preferences", {
+    auth: "member",
+    body: { muted: false },
+    expectedStatuses: [200, 400],
+    description: "Pauses or resumes reminders and/or sets the channel (TELEGRAM | EMAIL | IN_APP, null restores the default order). 400 VALIDATION_ERROR when nothing is supplied, 400 UNSUPPORTED_CHANNEL for anything else — SMS is deliberately not offered.",
+  }),
+  r("10-Notifications-and-Featured", "GET", "/api/v1/proof/stats", "Get Proof Stats", {
+    auth: "member",
+    expectedStatuses: [200],
+    description: "Published platform proof statistics with their `asOf` date, so a quoted number can never be separated from when it was true.",
   }),
   r("10-Notifications-and-Featured", "GET", "/api/v1/featured/saved", "List Saved Talents", {
     auth: "member",
@@ -1340,6 +1487,12 @@ if (res.status === 201 && res.body?.id) {
     pathParams: { id: "{{clientId}}" },
     expectedStatuses: [200, 404],
     description: "Flags user KYC record for periodic re-review.",
+  }),
+  r("11-Admin-Staff-Finance-TMS-Broadcasts", "GET", "/api/v1/admin/engagement/metrics", "Engagement Retention Metrics (Staff)", {
+    auth: "staff",
+    permission: "reports.view",
+    expectedStatuses: [200, 503],
+    description: "The only service that may publish a funnel or cohort-retention figure. Reads the EngagementEvent log with the shared eligible-member filter and requires both parties of a contract to be real members. A journey below RETENTION_METRICS_MIN_BASE publishes nothing and an unfinished or uncovered month is reported as not measurable, never as zero; 503 RETENTION_METRICS_UNAVAILABLE when the query fails rather than an empty console.",
   }),
   r("11-Admin-Staff-Finance-TMS-Broadcasts", "GET", "/api/v1/admin/contracts", "List All Contracts (Admin)", {
     auth: "staff",
@@ -1581,6 +1734,12 @@ if (res.status === 201 && res.body?.id) {
     permission: "bot.manage",
     query: { page: "1", limit: "20" },
     description: "Lists Telegram broadcasts.",
+  }),
+  r("11-Admin-Staff-Finance-TMS-Broadcasts", "GET", "/api/v1/broadcasts/presets", "List Broadcast Presets", {
+    auth: "staff",
+    permission: "bot.manage",
+    expectedStatuses: [200],
+    description: "The saved announcement presets staff can start a broadcast from, so an operator does not retype a standard notice.",
   }),
   r("11-Admin-Staff-Finance-TMS-Broadcasts", "POST", "/api/v1/broadcasts", "Create Broadcast Draft", {
     auth: "staff",

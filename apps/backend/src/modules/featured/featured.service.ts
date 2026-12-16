@@ -3,10 +3,64 @@ import { prisma } from "../../lib/prisma.js";
 import { redis } from "../../lib/redis.js";
 import { logger } from "../../lib/logger.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import { resolveUserDisplayName } from "../../lib/userDisplayName.js";
+
+const FEATURED_CAROUSEL_KEY = "featured:carousel";
+
+const FEATURED_USER_INCLUDE = {
+  primarySkill: true,
+  skills: { include: { skill: true } },
+  kyc: true,
+  reviewsReceived: {
+    where: {
+      isEligible: true,
+      isBlind: false,
+      revealedAt: { not: null },
+    },
+    orderBy: { createdAt: "desc" as const },
+    take: 5,
+    include: {
+      author: {
+        select: {
+          firstName: true,
+          lastName: true,
+          displayName: true,
+          kyc: { select: { fullName: true } },
+        },
+      },
+    },
+  },
+  gigReceived: {
+    where: {
+      isBlind: false,
+      revealedAt: { not: null },
+    },
+    orderBy: { createdAt: "desc" as const },
+    take: 5,
+    include: {
+      author: {
+        select: {
+          firstName: true,
+          lastName: true,
+          displayName: true,
+          kyc: { select: { fullName: true } },
+        },
+      },
+    },
+  },
+} as const;
+
+export async function invalidateFeaturedCarouselCache(): Promise<void> {
+  try {
+    await redis.del(FEATURED_CAROUSEL_KEY);
+  } catch (err) {
+    logger.warn({ err }, "Failed to invalidate featured:carousel cache");
+  }
+}
 
 // === MAIN FUNCTIONS ===
 export async function getFeaturedTalent() {
-  const cached = await redis.get("featured:carousel");
+  const cached = await redis.get(FEATURED_CAROUSEL_KEY);
   if (cached) {
     try {
       return JSON.parse(cached);
@@ -30,11 +84,7 @@ export async function refreshFeaturedCarousel() {
       take: 10,
       include: {
         user: {
-          include: {
-            primarySkill: true,
-            skills: { include: { skill: true } },
-            kyc: true,
-          },
+          include: FEATURED_USER_INCLUDE,
         },
       },
     });
@@ -62,11 +112,7 @@ export async function refreshFeaturedCarousel() {
       },
       orderBy: { ratingBayesianScore: "desc" },
       take: 10,
-      include: {
-        primarySkill: true,
-        skills: { include: { skill: true } },
-        kyc: true,
-      },
+      include: FEATURED_USER_INCLUDE,
     });
 
     let topRatedCount = 0;
@@ -99,11 +145,7 @@ export async function refreshFeaturedCarousel() {
         },
       },
       take: 10,
-      include: {
-        primarySkill: true,
-        skills: { include: { skill: true } },
-        kyc: true,
-      },
+      include: FEATURED_USER_INCLUDE,
     });
 
     let verifiedCount = 0;
@@ -132,11 +174,7 @@ export async function refreshFeaturedCarousel() {
       },
       orderBy: { ratingBayesianScore: "desc" },
       take: 5,
-      include: {
-        primarySkill: true,
-        skills: { include: { skill: true } },
-        kyc: true,
-      },
+      include: FEATURED_USER_INCLUDE,
     });
 
     let categoryCount = 0;
@@ -179,7 +217,7 @@ export async function refreshFeaturedCarousel() {
       ]);
     }
 
-    await redis.set("featured:carousel", JSON.stringify(result), "EX", 3600);
+    await redis.set(FEATURED_CAROUSEL_KEY, JSON.stringify(result), "EX", 3600);
     logger.info(`Refreshed featured carousel with ${result.length} users`);
 
     return result;
@@ -217,7 +255,7 @@ export async function pinUser(
       },
     });
 
-    await redis.del("featured:carousel");
+    await invalidateFeaturedCarouselCache();
 
     await recordAuditEvent({
       eventType: "PIN_FEATURED_USER",
@@ -284,8 +322,12 @@ export async function removeSavedTalentForUser(
 // === HELPERS ===
 function buildFeaturedCard(user: any, reason: string) {
   const resolvedDisplayName =
-    user.displayName?.trim() ||
-    [user.firstName, user.lastName].filter(Boolean).join(" ").trim() ||
+    resolveUserDisplayName({
+      displayName: user.displayName,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      kycFullName: user.kyc?.fullName,
+    }) ||
     (user.email ? user.email.split("@")[0] : null) ||
     "Verified Freelancer";
 
@@ -294,6 +336,34 @@ function buildFeaturedCard(user: any, reason: string) {
         .map((s: any) => s.skill?.nameEn || s.skill?.nameAm || s.skill?.id)
         .filter(Boolean)
     : [];
+
+  const combinedReviews = [
+    ...(Array.isArray(user.reviewsReceived) ? user.reviewsReceived : []),
+    ...(Array.isArray(user.gigReceived) ? user.gigReceived : []),
+  ]
+    .sort(
+      (a: any, b: any) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    )
+    .slice(0, 5)
+    .map((r: any) => ({
+      id: r.id,
+      name:
+        resolveUserDisplayName({
+          displayName: r.author?.displayName,
+          firstName: r.author?.firstName,
+          lastName: r.author?.lastName,
+          kycFullName: r.author?.kyc?.fullName,
+        }) || "Anonymous",
+      stars: r.rating,
+      date:
+        r.createdAt instanceof Date
+          ? r.createdAt.toISOString()
+          : String(r.createdAt),
+      text: r.comment || "",
+    }));
+
+  const ratingCount = typeof user.ratingCount === "number" ? user.ratingCount : 0;
 
   return {
     id: user.id,
@@ -310,9 +380,10 @@ function buildFeaturedCard(user: any, reason: string) {
           category: user.primarySkill.category,
         }
       : null,
-    ratingAverage: user.ratingAverage,
-    ratingCount: user.ratingCount,
-    totalJobsCompleted: user.totalJobsCompleted,
+    ratingAverage: ratingCount > 0 ? user.ratingAverage : null,
+    ratingCount,
+    totalJobsCompleted: user.totalJobsCompleted ?? 0,
+    reviews: combinedReviews,
     kycBadge: user.kyc?.status === "VERIFIED" ? "shield" : null,
     kycTier:
       user.kyc?.tier === "TIER_3"

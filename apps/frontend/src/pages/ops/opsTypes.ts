@@ -78,6 +78,52 @@ export interface HealthState {
   checkedAt: string;
 }
 
+/* ── engagement funnel & retention metrics (Phase E) ── */
+/**
+ * One rung of the funnel. `members` and `rate` are null when the population is
+ * below the publication threshold; the console then explains the gap instead
+ * of showing a number it cannot support.
+ */
+export interface RetentionFunnelStep {
+  key: string;
+  label: string;
+  members: number | null;
+  rate: number | null;
+}
+export interface RetentionJourney {
+  role: "CLIENT" | "FREELANCER";
+  label: string;
+  published: boolean;
+  members: number | null;
+  steps: RetentionFunnelStep[];
+  suppressionReason: string | null;
+}
+export interface RetentionCohortMonth {
+  offset: number;
+  month: string;
+  active: number | null;
+  rate: number | null;
+  reason: string | null;
+}
+export interface RetentionCohort {
+  cohortMonth: string;
+  members: number;
+  months: RetentionCohortMonth[];
+}
+export interface RetentionMetrics {
+  asOf: string;
+  thresholds: { minBase: number; minCohort: number };
+  coverage: {
+    eventLogFrom: string | null;
+    cohortMonths: number;
+    retentionMonths: number;
+  };
+  journeys: RetentionJourney[];
+  cohorts: RetentionCohort[];
+  suppressedCohorts: number;
+  notes: string[];
+}
+
 export interface FeeConfiguration {
   freelancerFeeRate: number;
   clientFeeRate: number;

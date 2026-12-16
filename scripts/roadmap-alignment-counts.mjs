@@ -52,19 +52,22 @@ for (const line of lines) {
   const key = bucket();
   if (!key) continue;
 
-  // The status is the SECOND cell of the row, not the first.
+  // The status is the SECOND cell of the row, not the first. The vocabulary is
+  // spelled out in bold text ("**Implemented**", "**Partial**", …) rather than
+  // emoji glyphs, per RULE.md section 1; classification is by the leading word.
   const cells = line.split("|");
-  const status = (cells[2] ?? "").trim();
+  // Strip the bold markup wherever it sits, not just when it wraps the whole
+  // cell: "**Not Started** — N/A" is still a "Not Started" row.
+  const status = (cells[2] ?? "").replace(/\*\*/g, "").trim();
 
-  if (status.startsWith("✅")) bump(key, "impl");
-  else if (status.startsWith("🟡")) bump(key, "part");
-  // ⟡ is used for "needs real traffic / real volume" — a partial, and it is
-  // the only marker outside the six in the legend table.
-  else if (status.startsWith("⟡")) bump(key, "part");
-  else if (status.startsWith("🔵")) bump(key, "stub");
-  else if (status.startsWith("⛔")) bump(key, "blk");
-  else if (status.startsWith("⚪")) bump(key, "not");
-  else if (status.startsWith("⚠️")) bump(key, "div");
+  if (/^Implemented\b/.test(status)) bump(key, "impl");
+  else if (/^Partial\s*\/\s*Divergence\b/.test(status)) bump(key, "div");
+  // "Needs real traffic" is a partial: it is the only category outside the six
+  // in the legend table.
+  else if (/^Partial\b|^Needs real traffic\b/.test(status)) bump(key, "part");
+  else if (/^Stub\b/.test(status)) bump(key, "stub");
+  else if (/^Blocked\b/.test(status)) bump(key, "blk");
+  else if (/^Not Started\b/.test(status)) bump(key, "not");
 }
 
 const order = [

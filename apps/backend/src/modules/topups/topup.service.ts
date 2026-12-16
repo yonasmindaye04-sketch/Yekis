@@ -297,8 +297,17 @@ export async function getTopUpQueue(params?: {
 }
 
 /** Powers the EvidenceViewer for the receipt photo â€” same short-lived-URL pattern as KYC documents. */
-export async function getReceiptViewUrl(topUpId: string) {
-  const topUp = await prisma.walletTopUp.findUnique({ where: { id: topUpId } });
+export async function getReceiptViewUrl(
+  topUpId: string,
+  viewerUserId: string,
+  canReviewReceipts: boolean,
+) {
+  const topUp = await prisma.walletTopUp.findFirst({
+    where: {
+      id: topUpId,
+      ...(canReviewReceipts ? {} : { userId: viewerUserId }),
+    },
+  });
   if (!topUp) throw new TopUpNotFoundError();
 
   // Automatic Telebirr checkout top-ups (providerTransactionId set) have no
@@ -653,7 +662,7 @@ export async function flagTopUpSuspicious(params: {
 
   logger.warn(
     { topUpId: topUp.id },
-    "Top-up flagged as suspicious â€” routed to compliance queue",
+    "Top-up flagged as suspicious — routed to compliance queue",
   );
 
   return updated;
@@ -872,7 +881,7 @@ export async function initiateCheckoutTopUp(params: {
     } else {
       logger.info(
         { topUpId: topUp.id, provider: params.provider },
-        "No live checkout for provider â€” top-up stays CHECKOUT_PENDING until a verified webhook or manual receipt review confirms payment.",
+        "No live checkout for provider — top-up stays CHECKOUT_PENDING until a verified webhook or manual receipt review confirms payment.",
       );
     }
   }
@@ -1058,7 +1067,7 @@ export async function handleTopUpWebhook(params: {
   if (!topUp) {
     logger.warn(
       { providerTransactionId: params.providerTransactionId },
-      "Top-up webhook received for unknown transaction â€” ignoring.",
+      "Top-up webhook received for unknown transaction — ignoring.",
     );
     return;
   }
@@ -1076,13 +1085,13 @@ export async function handleTopUpWebhook(params: {
     }
     logger.info(
       { topUpId: topUp.id, status: topUp.status },
-      "Top-up webhook for already-settled top-up â€” ignoring.",
+      "Top-up webhook for already-settled top-up — ignoring.",
     );
     return;
   }
 
   if (params.status === "PENDING") {
-    logger.info({ topUpId: topUp.id }, "Top-up still pending â€” no action.");
+    logger.info({ topUpId: topUp.id }, "Top-up still pending — no action.");
     return;
   }
 
@@ -1166,6 +1175,6 @@ export async function handleTopUpWebhook(params: {
 
   logger.info(
     { topUpId: topUp.id, amountMinor: topUp.amountMinor },
-    "Telebirr checkout top-up auto-approved â€” wallet credited.",
+    "Telebirr checkout top-up auto-approved — wallet credited.",
   );
 }

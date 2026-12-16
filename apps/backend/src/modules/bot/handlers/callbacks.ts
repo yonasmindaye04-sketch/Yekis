@@ -25,6 +25,7 @@ import {
   formatWalletCard,
 } from "../formatters/index.js";
 import { prisma } from "../../../lib/prisma.js";
+import { logger } from "../../../lib/logger.js";
 import { LaunchCategory } from "@prisma/client";
 import {
   webAppRoutes,
@@ -32,7 +33,16 @@ import {
   isEmptyKeyboard,
 } from "../utils/deepLink.js";
 import { registerStaffHandlers } from "./staff.js";
+import {
+  DisputeNotFoundError,
+  InvalidDisputeStageError,
+  NotDisputePartyError,
+  escalateToArbitration,
+  escalateToEvidence,
+} from "../../disputes/dispute.service.js";
 import { toIntlLocale } from "../utils/markdown.js";
+import { muteLifecycleMessages } from "../../../lib/engagement/lifecycle.preferences.js";
+import { lifecycleMuteConfirmation } from "../../../lib/engagement/lifecycle.copy.js";
 
 const money = (minor: number, locale?: string) =>
   (minor / 100).toLocaleString(toIntlLocale(locale), { minimumFractionDigits: 2 });
@@ -103,6 +113,47 @@ async function showWalletActivity(ctx: BotContext, mode: "recent" | "all") {
       : ctx.t("wallet_activity_empty"),
     { reply_markup: walletActionsKeyboard(ctx) },
   );
+}
+
+/**
+ * Run a dispute stage transition and report the outcome in the chat.
+ *
+ * The service owns every legality rule (stage, negotiation window, F-04's
+ * resolved-dispute refusal), so this deliberately does not re-check them: it
+ * maps the service's typed refusals onto a message and rethrows anything it
+ * does not recognise, so a genuine fault still reaches the error handler
+ * instead of being reported to the member as a tidy refusal.
+ */
+async function answerStageTransition(
+  ctx: BotContext,
+  run: () => Promise<void>,
+): Promise<void> {
+  try {
+    await run();
+  } catch (err) {
+    if (err instanceof InvalidDisputeStageError) {
+      await ctx.answerCallbackQuery({
+        text: ctx.t("dispute_stage_transition_refused"),
+        show_alert: true,
+      });
+      return;
+    }
+    if (err instanceof NotDisputePartyError) {
+      await ctx.answerCallbackQuery({
+        text: ctx.t("dispute_party_only"),
+        show_alert: true,
+      });
+      return;
+    }
+    if (err instanceof DisputeNotFoundError) {
+      await ctx.answerCallbackQuery({
+        text: ctx.t("dispute_not_found"),
+        show_alert: true,
+      });
+      return;
+    }
+    throw err;
+  }
 }
 
 async function openMiniAppRoute(
@@ -437,6 +488,48 @@ export function registerCallbacks(bot: Bot<BotContext>) {
     await ctx.answerCallbackQuery();
   });
 
+  // === LIFECYCLE MUTE =====================================================
+  //
+  // The button that rides on every lifecycle message, and the one in the
+  // notification settings screen. Both write the SAME mute flag, so a member
+  // who stops the reminders from Telegram also stops them by email.
+  //
+  // Transactional mail is untouched: receipts, verification codes, dispute
+  // notices and security notices do not read this flag.
+  bot.callbackQuery("lifecycle:mute", async (ctx) => {
+    const userId = ctx.session.userId;
+    if (!userId) {
+      await ctx.answerCallbackQuery({
+        text: ctx.t("errors_unauthorized"),
+        show_alert: true,
+      });
+      return;
+    }
+
+    try {
+      await muteLifecycleMessages(userId);
+    } catch (error) {
+      logger.error({ err: error, userId }, "Could not mute lifecycle messages");
+      await ctx.answerCallbackQuery({
+        text: ctx.t("errors_generic"),
+        show_alert: true,
+      });
+      return;
+    }
+
+    const confirmation = lifecycleMuteConfirmation(ctx.session.language);
+    try {
+      // Editing without a reply_markup removes the button, so the member
+      // cannot press a mute that is already on.
+      await ctx.editMessageText(confirmation);
+    } catch (error) {
+      // The message may be too old to edit. The mute is already recorded, so
+      // the button simply stays where it is.
+      logger.debug({ err: error }, "Lifecycle mute confirmation could not edit the message");
+    }
+    await ctx.answerCallbackQuery({ text: confirmation });
+  });
+
   // Wallet callbacks
   bot.callbackQuery("wallet:withdraw", async (ctx) => {
     if (ctx.session.kycTier !== "TIER_2" && ctx.session.kycTier !== "TIER_3") {
@@ -545,14 +638,39 @@ export function registerCallbacks(bot: Bot<BotContext>) {
   });
 
   bot.callbackQuery(/^contract:dispute:(\w+)$/, async (ctx) => {
-    const contractId = ctx.match[1];
-    startScene(ctx, "dispute_raise", { contractId });
+    const contractId = ctx.match[1]!;
+    // `dispute_raise` reads `sceneData.milestoneId` and nothing else, so
+    // passing `contractId` dropped the caller straight into "no milestone
+    // selected". A dispute is raised against a milestone, and the contract
+    // screen only offers this button once the contract has milestones, so
+    // resolve the one the member is most likely disputing.
+    const milestone = await prisma.milestone
+      .findFirst({
+        where: { contractId },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      })
+      .catch(() => null);
+    if (!milestone) {
+      await ctx.answerCallbackQuery({
+        text: ctx.t("dispute_no_milestone"),
+        show_alert: true,
+      });
+      return;
+    }
+    await startScene(ctx, "dispute_raise", { milestoneId: milestone.id });
     await ctx.answerCallbackQuery();
   });
 
   bot.callbackQuery(/^contract:mediate:(\w+)$/, async (ctx) => {
-    const contractId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const contractId = ctx.match[1]!;
+    // Used to answer the tap and stop. A contract in DISPUTED state offers
+    // "Mediate" as one of only two buttons, so this was the whole feature.
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_contract_mediate"),
+      webAppRoutes.contract(contractId),
+    );
   });
 
   // Milestone callbacks
@@ -597,13 +715,29 @@ export function registerCallbacks(bot: Bot<BotContext>) {
   });
 
   bot.callbackQuery(/^milestone:dispute:view:(\w+)$/, async (ctx) => {
-    const milestoneId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const milestoneId = ctx.match[1]!;
+    // Same rule as `milestone:deliver`: a milestone knows its contract, so
+    // resolve it instead of opening a screen with no milestone selected.
+    const milestone = await prisma.milestone
+      .findUnique({ where: { id: milestoneId }, select: { contractId: true } })
+      .catch(() => null);
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_milestone_dispute_view"),
+      webAppRoutes.contract(milestone?.contractId ?? ""),
+    );
   });
 
   bot.callbackQuery(/^milestone:view:(\w+)$/, async (ctx) => {
-    const milestoneId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const milestoneId = ctx.match[1]!;
+    const milestone = await prisma.milestone
+      .findUnique({ where: { id: milestoneId }, select: { contractId: true } })
+      .catch(() => null);
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_milestone_view"),
+      webAppRoutes.contract(milestone?.contractId ?? ""),
+    );
   });
 
   // Dispute callbacks
@@ -614,18 +748,37 @@ export function registerCallbacks(bot: Bot<BotContext>) {
   });
 
   bot.callbackQuery(/^dispute:negotiate:(\w+)$/, async (ctx) => {
-    const disputeId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const disputeId = ctx.match[1]!;
+    // Negotiation happens in the support thread, so there is no separate
+    // screen to open — but the tap used to do literally nothing.
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_dispute_open_thread"),
+      webAppRoutes.disputes(),
+    );
   });
 
   bot.callbackQuery(/^dispute:escalate:(\w+)$/, async (ctx) => {
-    const disputeId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const disputeId = ctx.match[1]!;
+    // STAGE_2_EVIDENCE offers exactly two buttons and this was one of them.
+    // `escalateToEvidence` itself enforces the stage AND, for a party, that the
+    // 7-day negotiation window has actually elapsed — so the service, not this
+    // handler, decides whether the escalation is legal.
+    await answerStageTransition(ctx, async () => {
+      await escalateToEvidence({ userId: ctx.session.userId!, disputeId });
+      await ctx.answerCallbackQuery({ text: ctx.t("dispute_escalated_evidence") });
+    });
   });
 
   bot.callbackQuery(/^dispute:evidence:view:(\w+)$/, async (ctx) => {
-    const disputeId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const disputeId = ctx.match[1]!;
+    // Evidence belongs to the dispute, and `webAppRoutes` has no per-dispute
+    // route — so open the list rather than invent one.
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_dispute_view_evidence"),
+      webAppRoutes.disputes(),
+    );
   });
 
   bot.callbackQuery(/^dispute:accept:(\w+)$/, async (ctx) => {
@@ -634,8 +787,14 @@ export function registerCallbacks(bot: Bot<BotContext>) {
   });
 
   bot.callbackQuery(/^dispute:arbitrate:(\w+)$/, async (ctx) => {
-    const disputeId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const disputeId = ctx.match[1]!;
+    // The stage gate is `escalateToArbitration`'s, not ours: it refuses a
+    // RESOLVED dispute (F-04) and anything not in STAGE_3_MEDIATION, and it
+    // logs that a human must still file with AACCSA. We only report the result.
+    await answerStageTransition(ctx, async () => {
+      await escalateToArbitration({ userId: ctx.session.userId!, disputeId });
+      await ctx.answerCallbackQuery({ text: ctx.t("dispute_escalated_arbitration") });
+    });
   });
 
   bot.callbackQuery(/^dispute:cat:(\w+)$/, async (ctx) => {

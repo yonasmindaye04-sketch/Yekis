@@ -29,6 +29,10 @@ export type DashboardCopy = {
       jobsHint: string;
       gigsLabel: string;
       gigsHint: string;
+      gigOrdersLabel: string;
+      gigOrdersHint: string;
+      myGigsLabel: string;
+      myGigsHint: string;
       contractsLabel: string;
       contractsHint: string;
       escrowLabel: string;
@@ -372,6 +376,10 @@ export const DASHBOARD_COPY: Record<Language, DashboardCopy> = {
         jobsHint: "Post a brief or submit proposals",
         gigsLabel: "Fixed-Scope Gigs Catalog",
         gigsHint: "Browse packaged Ethiopian talent services",
+        gigOrdersLabel: "My Gig Orders",
+        gigOrdersHint: "Track purchases, deliverables, escrow & seller orders",
+        myGigsLabel: "My Gigs & Seller Dashboard",
+        myGigsHint: "Manage offered services & incoming client orders",
         contractsLabel: "Contracts & Service Agreements",
         contractsHint:
           "Review and sign AACCSA agreements & download contract PDFs",
@@ -785,6 +793,10 @@ export const DASHBOARD_COPY: Record<Language, DashboardCopy> = {
         jobsHint: "ሥራ ይለጥፉ ወይም ፕሮፖዛል ያቅርቡ",
         gigsLabel: "ቋሚ ዋጋ ያላቸው ጊጎች ዝርዝር",
         gigsHint: "የኢትዮጵያ ባለሙያዎችን አገልግሎቶች ያስሱ",
+        gigOrdersLabel: "የጊግ ትዕዛዞቼ",
+        gigOrdersHint: "የገዙትን ጊጎች፣ ርክክብ እና የሻጭ ትዕዛዞችን ይከታተሉ",
+        myGigsLabel: "ጊጎቼ እና የሻጭ ዳሽቦርድ",
+        myGigsHint: "የሚያቀርቧቸውን አገልግሎቶች እና የደንበኛ ትዕዛዞችን ያስተዳድሩ",
         contractsLabel: "ውሎች እና የአገልግሎት ስምምነቶች",
         contractsHint: "የAACCSA ስምምነቶችን ይፈርሙ እና PDF ያውርዱ",
         escrowLabel: "የኤስክሮ ማዕከል እና ምዕራፎች",
@@ -1172,6 +1184,10 @@ export const DASHBOARD_COPY: Record<Language, DashboardCopy> = {
         jobsHint: "Ibsa hojii maxxansi ykn yaada dorgommii dhiyeessi",
         gigsLabel: "Galaana Giigota Gatii Dhaabbataa",
         gigsHint: "Tajaajiloota ogeeyyii Itoophiyaa ilaali",
+        gigOrdersLabel: "Ajajawwan Giigii Koo",
+        gigOrdersHint: "Bittaa, dhiyeessii fi ajaja gurgurtaa hordofi",
+        myGigsLabel: "Giigota Koo fi Daashboordii Gurgurtaa",
+        myGigsHint: "Tajaajila dhiyeessituu fi ajaja maamiltootaa bulchi",
         contractsLabel: "Waliigalteewwaniifi Walta'iinsa",
         contractsHint: "Waliigaltee AACCSA mallatteessiifi PDF buufadhu",
         escrowLabel: "Giddugala Escrow fi Boqonnaa Hojii",
@@ -1563,6 +1579,10 @@ export const DASHBOARD_COPY: Record<Language, DashboardCopy> = {
         jobsHint: "ስራሕ ዘርግሕ ወይ ፕሮፖዛል ኣቅርብ",
         gigsLabel: "ካታሎግ ቀዋሚ ዋጋ ዘለዎም ጊጋት",
         gigsHint: "ኣገልግሎታት ኢትዮጵያውያን ክኢላታት ዳህስስ",
+        gigOrdersLabel: "ትእዛዛት ጊግይ",
+        gigOrdersHint: "ዝተገዝኡ ጊጋት፣ ምርካብ ስራሕን ትእዛዛትን ተኸታተል",
+        myGigsLabel: "ጊጋተይን ዳሽቦርድ ሻጣይን",
+        myGigsHint: "እተቕርቦም ኣገልግሎታትን ትእዛዛት ዓማዊልን ኣመሓድር",
         contractsLabel: "ውዕላትን ስምምዓት ኣገልግሎትን",
         contractsHint: "ስምምዓት AACCSA ፈርምን PDF ኣውርድን",
         escrowLabel: "ማእከል ኤስክሮን ምዕራፋትን",

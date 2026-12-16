@@ -28,7 +28,9 @@ Shared payloads are defined in `packages/schemas`; some multipart and route-loca
 | `POST` | `/api/v1/auth/email/verify` | Public | Check a 6-digit email OTP. `400 INVALID_CODE` for both "no such code" and "wrong code", `410 CODE_EXPIRED`, `429 TOO_MANY_ATTEMPTS` |
 | `POST` | `/api/v1/auth/phone/code` | Public (optional Auth) | Issue a 6-digit SMS OTP (`optionalAuth` associates signed-in users). Same shape as the email route; used for the payout number and for withdrawal approval. **The code itself is never in the response** outside a developer machine or the test suite; on a reachable host the response carries only `sent`, `expiresAt`, `retryAfterSec` and the `channel` it was delivered through |
 | `POST` | `/api/v1/auth/phone/verify` | Public (optional Auth) | Check a 6-digit SMS OTP. Returns `{ verified, accountUpdated }`; `accountUpdated` is `true` only when the conditional `User.updateMany` matched, i.e. the session's account actually records this number. A code issued inside a session that arrives without one answers `401 REAUTH_REQUIRED`; a code for a different number than the account holds answers `409 PHONE_MISMATCH`. Neither returns `verified:true` |
-| `GET` | `/api/v1/auth/verification/channels` | Public (optional Auth) | Capability discovery: which verification channels can actually deliver on this host (`email.available`, `phone.available`). The booleans are derived from the **configuration** — the mail transport, an SMS transport, the caller's own Telegram chat link — and never from the environment name. The Telegram fallback counts only for a caller whose account has a linked chat, because the bot cannot reach anyone else; a configured bot token alone used to make every production host advertise a phone channel it could not deliver on. `phone` also reports `smsConfigured`, `telegramReachable` and `devDelivery` so the UI can say why it is unavailable |
+| `POST` | `/api/v1/auth/phone/change/start` | Auth | Start a phone-number change for the signed-in account: validates a real Ethiopian mobile (`+251[79]XXXXXXXX`), refuses a number another account already holds (`409 PHONE_IN_USE`), sends the code to the **new** number and returns `{sent, expiresAt, retryAfterSec, channel}`. Federated sign-ups whose `phone` is still the reserved `+2510…` placeholder use this route to attach a real number |
+| `POST` | `/api/v1/auth/phone/change/confirm` | Auth | Check the code against the new number, re-check that no other account claimed it meanwhile, move `User.phone` and stamp `phoneVerifiedAt`. Returns `{verified, phone}`. Until this succeeds the number is **not** verified, and the payout gate (`PHONE_NOT_VERIFIED`) stays shut |
+| `GET` | `/api/v1/auth/verification/channels` | Public (optional Auth) | Capability discovery: which verification channels can actually deliver on this host (`email.available`, `phone.available`). The booleans are derived from the **configuration** — the mail transport, an SMS transport, the caller's own Telegram chat link — and never from the environment name. The Telegram fallback counts only for a caller whose account has a linked chat, because the bot cannot reach anyone else; a configured bot token alone used to make every production host advertise a phone channel it could not deliver on. `phone.label` names the provider that would carry the code, and `phone` also reports `smsConfigured`, `telegramReachable` and `devDelivery` so the UI can say why it is unavailable |
 | `POST` | `/api/v1/auth/login` | Public | Return access/refresh JWTs and user. The identifier may be an **address or a number**: `identifier`, `email` and `phone` are all accepted, and a number is normalised to `+251…` first, so `0911223344`, `251911223344` and `+251911223344` reach the same account. Rate-limited per IP to 10 **failed** attempts per 15 minutes (`429 TOO_MANY_LOGIN_ATTEMPTS`); a successful sign-in does not spend the budget. A missing account and a wrong password do the **same Argon2 work**, so latency does not reveal whether an address is registered |
 | `POST` | `/api/v1/auth/reauth` | Bearer JWT (`requireAuth`) | Verify current password (`{ password }`) for a signed-in user and mint fresh access/refresh tokens (`authMethods: ["pwd"]`) without clearing active session state or form input (`401 INVALID_CREDENTIALS`, `403 STEP_UP_REQUIRED` when no password is set). Shares the login limiter, so only failed attempts count toward the 10-per-15-minute per-IP budget. |
 | `POST` | `/api/v1/auth/refresh` | Public (valid refresh token) | Exchange a valid refresh token for a new access+refresh pair. Suspended accounts are refused here too â€” a suspension takes effect at the next silent refresh. |
@@ -120,6 +122,7 @@ Staff means `COMPLIANCE_OFFICER` or `ADMIN`.
 | `GET` | `/api/v1/jobs/mine` | Authenticated | List jobs posted by the current user |
 | `GET` | `/api/v1/jobs/:jobId` | Authenticated | Get job details |
 | `POST` | `/api/v1/jobs` | Client/Both, Tier 1 verified | Create a job |
+| `PATCH` | `/api/v1/jobs/:jobId` | Posting client, while `OPEN` | Edit an open brief (any subset of title, category, description, budgets, deadline, suggested milestones) |
 | `POST` | `/api/v1/jobs/:jobId/cancel` | Posting client | Cancel an open job |
 | `GET` | `/api/v1/jobs/proposals/mine` | Authenticated | List current freelancer's proposals (each carries its `attachments` metadata) |
 | `POST` | `/api/v1/jobs/:jobId/proposals` | Freelancer/Both, Tier 1 verified | Submit one proposal for a job |
@@ -182,6 +185,18 @@ Create job body:
 }
 ```
 
+`proposedMilestones` is the client's suggested breakdown, not a single
+mandatory delivery. It may contain any number of rows; every row needs a
+`title`, an `amount`, and a `dueDate` on or before `deadline`. The rows must
+add up to an amount **inside** `[budgetMin, budgetMax]` — the same rule is
+enforced again in the service so legacy rows cannot be edited into an
+inconsistent plan. `PATCH /api/v1/jobs/:jobId` accepts any subset of the create
+body. It is owner-only and `OPEN`-only: once a proposal is accepted the brief is
+part of a signed contract, so a later change must use a change order rather
+than silently rewriting the agreed scope. An edit reindexes the brief,
+broadcasts `jobs:updated` on the `jobs` socket channel, and notifies freelancers
+with a `SUBMITTED`/`SHORTLISTED` proposal.
+
 Submit proposal body:
 
 ```json
@@ -204,6 +219,12 @@ Submit proposal body:
 have been uploaded **by this freelancer for this job** — a path that belongs to anybody
 else is refused with `400 VALIDATION_ERROR`, so a client cannot attach another person's
 CV to its own proposal.
+
+`milestoneBreakdown` is the freelancer's own plan. It may differ from the
+client's suggestion, but it must contain at least one row and its amounts must
+add up to `quotedAmount.amountMinor` exactly (`400 VALIDATION_ERROR` otherwise).
+That accepted breakdown is what the contract and its escrow milestones are
+created from.
 
 Accepting a proposal rejects competing proposals, moves the job to `IN_PROGRESS`, generates the contract/PDF, and is protected against concurrent winners. Accepting the
 same proposal twice is **not** an error: the second call returns the contract that
@@ -387,11 +408,12 @@ The mounted base path is `/api/v1/escrow/topups` (with wallet shortcuts at `/api
 | `POST` | `/api/v1/escrow/topups/admin/:topUpId/review` | Staff | Approve/reject; approval credits wallet |
 | `POST` | `/api/v1/wallet/topups/checkout` | Authenticated | Initiate automated checkout (`TELEBIRR`, `CBE_BIRR`, `M_PESA`) |
 | `POST` | `/api/v1/wallet/topups/:topUpId/attach-receipt` | Owner | Attach manual transfer receipt to unconfirmed/stalled checkout request |
+| `GET` | `/api/v1/wallet/topups/:topUpId/receipt-url` | Owner, or staff with receipt-review permission | Generate a 300-second signed URL for the uploaded receipt; members can access only their own top-up evidence |
 | `GET` | `/api/v1/wallet/topups/methods` | Authenticated | Report whether Telebirr instant checkout is genuinely live (`telebirrInstantLive`) and recommended default rail (`INSTANT` vs `MANUAL`) |
 
 Manual top-up is `multipart/form-data` with `receipt`, `amountMinor`, `provider`, and `referenceNumber`. Supported rails are `TELEBIRR`, `CBE_BIRR`, and `M_PESA`; maximum receipt size is 8 MB.
 
-The receipt itself is checked twice, because a client controls both its own file name and its own `Content-Type` header. The declared type must be `image/jpeg`, `image/png`, `image/webp` or `application/pdf` (`400 UNSUPPORTED_RECEIPT_TYPE` otherwise), and the first bytes must actually be that format — JPEG `FF D8 FF`, PNG `89 50 4E 47…`, `RIFF….WEBP` or `%PDF-` — else `400 RECEIPT_CONTENT_MISMATCH`. The stored content type is the **detected** one, never the declared one. An empty part answers `400 EMPTY_RECEIPT_FILE`; a file over 8 MB answers `413 {"error":"FILE_TOO_LARGE","maxBytes":8388608}` rather than a generic 500; a malformed multipart body answers `400 INVALID_UPLOAD`. The reason this matters is the reviewer's signed URL: without the content check any member could store an HTML or SVG document and have it rendered from the object store's origin.
+The receipt itself is checked twice, because a client controls both its own file name and its own `Content-Type` header. Receipt bytes are exposed only through a 300-second signed URL after an owner check for members or a current staff permission check for staff. The staff-only URL is not included in member movement-list payloads. The declared type must be `image/jpeg`, `image/png`, `image/webp` or `application/pdf` (`400 UNSUPPORTED_RECEIPT_TYPE` otherwise), and the first bytes must actually be that format — JPEG `FF D8 FF`, PNG `89 50 4E 47…`, `RIFF….WEBP` or `%PDF-` — else `400 RECEIPT_CONTENT_MISMATCH`. The stored content type is the **detected** one, never the declared one. An empty part answers `400 EMPTY_RECEIPT_FILE`; a file over 8 MB answers `413 {"error":"FILE_TOO_LARGE","maxBytes":8388608}` rather than a generic 500; a malformed multipart body answers `400 INVALID_UPLOAD`. The reason this matters is the reviewer's signed URL: without the content check any member could store an HTML or SVG document and have it rendered from the object store's origin.
 
 `referenceNumber` is trimmed before validation (3–100 characters) and is unique **platform-wide** across top-ups that are still in flight: submitting, or attaching a receipt to a checkout with, a reference already attached to any account's `PENDING`, `CHECKOUT_PENDING`, `APPROVED` or `FLAGGED` top-up answers **409 `{"error":"DUPLICATE_REFERENCE"}`** and creates nothing. The check is not scoped to the caller because one bank transfer claimed by two accounts would still produce two approvable rows and therefore two credits; the identical refusal is returned either way, so the second account learns nothing about the first, and a cross-account claim additionally raises a `topup-reference-preauthored` staff alert. The body is code-only, like the rest of this router: the wallet form renders the explanation from the code. The match is case-insensitive and ignores surrounding whitespace, so `ft26081` and `  FT26081 ` are the same transfer. A `REJECTED` reference can be resubmitted (a receipt may be rejected for image quality while the transfer was real). The money effect is one wallet credit per reference: one bank transfer can never be approved twice.
 
@@ -514,13 +536,12 @@ See `GIG_MODEL_PLAN.md` for the full design. Amounts are integer minor units (ET
 | `GET` | `/api/v1/gigs/mine` | Authenticated Freelancer | List own gigs (each carries `moderationNote` / `moderatedAt`) |
 | `PATCH` | `/api/v1/gigs/:gigId` | Owner, Tier 1 verified | Update a gig |
 | `POST` | `/api/v1/gigs/:gigId/status` | Owner | Set `ACTIVE` / `PAUSED` / `ARCHIVED` / `REJECTED` |
-| `GET` | `/api/v1/gigs/packages/:packageId/quote` | Public | Itemised price for a package before an order exists (`grossMinor`, `clientFeeMinor`, `totalChargeMinor`, `freelancerNetMinor`, `withholdingTaxMinor`) |
 | `POST` | `/api/v1/gigs/orders` | Client, Tier 1 verified | Create a package order (`PENDING_PAYMENT`) |
-| `GET` | `/api/v1/gigs/orders` | Party | The caller's orders, both sides (`?role=CLIENT\|FREELANCER\|ALL`, `?limit=1..100`); each row carries `reference`, `viewerRole`, `counterparty` |
-| `GET` | `/api/v1/gigs/orders/:orderId` | Party | The order record: summary, `receipt`, `trail` (append-only `AuditLog`), `dispute` |
-| `DELETE` | `/api/v1/gigs/orders/:orderId` | Client | Cancel an order that was never paid (`PENDING_PAYMENT` only; conditional update, so it races safely against funding) |
-| `POST` | `/api/v1/gigs/orders/:orderId/fund` | Client, Tier 1 verified, step-up | Fund order from wallet (escrow held) |
-| `POST` | `/api/v1/gigs/orders/:orderId/acknowledge` | Freelancer | Acknowledge a funded order and move it to `WORK_IN_PROGRESS` |
+| `GET` | `/api/v1/gigs/orders` | Authenticated | **List the caller's own gig orders** as their client side — `?status=<GigOrderStatus>&limit=1..100` (default 50); returns `{ items, total }`, newest first |
+| `GET` | `/api/v1/gigs/mine/orders` | Authenticated | **List orders placed on the caller's own gigs** — same query and response shape; scoped through `gig.freelancerId`, so a seller never sees a caller-supplied owner id |
+| `GET` | `/api/v1/gigs/orders/:orderId` | Party | The order record with its canonical relations (`gig` incl. `freelancerId`, `client`, `package`, `review`), so a receipt renders from a list row or this fetch. `404` when absent, `403` when the caller is neither the client nor the gig's freelancer |
+| `POST` | `/api/v1/gigs/orders/:orderId/fund` | Client, Tier 1 verified | Fund order from wallet (escrow held) |
+| `POST` | `/api/v1/gigs/orders/:orderId/dispute` | Party | Raise a dispute on the order (`{category, description}`); `403 NotGigDisputePartyError` for a non-party, `404 GigDisputeNotFoundError` when the order is unknown |
 | `POST` | `/api/v1/gigs/orders/:orderId/submit` | Freelancer | Submit delivery (schedules auto-release) |
 | `POST` | `/api/v1/gigs/orders/:orderId/revision` | Client | Request a revision |
 | `POST` | `/api/v1/gigs/orders/:orderId/accept` | Client | Accept and release funds |
@@ -528,7 +549,7 @@ See `GIG_MODEL_PLAN.md` for the full design. Amounts are integer minor units (ET
 
 Gig orders reuse the existing `EscrowState` machine, `calculateFees`, `PlatformFeeCredit`, and a dedicated BullMQ auto-release worker (`gig-auto-release`).
 
-An order has no stored human-readable number: `reference` is derived from the row (`YK-G-YYMMDD-XXXXXX`), so it can never drift from the order it names. The history on the receipt is read from `AuditLog` rows with `entityType = "GigOrder"`, which every transition already writes; no per-order history table exists. A review writes the cached rating columns in the same call, so a gig with no reviews reports `ratingCount = 0` and the marketplace renders "No reviews yet" instead of a fabricated score.
+Both order lists and `GET /api/v1/gigs/orders/:orderId` include the same canonical relations (`gig` with `id`, `title`, `freelancerId`, `maxRevisions`, and `freelancer`; `client` with `id`, `displayName`, `avatarUrl`; `package`; `review`), so a client or seller can render an actionable receipt straight from either a list row or a single-order fetch. `total` is the count before `limit` is applied. Each list is scoped server-side to the caller — the client list by `clientId`, the seller list by `gig.freelancerId` — and neither accepts a caller-supplied owner id. An unknown `status` value is rejected with `400 VALIDATION_ERROR`.
 
 ### Gig order disputes
 
@@ -563,8 +584,47 @@ The API records a filing performed by a human; it does not submit to the FIC. A 
 | `POST` | `/api/v1/notifications/push/subscribe` | Authenticated | Upsert one browser subscription (`endpoint` + `keys.p256dh` / `keys.auth`), keyed by endpoint |
 | `DELETE` | `/api/v1/notifications/push/subscribe` | Authenticated | Remove the caller's subscription for an `endpoint` |
 | `POST` | `/api/v1/notifications/push/test` | Authenticated | Send a test push to every registered device; returns the delivery counts |
+| `GET` | `/api/v1/notifications/lifecycle-preferences` | Authenticated | The caller's lifecycle (reminder) preferences: `{ muted, channel, updatedAt }`. `channel` is `null` when the platform default order is in use |
+| `PATCH` | `/api/v1/notifications/lifecycle-preferences` | Authenticated | Update the caller's lifecycle preferences. Body: `{ muted?: boolean, channel?: "TELEGRAM" \| "EMAIL" \| "IN_APP" \| null }`. `channel: null` restores the platform default order (Telegram, then email, then in-app). **SMS is not an offered lifecycle channel** and is rejected. This is the only authenticated way to change these settings; the email footer and the Telegram button write the same two fields, so there is never more than one mute. Transactional mail does not read them |
 
 **Email is the channel that got quieter.** Every event still writes the `Notification` row and still pushes; email is sent per event except for the types in `EMAIL_EXEMPT_NOTIFICATION_TYPES`. That list is currently just `new-message`: a chat message used to email the recipient once per message, so five lines produced five letters. Chat email is now a single batched reminder — see Support Chat below — and no other event lost its email.
+
+## Proof statistics (`/api/v1/proof`)
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/proof/stats` | Authenticated | The platform's own publishable figures. Returns `{ stats: [{ key, unit, value, displayValue, asOf }], asOf }` |
+
+The statistics are computed by **one** backend service from the double-entry ledger, so a figure cannot be produced by two code paths and disagree. The rules are enforced on the server, not asked of the client:
+
+- **Authenticated only.** These describe how the platform behaves for the people inside it. There is no public route, and the demo/mock store is deliberately not allowed to answer this endpoint — a fabricated platform figure is exactly what the feature exists to prevent.
+- **Real accounts only.** Staff, demo/seed accounts, automated test addresses, guest contacts and suspended accounts are excluded before anything is counted. A milestone counts only when both of its parties are real members.
+- **Aggregate only.** No member id, no name, no transaction reference.
+- **Threshold per statistic.** A statistic below its threshold is **not returned at all**. The list is simply shorter; there is no `null` entry, no zero and no partial figure to explain.
+- **Coarse buckets.** An ETB amount is rounded **down** to a bucket (`PROOF_STATS_ETB_BUCKET_ETB`, default 50,000 ETB), so a published figure cannot be used to reconstruct one person's payment. The exact value stays server-side for audit and is never returned.
+- **Dated.** Every figure carries the moment the ledger was true, and the daily snapshot writes at most one row per statistic per day.
+
+`503 PROOF_STATS_UNAVAILABLE` is returned when the ledger cannot be read. The client treats that exactly like an empty list — the surface hides itself — and nothing is shown in its place.
+
+The catalogue is deliberately short: `escrow_held` (money currently held in escrow), `refunds_processed` (money returned to clients after a dispute) and `milestones_completed` (milestones completed and paid out). There is **no member count, no earnings figure, no success rate, no testimonial and no "money saved" claim** — those stay unsourced, and the unsourceable-numbers list in `docs/ENGAGEMENT_RETENTION.md` is the record of that.
+
+## Engagement funnel & retention metrics (`/api/v1/admin`)
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/engagement/metrics` | Staff (`reports.view`) | The staff-only funnel and cohort-retention metrics. Returns `{ asOf, thresholds, coverage, journeys, cohorts, suppressedCohorts, notes }` |
+
+**This surface is staff-only.** There is no public marketing page, landing page or member-facing surface that reads these figures, and the Operations Console is their only reader. The response is aggregate-only: no member id, name, email or transaction reference.
+
+The rules are enforced on the server:
+
+- **Real accounts only.** The same eligibility filter as the event log and the proof statistics excludes staff, demo/seed accounts, automated test addresses, guest contacts and suspended accounts. A contract counts only when both of its parties are real members.
+- **Threshold per figure.** A journey population below `RETENTION_METRICS_MIN_BASE` publishes nothing at all — not a partial ladder and not a zero. A registration month below `RETENTION_METRICS_MIN_COHORT` is withheld entirely, and `notes` says how many months were withheld.
+- **A nested ladder.** Each step of `journeys[].steps` requires every earlier step, so the counts can never run backwards.
+- **Not measurable is not zero.** A month that has not finished, one the event log did not cover, and one whose records have passed the retention window all arrive with `active: null` and a `reason` — the console renders a dash and the explanation, never a fabricated zero.
+- **Dated.** `asOf` is the moment the figures were computed, and `coverage.eventLogFrom` is the first tracked activity on record.
+
+`503 RETENTION_METRICS_UNAVAILABLE` is returned when the query fails. The console renders that as an error rather than as an empty console, so a broken query can never be mistaken for "no members".
 
 **Push is a delivery channel, not a second inbox.** Every event still writes the `Notification` row first, then `notify:*` reaches an open socket, then `web-push` attempts the OS notification. A row pushed once is retried as a single unread digest after `PUSH_REMINDER_COOLDOWN_MINUTES` and at most `PUSH_REMINDER_MAX_COUNT` times; both defaults (60 minutes, 2) are operator-configurable and `0` disables reminders without disabling the immediate push. Stale endpoints are deleted on a `404`/`410` response. Push requires HTTPS (or `localhost`), a configured VAPID key pair and a root-scoped `/sw.js`.
 
@@ -761,7 +821,7 @@ Error codes: `BROADCAST_NOT_FOUND` (404), `BROADCAST_INVALID` / `BROADCAST_AUDIE
 
 | Method | Path | Input | Purpose |
 |---|---|---|---|
-| `POST` | `/api/v1/email/unsubscribe` | `{ token }` | Public, rate-limited (20/minute) opt-out from broadcast email. The token is an HMAC of the user id; a valid token sets `User.emailBroadcastOptOutAt` and writes `email.broadcast_unsubscribed`. Idempotent, returns `{ unsubscribed: true }`; `400 INVALID_TOKEN` for a missing, tampered or expired token and `404 NOT_FOUND` for a deleted account. Account email (sign-in codes, receipts, security notices) is unaffected |
+| `POST` | `/api/v1/email/unsubscribe` | `{ token, scope? }` | Public, rate-limited (20/minute) opt-out. `scope` defaults to `"broadcast"`: the token is an HMAC of the user id; a valid token sets `User.emailBroadcastOptOutAt` and writes `email.broadcast_unsubscribed`. With `scope: "lifecycle"` the token is a **separate** lifecycle-scoped HMAC and the request instead sets `NotificationPreference.lifecycleMutedAt` and writes `email.lifecycle_unsubscribed`. The two scopes have separate signed tokens, so a broadcast token cannot mute the reminders and a lifecycle token cannot opt out of broadcasts. Idempotent, returns `{ unsubscribed: true, scope }`; `400 INVALID_TOKEN` for a missing, tampered or expired token (including a token from the wrong scope) and `404 NOT_FOUND` for a deleted account. Account email (sign-in codes, receipts, security notices) is unaffected in both scopes |
 
 Staff queue and moderation routers (`kyc`, `tms`, `topups`, `finance`, `featured`, `bot`, `staff/reports`) enforce granular `requirePermission(...)` guards aligned with the RBAC matrix.
 
@@ -858,6 +918,7 @@ database error during the check fails closed.
 - `chat:new_message`: Pushed to recipient's private user channel `user:<userId>` for live unread counter badges.
 - `profile:updated`: `{ userId, displayName, fullName, avatarUrl, role }` fanned out to members who share a conversation with the editor, so an avatar or name change appears in an open chat without a reload.
 - `jobs:new`: `{ job }` on the public `jobs` channel when a brief is published. The payload includes `clientId` so a worker can suppress their own-brief chime.
+- `jobs:updated`: `{ job }` on the public `jobs` channel when the posting client edits an `OPEN` brief, so open boards and bid screens refresh without a reload.
 
 ## Administration & Support Routing (`/api/v1/admin` & `/api/v1/chat/admin`)
 
@@ -924,7 +985,9 @@ The following routes are in `auth.routes.ts` and all mount under `/api/v1/auth`:
 | `POST` | `/api/v1/auth/email/verify` | Public | Check a 6-digit email OTP. `400 INVALID_CODE` for both "no such code" and "wrong code", `410 CODE_EXPIRED`, `429 TOO_MANY_ATTEMPTS` |
 | `POST` | `/api/v1/auth/phone/code` | Public (optional Auth) | Issue a 6-digit SMS OTP (`optionalAuth` associates signed-in users). Same shape as the email route; used for the payout number and for withdrawal approval. **The code itself is never in the response** outside a developer machine or the test suite; on a reachable host the response carries only `sent`, `expiresAt`, `retryAfterSec` and the `channel` it was delivered through |
 | `POST` | `/api/v1/auth/phone/verify` | Public (optional Auth) | Check a 6-digit SMS OTP. Returns `{ verified, accountUpdated }`; `accountUpdated` is `true` only when the conditional `User.updateMany` matched, i.e. the session's account actually records this number. A code issued inside a session that arrives without one answers `401 REAUTH_REQUIRED`; a code for a different number than the account holds answers `409 PHONE_MISMATCH`. Neither returns `verified:true` |
-| `GET` | `/api/v1/auth/verification/channels` | Public (optional Auth) | Capability discovery: which verification channels can actually deliver on this host (`email.available`, `phone.available`). The booleans are derived from the **configuration** — the mail transport, an SMS transport, the caller's own Telegram chat link — and never from the environment name. The Telegram fallback counts only for a caller whose account has a linked chat, because the bot cannot reach anyone else; a configured bot token alone used to make every production host advertise a phone channel it could not deliver on. `phone` also reports `smsConfigured`, `telegramReachable` and `devDelivery` so the UI can say why it is unavailable |
+| `POST` | `/api/v1/auth/phone/change/start` | Auth | Start a phone-number change for the signed-in account: validates a real Ethiopian mobile (`+251[79]XXXXXXXX`), refuses a number another account already holds (`409 PHONE_IN_USE`), sends the code to the **new** number and returns `{sent, expiresAt, retryAfterSec, channel}`. Federated sign-ups whose `phone` is still the reserved `+2510…` placeholder use this route to attach a real number |
+| `POST` | `/api/v1/auth/phone/change/confirm` | Auth | Check the code against the new number, re-check that no other account claimed it meanwhile, move `User.phone` and stamp `phoneVerifiedAt`. Returns `{verified, phone}`. Until this succeeds the number is **not** verified, and the payout gate (`PHONE_NOT_VERIFIED`) stays shut |
+| `GET` | `/api/v1/auth/verification/channels` | Public (optional Auth) | Capability discovery: which verification channels can actually deliver on this host (`email.available`, `phone.available`). The booleans are derived from the **configuration** — the mail transport, an SMS transport, the caller's own Telegram chat link — and never from the environment name. The Telegram fallback counts only for a caller whose account has a linked chat, because the bot cannot reach anyone else; a configured bot token alone used to make every production host advertise a phone channel it could not deliver on. `phone.label` names the provider that would carry the code, and `phone` also reports `smsConfigured`, `telegramReachable` and `devDelivery` so the UI can say why it is unavailable |
 | `POST` | `/api/v1/auth/login` | Public | Return access/refresh JWTs and user. The identifier may be an **address or a number**: `identifier`, `email` and `phone` are all accepted, and a number is normalised to `+251…` first, so `0911223344`, `251911223344` and `+251911223344` reach the same account. Rate-limited per IP to 10 **failed** attempts per 15 minutes (`429 TOO_MANY_LOGIN_ATTEMPTS`); a successful sign-in does not spend the budget. A missing account and a wrong password do the **same Argon2 work**, so latency does not reveal whether an address is registered |
 | `POST` | `/api/v1/auth/refresh` | Public (valid refresh token) | Exchange refresh token for new access+refresh pair. Suspended accounts refused. |
 | `POST` | `/api/v1/auth/reauth` | Authenticated | Re-verify current account password (`{ password }`) to mint fresh `auth_time`/`amr` tokens for `requireFreshAuth` routes without clearing session state (`401 INVALID_CREDENTIALS`, `403 STEP_UP_REQUIRED` for passwordless accounts). Shares the login limiter: only failed attempts count toward the 10-per-15-minute per-IP budget |
@@ -1043,7 +1106,7 @@ Mounted at `/api/v1/reviews`.
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | `POST` | `/api/v1/reviews/contracts/:id/review` | Contract party | Submit this party's double-blind review for the contract: `{ rating: 1..5, comment?: string }`. Requires a contract with at least one `RELEASED` milestone. Each party has one review per contract (`@@unique([contractId, authorId])`), so both sides can review each other; a repeat submission is refused with `400 BAD_REQUEST` |
-| `GET` | `/api/v1/reviews/users/:userId/reviews` | Public / Authenticated | List published reviews for a user |
+| `GET` | `/api/v1/reviews/users/:userId/reviews` | Public / Authenticated | List published (revealed) contract and gig reviews for a user (`userId="me"` resolves to the signed-in user when authenticated). Each item includes `authorName`, `source` (`CONTRACT` \| `GIG`), and `projectTitle`. |
 | `POST` | `/api/v1/reviews/:reviewId/response` | Review target | Post a public response to a received review |
 | `POST` | `/api/v1/reviews/:reviewId/dispute` | Review target | Dispute an unfair review for staff mediation |
 

@@ -35,6 +35,8 @@ const app = buildApp();
 const STAMP = Date.now();
 let clientId = "";
 let token = "";
+let otherClientId = "";
+let otherClientToken = "";
 const topUpIds: string[] = [];
 
 async function authFor(userId: string) {
@@ -76,6 +78,17 @@ beforeAll(async () => {
   });
   clientId = client.id;
   token = await authFor(clientId);
+
+  const otherClient = await prisma.user.create({
+    data: {
+      email: `rcpt-other-${STAMP}@test.et`,
+      phone: `+25195${String(70000000 + (STAMP % 900000))}`,
+      passwordHash: "not-a-real-hash",
+      role: "CLIENT",
+    },
+  });
+  otherClientId = otherClient.id;
+  otherClientToken = await authFor(otherClientId);
 });
 
 beforeEach(() => {
@@ -94,6 +107,9 @@ afterAll(async () => {
     await prisma.kycRecord.deleteMany({ where: { userId: clientId } });
     await prisma.wallet.deleteMany({ where: { userId: clientId } });
     await prisma.user.deleteMany({ where: { id: clientId } });
+  }
+  if (otherClientId) {
+    await prisma.user.deleteMany({ where: { id: otherClientId } });
   }
   await prisma.$disconnect();
 });
@@ -116,6 +132,30 @@ describe("wallet top-up receipt upload", () => {
     expect(vi.mocked(objectStore.uploadTopUpReceipt)).toHaveBeenCalledWith(
       expect.objectContaining({ contentType: "application/pdf" }),
     );
+  });
+
+  it("lets the owner view an uploaded receipt but hides it from other members", async () => {
+    const submitted = await submitReceipt({
+      body: PNG_RECEIPT,
+      filename: "owner-receipt.png",
+      contentType: "image/png",
+    });
+    expect(submitted.status).toBe(201);
+    topUpIds.push(submitted.body.id);
+
+    const ownerResponse = await request(app)
+      .get(`/api/v1/wallet/topups/${submitted.body.id}/receipt-url`)
+      .set("Authorization", token);
+    expect(ownerResponse.status).toBe(200);
+    expect(ownerResponse.body.url).toBe("https://example.invalid/receipt.png");
+
+    vi.mocked(objectStore.getSignedObjectUrl).mockClear();
+    const otherResponse = await request(app)
+      .get(`/api/v1/wallet/topups/${submitted.body.id}/receipt-url`)
+      .set("Authorization", otherClientToken);
+    expect(otherResponse.status).toBe(404);
+    expect(otherResponse.body.error).toBe("NOT_FOUND");
+    expect(vi.mocked(objectStore.getSignedObjectUrl)).not.toHaveBeenCalled();
   });
 
   it("refuses an HTML document even when it claims to be an image", async () => {

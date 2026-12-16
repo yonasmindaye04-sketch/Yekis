@@ -24,6 +24,69 @@ function StaticStars({ rating }: { rating: number }) {
   );
 }
 
+/**
+ * The interactive star row.
+ *
+ * A rating of N has to fill stars 1..N. This used to be done in CSS with
+ * `input:checked ~ svg`, but every star lives in its own `<label>`, so that
+ * selector can only ever reach the single star holding the checked input —
+ * choosing 3 lit the third star alone and the row claimed a 1-star rating.
+ * The fill is therefore decided here, where the whole value is in hand, and
+ * `is-filled` is applied to every star at or below it.
+ *
+ * `hover` previews a value without committing it, so moving across the row
+ * shows what a click would produce instead of waiting for the click. It is
+ * cleared on mouse-leave, on blur, and on commit, so the row always settles
+ * on the real choice.
+ *
+ * Exported and fully controlled so the fill can be asserted directly.
+ */
+export function RatingStars({
+  value,
+  onChange,
+  name,
+  starLabel,
+}: {
+  value: number | null;
+  onChange: (value: number) => void;
+  name: string;
+  starLabel: (value: number) => string;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const active = hover ?? value ?? 0;
+
+  return (
+    <div
+      className="contract-review-stars"
+      onMouseLeave={() => setHover(null)}
+    >
+      {[1, 2, 3, 4, 5].map((star) => (
+        <label
+          key={star}
+          className={star <= active ? "contract-review-star is-filled" : "contract-review-star"}
+          onMouseEnter={() => setHover(star)}
+        >
+          <input
+            type="radio"
+            name={name}
+            value={star}
+            required
+            checked={value === star}
+            onChange={() => {
+              setHover(null);
+              onChange(star);
+            }}
+            onFocus={() => setHover(star)}
+            onBlur={() => setHover(null)}
+          />
+          <Star size={22} aria-hidden="true" />
+          <span className="sr-only">{starLabel(star)}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 // === MAIN COMPONENT ===
 /**
  * Review panel for a contract card.
@@ -120,26 +183,16 @@ export function ContractReviewPanel({ contract, copy, onSubmitted }: Props) {
                 *
               </span>
             </legend>
-            <div className="contract-review-stars">
-              {[1, 2, 3, 4, 5].map((value) => (
-                <label key={value} className="contract-review-star">
-                  <input
-                    type="radio"
-                    name={ratingGroupName}
-                    value={value}
-                    required
-                    checked={rating === value}
-                    onChange={() => {
-                      setRating(value);
-                      setAttempted(false);
-                      setError(null);
-                    }}
-                  />
-                  <Star size={22} aria-hidden="true" />
-                  <span className="sr-only">{copy.starLabel(value)}</span>
-                </label>
-              ))}
-            </div>
+            <RatingStars
+              value={rating}
+              name={ratingGroupName}
+              starLabel={copy.starLabel}
+              onChange={(next) => {
+                setRating(next);
+                setAttempted(false);
+                setError(null);
+              }}
+            />
           </fieldset>
 
           {error ? (

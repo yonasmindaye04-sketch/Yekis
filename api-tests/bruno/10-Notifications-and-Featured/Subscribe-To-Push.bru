@@ -1,0 +1,43 @@
+meta {
+  name: Subscribe To Push
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/notifications/push/subscribe
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "endpoint": "{{pushEndpoint}}",
+    "keys": {
+      "p256dh": "{{pushP256dh}}",
+      "auth": "{{pushAuth}}"
+    }
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201,400,503]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/notifications/push/subscribe`
+  Auth: `member`
+
+  Stores the caller's Web Push subscription (201); 503 PUSH_NOT_CONFIGURED when the host has no VAPID keys, 400 VALIDATION_ERROR for a malformed subscription.
+}

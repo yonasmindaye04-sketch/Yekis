@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "yekis-api-route-suite-v1",
     "name": "Yekis API & Route Suite",
-    "description": "Complete API and route verification collection for Yekis (229 canonical routes across 13 modules).",
+    "description": "Complete API and route verification collection for Yekis (255 canonical routes across 13 modules).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -1190,6 +1190,61 @@
           "response": []
         },
         {
+          "name": "Unsubscribe From Email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/email/unsubscribe",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "email",
+                "unsubscribe"
+              ]
+            },
+            "description": "Route: `POST /api/v1/email/unsubscribe`\nAuth: `public`\n\nOne-click unsubscribe reached from a link in an email, so it is public and carries its own signed token. `scope=lifecycle` silences behavioural reminders, otherwise it silences broadcasts; 400 INVALID_TOKEN for a bad token. Rate limited.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"placeholder-unsubscribe-token-min-10-chars\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,429]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
           "name": "Request Password Reset",
           "request": {
             "method": "POST",
@@ -1640,6 +1695,325 @@
                 "exec": [
                   "pm.test(\"Status is within expected contract\", function () {",
                   "  pm.expect([200,400,410]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Start Phone Number Change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/phone/change/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "phone",
+                "change",
+                "start"
+              ]
+            },
+            "description": "Route: `POST /api/v1/auth/phone/change/start`\nAuth: `member`\n\nAttaches a real number to a signed-in account whose `phone` is still the reserved placeholder: validates +251[79]XXXXXXXX, refuses a number another account holds (409 PHONE_IN_USE) and sends the code to the NEW number. `User.phone` is not moved until the confirm step.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{registerPhone}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,409,429,503]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Confirm Phone Number Change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/phone/change/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "phone",
+                "change",
+                "confirm"
+              ]
+            },
+            "description": "Route: `POST /api/v1/auth/phone/change/confirm`\nAuth: `member`\n\nChecks the code against the new number, re-checks that nobody claimed it meanwhile, then moves User.phone and stamps phoneVerifiedAt in one transaction. Until this succeeds the payout gate (PHONE_NOT_VERIFIED) stays shut.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{registerPhone}}\",\n  \"code\": \"{{phoneOtpCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,409,410,429]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Start Email Address Change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/email/address/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "email",
+                "address",
+                "start"
+              ]
+            },
+            "description": "Route: `POST /api/v1/auth/email/address/start`\nAuth: `member`\nStep-up auth: `requireFreshAuth(300)`\n\nSends a code to a NEW email address for the signed-in account. Requires a recent sign-in (requireRecentAuth 300 s); refuses an address another account holds.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"**replace**\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,409,429,503]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Confirm Email Address Change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/email/address/check",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "email",
+                "address",
+                "check"
+              ]
+            },
+            "description": "Route: `POST /api/v1/auth/email/address/check`\nAuth: `member`\nStep-up auth: `requireFreshAuth(300)`\n\nChecks the code against the new address and moves the account's email. Requires a recent sign-in (requireRecentAuth 300 s).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"**replace**\",\n  \"code\": \"{{emailOtpCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,409,410,429]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Set Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/password/set",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "password",
+                "set"
+              ]
+            },
+            "description": "Route: `POST /api/v1/auth/password/set`\nAuth: `member`\nStep-up auth: `requireFreshAuth(300)`\n\nSets a password for an account created through a federated provider. Requires a recent sign-in and a password of at least 10 characters.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newPassword\": \"placeholder-password-min-10-chars\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,401]).to.include(pm.response.code);",
                   "});",
                   "pm.test(\"API response sets Cache-Control: no-store\", function () {",
                   "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
@@ -4621,6 +4995,74 @@
           "response": []
         },
         {
+          "name": "Update Job",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/jobs/:jobId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "jobs",
+                ":jobId"
+              ],
+              "variable": [
+                {
+                  "key": "jobId",
+                  "value": "{{jobId}}"
+                }
+              ]
+            },
+            "description": "Route: `PATCH /api/v1/jobs/:jobId`\nAuth: `member`\n\nEdits a brief the caller owns. Scoped to the owner, so another member's job answers 403 rather than being modified.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Updated API Test Job\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,403,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
           "name": "Cancel Open Job",
           "request": {
             "method": "POST",
@@ -4990,6 +5432,67 @@
                 "exec": [
                   "pm.test(\"Status is within expected contract\", function () {",
                   "  pm.expect([200,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Open Proposal Attachment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/jobs/proposals/:proposalId/attachments/:attachmentIndex",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "jobs",
+                "proposals",
+                ":proposalId",
+                "attachments",
+                ":attachmentIndex"
+              ],
+              "variable": [
+                {
+                  "key": "proposalId",
+                  "value": "{{proposalId}}"
+                },
+                {
+                  "key": "attachmentIndex",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Route: `GET /api/v1/jobs/proposals/:proposalId/attachments/:attachmentIndex`\nAuth: `member`\n\nStreams one attachment of a proposal. The bucket is private, so the file is served through the API only after the service confirms the caller is a party — the freelancer who sent it or the client who posted the job; 400 for a non-integer index, 403 for anyone else.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{freelancerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,403,404]).to.include(pm.response.code);",
                   "});",
                   "pm.test(\"API response sets Cache-Control: no-store\", function () {",
                   "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
@@ -6666,6 +7169,134 @@
             }
           ],
           "response": []
+        },
+        {
+          "name": "Credit Provider Top-Up (Staff)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wallet/topups/:topUpId/provider-payment/credit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wallet",
+                "topups",
+                ":topUpId",
+                "provider-payment",
+                "credit"
+              ],
+              "variable": [
+                {
+                  "key": "topUpId",
+                  "value": "{{topUpId}}"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/wallet/topups/:topUpId/provider-payment/credit`\nAuth: `staff`\nPermission: `topups.review`\n\nCredits a provider-initiated top-up after an officer confirms the payment. CREDIT vs DISMISS is decided by the URL, never the body, so `{decision:\"DISMISS\"}` posted here cannot change what was clicked.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,403,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Dismiss Provider Top-Up (Staff)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/wallet/topups/:topUpId/provider-payment/dismiss",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "wallet",
+                "topups",
+                ":topUpId",
+                "provider-payment",
+                "dismiss"
+              ],
+              "variable": [
+                {
+                  "key": "topUpId",
+                  "value": "{{topUpId}}"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/wallet/topups/:topUpId/provider-payment/dismiss`\nAuth: `staff`\nPermission: `topups.review`\n\nDismisses a provider-initiated top-up without crediting the wallet, recording the reason. The decision comes from the URL, not the body.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"No matching provider payment found for this reference.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,403,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
         }
       ]
     },
@@ -7107,6 +7738,115 @@
                   "if (parsedBody) {",
                   "  if (pm.response.code === 201 && parsedBody?.id) pm.environment.set(\"gigOrderId\", parsedBody.id);",
                   "}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "List My Gig Orders (Client)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gigs/orders?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gigs",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Route: `GET /api/v1/gigs/orders`\nAuth: `member`\n\nLists the caller's own gig orders as their client side — `?status=<GigOrderStatus>&limit=1..100` (default 50), newest first, returns `{ items, total }`. Scoped server-side by `clientId`; an unknown status is 400 VALIDATION_ERROR.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "List Gig Orders On My Gigs (Seller)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/gigs/mine/orders?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "gigs",
+                "mine",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "Route: `GET /api/v1/gigs/mine/orders`\nAuth: `member`\n\nLists orders placed on the caller's own gigs — same query and response shape as the client list, scoped through `gig.freelancerId` so a seller never passes an owner id.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
                 ]
               }
             }
@@ -9177,6 +9917,178 @@
           "response": []
         },
         {
+          "name": "Assistant Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai",
+                "status"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai/status`\nAuth: `member`\n\nLets the launcher be honest about what it is: `mode` is \"ai\" when a provider is configured and \"knowledge\" otherwise, with the corpus size as the boundary of what the assistant actually knows.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Ask The Assistant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai/ask",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai",
+                "ask"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai/ask`\nAuth: `member`\n\nAnswers a support question — generated when a provider is configured, quoted from the knowledge corpus when not. Rate limited.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"How do I withdraw money from my wallet?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,429,503]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Rate An Assistant Answer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai",
+                "feedback"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai/feedback`\nAuth: `member`\n\nRecords whether one assistant answer helped, so the corpus can be corrected from real questions.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"helpful\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
           "name": "Staff Support Queue",
           "request": {
             "method": "GET",
@@ -9433,6 +10345,127 @@
             }
           ],
           "response": []
+        },
+        {
+          "name": "Read Member Support Thread (Staff)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/chat/admin/users/:userId/thread",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat",
+                "admin",
+                "users",
+                ":userId",
+                "thread"
+              ],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{clientId}}"
+                }
+              ]
+            },
+            "description": "Route: `GET /api/v1/chat/admin/users/:userId/thread`\nAuth: `staff`\n\nLoads every support conversation of one member. Gated on requireStaffRole (COMPLIANCE_OFFICER, ADMIN, SUPPORT, SUPER_ADMIN, OPERATIONS_ADMIN, COMPLIANCE_ADMIN), so an officer can read the history before replying.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,403,404]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Message Member From Support Desk (Staff)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/chat/admin/conversations/message-user",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "chat",
+                "admin",
+                "conversations",
+                "message-user"
+              ]
+            },
+            "description": "Route: `POST /api/v1/chat/admin/conversations/message-user`\nAuth: `staff`\n\nStarts or continues a support conversation with one member on behalf of staff, gated on the same requireStaffRole list as the thread reader.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{clientId}}\",\n  \"body\": \"Message sent from the support desk by the API test suite.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,403,404]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
         }
       ]
     },
@@ -9565,6 +10598,388 @@
               ]
             },
             "description": "Route: `POST /api/v1/notifications/read-all`\nAuth: `member`\n\nMarks all caller notifications as read.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Get Push Config",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/push/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "push",
+                "config"
+              ]
+            },
+            "description": "Route: `GET /api/v1/notifications/push/config`\nAuth: `member`\n\nReports whether Web Push is configured, the VAPID public key and the caller's device count. `requireAuth`; answers 200 with `enabled:false` rather than 503 when the host has no VAPID keys.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Subscribe To Push",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/push/subscribe",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "push",
+                "subscribe"
+              ]
+            },
+            "description": "Route: `POST /api/v1/notifications/push/subscribe`\nAuth: `member`\n\nStores the caller's Web Push subscription (201); 503 PUSH_NOT_CONFIGURED when the host has no VAPID keys, 400 VALIDATION_ERROR for a malformed subscription.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpoint\": \"{{pushEndpoint}}\",\n  \"keys\": {\n    \"p256dh\": \"{{pushP256dh}}\",\n    \"auth\": \"{{pushAuth}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([201,400,503]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Unsubscribe From Push",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/push/subscribe",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "push",
+                "subscribe"
+              ]
+            },
+            "description": "Route: `DELETE /api/v1/notifications/push/subscribe`\nAuth: `member`\n\nRemoves the caller's subscription for one endpoint and returns the remaining device count; 400 when no endpoint is supplied.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpoint\": \"{{pushEndpoint}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Send Test Push",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/push/test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "push",
+                "test"
+              ]
+            },
+            "description": "Route: `POST /api/v1/notifications/push/test`\nAuth: `member`\n\nSends a test push to the caller's own devices; 409 NO_ACTIVE_SUBSCRIPTION when none accepted it, 503 PUSH_NOT_CONFIGURED without VAPID keys.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,409,503]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Get Lifecycle Preferences",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/lifecycle-preferences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "lifecycle-preferences"
+              ]
+            },
+            "description": "Route: `GET /api/v1/notifications/lifecycle-preferences`\nAuth: `member`\n\nThe member's own behavioural-reminder choice (`muted`, `channel`, `updatedAt`) — the authenticated way to change what the email unsubscribe link and the Telegram button also write.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Update Lifecycle Preferences",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/lifecycle-preferences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "lifecycle-preferences"
+              ]
+            },
+            "description": "Route: `PATCH /api/v1/notifications/lifecycle-preferences`\nAuth: `member`\n\nPauses or resumes reminders and/or sets the channel (TELEGRAM | EMAIL | IN_APP, null restores the default order). 400 VALIDATION_ERROR when nothing is supplied, 400 UNSUPPORTED_CHANNEL for anything else — SMS is deliberately not offered.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"muted\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Get Proof Stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/proof/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "proof",
+                "stats"
+              ]
+            },
+            "description": "Route: `GET /api/v1/proof/stats`\nAuth: `member`\n\nPublished platform proof statistics with their `asOf` date, so a quoted number can never be separated from when it was true.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -10520,6 +11935,55 @@
                 "exec": [
                   "pm.test(\"Status is within expected contract\", function () {",
                   "  pm.expect([200,404]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Engagement Retention Metrics (Staff)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/engagement/metrics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "engagement",
+                "metrics"
+              ]
+            },
+            "description": "Route: `GET /api/v1/admin/engagement/metrics`\nAuth: `staff`\nPermission: `reports.view`\n\nThe only service that may publish a funnel or cohort-retention figure. Reads the EngagementEvent log with the shared eligible-member filter and requires both parties of a contract to be real members. A journey below RETENTION_METRICS_MIN_BASE publishes nothing and an unfinished or uncovered month is reported as not measurable, never as zero; 503 RETENTION_METRICS_UNAVAILABLE when the query fails rather than an empty console.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,503]).to.include(pm.response.code);",
                   "});",
                   "pm.test(\"API response sets Cache-Control: no-store\", function () {",
                   "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
@@ -12581,6 +14045,54 @@
               ]
             },
             "description": "Route: `GET /api/v1/broadcasts`\nAuth: `staff`\nPermission: `bot.manage`\n\nLists Telegram broadcasts.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "List Broadcast Presets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/broadcasts/presets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "broadcasts",
+                "presets"
+              ]
+            },
+            "description": "Route: `GET /api/v1/broadcasts/presets`\nAuth: `staff`\nPermission: `bot.manage`\n\nThe saved announcement presets staff can start a broadcast from, so an operator does not retype a standard notice.",
             "auth": {
               "type": "bearer",
               "bearer": [

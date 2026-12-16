@@ -274,7 +274,10 @@ interface ReviewItem {
   rating: number;
   comment?: string | null;
   createdAt?: string;
+  authorName?: string | null;
   reviewerName?: string | null;
+  author?: { displayName?: string | null } | null;
+  projectTitle?: string | null;
   response?: string | null;
 }
 
@@ -919,9 +922,9 @@ export const ProfilePage = ({
                               ))}
                             </div>
                             <div className="pv-review-meta">
-                              {review.reviewerName && (
+                              {(review.authorName || review.reviewerName || review.author?.displayName) && (
                                 <strong className="pv-reviewer-name">
-                                  {review.reviewerName}
+                                  {review.authorName || review.reviewerName || review.author?.displayName}
                                 </strong>
                               )}
                               {review.createdAt && (

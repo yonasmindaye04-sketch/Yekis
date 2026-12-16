@@ -33,6 +33,7 @@
    - 3.20 [Module: Workspace Personal Reminders](#320-module-workspace-personal-reminders-appsbackendsrcmodulesreminders)
 - 3.21 [Module: Email Delivery & Unsubscribe](#321-module-email-delivery--unsubscribe-appsbackendsrcmodulesemail)
 - 3.22 [Module: AI Assistant](#322-module-ai-assistant-appsbackendsrcmodulesai)
+   - 3.23 [Module: Engagement Events & Member Lifecycle](#323-module-engagement-events--member-lifecycle-appsbackendsrclibengagement)
 4. [Cross-Cutting Concerns](#4-cross-cutting-concerns)
    - 4.1 [Authentication & Permission Enforcement Model](#41-authentication--permission-enforcement-model)
    - 4.2 [Audit Logging & Append-Only AML Guarantee](#42-audit-logging--append-only-aml-guarantee)
@@ -126,7 +127,7 @@ flowchart TD
         TelebirrGW["Telebirr Gateway\n(C2B Checkout + B2C Disbursement)"]
         CbeGW["CBE Birr Adapter\n(Merchant API & Webhook)"]
         MpesaGW["Safaricom M-Pesa\n(B2C Disbursement & Checkout)"]
-        SmsEth["SMSEthiopia Gateway\n(HTTP REST)"]
+        SmsEth["SMS Gateway\n(SMSEthiopia / textbee /\nSMS Gate / httpSMS)"]
         TgApi["Telegram Bot API\n(Grammy 4-Language Engine)"]
         FaydaAPI["Fayda National ID / eSignet\n(OIDC/PAR Integration)"]
         PepAPI["PEP Watchlist Engine\n(Sanctions Screening)"]
@@ -1007,6 +1008,7 @@ sequenceDiagram
 stateDiagram-v2
     state JobStatus {
         [*] --> OPEN: createJob()
+        OPEN --> OPEN: updateJob()
         OPEN --> IN_PROGRESS: acceptProposal()
         OPEN --> CANCELLED: cancelJob()
         IN_PROGRESS --> COMPLETED: All Milestones Released
@@ -1025,6 +1027,25 @@ stateDiagram-v2
 
 #### Key Flows
 
+##### Brief editing and the milestone plan
+
+A brief carries a **suggested** milestone plan (`Job.proposedMilestones`), not a
+single mandatory delivery. The posting client builds it in the publish form: any
+number of rows, each with a title, an amount, and a due date on or before the
+brief deadline. The rows must add up to an amount inside the advertised budget
+range. `PATCH /api/v1/jobs/:jobId` applies any subset of the create body and
+re-checks the **merged** values, because raising the ceiling alone can leave the
+stored plan out of range and shortening the deadline can leave a milestone due
+after it. Editing is owner-only and `OPEN`-only: accepting a proposal moves the
+job to `IN_PROGRESS`, where the scope is part of a signed contract. An edit
+records `JOB_UPDATED`, reindexes the brief, broadcasts `jobs:updated`, and
+notifies freelancers whose proposals are still `SUBMITTED` or `SHORTLISTED`.
+
+The freelancer is not bound to the client's suggestion. Their proposal carries
+its own `milestoneBreakdown`, which must add up to the quoted amount exactly;
+that accepted breakdown — not `Job.proposedMilestones` — is what
+`createContractFromProposal()` copies into `Milestone` rows.
+
 ##### Flow 1: Proposal Submission with Anti-Self-Bidding Guard
 ```mermaid
 sequenceDiagram
@@ -1036,7 +1057,7 @@ sequenceDiagram
 
     Freelancer->>API: POST /api/v1/jobs/:id/proposals (CreateProposalInput)
     API->>Service: submitProposal(jobId, freelancerId, payload)
-    Note over Service: Verifies Freelancer is Tier 1 Verified<br/>Ensures Freelancer is NOT the Job Client<br/>Checks unique constraint [jobId, freelancerId]<br/>Checks every attachmentPath belongs to this freelancer for this job
+    Note over Service: Verifies Freelancer is Tier 1 Verified<br/>Ensures Freelancer is NOT the Job Client<br/>Checks unique constraint [jobId, freelancerId]<br/>Checks every attachmentPath belongs to this freelancer for this job<br/>Checks milestoneBreakdown sums exactly to quotedAmount
     Service->>DB: Proposal.create()
     DB-->>Service: Proposal Record
     API-->>Freelancer: HTTP 201 Created (with attachment metadata)
@@ -1516,6 +1537,20 @@ sequenceDiagram
 
 A receipt is uploaded by a member and later opened by a reviewer through a short-lived signed URL, so the bytes decide what the object-store origin serves back. The route accepts four declared types — `image/jpeg`, `image/png`, `image/webp`, `application/pdf` — and then checks the **first bytes** agree: JPEG `FF D8 FF`, the PNG signature, `RIFF….WEBP`, or `%PDF-`. The stored `ContentType` is the detected one, not the declared one. Any other declared type answers `400 UNSUPPORTED_RECEIPT_TYPE`; a mismatch between claim and bytes answers `400 RECEIPT_CONTENT_MISMATCH`; an empty part is `400 EMPTY_RECEIPT_FILE`; and a file over the 8 MB multer limit is mapped to `413 FILE_TOO_LARGE` instead of falling through to a generic 500. Without the content check any account could store an HTML or SVG document and have it served from the bucket.
 
+#### Wallet documents are statements, not invoices (`components/FiscalDocumentModal.tsx`)
+
+The wallet's **Receipt** action opens the member's uploaded top-up evidence through
+a signed, time-limited URL. The separate movement action opens
+`FiscalDocumentSheet`, which deliberately renders one of two documents:
+`WALLET_STATEMENT` (transaction, type, direction, date, movement id, reference,
+rail, amount, fee and net movement) or `FEE_ESTIMATE` (principal, fee and total at
+today's rate). Both say on the page that they are not a tax invoice or
+payment-provider receipt, and the estimate says fees are confirmed again at
+checkout. Status is bold bordered text, not a tinted pill. **Print / Save PDF**
+renders a body-level copy of the card with `createPortal` + `flushSync`, sets
+`@page` margins and print colours, and prints only that copy; Ctrl+P is handled by
+`beforeprint`/`afterprint`.
+
 #### API Surface
 | Method | Path | Auth / Permission | Purpose |
 |---|---|---|---|
@@ -1634,7 +1669,20 @@ one settlement can take effect even if both parties confirm at once.
 ### 3.9 Module: Notifications (`apps/backend/src/modules/notifications/`)
 
 * **Purpose:** Multi-channel notification fan-out engine. Dispatches in-app notifications, SMS alerts for critical financial/legal events, Telegram Bot messages, and browser Web Push for open and closed tabs.
-* **SMS transports (`sms.client.ts`).** One transport is active at a time. `SMS_PROVIDER` names it explicitly (`textbee`, `httpsms`, `smsgate`, `smsethiopia`); when unset the first configured one wins in that order — the three free gateways (an Android phone you own, or a self-hosted SMSGate) before the paid Ethiopian aggregator. Every endpoint and body shape comes from the provider's own documentation: textbee `POST {TEXTBEE_BASE_URL}/gateway/send-sms` with `x-api-key` and `{recipients, message}`; httpSMS `POST https://api.httpsms.com/v1/messages/send` with `x-api-key` and `{content, from, to}`; SMSGate `POST {SMS_GATE_BASE_URL}/3rdparty/v1/messages` with HTTP Basic and `{textMessage:{text}, phoneNumbers}`; SMSEthiopia `POST https://smsethiopia.com/api/sms/send` with the `KEY` header and `{msisdn, text}`. A provider's 2xx is not treated as delivery on its own — SMSEthiopia must return `sent:true`, textbee `data.success:true`, httpSMS `status:"success"`. With no transport configured, `sendSms` returns `not_configured`, the start-up log names the missing variable, and phone verification answers `503` rather than claiming a code was sent.
+* **SMS transports (`sms.client.ts`).**
+
+#### SMS transport
+
+`notifications/sms.client.ts` is the only place the platform talks to an SMS provider, and it is provider-selectable rather than SMSEthiopia-only. `getSmsConfig()` resolves one provider per send:
+
+| Provider | Variables | Endpoint | Confirmation rule |
+|---|---|---|---|
+| SMSEthiopia | `SMS_ETHIOPIA_API_KEY` | `POST https://smsethiopia.com/api/sms/send`, `KEY` header, body `{msisdn, text}` | body `sent === true` |
+| textbee | `TEXTBEE_API_KEY`, `TEXTBEE_GATEWAY_ID`, optional `TEXTBEE_BASE_URL` | `POST {base}/api/v1/gateway/send-sms`, `x-api-key`, body `{recipients, message, deviceId}` | 2xx with no `error` member and `data.success !== false` |
+| SMS Gate | `SMSGATE_USERNAME`, `SMSGATE_PASSWORD`, optional `SMSGATE_BASE_URL` | `POST {base}/messages`, Basic auth, body `{textMessage:{text}, phoneNumbers, ttl, priority:100}` | no `state: Failed` in the response |
+| httpSMS | `HTTPSMS_API_KEY`, `HTTPSMS_FROM` | `POST https://api.httpsms.com/v1/messages/send`, `x-api-key`, body `{content, from, to}` | `status !== "error"` |
+
+Order is SMSEthiopia, textbee, SMS Gate, httpSMS; `SMS_PROVIDER` overrides it. The three phone-backed gateways exist because SMSEthiopia needs a paid account, and without a provider the phone-verification channel had no delivery path for a member with no linked Telegram chat. Numbers are normalised to `+251[79]XXXXXXXX` before any send — a malformed number is refused locally rather than counted as delivered. Every request is bounded by a 10 s timeout, and no provider key or message body is ever logged or returned. A provider's 2xx is not treated as delivery on its own (see the confirmation rules above). With no transport configured at all, `sendSms` returns `not_configured`, the start-up log names the missing variable, and phone verification answers `503` rather than claiming a code was sent.
 * **Owns Models:** `Notification`, `PushSubscription`.
 
 #### Critical Notification Types Matrix (Triggering SMS)
@@ -1756,9 +1804,9 @@ Chat never emails one message at a time. A message writes its `Notification` (`n
 
 * **Purpose:** Manages user discovery and reputation:
   * **Skills (`apps/backend/src/modules/skills/`):** Amharic/English localized skills taxonomy.
-  * **Profiles (`apps/backend/src/modules/profiles/`):** Profile completeness scores, privacy visibility (`PUBLIC`, `PROPOSERS`, `PRIVATE`), and moderation reporting. Profile photos are uploaded to `POST /api/v1/users/me/avatar`, stored in `UserAvatar`, and referenced from `User.avatarUrl` by a short public URL (`/api/v1/users/avatars/<id>`) served with an immutable cache. The image bytes never enter `avatarUrl`: that column is `VARCHAR(500)` and is selected by chat, contract, gig and featured queries, so a base64 payload there would ride along on every one of those responses.
-  * **Reviews (`apps/backend/src/modules/reviews/`):** Mutual double-blind reviews revealed after 14 days or mutual submission, with Bayesian sorting (`ratingBayesianScore`).
-  * **Featured Talent (`apps/backend/src/modules/featured/`):** Cold-start carousel rotation algorithm balancing top-rated, recently verified, and staff-pinned talent.
+  * **Profiles (`apps/backend/src/modules/profiles/`):** Profile completeness scores, privacy visibility (`PUBLIC`, `PROPOSERS`, `PRIVATE`), and moderation reporting. `recalculateUserStats()` syncs `User.totalJobsCompleted` (contracts where every milestone is `RELEASED` plus completed `GigOrder`s) and `User.totalJobsPosted` whenever contracts/gigs complete or jobs are posted, and invalidates `featured:carousel`. Profile photos are uploaded to `POST /api/v1/users/me/avatar`, stored in `UserAvatar`, and referenced from `User.avatarUrl` by a short public URL (`/api/v1/users/avatars/<id>`) served with an immutable cache. The image bytes never enter `avatarUrl`: that column is `VARCHAR(500)` and is selected by chat, contract, gig and featured queries, so a base64 payload there would ride along on every one of those responses.
+  * **Reviews (`apps/backend/src/modules/reviews/`):** Mutual double-blind contract reviews revealed after 14 days or mutual submission, plus one-sided revealed gig reviews (`GigReview`), with Bayesian sorting (`ratingBayesianScore`) and `featured:carousel` cache invalidation.
+  * **Featured Talent (`apps/backend/src/modules/featured/`):** Cold-start carousel rotation algorithm balancing top-rated, recently verified, and staff-pinned talent, including recent revealed reviews per card and automatic Redis cache invalidation on rating or completion changes.
   * **Portfolio (`apps/backend/src/modules/portfolio/`):** Freelancer work showcase items.
 * **Owns Models:** `Skill`, `UserSkill`, `Review`, `PortfolioItem`, `UserAvatar`, `FeaturedLog`, `ProfileReport`, `ProfileView`.
 
@@ -1789,6 +1837,7 @@ portfolio ownership writes remain behind `requireAuth`.
 * **Purpose:** Implements the official Yekis Telegram Bot via the Grammy framework. Handles `/start` deep linking, user account linking, interactive scene wizards (browse jobs, proposal bidding, wallet balance check, KYC guide), and bot webhooks.
 * **Owns:** Grammy bot instance, conversation scenes (`apps/backend/src/modules/bot/scenes/index.ts`).
 * **Conversation scenes write real state:** the scenes are thin shells over the same services the SPA calls, and every one of them is reachable only for a signed-in member (`ctx.session.userId`). `propose` collects a cover letter (20–3000 characters, the `CreateProposalInput` bounds), an amount and a day count, then calls `submitProposal()` with `quotedAmount` in integer minor units and a single `milestoneBreakdown` item; `SelfBidError`, `DuplicateProposalError`, `ForbiddenRoleError` and `InvalidJobStateError` each get their own reply. `topup` asks the member for the amount they sent and the reference printed on their receipt and then calls `submitTopUp()`, which owns the duplicate-reference lock — the bot never quotes a destination number or an amount of its own. `dispute_raise` resolves the contract, refuses a non-party before collecting anything, and calls `raiseDispute()`, which atomically claims the milestone out of its disputable state and opens the negotiation window; the evidence photo is attached afterwards so a failed upload cannot cost the member the dispute. `withdraw` reads the KYC record and applies `requireKycVerified`'s rule in chat, then follows the SPA's order — amount, provider, the verified number on the account, `requestWithdrawalOtp()`, the code, and `withdrawFromWallet()` — so the bot adds no rule of its own and prints success only after the service returned; `devCode` is relayed only where `config/env.ts` allows disclosure. The web's withdrawal sits behind `requireFreshAuth(300)`, which requires a recent credential **and** a strong factor; Telegram's `from.id` is not an ownership proof and `STRONG_AUTH_METHODS` excludes it, so the bot supplies those two halves separately. `BotSession.ownerVerifiedAt` is stamped when the member proves ownership through something Telegram cannot fake — a `/start lk_…` link from a signed-in web session, or a verified `WITHDRAWAL` SMS code — and `withdraw` refuses to start unless that stamp is under 15 minutes old, refreshing it on success. This is not `requireFreshAuth` and is strictly weaker: the freshness half is only as strong as the SMS code that follows it, whose verification and single-use consumption live in `withdrawFromWallet()`. KYC photos, top-up receipts and dispute photos are downloaded with `getFile` plus an authenticated fetch (the Bot API serves nothing above 20 MB) and written to the object store under the same key layout as the web upload, so a reviewer's signed URL works identically. `apps/backend/tests/bot-scenes-real-services.unit.test.ts` drives the exported scene functions with fakes and asserts the service calls; `apps/backend/tests/bot-scenes-wired.unit.test.ts` cross-checks every `startScene()` name against the registered conversations and asserts locale parity.
+* **Inline buttons either move the state or say why they could not:** `apps/backend/src/modules/bot/handlers/callbacks.ts` owns every `bot.callbackQuery(...)`. A handler that answers the callback query and then returns is indistinguishable, from the member's side, from one that succeeded: the spinner stops, the message stays, and nothing changed. `contract:mediate`, `dispute:escalate:evidence`, `dispute:escalate:arbitration`, `dispute:arbitrate:*` and `contract:dispute` all called `escalateToEvidence()` / `escalateToArbitration()` / `raiseDispute()` the way the SPA does, and `answerStageTransition()` maps `InvalidDisputeStageError`, `NotDisputePartyError` and `DisputeNotFoundError` to a reply the member can act on while rethrowing anything else, so a real fault is never disguised as a permissions problem. `contract:dispute` resolves the owning contract's first milestone by `createdAt` and replies `dispute_no_milestone` rather than throwing. `apps/backend/tests/bot-scenes-wired.unit.test.ts` enforces this: it parses each callback body, strips string literals, counts bracket depth in a single pool, and fails any handler with no outward effect (no service call, no `reply`, no `editMessageText`, no `startScene`) unless it matches a short allow-list, which a further test checks so it cannot outlive the handlers it excuses.
 * **Webhook ingestion:** `POST /api/v1/telegram/webhook` authenticates Telegram's `X-Telegram-Bot-Api-Secret-Token` header with a constant-time comparison and fails closed when the secret is unset. Telegram authenticates the **header**, not the body, so the route parses JSON locally before handing the update to grammY's Express adapter. This route-local parser is required because the Telegram router is mounted before the application's global `express.json()` middleware; without it, `req.body` was `undefined`, every delivery failed with HTTP 500, and Telegram retried the update indefinitely while the bot remained silent.
 
 #### Broadcast Center
@@ -1872,6 +1921,67 @@ Packages are **immutable after creation** (`UpdateGigInput` omits `packages`), a
 | `DISPUTED` | `raiseGigDispute()` — `gigDispute.service.ts` | Conditional claim on the three disputable states inside the same transaction as the dispute row; cancels the auto-release job so a disputed order cannot auto-release |
 | `COMPLETED` → review | `createGigReview()` — `gig.service.ts:646` | One review per order (`GigReview.orderId @unique`), created blind |
 
+#### Reading an order back: the two order lists
+
+An order used to be readable only by whoever kept the id from the `POST` that
+created it — there was no screen that listed orders on either side of the
+marketplace (UX-AUDIT section B, row 4: "No list endpoint for buyer or seller").
+Two authenticated routes close that:
+
+| Route | Service | Scope |
+|---|---|---|
+| `GET /api/v1/gigs/orders` | `listClientGigOrders()` | `where: { clientId: req.user.id }` — the caller's own purchases |
+| `GET /api/v1/gigs/mine/orders` | `listFreelancerGigOrders()` | `where: { gig: { freelancerId: req.user.id } }` — orders on the caller's own gigs |
+
+Both accept `status` (a `GigOrderStatus`) and `limit` (1–100, default 50), order
+by `createdAt desc`, and return `{ items, total }` where `total` is the count
+before `limit` is applied. Both lists (`GIG_ORDER_LIST_INCLUDE`) and
+`GET /gigs/orders/:orderId` (`GIG_ORDER_DETAIL_INCLUDE`) return the same canonical
+relations (`gig` with `freelancer` and `maxRevisions`, `client`, `package`,
+`review`), so one receipt component renders a row or single-order deep link from
+either party without losing buyer/seller context.
+The scope is the whole security property here: a seller's list is filtered
+through the gig's `freelancerId`, never through a caller-supplied id, so one
+seller can never read another's order book.
+
+On the frontend, **Services** (`view === "gigs"`) and **My orders**
+(`view === "gig-orders"`, route `#/app/gigs/orders`) share a workspace tab bar
+(`sh-workspace-tablist`) and command-palette entries, and `GigMarketplace` also
+surfaces **My orders** directly in the main catalog header. `GigOrdersPage`
+(`GigOrders.tsx`) supports switching between **"My purchases"** (`GET /gigs/orders`)
+and (when `canWork` is enabled) **"Orders on my gigs"** (`GET /gigs/mine/orders`),
+and its `OrderReceipt` exposes role-aware lifecycle actions: buyers can fund
+`PENDING_PAYMENT` orders from wallet, accept delivered orders (`POST /gigs/orders/:orderId/accept`),
+request revisions (`POST /gigs/orders/:orderId/revision` with a >= 5-char note),
+or rate `COMPLETED` orders (`POST /gigs/orders/:orderId/review`); sellers can inspect
+buyer details, message buyers, view requested revision notes, and submit deliverables
+(`POST /gigs/orders/:orderId/submit`). On the seller dashboard (`GigSellerDashboard.tsx`
++ `SellerGigOrders.tsx`), live `Active Orders` and `Total Earnings` KPIs populate
+directly from `GET /gigs/mine/orders`, and sellers can also submit deliverable URLs
+inline from the **Orders** tab. `?orderId=` in the hash opens one receipt directly
+for either buyer or seller, which is what the `gig-order-*` notifications link to
+(`pushUrlFor()` maps them to `#/app/gigs/orders?orderId=...`).
+
+The receipt is laid out as a document, not a dashboard card: brand header, receipt
+meta, billed-to/provider parties, an order summary (package price, an
+additional-charges line only when `totalChargeMinor` exceeds the package price,
+and the charged total), a six-step progress rail, an order-details ledger and a
+footer that states it is not a tax invoice. A buyer's total is labelled **Amount
+due** while the order is `PENDING_PAYMENT` and **Charged from wallet** afterwards;
+lifecycle controls sit outside the printable paper. **Print / Save PDF** renders a
+body-level copy with `createPortal` + `flushSync` and prints only that copy, so the
+workspace shell cannot paginate into blank sheets; Ctrl+P reuses the copy through
+`beforeprint`/`afterprint`.
+
+**Ordering is confirmed before it costs anything.** The marketplace's order
+button used to call `createGigOrder` and then `fundGigOrder` on a single click,
+debiting the wallet with nothing said first. It now opens a native `<dialog>`
+(`BuyConfirmDialog`) that states the amount, the package, the seller, the
+delivery window and the escrow behaviour, requires an explicit acknowledgement,
+and — when `GET /wallet` shows the balance cannot cover the charge — names the
+shortfall and disables the confirm button instead of letting the funding call
+fail.
+
 #### How Gigs Differ From Milestone Contracts — the important part
 
 A gig order **reuses the escrow module's fee engine** (`calculateFees` from
@@ -1924,9 +2034,9 @@ client is refunded the **full** charge including the client fee.
 
 - **No duplicate-order protection.** `createGigOrder()` has no idempotency key, no check for an existing open order on the same package, and no DB uniqueness on `GigOrder`. The same client can open unlimited orders for one package and fund each independently.
 - **The gig dispute settlement is not transactional.** `resolveGigDispute()` commits the escrow claim before the wallet credit, unlike `acceptGigOrder()` which wraps both (finding **H2**).
-- **Gig reviews are never revealed.** `reviewReveal.worker.ts` queries `prisma.review` only, never `prisma.gigReview`, so `GigReview.revealedAt` is never written and `Gig.ratingAverage` / `ratingCount` stay at 0 — while `ratingAverage` is the primary sort key of `searchGigs`.
+- **Gig reviews reveal immediately.** Because gig orders only have a client-to-seller review (no counterparty review to wait for), `createGigReview()` reveals the `GigReview` immediately (`isBlind: false`, `revealedAt` set), updates `Gig.ratingAverage` / `Gig.ratingCount`, recalculates the seller's user rating (`recalculateUserRating()`), and invalidates `featured:carousel`; `reviewReveal.worker.ts` (`reviewReveal.handler.ts`) also reveals any legacy blind `GigReview` rows older than 14 days.
 - `Gig.viewCount`, `Gig.autoAcceptOrders`, `GigOrder.deliverableHash` are stored and never read.
-- Two tiers of gig dispute (`STAGE_3`, `STAGE_4`) and the `GET /gigs/orders/mine` route exist in the plan but not in the code.
+- Two tiers of gig dispute (`STAGE_3`, `STAGE_4`) exist in the plan but not in the code. (The order lists that were once listed here as missing — `GET /gigs/orders` and `GET /gigs/mine/orders` — are implemented; see "Reading an order back" above.)
 - **No client-side gig dispute UI** — the endpoints exist, nothing calls them.
 
 ---
@@ -2396,6 +2506,73 @@ The member workspace and the operations console both mount the same panel (`apps
 
 ---
 
+### 3.23 Module: Engagement Events & Member Lifecycle (`apps/backend/src/lib/engagement/`)
+
+* **Purpose:** records what real members actually did, derives a per-journey lifecycle stage, expires old behavioural data, sends the occasional behaviour-triggered reminder that helps somebody finish what they already started or come back, publishes the platform's own proof statistics, and — for staff only — measures the funnel and the cohort retention behind all of it. **Phase A sent no lifecycle messages and published no proof statistics.** Phase B adds the delivery path; `LIFECYCLE_MESSAGING_ENABLED` gates **only** that path and defaults to `false`. Transactional notifications are never gated by it. Phase C adds the proof-stat service, its daily snapshot and the member-facing surface that shows it. Phase E adds the staff-only retention metrics and nothing else.
+* **Owns:** `EngagementEvent`, `UserLifecycle`, `NotificationPreference`, `MessageSend`, `ProofStatSnapshot`, the `LifecycleStage`/`LifecycleChannel`/`LifecycleSendStatus`/`LifecycleMessageCategory` enums and `User.lastActiveAt`. Phase A added **no HTTP route**; Phase B adds two **authenticated** routes (`GET`/`PATCH /api/v1/notifications/lifecycle-preferences`) and extends the existing public `POST /api/v1/email/unsubscribe` with a `scope` field; Phase C adds one **authenticated** route (`GET /api/v1/proof/stats`); Phase E adds one **staff-only** route (`GET /api/v1/admin/engagement/metrics`). No new public route was created.
+* **Files:**
+  * `events.ts` — the closed `EngagementEventName` union, fire-and-forget `track()`, awaitable `recordEvent()`, metadata sanitisation, member eligibility caching and the Redis-throttled `User.lastActiveAt` mirror. Call sites run **after the business transaction commits**; tracking never throws and cannot turn a successful marketplace action into a failed request.
+  * `eligibility.ts` — the one member filter used by event writes, lifecycle scans, lifecycle sends **and the proof statistics**. Staff, guest contacts, suspended accounts, seeded/demo identities, automated test addresses, erased tombstones and guest placeholders are excluded. `lifecycleRolesFor("BOTH")` returns both `CLIENT` and `FREELANCER`, so a dual-role account has two independent journeys.
+  * `lifecycle.ts` — pure stage derivation and sunset rules. Recency wins over value: a previously active account becomes `DORMANT` after 30 idle days and `LAPSED` after 60; a spent lapse budget or 180 idle days produces `SUNSET`. Thresholds are configurable.
+  * `lifecycle.service.ts` — batched, cursor-paged recomputation of `UserLifecycle`. It combines the event log with facts that predate tracking (`emailVerifiedAt`, `phoneVerifiedAt`, profile completeness, job/proposal/gig history), so an established member is not mislabelled as a new signup. Value is role-aware: posting jobs does not mark the freelancer side of a `BOTH` account as having earned value, while a contract counts for both parties. Returning from `DORMANT`/`LAPSED`/`SUNSET` to an active stage resets the lapse budget and clears `sunsetAt`.
+  * `lifecycle.gates.ts` — the pure gate evaluator. The order is fixed: **dedupe key → mute/preference → channel priority → cap/sunset → quiet hours**. An explicit channel choice is honoured without fallback; a member who chose Telegram and has no linked chat gets nothing rather than being quietly rerouted to email.
+  * `lifecycle.preferences.ts` — the member's lifecycle preference: one mute flag (`lifecycleMutedAt`) and one channel (`lifecycleChannel`). Locale and timezone are **not** stored here; they stay on `User.languagePreference` and `User.timezone`. SMS is not an offered lifecycle channel.
+  * `lifecycle.copy.ts` — the template catalogue and the locale resolver. Copy lives in the existing bot locale files (no fifth dictionary). English and Amharic are written; **Oromo and Tigrinya fall back to English and the fallback is recorded on the `MessageSend` row** (`localeFallback = true`).
+  * `lifecycle.messaging.ts` — the dispatch tick: candidate collection, gate application, quiet-hours deferral, the `MessageSend` write **before** the channel is called, and the delivery itself.
+  * `quietHours.ts` — the quiet-window calculation in the member's own IANA zone (default 21:00–07:00 `Africa/Addis_Ababa`). It uses `Intl.DateTimeFormat`, not a bundled offset table, so a DST change cannot silently move the window.
+  * `proof/proofStats.ts` — **Phase C.** The one service that may produce a publishable number about the platform. It reads the double-entry ledger, excludes ineligible accounts before counting, rounds money DOWN to a coarse bucket, applies a per-statistic threshold and writes one dated snapshot row per statistic per day. Its read side is `apps/backend/src/modules/proof/proof.routes.ts` (`GET /api/v1/proof/stats`, authenticated).
+  * `retentionMetrics.ts` — **Phase E.** The one service that may produce a funnel or a retention figure. It reads the event log and the marketplace records, excludes ineligible accounts (and requires both parties of a contract to be real members), applies a per-figure threshold, and reports a month it cannot measure as "not measurable" rather than as zero. Its read side is `GET /api/v1/admin/engagement/metrics` under the staff router, gated on `reports.view`.
+  * `retention.ts` — deletes raw events older than `ENGAGEMENT_EVENT_RETENTION_MONTHS` (default 13 months). It deliberately retains the small derived lifecycle rows; the proof statistics come from the financial ledger/escrow rather than this log.
+  * `queue/lifecycle.worker.ts` and `queue/engagementRetention.worker.ts` — the recurring scan (`LIFECYCLE_SCAN_CRON`, default `15 1 * * *`), the recurring dispatch tick (`LIFECYCLE_DISPATCH_CRON`, default `*/15 * * * *`) and the daily retention sweep (`30 4 * * *`). Recurring BullMQ jobs use stable job ids, so registration on every boot is idempotent.
+  * `queue/proofStats.worker.ts` — the daily proof-stat snapshot (`PROOF_STATS_SNAPSHOT_CRON`, default `45 2 * * *`). It records what the ledger was true and publishes nothing by itself.
+* **Event coverage:** registration/login, verified email/phone, profile updates, KYC submission/verification, job posting, proposals, contracts, milestone funding/submission/acceptance, disputes, gigs and reviews. `wallet.topup` and `wallet.withdrawal` are reserved union members but are not emitted yet; do not interpret their absence as zero wallet activity.
+* **Metadata and privacy:** event names are application-level union values rather than a Prisma enum, so adding one does not require a database migration. Metadata is capped at 20 keys, strings at 200 characters, arrays at 20 primitive items; nested objects and keys resembling email, phone, name, document, address, credential or code fields are discarded. `EngagementEvent`, `UserLifecycle`, `MessageSend` and `NotificationPreference` are all included in the PDPP export and explicitly deleted during erasure. Raw events are analytics, not AML evidence, and have a separate retention period from `AuditLog`.
+* **Activity write amplification:** every accepted event may insert one `EngagementEvent`; the denormalised `User.lastActiveAt` update is limited by a Redis `SET NX PX` lock to once per `ENGAGEMENT_ACTIVITY_THROTTLE_MINUTES` (default 15) per user. If Redis is unavailable the mirror is skipped rather than updated without a throttle, and lifecycle derivation still reads the event log.
+
+#### Phase B — behaviour-triggered lifecycle messaging
+
+* **What may be sent, and to whom:** only three things, and only when the member's own behaviour produced the state that makes them relevant.
+  * **Onboarding nudge (SERVICE)** — the member started a step they have not finished (profile or identity verification). It is a completion nudge about something already started, so it does not need marketing consent. The step is an **account-level** fact (one profile, one verification), so a dual-role account receives one onboarding note rather than two near-identical ones; the win-back sequence below stays journey-scoped.
+  * **Dormant note + follow-up (PROMOTIONAL)** — the member has been silent for 30 days, then 45.
+  * **Lapsed note (PROMOTIONAL)** — the member has been silent for 60 days. It is the last note of the sequence.
+* **Category split:** SERVICE (onboarding completion) versus PROMOTIONAL (win-back). PROMOTIONAL traffic additionally requires the existing `marketing_communications` consent and honours `emailBroadcastOptOutAt`. **Legal must confirm this split under the PDPP before the master switch is turned on.**
+* **Channel selection:** automatic order is Telegram → Email → In-app; SMS is never chosen automatically and is not offered as a choice. An explicit member choice is used **as chosen, with no fallback** — a failed attempt is recorded as `FAILED` on the `MessageSend` row rather than rerouted.
+* **Allowances:** at most one lifecycle message per member per 24 hours (**across** both journeys of a dual-role account), and at most three per lapse before the journey is sunset. A SERVICE nudge never spends the lapse budget.
+* **Quiet hours:** 21:00–07:00 in the member's own `User.timezone`. A message inside the window is **deferred, not sent**: no `MessageSend` row, no budget spent, no 24-hour allowance consumed. It is reconsidered on the next tick.
+* **Idempotency and logging:** the `MessageSend` row is written **before** the channel is called, and its `dedupeKey` is unique, so two workers or a crash between the send and the bookkeeping cannot produce two deliveries. Every attempt ends as `SENT` or `FAILED` with the provider reference or the failure reason.
+* **Muting:** one flag, three ways to set it — the email footer (a **separate** lifecycle-scoped HMAC token, so a broadcast token cannot mute lifecycle and a lifecycle token cannot opt out of broadcasts), the Telegram inline button, and the settings screen. Transactional mail does not read the flag.
+* **Copy rules:** templates may not contain a literal digit outside a `{{variable}}` (enforced by a CI test). The copy states what is true — what is waiting, what was not deleted, how to stop the messages — with no urgency, no scarcity and no shaming.
+* **Verification:** `tests/engagement-messaging.unit.test.ts` (56 tests: gate order, every rejection reason, channel selection, quiet hours in a real zone, dedupe keys, candidate selection, locale fallback, token separation) and `tests/engagement-copy-digits.unit.test.ts` (the digit-free CI gate plus locale key parity).
+
+#### Phase C — proof statistics
+
+* **One service, one source.** `lib/proof/proofStats.ts` is the only code that may produce a publishable number about the platform. It reads the double-entry ledger (the `2000-LIABILITY-ESCROW` pool and the journals that move money in and out of it), so every figure has a source that can be audited. There is no second code path that can produce a different version of the same statistic.
+* **The catalogue is short and deliberate.** `escrow_held` (money currently held in escrow), `refunds_processed` (money returned to clients after a dispute) and `milestones_completed` (milestones completed and paid out). There is **no member count, no earnings figure, no success rate, no testimonial and no "money saved" claim**. "Saved from non-payers" is not a claim the platform makes anywhere: there is no evidence for it and no way to produce it.
+* **Real accounts only.** The same eligibility filter as the event log excludes staff, demo/seed accounts, automated test addresses, guest contacts and suspended accounts. A milestone is counted only when **both** of its parties are real members — the conservative direction, because a false positive puts a test transaction into a published figure.
+* **Aggregate only.** A `ProofStatSnapshot` row has no member id, no name and no transaction reference, and the table has no foreign key to `User` at all.
+* **Threshold per statistic.** Each statistic has its own minimum (`PROOF_STATS_*_MIN_*`). Below it the statistic is **not published**: the web hides it entirely and the message surfaces fall back to describing the mechanism. A statistic is never rounded into existence and never partially shown.
+* **Coarse buckets.** An ETB amount is rounded **down** to `PROOF_STATS_ETB_BUCKET_ETB` (default 50,000 ETB) before it is published, so a published figure cannot be used to reconstruct one person's payment. The exact value stays server-side in `rawValue` for audit and is never returned.
+* **At most one snapshot per day.** `ProofStatSnapshot` is unique on `(statKey, snapshotDate)`; the daily `proof-stats` job upserts that day's row, so a retry and a manual re-run agree.
+* **Authenticated only.** `GET /api/v1/proof/stats` requires a session. The demo/mock store is deliberately not allowed to answer it — a fabricated platform figure is exactly what this feature exists to prevent.
+* **Message fallback.** The win-back messages carry a proof line. When the escrow figure is published, the line quotes it; when it is below its threshold or the service is unavailable, the line describes **what escrow does** instead (`proof_escrow_mechanism_line`). A message is never left with a missing sentence.
+* **Verification:** `tests/proof-stats.unit.test.ts` (27 tests: the catalogue, the thresholds, the bucket, the daily snapshot, the message fallback) and `apps/frontend/tests/proof-stats-strip.test.tsx` (5 tests: the strip renders nothing below the threshold).
+
+#### Phase E — staff-only funnel and retention metrics
+
+* **One service, one source.** `lib/engagement/retentionMetrics.ts` is the only code that may produce a funnel or a retention figure. It reads the `EngagementEvent` log and the marketplace records, so every figure traces back to a row.
+* **Staff only, and nowhere else.** The route is `GET /api/v1/admin/engagement/metrics`, mounted on the staff router and gated on `requirePermission("reports.view")`. The only reader is the Operations Console page `Member Retention` (`apps/frontend/src/pages/ops/pages/Retention.tsx`). **No public marketing surface exposes these figures and no member-facing surface reads them.**
+* **Real accounts only.** The shared `eligibleMemberWhere()` filter excludes staff, demo/seed accounts, automated test addresses, guest contacts and suspended accounts. A contract counts only when **both** parties are real members, and a proposal counts only when the job's client is a real member — the conservative direction, because a false positive puts a test transaction into a published figure.
+* **Aggregate only.** No member id, name, email or transaction reference appears in the response.
+* **Threshold per figure.** A journey population below `RETENTION_METRICS_MIN_BASE` publishes **nothing** — not a partial ladder and not a zero. A registration month below `RETENTION_METRICS_MIN_COHORT` is withheld entirely, and the console states how many months were withheld. The surface explains the gap in words instead of showing a figure it cannot support.
+* **A nested ladder.** Each step requires every earlier step, so the counts can never run backwards: `Registered → Contact verified → Identity verified → First marketplace action → Contract signed → Milestone completed`. "Profile started" is deliberately **not** a step: a member may transact without completing a profile, so including it would report a requirement the marketplace does not have.
+* **One definition of value.** The "first marketplace action" step uses `hasMarketplaceValueFacts()` from `lifecycle.ts` — the same predicate the lifecycle scan uses to decide that a member is ACTIVE. The console cannot report a funnel the platform does not believe.
+* **Honest coverage.** A month that has not finished, a month the event log did not cover, and a month whose records have passed `ENGAGEMENT_EVENT_RETENTION_MONTHS` are reported as **not measurable**, never as zero. "Not measurable" and "nobody came back" are different facts.
+* **Verification:** `tests/retention-metrics.unit.test.ts` (26 tests: the catalogue, the threshold, the nested ladder, the cohort table, coverage gaps, cohort isolation, eligibility) and `apps/frontend/tests/retention-metrics-page.test.tsx` (6 tests: a withheld figure is explained, not filled in).
+
+**Not built yet:** referral tracking and A/B experiments. No member count, earning, testimonial or platform performance claim is sourced from this module.
+
+---
+
 ## 4. Cross-Cutting Concerns
 
 ### 4.1 Authentication & Permission Enforcement Model
@@ -2472,7 +2649,7 @@ BullMQ manages dedicated Redis queues. The workers below are the ones with bookk
 | `gig-auto-release` | `gigAutoRelease.handler.ts` + `gigAutoRelease.worker.ts` | Same pattern for gig orders | Auto-releases a gig escrow when the review window elapses | Cancelled when a revision is requested or a gig dispute is raised |
 | `kyc-refresh` | `kycRefresh.worker.ts` | Cron `0 3 * * *` (Daily at 03:00 UTC) | Sweeps verified KYC records where `nextReviewDueAt <= now()` and sets `periodicReviewPending = true`, notifying the user | N/A (Recurring idempotent sweep) |
 | `notifications` | `notification.worker.ts` | Event-triggered by domain modules (`escrow-funded`, `dispute-raised`, `security-breach`, etc.) | Persists the in-app record first, then pushes over the socket, fans out to SMS (critical types), email (except `EMAIL_EXEMPT_NOTIFICATION_TYPES`) and Telegram, and attempts Web Push; `pushSentAt` is stamped only when a browser accepted the push. Five jobs run concurrently and each push socket is capped at 8 s, so a dead device cannot stall later bells | N/A (Immediate execution) |
-| `review-reveal` | `reviewReveal.worker.ts` | Recurring sweep / 14-day delay | Reveals blind **contract** reviews older than 14 days and recalculates Bayesian rating scores | Skipped if already revealed by mutual review submission. **Gig reviews are not covered** — `GigReview.revealedAt` is never written |
+| `review-reveal` | `reviewReveal.handler.ts` + `reviewReveal.worker.ts` | Recurring sweep / 14-day delay | Reveals blind contract reviews (and any legacy blind gig reviews) older than 14 days and recalculates `ratingAverage`, `ratingCount`, and `ratingBayesianScore` via `recalculateUserRating()` (plus `recalculateGigRating()`) | Skipped if already revealed by mutual contract review submission or immediate gig-review reveal |
 | `featured-refresh` | `featuredRefresh.worker.ts` | Recurring schedule | Recalculates candidate pools and updates featured carousel rankings | N/A (Recurring sweep) |
 | `payment-reconcile` | `paymentReconcile.worker.ts` | Cron every 10 minutes | Polls the provider's status API for transactions stuck in `PENDING` past the stale window and replays them through the same idempotent webhook handler | Gives up after the configured window, leaving the transaction `PENDING` for manual review |
 | `tms-scan` | `tmsScan.worker.ts` | Cron every 15 minutes | Runs the AML rule engine (structuring, round amounts, velocity) and sweeps STR filing SLAs | N/A (Recurring sweep) |
@@ -2480,6 +2657,9 @@ BullMQ manages dedicated Redis queues. The workers below are the ones with bookk
 | `audit-purge` | `auditPurge.worker.ts` | Cron `0 5 * * *` (Daily at 05:00 UTC) | Deletes audit rows past their retention stamp **and** past the hard ten-year floor, in bounded batches, and audits the purge itself | N/A (Recurring sweep) |
 | `push-reminders` | `pushReminders.worker.ts` | Cron `*/10 * * * *` | Revisits unread notifications whose first push is older than `PUSH_REMINDER_COOLDOWN_MINUTES` and sends **one digest per user** (`tag: yk-unread-digest`) up to `PUSH_REMINDER_MAX_COUNT`; `0` disables it | Sends no new Notification row; skips the scan when VAPID is unconfigured and only considers accounts with a registered subscription, so 200 stale rows cannot starve newer reminders |
 | `chat-reminders` | `chatReminder.worker.ts` | Cron `*/5 * * * *` | The only chat email: finds the conversations a member left unanswered past `CHAT_EMAIL_REMINDER_AFTER_MINUTES`, at most `CHAT_EMAIL_REMINDER_MAX_COUNT` times each with `CHAT_EMAIL_REMINDER_COOLDOWN_MINUTES` between attempts (`0` disables chat email), and sends **one email per member per scan** | Creates no Notification row and no push; `ChatEmailReminder` stops the same unanswered message being emailed twice, and reading or replying deletes the row |
+| `lifecycle` | `lifecycle.worker.ts` | Two jobs: `lifecycle-scan` on `LIFECYCLE_SCAN_CRON` (default `15 1 * * *`, daily at 01:15 UTC) and `lifecycle-dispatch` on `LIFECYCLE_DISPATCH_CRON` (default `*/15 * * * *`) | **Scan:** cursor-pages eligible members and upserts one derived `UserLifecycle` row per `(userId, role)` from event recency and existing marketplace facts. **Dispatch:** selects the lifecycle messages that are due and applies the gates in order (dedupe → mute/preference → channel → cap/sunset → quiet hours) before writing a `MessageSend` row and calling the channel | The scan sends nothing. The dispatch is the only lifecycle sender and it is off unless `LIFECYCLE_MESSAGING_ENABLED=true`; transactional mail is never gated by that flag. Both skip staff, demo/test, guest, suspended and erased accounts, and a per-row failure is logged without aborting the run |
+| `engagement-retention` | `engagementRetention.worker.ts` | Cron `30 4 * * *` (daily at 04:30 UTC) | Deletes `EngagementEvent` rows older than `ENGAGEMENT_EVENT_RETENTION_MONTHS` (default 13) | Does not delete `UserLifecycle`, `MessageSend` or compliance/audit records |
+| `proof-stats` | `proofStats.worker.ts` | Cron `PROOF_STATS_SNAPSHOT_CRON` (default `45 2 * * *`, daily at 02:45 UTC) | Computes the publishable platform statistics from the double-entry ledger and upserts one dated `ProofStatSnapshot` row per statistic (one row per statistic per day) | Publishes nothing itself and touches no member record; the thresholds are applied on the read side |
 
 The worker body for `auto-release` lives in `autoRelease.handler.ts` so the
 test suite can drive the release path without standing up a live BullMQ
@@ -2657,7 +2837,7 @@ graph TD
 | **CBE Birr C2B Gateway** | `apps/backend/src/modules/escrow/providers/cbe.client.ts` | `[STUBBED — pending CBE API Publication]` Mock transaction ID generator returning `redirectUrl: null`. | Commercial agreement with Commercial Bank of Ethiopia (CBE) for API credentials or manual reconciliation protocol. |
 | ~~**Chapa Payment Aggregator**~~ | — | **REMOVED.** Chapa was deleted from the approved payment architecture (PAY-002; migration `20260826090000_tms_rules_and_chapa_removal`). No adapter, no enum member, no webhook route. | Nothing — it is not coming back without a new product decision. |
 | **Provider Payouts (B2C / Withdrawal)** | `apps/backend/src/modules/escrow/providers/telebirr.client.ts` | **Live.** `initiateDisbursement()` (line 449) is implemented and is what `withdrawFromWallet()` calls. A confirmed disbursement posts the balanced ledger journal in the same transaction as the payout confirmation; an immediate provider refusal rolls the wallet debit back. | Production Telebirr merchant credentials and a funded disbursement balance. CBE B2C remains unwired. |
-| **SMS Delivery** | `apps/backend/src/modules/notifications/sms.client.ts` | Live REST clients for textbee, httpSMS, SMSGate and SMSEthiopia, selected by `SMS_PROVIDER` or the first configured transport. With none configured it reports `not_configured`, the start-up log names the missing variable, and phone verification answers `503` instead of pretending a code was sent. | One transport configured: `TEXTBEE_API_KEY`, `HTTPSMS_API_KEY` + `HTTPSMS_FROM_PHONE`, `SMS_GATE_USERNAME` + `SMS_GATE_PASSWORD`, or `SMS_ETHIOPIA_API_KEY` (with balance). |
+| **SMS Delivery** | `apps/backend/src/modules/notifications/sms.client.ts` | **Live, provider-selectable.** `sendSms()` picks SMSEthiopia (paid aggregator, `KEY` header) when its key is set, otherwise the first configured free Android-phone gateway: textbee, SMSGate or httpSMS. `SMS_PROVIDER` forces one. Every provider is treated as unconfirmed unless its response body explicitly confirms acceptance, so a `200` alone never marks a code delivered. With none configured it logs and returns `not_configured`, and `requestPhoneCode` falls through to Telegram. | Nothing for the free gateways beyond an Android phone with a SIM and the vendor app signed in; SMSEthiopia needs a funded account. |
 | **OpenSearch** | `apps/backend/src/modules/search/searchIndex.service.ts` | Live but **unauthenticated**, with a Postgres fallback. The `yekis-jobs` index is written and never read; gig edits and job status changes are never re-indexed; there is no reindex path and no document deletion. | An authenticated cluster, an explicit index mapping, and a reindex/backfill job. |
 | **ERCA / ERA automated remittance** | `apps/backend/src/modules/finance/finance.service.ts` | The report is **computed** monthly and a human files it; the ERA reference is recorded afterwards. | ERA offers no machine-readable API. The filing stays a human obligation. |
 
@@ -2894,9 +3074,10 @@ FullPlatformApp.tsx
         ├── "overview"        → Dashboard metrics, featured talent
         ├── "jobs"            → Tabbed Jobs shell: My jobs / Find work + Proposals tab
         ├── "proposals"       → Alias -> resolves to "jobs" + Proposals tab
-        ├── "gigs"            → GigMarketplace (browse gigs / Services)
-        ├── "my-gigs"         → MyGigsWorkspace (a freelancer's own listings)
-        ├── "orders"          → OrdersWorkspace (gig orders bought and sold: receipt, escrow state, delivery trail, review)
+        ├── "gigs"            → Tabbed Services shell: Services catalog (`GigMarketplace`) + My orders (`GigOrdersPage`)
+        ├── "gig-orders"      → Alias -> resolves to "gigs" + My orders tab (`GigOrdersPage`: buyer purchases & seller gig orders, actionable printable receipt)
+        ├── "my-gigs"         → GigSellerDashboard (freelancer's own gig listings, live order KPIs & inline delivery book)
+        ├── "orders"          → OrdersWorkspace (gig orders bought and sold: receipt, escrow state, delivery trail, review; still reachable at `/app/orders` and from the sidebar)
         ├── "contracts"       → Tabbed Contracts shell: Overview (`ContractsWorkspace`) + Payments (`EscrowWorkspace`) + Disputes (`DisputesWorkspace`)
         ├── "escrow"          → Alias -> resolves to "contracts" + Payments tab (`EscrowWorkspace`)
         ├── "wallet"          → BrowserWallet (top-up, history, withdraw)
@@ -3879,7 +4060,7 @@ flowchart LR
 2. `notification.worker.ts` processes the BullMQ job:
    - Always creates the `Notification` DB record (for the in-app bell) **first**.
    - Emits `notify:<event-type>` on `user:<userId>` with the notification id and flattened metadata.
-   - For **critical event types** (`escrow-funded`, `escrow-released`, `dispute-raised`, `dispute-resolved`, `kyc-rejected`, `withdrawal-held`): calls `sms.client.ts` (whichever transport `SMS_PROVIDER` selects, see §3.9) and `telegram.client.ts` (bot message).
+   - For **critical event types** (`escrow-funded`, `escrow-released`, `dispute-raised`, `dispute-resolved`, `kyc-rejected`, `withdrawal-held`): calls `sms.client.ts` (whichever SMS provider `getSmsConfig()` resolves — SMSEthiopia or a free Android-phone gateway, see §3.9) and `telegram.client.ts` (bot message).
    - Calls `push.service.ts` to send a Web Push to every `PushSubscription`; `pushSentAt` is stamped only when at least one device accepted it.
 3. `pushReminders.worker.ts` runs every ten minutes. It no-ops without VAPID, considers only accounts that still have a `PushSubscription`, and groups each user's unread, already-pushed rows older than the cooldown into **one** digest, stopping after `PUSH_REMINDER_MAX_COUNT` (default 2; `0` disables).
 4. Email is sent per event **except** for `EMAIL_EXEMPT_NOTIFICATION_TYPES` (`new-message`). Chat is covered by `chatReminder.worker.ts` instead: every five minutes it collects the conversations a member has left unanswered past `CHAT_EMAIL_REMINDER_AFTER_MINUTES` (default 30) and sends one batched reminder, capped by `CHAT_EMAIL_REMINDER_MAX_COUNT` (default 1; `0` disables chat email) and `CHAT_EMAIL_REMINDER_COOLDOWN_MINUTES` (default 180). The worker creates no `Notification` row — see §3.10 for the full rule.
@@ -3929,14 +4110,14 @@ flowchart LR
 1. A member of a contract whose money has moved (at least one `RELEASED` milestone) submits `POST /api/v1/reviews/contracts/:id/review { rating, comment }`. A contract carries **one review per party** (`@@unique([contractId, authorId])`): the client reviews the freelancer and the freelancer reviews the client, and a second submission by the same author is refused.
 2. The review is created with `isBlind: true` — hidden from the other party.
 3. Reveal triggers, applied to the **pair** (revealing one side alone would read as a one-sided conversation):
-   - **Both parties submit**: `isBlind → false` for both rows immediately (`review.service.ts`).
-   - **14-day timeout**: `reviewReveal.worker.ts` takes every blind review older than 14 days, reveals that contract's reviews and recalculates the ratings of both targets.
-4. On reveal, Bayesian rating recalculated: $R = \frac{5 \times 4.5 + \sum \text{ratings}}{5 + n}$ (prior: $m=4.5, C=5$).
-5. `User.ratingBayesianScore` and `User.ratingAverage` updated.
+   - **Both parties submit**: `isBlind → false` for both rows immediately (`review.service.ts`), recalculating `ratingAverage`, `ratingCount`, and `ratingBayesianScore` for both parties and invalidating `featured:carousel`.
+   - **14-day timeout**: `reviewReveal.worker.ts` (`reviewReveal.handler.ts`) takes every blind review older than 14 days, reveals that contract's reviews (plus any legacy blind `GigReview`s), and recalculates ratings for all targets via `recalculateUserRating()`.
+4. On reveal, Bayesian rating recalculated in `review.service.ts`: $R_{\text{bayesian}} = \frac{v}{v + 3} R + \frac{3}{v + 3} \cdot 3.0$ (with raw mean stored in `User.ratingAverage` and Bayesian score in `User.ratingBayesianScore`).
+5. `User.ratingBayesianScore`, `User.ratingAverage`, and `User.ratingCount` are updated and `featured:carousel` is invalidated.
 6. `GET /api/v1/contracts` projects the rule per viewer — `reviewEligible`, `myReview`, `counterpartyReview` (only once revealed) and `counterpartyReviewPending` — so the blind is enforced by the API, and `ContractReviewPanel` in the contract card only renders those fields.
 
 *Featured Talent Carousel:*
-- `FeaturedCarousel.tsx` → `GET /api/v1/featured` returns a curated list of freelancers.
+- `FeaturedCarousel.tsx` → `GET /api/v1/featured` returns a curated list of freelancers (including recent revealed reviews). Opening the Quick-View `<dialog>` modal (`showModal()`, `closedby="any"` + pointer fallback) also fetches live `GET /api/v1/users/:userId/profile` and `GET /api/v1/reviews/users/:userId/reviews` data so newly revealed ratings and completed jobs appear immediately.
 - `featuredRefresh.worker.ts` periodically recalculates the featured pool using algorithm:
   - Top-rated (Bayesian score)
   - Recently verified (new to the platform — cold-start boost)
@@ -3977,8 +4158,8 @@ All asynchronous processing runs via **BullMQ** queues backed by **Redis**. Work
 | `autoRelease.handler.ts` / `autoRelease.worker.ts` | `queue/` | Listens on the `auto-release` queue. Fires a client warning notification 24 h before the deadline; auto-releases escrowed funds at day 7 if the client has not acted. Stale-checks the milestone state first, and skips the release while the contract is still inside its 7-day cooling-off window. |
 | `gigAutoRelease.handler.ts` / `gigAutoRelease.worker.ts` | `queue/` | The same pattern for gig orders, keyed on `gigOrderId`. |
 | `kycRefresh.worker.ts` | `queue/` | Runs daily at 03:00 UTC (cron). Sweeps all `VERIFIED` KYC records where `nextReviewDueAt <= now()`, marks them `periodicReviewPending = true` and notifies the user that re-verification is due. |
-| `notification.worker.ts` | `queue/` | Processes notification events from all domain modules. Persists the in-app `Notification` record **first**, then pushes over the socket, then fans out to Telegram and the active SMS transport (§3.9) for critical event types. |
-| `reviewReveal.worker.ts` | `queue/` | Recurring sweep. Sets `isBlind = false` on **contract** reviews older than 14 days. Recalculates Bayesian ratings for affected users. Gig reviews are not covered. |
+| `notification.worker.ts` | `queue/` | Processes notification events from all domain modules. Persists the in-app `Notification` record **first**, then pushes over the socket, then fans out to Telegram and the configured SMS provider (§3.9) for critical event types. |
+| `reviewReveal.handler.ts` / `reviewReveal.worker.ts` | `queue/` | Recurring sweep. Sets `isBlind = false` on contract reviews (and legacy blind gig reviews) older than 14 days. Recalculates `ratingAverage`, `ratingCount`, and `ratingBayesianScore` via `recalculateUserRating()` (plus `recalculateGigRating()`), and invalidates `featured:carousel`. |
 | `featuredRefresh.worker.ts` | `queue/` | Recurring sweep. Recalculates featured freelancer carousel rankings using Bayesian score, verification recency, staff pins, and category balance algorithm. |
 | `paymentReconcile.worker.ts` | `queue/` | Runs every 10 minutes. Polls the provider's status API for transactions stuck in `PENDING` and replays them through the same idempotent webhook handler. |
 | `tmsScan.worker.ts` | `queue/` | Runs every 15 minutes. Executes the AML rule engine and sweeps STR filing SLAs, alerting staff when one is breached. |

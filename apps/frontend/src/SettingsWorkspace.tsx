@@ -11,7 +11,6 @@ import {
   EyeOff,
   Laptop,
   RefreshCw,
-  Send,
   Sun,
   Moon,
   Edit,
@@ -42,6 +41,7 @@ import {
   AccountTypeCard,
   type AccountRole,
 } from "./components/settings/AccountTypeCard";
+import { LifecyclePreferencesCard } from "./components/settings/LifecyclePreferencesCard";
 import { useOptionalGuide } from "./components/guide/GuideContext";
 import { MODULE_TOURS } from "./components/guide/guideConfig";
 import { PushNotificationToggle } from "./components/PushNotificationToggle";
@@ -189,21 +189,20 @@ export function SettingsWorkspace({
 
   // Payout phone verification.
   //
-  // The row above used to print a hard-coded "Verified" beside the number, so
-  // a member who skipped the SMS step at signup was told their phone was
-  // confirmed and then met `403 PHONE_NOT_VERIFIED` at the first withdrawal,
-  // with no screen anywhere in the member app that could fix it. The state now
-  // comes from `/auth/identities`, and the fix is offered in place.
-  const [phoneVerificationPhase, setPhoneVerificationPhase] = useState<
-    "idle" | "sending" | "sent" | "verifying"
-  >("idle");
-  const [phoneVerificationCode, setPhoneVerificationCode] = useState("");
-  const [phoneVerificationDevCode, setPhoneVerificationDevCode] = useState<
-    string | null
-  >(null);
-  const [phoneVerificationError, setPhoneVerificationError] = useState<
-    string | null
-  >(null);
+  // It lives in the Linked Accounts card, which owns every credential flow
+  // and, for the phone, the three states that matter: no number on the account
+  // (a federated sign-up holds a reserved placeholder nobody typed), a number
+  // that is not proven, and a number that is. This screen used to print a
+  // hard-coded "Verified" next to whatever `User.phone` held, which told
+  // members with no real number at all that their payout number was confirmed —
+  // and then the withdrawal gate refused them.
+  const openPhoneVerification = useCallback(() => {
+    setCredentialError(null);
+    document
+      .getElementById("settings-phone-row")
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    document.getElementById("settings-phone-action")?.focus();
+  }, []);
 
   /**
    * The payout number and whether it exists, from the identities row.
@@ -213,9 +212,6 @@ export function SettingsWorkspace({
    * the number and its status can never describe different values. Before
    * identities load, the profile value is the best available answer.
    */
-  const payoutPhone = (identities ? identities.phone : user.phone ?? "").trim();
-  const payoutPhoneSet = identities ? identities.phoneSet : payoutPhone.length > 0;
-
   // Preferences State
   const [selectedTimezone, setSelectedTimezone] = useState(
     Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Addis_Ababa",
@@ -319,98 +315,6 @@ export function SettingsWorkspace({
     void loadIdentities();
   }, [activeTab, loadIdentities]);
 
-  /**
-   * Sends the SMS code that proves the member holds the payout number.
-   *
-   * This is the same pair of endpoints the signup flow uses
-   * (`POST /auth/phone/code`, `POST /auth/phone/verify`); the account already
-   * exists here, so a success stamps `phoneVerifiedAt` on the signed-in user
-   * and the withdrawal gate stops refusing the payout.
-   */
-  const handleRequestPhoneVerification = async () => {
-    if (!payoutPhoneSet || !payoutPhone) {
-      setPhoneVerificationError(
-        "Add a phone number to your profile before verifying it.",
-      );
-      return;
-    }
-    setPhoneVerificationPhase("sending");
-    setPhoneVerificationError(null);
-    try {
-      const res = await api.requestPhoneCode(payoutPhone);
-      setPhoneVerificationDevCode(res.devCode ?? null);
-      setPhoneVerificationPhase("sent");
-    } catch (err) {
-      setPhoneVerificationPhase("idle");
-      setPhoneVerificationError(
-        err instanceof Error && err.message
-          ? err.message
-          : "Could not send the verification code. Try again.",
-      );
-    }
-  };
-
-  const handleVerifyPhone = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const code = phoneVerificationCode.trim();
-    if (!/^\d{6}$/.test(code)) {
-      setPhoneVerificationError("Enter the 6-digit code we sent you.");
-      return;
-    }
-    if (!payoutPhone) {
-      setPhoneVerificationError(
-        "This account has no phone number to verify. Add one first.",
-      );
-      return;
-    }
-    setPhoneVerificationPhase("verifying");
-    setPhoneVerificationError(null);
-    try {
-      const result = await api.verifyPhoneCode(payoutPhone, code);
-
-      /**
-       * The server accepting the code is not the same fact as the account now
-       * recording the number as proven, and only the second one is what this
-       * screen reports. The previous version announced "Phone verified" for
-       * any 200, including the 200 that stamped nothing -- which is how a row
-       * could read "Verified" over a number nobody had ever confirmed.
-       */
-      const fresh = await api.getAuthIdentities();
-      setIdentities(fresh);
-
-      if (fresh.phoneVerified && result.accountUpdated) {
-        setPhoneVerificationPhase("idle");
-        setPhoneVerificationCode("");
-        setPhoneVerificationDevCode(null);
-        handleCredentialSuccess(
-          "Phone verified. Withdrawals can be paid out to this number.",
-        );
-      } else if (fresh.phoneVerified) {
-        // The number was already proven before this code was requested, so
-        // nothing changed. That is a success, not a failure.
-        setPhoneVerificationPhase("idle");
-        setPhoneVerificationCode("");
-        setPhoneVerificationDevCode(null);
-        handleCredentialSuccess("This number is already verified.");
-      } else {
-        setPhoneVerificationPhase("idle");
-        setPhoneVerificationCode("");
-        setPhoneVerificationDevCode(null);
-        handleCredentialError(
-          fresh.phoneSet
-            ? "The code was accepted, but this number is not recorded as verified on your account. Request a new code and try again."
-            : "This account has no phone number to verify. Add one first.",
-        );
-      }
-    } catch (err) {
-      setPhoneVerificationPhase("sent");
-      setPhoneVerificationError(
-        err instanceof Error && err.message
-          ? err.message
-          : "That code did not work. Request a new one.",
-      );
-    }
-  };
 
 
   /**
@@ -1138,178 +1042,38 @@ export function SettingsWorkspace({
                   </span>
                 </div>
               </div>
-              <div className="sh-kv-row">
-                <span>SMS Notification &amp; Payout Phone</span>
-                <div style={{ display: "grid", gap: 8, justifyItems: "end" }}>
-                  {/*
-                    Three states, not two. An account with no number used to fall
-                    into the "Not verified" branch while still printing whatever
-                    `/auth/me` held (an empty string or a placeholder), so the row
-                    showed a status for a number that did not exist. "No number"
-                    is its own state and says so.
-                  */}
-                  {!payoutPhoneSet ? (
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <strong style={{ color: "var(--color-text-secondary)" }}>
-                        No number on this account
-                      </strong>
-                      <span style={{ fontWeight: 800, color: "var(--color-error-text, #dc2626)", fontSize: "0.8rem" }}>
-                        Not set
-                      </span>
-                    </div>
+              <div className="sh-kv-row" id="settings-phone-row">
+                <span>Payout Phone</span>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  {identities ? (
+                    identities.phoneUsable ? (
+                      <strong className="sh-mono">{identities.phone}</strong>
+                    ) : (
+                      <strong>No number on file</strong>
+                    )
                   ) : (
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <strong className="sh-mono">{payoutPhone}</strong>
-                      {identities ? (
-                        identities.phoneVerified ? (
-                          <span style={{ fontWeight: 800, color: "var(--color-primary)", fontSize: "0.8rem" }}>
-                            Verified
-                          </span>
-                        ) : (
-                          <span style={{ fontWeight: 800, color: "var(--color-error-text, #dc2626)", fontSize: "0.8rem" }}>
-                            Not verified
-                          </span>
-                        )
-                      ) : null}
-                    </div>
+                    <strong style={{ color: "var(--color-text-secondary)" }}>Loading...</strong>
                   )}
-
-                  {identities && !payoutPhoneSet && (
-                    <p
-                      style={{
-                        margin: 0,
-                        maxWidth: 320,
-                        fontSize: "0.8rem",
-                        color: "var(--color-text-secondary)",
-                      }}
-                    >
-                      Payouts can only be sent to a number we have confirmed.
-                      Add one to your profile, then come back here to verify it.
-                    </p>
-                  )}
-
-                  {identities && payoutPhoneSet && !identities.phoneVerified && (
-                    <>
-                      <p
-                        id="payout-phone-hint"
-                        style={{
-                          margin: 0,
-                          maxWidth: 320,
-                          fontSize: "0.8rem",
-                          color: "var(--color-text-secondary)",
-                        }}
-                      >
-                        Withdrawals are paid to this number, so we have to
-                        confirm it is yours. Verify it before requesting a
-                        payout.
-                      </p>
-
-                      {phoneVerificationPhase === "idle" ||
-                      phoneVerificationPhase === "sending" ? (
-                        <button
-                          type="button"
-                          className="sh-btn sh-btn-secondary"
-                          disabled={phoneVerificationPhase === "sending"}
-                          onClick={() => void handleRequestPhoneVerification()}
-                        >
-                          {phoneVerificationPhase === "sending" ? (
-                            <>
-                              <RefreshCw size={14} className="animate-spin" />{" "}
-                              Sending...
-                            </>
-                          ) : (
-                            <>
-                              <Send size={14} /> Verify phone
-                            </>
-                          )}
-                        </button>
-                      ) : (
-                        <form
-                          onSubmit={(e) => void handleVerifyPhone(e)}
-                          style={{ display: "grid", gap: 8, justifyItems: "end" }}
-                        >
-                          <label
-                            htmlFor="payout-phone-code"
-                            style={{ fontSize: "0.8rem", fontWeight: 700 }}
-                          >
-                            Enter the 6-digit code sent to {payoutPhone}
-                          </label>
-                          <input
-                            id="payout-phone-code"
-                            className="sh-input"
-                            type="text"
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            pattern="\d{6}"
-                            maxLength={6}
-                            required
-                            aria-describedby="payout-phone-hint"
-                            value={phoneVerificationCode}
-                            onChange={(e) =>
-                              setPhoneVerificationCode(
-                                e.target.value.replace(/\D/g, "").slice(0, 6),
-                              )
-                            }
-                            style={{
-                              width: 180,
-                              fontFamily: "var(--font-mono)",
-                              letterSpacing: "0.3em",
-                              fontSize: "1rem",
-                            }}
-                          />
-                          {phoneVerificationDevCode && (
-                            <p
-                              style={{
-                                margin: 0,
-                                fontSize: "0.75rem",
-                                color: "var(--color-text-secondary)",
-                              }}
-                            >
-                              Development mode: your code is{" "}
-                              <strong className="sh-mono">
-                                {phoneVerificationDevCode}
-                              </strong>
-                            </p>
-                          )}
-                          {phoneVerificationError && (
-                            <p
-                              role="alert"
-                              style={{
-                                margin: 0,
-                                maxWidth: 320,
-                                fontSize: "0.8rem",
-                                color: "var(--color-error-text, #dc2626)",
-                              }}
-                            >
-                              {phoneVerificationError}
-                            </p>
-                          )}
-                          <div style={{ display: "flex", gap: 8 }}>
-                            <button
-                              type="button"
-                              className="sh-btn sh-btn-secondary"
-                              onClick={() => {
-                                setPhoneVerificationPhase("idle");
-                                setPhoneVerificationCode("");
-                                setPhoneVerificationError(null);
-                              }}
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="submit"
-                              className="sh-btn sh-btn-primary"
-                              disabled={phoneVerificationPhase === "verifying"}
-                            >
-                              {phoneVerificationPhase === "verifying"
-                                ? "Verifying..."
-                                : "Verify code"}
-                            </button>
-                          </div>
-                        </form>
-                      )}
-                    </>
-                  )}
+                  {identities &&
+                    (identities.phoneUsable && identities.phoneVerified ? (
+                      <span style={{ fontWeight: 800, color: "var(--color-primary)", fontSize: "0.8rem" }}>
+                        Verified
+                      </span>
+                    ) : (
+                      <span style={{ fontWeight: 800, color: "var(--color-error-text, #dc2626)", fontSize: "0.8rem" }}>
+                        Not verified
+                      </span>
+                    ))}
+                  <button
+                    type="button"
+                    id="settings-phone-action"
+                    className="sh-btn sh-btn-secondary"
+                    onClick={openPhoneVerification}
+                  >
+                    {identities && identities.phoneUsable && identities.phoneVerified
+                      ? "Change or re-verify"
+                      : "Add and verify"}
+                  </button>
                 </div>
               </div>
               <div className="sh-kv-row">
@@ -1694,6 +1458,13 @@ export function SettingsWorkspace({
             </div>
             <PushNotificationToggle />
           </GlassCard>
+
+          {/* The behavioural reminders. A separate card from the category
+              toggles above, because it is a different thing: those switches
+              choose WHICH transactional events reach you, this one chooses
+              whether the occasional setup and win-back notes are sent at all,
+              and where they arrive. */}
+          <LifecyclePreferencesCard />
 
           <GlassCard>
             <div className="sh-card-header">

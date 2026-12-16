@@ -180,7 +180,11 @@ export interface Job {
   status: string;
   createdAt?: string;
   proposalsCount?: number;
-  proposedMilestones?: { title: string; amountMinor: number; dueDate: string }[];
+  proposedMilestones?: {
+    title: string;
+    amount: { amountMinor: number; currency: "ETB" };
+    dueDate: string;
+  }[];
   contract?: { id: string } | null;
 }
 
@@ -308,6 +312,7 @@ export interface TransactionMovement {
   status: "COMPLETED" | "PENDING" | "PROCESSING" | "FAILED" | "REJECTED";
   paymentRail?: "TELEBIRR" | "CBE_BIRR" | "M_PESA" | "INTERNAL_WALLET" | null;
   reference?: string;
+  providerReference?: string;
   accountIdentifier?: string;
   contractId?: string;
   contractTitle?: string;
@@ -315,7 +320,7 @@ export interface TransactionMovement {
   counterpartyRole?: "CLIENT" | "FREELANCER" | "SYSTEM";
   milestoneId?: string;
   milestoneTitle?: string;
-  receiptUrl?: string;
+  receiptTopUpId?: string;
 }
 
 /** A review as it is safe for the viewer of a contract to see. */
@@ -542,10 +547,8 @@ export interface ConversationSummaryResponse {
 
 export interface DealTermsResponse {
   suggestedTitle: string;
-  /** `null` when the thread never stated a budget. Never a placeholder. */
-  suggestedBudgetETB: number | null;
-  /** `null` when the thread never stated a timeline. Never a placeholder. */
-  estimatedDays: number | null;
+  suggestedBudgetETB: number;
+  estimatedDays: number;
   confidence: "HIGH" | "MEDIUM" | "LOW";
   readyForEscrow: boolean;
   sources?: string[];
@@ -670,88 +673,26 @@ export interface GigOrder {
   revisionsUsed: number;
   totalChargeMinor: number;
   createdAt: string;
-  gig?: { id: string; title: string; freelancerId: string };
-  package?: GigPackage;
-}
-
-/** A party to an order, as returned on the order list and receipt. */
-export interface GigOrderParty {
-  id: string;
-  displayName: string | null;
-  ucid: string | null;
-}
-
-/** One line of an order's history, read from the append-only audit trail. */
-export interface GigOrderTrailEntry {
-  at: string;
-  eventType: string;
-  label: string;
-  amountMinor: number | null;
-}
-
-/** The figures a receipt has to print. */
-export interface GigOrderReceipt {
-  reference: string;
-  issuedAt: string;
-  currency: "ETB";
-  grossMinor: number;
-  clientFeeMinor: number;
-  totalChargedMinor: number;
-  /** What paying now would take: the quote while unpaid, the charge after. */
-  totalDueMinor: number;
-  /** True while the client fee is quoted rather than charged. */
-  feePending: boolean;
-  paidFromWallet: boolean;
-  escrowState: string;
-  releasedAt: string | null;
-}
-
-/** The itemised price of one package, as the buy dialog shows it. */
-export interface GigPackageQuote {
-  packageId: string;
-  gigId: string;
-  gigTitle: string;
-  freelancer: { id: string; displayName: string | null };
-  acceptingOrders: boolean;
-  tier: "BASIC" | "STANDARD" | "PREMIUM" | string;
-  title: string;
-  deliveryDays: number;
-  revisionsIncluded: number;
-  currency: "ETB";
-  grossMinor: number;
-  clientFeeMinor: number;
-  totalChargeMinor: number;
-  freelancerNetMinor: number;
-  withholdingTaxMinor: number;
-}
-
-/** An order as the list route returns it, with the viewer's side resolved. */
-export interface GigOrderSummary extends Omit<GigOrder, "package"> {
-  reference: string;
-  viewerRole: "CLIENT" | "FREELANCER";
-  counterparty: GigOrderParty | null;
-  package?: {
-    tier: string;
-    title: string;
-    priceMinor: number;
-    deliveryDays: number;
-    revisionsIncluded: number;
-  };
-  gig: {
+  gig?: {
     id: string;
     title: string;
     freelancerId: string;
-    freelancer: GigOrderParty;
+    slug?: string;
+    category?: string;
+    thumbnailUrl?: string | null;
+    status?: string;
+    maxRevisions?: number;
+    freelancer?: { id: string; displayName: string | null; avatarUrl: string | null };
   };
-  review?: { id: string; rating: number; createdAt: string } | null;
+  client?: { id: string; displayName: string | null; avatarUrl: string | null } | null;
+  package?: GigPackage;
+  /** Present once the client has reviewed the order. */
+  review?: { id: string; rating: number; isBlind: boolean; createdAt: string } | null;
 }
 
-/** The single-order record: the summary plus the receipt and the trail. */
-export interface GigOrderRecord extends GigOrderSummary {
-  client: GigOrderParty | null;
-  receipt: GigOrderReceipt;
-  trail: GigOrderTrailEntry[];
-  dispute?: { id: string; stage: string; resolvedAt: string | null } | null;
+export interface GigOrderList {
+  items: GigOrder[];
+  total: number;
 }
 
 export interface CreateGigPayload {
@@ -1676,16 +1617,11 @@ export class ApiClient {
     apple: boolean;
     facebook: boolean;
     telegram: boolean;
-    /**
-     * The number on the account, from the same row as the verification bit.
-     * Rendering the number from `/auth/me` and the tick from here is how the
-     * two could disagree.
-     */
+    /** The stored number. A social sign-up holds a reserved `+2510…` placeholder. */
     phone: string;
-    /** False when the account holds no number at all. */
-    phoneSet: boolean;
+    /** False when `phone` is that placeholder: nobody typed this number. */
+    phoneUsable: boolean;
     phoneVerified: boolean;
-    phoneVerifiedAt: string | null;
   }> {
     return this.request("/api/v1/auth/identities", { method: "GET" });
   }
@@ -2451,9 +2387,48 @@ export class ApiClient {
   async verifyPhoneCode(
     phone: string,
     code: string,
-  ): Promise<{ verified: true; accountUpdated: boolean }> {
+  ): Promise<{ verified: true }> {
     return this.request(
       "/api/v1/auth/phone/verify",
+      {
+        method: "POST",
+        body: JSON.stringify({ phone, code }),
+      },
+      { strictHttpErrors: true },
+    );
+  }
+
+  /**
+   * "This is my payout number" for the signed-in account.
+   *
+   * The two routes above prove a number but cannot attach a DIFFERENT one: they
+   * only stamp `phoneVerifiedAt` when the proven number is already on the
+   * account. These two send a code for the number the member typed and replace
+   * `User.phone` once it checks out.
+   */
+  async startPhoneChange(phone: string): Promise<{
+    sent: boolean;
+    expiresAt: string;
+    retryAfterSec: number;
+    channel?: "sms" | "telegram" | "dev";
+    devCode?: string;
+  }> {
+    return this.request(
+      "/api/v1/auth/phone/change/start",
+      {
+        method: "POST",
+        body: JSON.stringify({ phone }),
+      },
+      { strictHttpErrors: true },
+    );
+  }
+
+  async confirmPhoneChange(
+    phone: string,
+    code: string,
+  ): Promise<{ verified: true; phone: string }> {
+    return this.request(
+      "/api/v1/auth/phone/change/confirm",
       {
         method: "POST",
         body: JSON.stringify({ phone, code }),
@@ -2579,6 +2554,7 @@ export class ApiClient {
   async getWallet(): Promise<WalletResponse> {
     return this.request("/api/v1/escrow/wallet");
   }
+
 
   async getTransactionMovements(): Promise<{ movements: TransactionMovement[]; total: number }> {
     return this.request("/api/v1/escrow/wallet/transactions");
@@ -3005,6 +2981,24 @@ export class ApiClient {
     return this.request("/api/v1/jobs", { method: "POST", body: JSON.stringify(input) });
   }
 
+  async updateJob(
+    jobId: string,
+    input: {
+      title?: string;
+      category?: string;
+      description?: string;
+      budgetMin?: { amountMinor: number; currency: "ETB" };
+      budgetMax?: { amountMinor: number; currency: "ETB" };
+      proposedMilestones?: { title: string; amount: { amountMinor: number; currency: "ETB" }; dueDate: string }[];
+      deadline?: string;
+    },
+  ): Promise<Job> {
+    return this.request(`/api/v1/jobs/${jobId}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  }
+
   // Escrow & Contracts
   async getContracts(): Promise<Contract[]> { return this.request("/api/v1/contracts"); }
   async acceptContract(contractId: string): Promise<Contract> {
@@ -3018,6 +3012,8 @@ export class ApiClient {
   }
 
   async getEscrowFeeConfig(): Promise<EscrowFeeConfig> {
+    // The gig order confirmation reads `clientPlatformFeeRate` from this so the
+    // amount it shows is the amount `fund` will charge, not a client-side guess.
     return this.request("/api/v1/escrow/fee-config");
   }
 
@@ -3317,17 +3313,81 @@ export class ApiClient {
   async duplicateBroadcast(id: string): Promise<unknown> {
     return this.request(`/api/v1/broadcasts/${id}/duplicate`, { method: "POST" });
   }
-  async unsubscribeEmail(token: string): Promise<unknown> {
+  /**
+   * Opts out of email.
+   *
+   * `scope` decides WHICH opt-out is being made. "broadcast" stops product
+   * announcements (the default, and what the old links did); "lifecycle"
+   * pauses the behavioural reminders. The two use different signed tokens, so
+   * one link cannot be used to make the other decision.
+   *
+   * The broadcast call keeps its original body — the scope is only sent when
+   * it is the lifecycle one — so a link that predates this change still
+   * produces exactly the request it always did.
+   */
+  async unsubscribeEmail(
+    token: string,
+    scope: "broadcast" | "lifecycle" = "broadcast",
+  ): Promise<unknown> {
+    const body =
+      scope === "lifecycle" ? { token, scope } : { token };
     return this.request(
       "/api/v1/email/unsubscribe",
       {
         method: "POST",
-        body: JSON.stringify({ token }),
+        body: JSON.stringify(body),
       },
       // The public page must never treat the mock fallback as a successful
       // opt-out: a 404 or a network failure has to surface as an error.
       { strictHttpErrors: true },
     );
+  }
+
+  // --- Lifecycle (reminder) preferences ---
+  async getLifecyclePreferences(): Promise<{
+    muted: boolean;
+    channel: "TELEGRAM" | "EMAIL" | "IN_APP" | null;
+    updatedAt: string | null;
+  }> {
+    return this.request("/api/v1/notifications/lifecycle-preferences");
+  }
+
+  async updateLifecyclePreferences(input: {
+    muted?: boolean;
+    channel?: "TELEGRAM" | "EMAIL" | "IN_APP" | null;
+  }): Promise<{
+    muted: boolean;
+    channel: "TELEGRAM" | "EMAIL" | "IN_APP" | null;
+    updatedAt: string | null;
+  }> {
+    return this.request("/api/v1/notifications/lifecycle-preferences", {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  }
+
+  // --- Proof statistics ---
+  //
+  // The platform's own facts: the money currently held in escrow, the money
+  // refunded to clients, the milestones completed. They come from the ledger
+  // and are only returned when they cleared their publication threshold, so
+  // an empty list is the normal answer for a platform without the activity
+  // behind them.
+  //
+  // The mock/demo store is deliberately NOT allowed to answer this: a
+  // fabricated platform statistic in a demo is exactly the thing this feature
+  // exists to prevent. The demo therefore shows nothing.
+  async getProofStats(): Promise<{
+    stats: Array<{
+      key: "escrow_held" | "refunds_processed" | "milestones_completed";
+      unit: "ETB" | "COUNT";
+      value: number;
+      displayValue: string;
+      asOf: string;
+    }>;
+    asOf: string | null;
+  }> {
+    return this.request("/api/v1/proof/stats", {}, { strictHttpErrors: true });
   }
   async testBroadcast(id: string): Promise<unknown> {
     return this.request(`/api/v1/broadcasts/${id}/test`, { method: "POST" });
@@ -3564,6 +3624,20 @@ export class ApiClient {
   async adminReportsSummary(): Promise<unknown> {
     return this.request("/api/v1/admin/reports/summary");
   }
+  /**
+   * Staff-only funnel and retention metrics (Phase E).
+   *
+   * `strictHttpErrors` is explicit here even though `/api/v1/admin/` already
+   * implies it: the offline mock store must never stand in for these figures.
+   * A fabricated funnel would be indistinguishable from a real one on screen.
+   */
+  async adminEngagementMetrics(): Promise<unknown> {
+    return this.request(
+      "/api/v1/admin/engagement/metrics",
+      {},
+      { strictHttpErrors: true },
+    );
+  }
   async adminDashboardSummary(): Promise<unknown> {
     return this.request("/api/v1/admin/dashboard/summary");
   }
@@ -3628,41 +3702,34 @@ export class ApiClient {
     });
   }
 
-  /** The exact charge for a package, before an order exists. */
-  async getGigPackageQuote(packageId: string): Promise<GigPackageQuote> {
-    return this.request(`/api/v1/gigs/packages/${packageId}/quote`);
-  }
-
   async createGigOrder(packageId: string, requirementsAnswer?: Record<string, unknown>): Promise<GigOrder> {
     return this.request("/api/v1/gigs/orders", { method: "POST", body: JSON.stringify({ packageId, requirementsAnswer }) });
   }
 
-  async fundGigOrder(orderId: string): Promise<GigOrder> {
-    return this.request(`/api/v1/gigs/orders/${orderId}/fund`, { method: "POST" });
+  /** Orders this member placed, newest first. */
+  async listMyGigOrders(params: { status?: string; limit?: number } = {}): Promise<GigOrderList> {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set("status", params.status);
+    if (params.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request(`/api/v1/gigs/orders${suffix}`);
   }
 
-  /** Every order the caller is a party to; `role` narrows it to one side. */
-  async listGigOrders(params?: { role?: "CLIENT" | "FREELANCER" | "ALL"; limit?: number }): Promise<GigOrderSummary[]> {
-    const search = new URLSearchParams();
-    if (params?.role) search.set("role", params.role);
-    if (params?.limit) search.set("limit", String(params.limit));
-    const query = search.toString();
-    return this.request(`/api/v1/gigs/orders${query ? `?${query}` : ""}`);
+  /** Orders placed on this member's own gigs, newest first. */
+  async listGigOrdersForSeller(params: { status?: string; limit?: number } = {}): Promise<GigOrderList> {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set("status", params.status);
+    if (params.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request(`/api/v1/gigs/mine/orders${suffix}`);
   }
 
-  /** The order record with its receipt and history; parties only. */
-  async getGigOrder(orderId: string): Promise<GigOrderRecord> {
+  async getGigOrder(orderId: string): Promise<GigOrder> {
     return this.request(`/api/v1/gigs/orders/${orderId}`);
   }
 
-  /** Cancels an order that was never paid for. */
-  async cancelGigOrder(orderId: string): Promise<GigOrder> {
-    return this.request(`/api/v1/gigs/orders/${orderId}`, { method: "DELETE" });
-  }
-
-  /** The seller's acknowledgement that work has started. */
-  async acknowledgeGigOrder(orderId: string): Promise<GigOrder> {
-    return this.request(`/api/v1/gigs/orders/${orderId}/acknowledge`, { method: "POST" });
+  async fundGigOrder(orderId: string): Promise<GigOrder> {
+    return this.request(`/api/v1/gigs/orders/${orderId}/fund`, { method: "POST" });
   }
 
   async submitGigDelivery(orderId: string, deliverableUrl?: string): Promise<GigOrder> {

@@ -170,6 +170,11 @@
 > 5. **The Phase 0 decision log** (twelve questions) is recorded in `docs/ROADMAP_ALIGNMENT.md` with the code status of each answer and the caveats that remain open — DPO independence, unenforced support SLAs, and two approved rails that still have no working adapter.
 > 6. **Auto-release window corrected to 7 days** in the local `.env`, matching the code default and Service Agreement Clause 2.2(b).
 
+> **Update 2026-12-13 (Wallet documents replace the spreadsheet receipt; order receipts print):**
+> 1. `FiscalDocumentModal.tsx` now renders two honest documents — `WALLET_STATEMENT` (a movement ledger) and `FEE_ESTIMATE` (checkout estimate) — instead of a spreadsheet-style invoice. Both say on the page that they are not a tax invoice or payment-provider receipt. Statement labels are English; dates localize to the selected language, and the estimate copy is available in all four languages.
+> 2. The gig order receipt (`GigOrders.tsx`) is a branded, printable document with parties, an order summary, a progress rail, an order-details ledger and a non-invoice footer; lifecycle actions sit outside the paper.
+> 3. Receipt and statement **Print / Save PDF** render a body-level print copy (`createPortal` + `flushSync`) so the workspace shell is excluded and the A4 output is one page. The obsolete `.yk-fiscal-sheet` print CSS was removed.
+
 > **Update 2026-11-09 (Multi-Language Fiscal Receipt & Payout Voucher Architecture):**
 > 1. **Motivation & Scope:** Addressed user feedback regarding receipts having mixed Amharic and English text simultaneously. Implemented 4 distinct, unmixed language versions (English, Amharic, Afaan Oromoo, and Tigrigna) with English as the default.
 > 2. **Multi-Language Architecture (`FiscalDocumentModal.tsx`, `RECEIPT_I18N`):**
@@ -538,7 +543,7 @@ Last updated: 2026-10-03
 > 4. Omnichannel Triggers: Wired `MarketingFooter.tsx` ("Contact Support") and the user Settings panel to trigger `openChatwootSupport()` with progressive email fallback.
 > 5. Self-Hosting Stack: Authored `docker-compose.chatwoot.yml` for running Chatwoot web, worker (Sidekiq), PostgreSQL, and Redis locally or on Ethiopian cloud servers.
 >
-> ⚠️ **Scope note:** items 3–5 above are accurate as written, but this pass delivered only the *widget*. There was no Chatwoot API client, webhook receiver, or shared state with the internal chat store, so nothing actually reached an agent inbox. The 2026-10-03 entry records the backend bridge that completes it, plus the widget and security defects found along the way.
+>  **Scope note:** items 3–5 above are accurate as written, but this pass delivered only the *widget*. There was no Chatwoot API client, webhook receiver, or shared state with the internal chat store, so nothing actually reached an agent inbox. The 2026-10-03 entry records the backend bridge that completes it, plus the widget and security defects found along the way.
 >
 > **Update 2026-09-08 (Admin Dashboard Accessibility, Authentication, and Support Chat Delivery):**
 > 1. Staff Sidebar Scroll Accessibility: Resolved the issue where lower menu options (Audit Logs, Admins & Permissions, Sign out) became inaccessible when accordion groups expand. Updated `.staff-sidebar` with strict viewport containment and `.staff-sidebar .sidebar-nav` with `flex: 1 1 0; min-height: 0; overflow-y: auto;` with slim custom scrollbars and a pinned bottom sign-out button.

@@ -16,8 +16,7 @@ const ROUTABLE = new Set([
   "jobs",
   "proposals",
   "gigs",
-  "my-gigs",
-  "orders",
+  "gig-orders",
   "contracts",
   "escrow",
   "wallet",
@@ -30,11 +29,6 @@ const ROUTABLE = new Set([
 export function NotificationCenter({
   onNavigate,
 }: {
-  /**
-   * `focusId` is the record the notification is about (an order, a contract, a
-   * conversation). It used to be computed and then dropped, so every click
-   * opened the right page at the top of the wrong list.
-   */
   onNavigate?: (view: string, focusId?: string) => void;
 }) {
   const { t } = useI18n();
@@ -46,6 +40,8 @@ export function NotificationCenter({
   const read = async (item: NotificationItem) => {
     const dest = appTargetFor(item);
     if (dest && onNavigate && ROUTABLE.has(dest.page)) {
+      // The focus id travels with the navigation, so a gig order notification
+      // opens that order's receipt instead of the top of the list.
       onNavigate(dest.page, dest.focusId);
       setOpen(false);
     }

@@ -5,10 +5,10 @@ import {
   api,
   type CreateGigPayload,
   type Gig,
-  type GigOrderSummary,
 } from "./api/client";
 import { useI18n } from "./i18n";
 import { GIG_SELLER_DASHBOARD_COPY } from "./gigSellerDashboardCopy";
+import { SellerGigOrders } from "./SellerGigOrders";
 import {
   ConfirmActionModal,
   EscrowFeeBreakdown,
@@ -156,12 +156,28 @@ const STATUS_COPY: Record<string, { label: string; tone: string; hint: string }>
   },
 };
 
+const SELLER_ACTIVE_ORDER_STATUSES = new Set([
+  "PENDING_PAYMENT",
+  "ESCROW_HELD",
+  "WORK_IN_PROGRESS",
+  "SUBMITTED_FOR_REVIEW",
+  "DISPUTED",
+]);
+
+function summarizeSellerOrders(orders: Array<{ status: string; totalChargeMinor: number }>) {
+  return {
+    activeCount: orders.filter((o) => SELLER_ACTIVE_ORDER_STATUSES.has(o.status)).length,
+    completedGrossMinor: orders
+      .filter((o) => o.status === "COMPLETED")
+      .reduce((sum, o) => sum + o.totalChargeMinor, 0),
+  };
+}
+
 // === MAIN COMPONENT ===
 export function GigSellerDashboard({
-  onOpenOrders,
+  onOpenChat,
 }: {
-  /** Opens the Orders view, where an order is acknowledged or delivered. */
-  onOpenOrders?: () => void;
+  onOpenChat?: (userId: string, userName?: string) => void;
 } = {}) {
   const { language, t } = useI18n();
   const copy =
@@ -169,17 +185,10 @@ export function GigSellerDashboard({
   const gf = t.workspace.gigsFlow;
   const fb = t.workspace.feeBreakdown;
   const [gigs, setGigs] = useState<Gig[]>([]);
-  /**
-   * The seller's orders, for the KPI strip.
-   *
-   * These two cards used to print a hard-coded em dash: the dashboard had no
-   * notion of an order at all, so a seller could not tell whether anyone had
-   * bought anything without opening their notifications. The counts below come
-   * from the same route the Orders view reads.
-   */
-  const [orders, setOrders] = useState<GigOrderSummary[]>([]);
-  /** False when the order list could not be read, so zero is never invented. */
-  const [ordersAvailable, setOrdersAvailable] = useState(true);
+  const [orderSummary, setOrderSummary] = useState<{
+    activeCount: number;
+    completedGrossMinor: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
@@ -189,15 +198,33 @@ export function GigSellerDashboard({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<Gig | null>(null);
+  /**
+   * Gigs vs Orders. The Orders tab reads `/gigs/mine/orders`, which is what
+   * turns the "Active Orders" KPI from a dash into a number.
+   */
+  const [tab, setTab] = useState<"gigs" | "orders">("gigs");
 
   /** Refresh after a mutation. Callers are event handlers, not effects. */
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setGigs(await api.listMyGigs());
-      setLoadError("");
-    } catch (e) {
-      setLoadError(e instanceof Error ? e.message : "Could not load your gigs.");
+      const [gigsRes, ordersRes] = await Promise.allSettled([
+        api.listMyGigs(),
+        api.listGigOrdersForSeller({ limit: 100 }),
+      ]);
+      if (gigsRes.status === "fulfilled") {
+        setGigs(gigsRes.value);
+        setLoadError("");
+      } else {
+        setLoadError(
+          gigsRes.reason instanceof Error
+            ? gigsRes.reason.message
+            : "Could not load your gigs.",
+        );
+      }
+      if (ordersRes.status === "fulfilled") {
+        setOrderSummary(summarizeSellerOrders(ordersRes.value.items ?? []));
+      }
     } finally {
       setLoading(false);
     }
@@ -207,51 +234,33 @@ export function GigSellerDashboard({
      synchronously in the effect body — same pattern as Profile.tsx. */
   useEffect(() => {
     let alive = true;
-    api
-      .listMyGigs()
-      .then((next) => {
+    Promise.allSettled([
+      api.listMyGigs(),
+      api.listGigOrdersForSeller({ limit: 100 }),
+    ])
+      .then(([gigsRes, ordersRes]) => {
         if (!alive) return;
-        setGigs(next);
-        setLoadError("");
-      })
-      .catch((e: unknown) => {
-        if (!alive) return;
-        setLoadError(
-          e instanceof Error ? e.message : "Could not load your gigs.",
-        );
+        if (gigsRes.status === "fulfilled") {
+          setGigs(gigsRes.value);
+          setLoadError("");
+        } else {
+          setLoadError(
+            gigsRes.reason instanceof Error
+              ? gigsRes.reason.message
+              : "Could not load your gigs.",
+          );
+        }
+        if (ordersRes.status === "fulfilled") {
+          setOrderSummary(summarizeSellerOrders(ordersRes.value.items ?? []));
+        }
       })
       .finally(() => {
         if (alive) setLoading(false);
       });
-
-    // A failure here does not block the dashboard, but it must not be drawn as
-    // "0 open / 0 completed" either: an unavailable count has to say so.
-    api
-      .listGigOrders({ role: "FREELANCER" })
-      .then((next) => {
-        if (!alive) return;
-        setOrders(next);
-        setOrdersAvailable(true);
-      })
-      .catch(() => {
-        if (!alive) return;
-        setOrders([]);
-        setOrdersAvailable(false);
-      });
-
     return () => {
       alive = false;
     };
   }, []);
-
-  const activeOrderCount = orders.filter((order) =>
-    ["ESCROW_HELD", "WORK_IN_PROGRESS", "SUBMITTED_FOR_REVIEW", "DISPUTED"].includes(
-      order.status,
-    ),
-  ).length;
-  const completedOrderCount = orders.filter(
-    (order) => order.status === "COMPLETED",
-  ).length;
 
   const startCreate = () => {
     setEditing(null);
@@ -614,23 +623,9 @@ export function GigSellerDashboard({
             <Activity size={15} className="sh-text-muted" />
           </div>
           <div className="sh-kpi-value sh-mono">
-            {ordersAvailable ? activeOrderCount : "Unavailable"}
+            {orderSummary !== null ? orderSummary.activeCount : "—"}
           </div>
-          <div className="sh-kpi-sub">
-            {ordersAvailable
-              ? copy.kpiActiveOrdersSub
-              : "The order list could not be loaded."}
-          </div>
-          {onOpenOrders && orders.length > 0 && (
-            <button
-              type="button"
-              className="sh-link"
-              style={{ marginTop: 6, fontSize: "0.78rem" }}
-              onClick={onOpenOrders}
-            >
-              {copy.kpiActiveOrders} <span aria-hidden="true">→</span>
-            </button>
-          )}
+          <div className="sh-kpi-sub">{copy.kpiActiveOrdersSub}</div>
         </div>
         <div className="sh-card sh-kpi-card">
           <div className="sh-kpi-top">
@@ -638,13 +633,11 @@ export function GigSellerDashboard({
             <Wallet size={15} className="sh-text-muted" />
           </div>
           <div className="sh-kpi-value sh-mono">
-            {ordersAvailable ? completedOrderCount : "Unavailable"}
+            {orderSummary !== null
+              ? formatEtbMajor(orderSummary.completedGrossMinor / 100, true)
+              : "ETB —"}
           </div>
-          <div className="sh-kpi-sub">
-            {ordersAvailable
-              ? copy.kpiTotalEarningsSub
-              : "The order list could not be loaded."}
-          </div>
+          <div className="sh-kpi-sub">{copy.kpiTotalEarningsSub}</div>
         </div>
         <div className="sh-card sh-kpi-card">
           <div className="sh-kpi-top">
@@ -660,6 +653,46 @@ export function GigSellerDashboard({
       {error ? <div className="form-error">{error}</div> : null}
       {loadError ? <div className="form-error">{loadError}</div> : null}
 
+      <div className="gi-seller-tabs" role="tablist" aria-label={gf.myGigsTitle}>
+        <button
+          type="button"
+          role="tab"
+          id="gi-seller-tab-gigs"
+          aria-selected={tab === "gigs"}
+          aria-controls="gi-seller-panel-gigs"
+          className={`gi-seller-tab ${tab === "gigs" ? "is-active" : ""}`}
+          onClick={() => setTab("gigs")}
+        >
+          {copy.tabGigs}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="gi-seller-tab-orders"
+          aria-selected={tab === "orders"}
+          aria-controls="gi-seller-panel-orders"
+          className={`gi-seller-tab ${tab === "orders" ? "is-active" : ""}`}
+          onClick={() => setTab("orders")}
+        >
+          {copy.tabOrders}
+        </button>
+      </div>
+
+      {tab === "orders" ? (
+        <div
+          role="tabpanel"
+          id="gi-seller-panel-orders"
+          aria-labelledby="gi-seller-tab-orders"
+          tabIndex={0}
+        >
+          <SellerGigOrders
+            onOpenGig={() => setTab("gigs")}
+            onOpenChat={onOpenChat}
+            onSummaryChange={setOrderSummary}
+          />
+        </div>
+      ) : (
+      <div role="tabpanel" id="gi-seller-panel-gigs" aria-labelledby="gi-seller-tab-gigs" tabIndex={0}>
       {loading ? (
         <div style={{ display: "grid", gap: 12 }}>
           {[1, 2].map((idx) => (
@@ -797,6 +830,8 @@ export function GigSellerDashboard({
             })}
           </div>
         </>
+      )}
+      </div>
       )}
 
       {/* Archive Gig Confirmation Modal (FR-04) */}

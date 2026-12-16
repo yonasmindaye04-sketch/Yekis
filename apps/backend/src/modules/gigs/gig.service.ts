@@ -3,11 +3,13 @@ import type {
   CreateGigInput,
   CreateGigOrderInput,
   CreateGigReviewInput,
+  GigOrderStatus,
   GigSearchQuery,
   UpdateGigInput,
 } from "../../schemas";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import { track } from "../../lib/engagement/events.js";
 import { calculateFees, type FeeBreakdown } from "../escrow/fees.js";
 import {
   recordEscrowFundingLedger,
@@ -23,6 +25,9 @@ import {
   indexGig,
   searchText,
 } from "../search/searchIndex.service.js";
+import { logger } from "../../lib/logger.js";
+import { recalculateUserStats } from "../profiles/profile.service.js";
+import { recalculateUserRating } from "../reviews/review.service.js";
 
 // === ERRORS ===
 export class GigForbiddenError extends Error {}
@@ -124,6 +129,13 @@ export async function createGig(params: {
 
   // Search index upsert â€” no-op unless OPENSEARCH_URL is configured.
   await indexGig(gig);
+
+  track({
+    userId: params.freelancerId,
+    role: "FREELANCER",
+    eventName: "gig.created",
+    metadata: { gigId: gig.id, category: gig.category },
+  });
 
   return gig;
 }
@@ -401,74 +413,6 @@ export async function listMyGigs(ownerId: string) {
 }
 
 // === GIG ORDERS ===
-/**
- * The itemised total for one package, before anything is created.
- *
- * The confirmation dialog has to show what the member will actually be charged
- * before they agree to it, and the client fee is not a flat rate: it depends on
- * the platform rate and on whether the seller has a TIN. Computing it here
- * means the number in the dialog is the number `fundGigOrderFromWallet` will
- * charge, instead of a guess that the receipt later contradicts.
- */
-export async function quoteGigPackage(
-  packageId: string,
-  /**
-   * Who is asking. A quote for a gig that is no longer active is only shown to
-   * its owner and staff, the same rule `getGigById` applies: the dialog must
-   * not become a way to read the price of a paused or rejected listing.
-   */
-  viewer?: { userId: string | null; staffRole?: string | null },
-) {
-  const packageItem = await prisma.gigPackage.findUnique({
-    where: { id: packageId },
-    include: {
-      gig: {
-        select: {
-          id: true,
-          title: true,
-          status: true,
-          freelancerId: true,
-          freelancer: { select: { id: true, displayName: true } },
-        },
-      },
-    },
-  });
-  if (!packageItem) throw new GigPackageNotFoundError();
-
-  const visible =
-    packageItem.gig.status === "ACTIVE" ||
-    viewer?.userId === packageItem.gig.freelancerId ||
-    !!viewer?.staffRole;
-  if (viewer && !visible) throw new GigNotFoundError("This gig is not available.");
-
-  const freelancerKyc = await prisma.kycRecord.findUnique({
-    where: { userId: packageItem.gig.freelancerId },
-    select: { tin: true },
-  });
-  const fees = calculateFees({
-    milestoneAmountMinor: packageItem.priceMinor,
-    freelancerHasTin: !!freelancerKyc?.tin,
-  });
-
-  return {
-    packageId: packageItem.id,
-    gigId: packageItem.gigId,
-    gigTitle: packageItem.gig.title,
-    freelancer: packageItem.gig.freelancer,
-    acceptingOrders: packageItem.gig.status === "ACTIVE",
-    tier: packageItem.tier,
-    title: packageItem.title,
-    deliveryDays: packageItem.deliveryDays,
-    revisionsIncluded: packageItem.revisionsIncluded,
-    currency: "ETB" as const,
-    grossMinor: fees.grossAmountMinor,
-    clientFeeMinor: fees.platformFeeFromClientMinor,
-    totalChargeMinor: fees.clientTotalChargeMinor,
-    freelancerNetMinor: fees.freelancerNetMinor,
-    withholdingTaxMinor: fees.withholdingTaxMinor,
-  };
-}
-
 export async function createGigOrder(params: {
   clientId: string;
   input: CreateGigOrderInput;
@@ -500,6 +444,13 @@ export async function createGigOrder(params: {
     entityType: "GigOrder",
     entityId: order.id,
     metadata: { gigId: packageItem.gigId, packageId: packageItem.id },
+  });
+
+  track({
+    userId: params.clientId,
+    role: "CLIENT",
+    eventName: "gig.ordered",
+    metadata: { gigOrderId: order.id, gigId: packageItem.gigId },
   });
 
   return order;
@@ -602,7 +553,7 @@ export async function fundGigOrderFromWallet(params: {
   await notificationQueue.add("gig-order-funded", {
     userId: order.gig.freelancerId,
     gigOrderId: order.id,
-    message: "A gig order has been funded â€” you can begin work.",
+    message: "A gig order has been funded — you can begin work.",
   });
 
   return prisma.gigOrder.findUniqueOrThrow({ where: { id: order.id } });
@@ -664,6 +615,13 @@ export async function submitGigDelivery(params: {
     userId: order.clientId,
     gigOrderId: order.id,
     message: "Your gig delivery is ready for review.",
+  });
+
+  track({
+    userId: order.gig.freelancerId,
+    role: "FREELANCER",
+    eventName: "gig.delivered",
+    metadata: { gigOrderId: order.id },
   });
 
   return updated;
@@ -812,9 +770,52 @@ export async function acceptGigOrder(params: {
       gigOrderId: order.id,
       message: "A gig order was accepted and funds were released.",
     });
+
+    try {
+      await recalculateUserStats(order.gig.freelancerId);
+    } catch (err) {
+      logger.warn(
+        { err, orderId: order.id, freelancerId: order.gig.freelancerId },
+        "Failed to recalculate user stats after gig order acceptance",
+      );
+    }
+
+    track({
+      userId: order.clientId,
+      role: "CLIENT",
+      eventName: "gig.accepted",
+      metadata: { gigOrderId: order.id },
+    });
+    track({
+      userId: order.gig.freelancerId,
+      role: "FREELANCER",
+      eventName: "gig.accepted",
+      metadata: { gigOrderId: order.id },
+    });
   }
 
   return prisma.gigOrder.findUniqueOrThrow({ where: { id: order.id } });
+}
+
+export async function recalculateGigRating(gigId: string) {
+  const agg = await prisma.gigReview.aggregate({
+    where: {
+      order: { gigId },
+      isBlind: false,
+    },
+    _avg: { rating: true },
+    _count: { id: true },
+  });
+
+  const updatedGig = await prisma.gig.update({
+    where: { id: gigId },
+    data: {
+      ratingAverage: agg._avg.rating ?? 0,
+      ratingCount: agg._count.id ?? 0,
+    },
+  });
+
+  await indexGig(updatedGig);
 }
 
 // === GIG REVIEWS ===
@@ -845,13 +846,10 @@ export async function createGigReview(params: {
       rating: params.input.rating,
       categoryRatings: params.input.categoryRatings,
       comment: params.input.comment ?? null,
-      /**
-       * Published immediately, unlike a contract review. A gig review has no
-       * counterparty review to be blinded against -- the client is the only
-       * author -- and nothing reveals gig reviews later, so `isBlind: true`
-       * would have concealed it forever while the cached average counted it.
-       */
+      // Gig reviews are one-sided (client -> seller), so there is no
+      // counterparty review to wait for before revealing.
       isBlind: false,
+      revealedAt: new Date(),
     },
   });
 
@@ -862,351 +860,109 @@ export async function createGigReview(params: {
     entityId: order.id,
   });
 
-  // The marketplace card reads the cached columns, so they have to move with
-  // the review. Without this the gig shows the same score forever.
-  await recalculateGigRating(order.gigId);
+  try {
+    await recalculateGigRating(order.gigId);
+    await recalculateUserRating(order.gig.freelancerId);
+  } catch (err) {
+    logger.warn(
+      { err, orderId: order.id, gigId: order.gigId },
+      "Failed to recalculate gig/user rating after gig review",
+    );
+  }
 
   return review;
 }
 
+// === GIG ORDER LISTS ===
 /**
- * Recalculates the gig's cached rating from its reviews.
- *
- * `createGigReview` used to write the review and stop there, so `Gig.ratingAverage`
- * and `Gig.ratingCount` stayed 0 forever and every marketplace card fell back to
- * a fabricated score. The gig card is what a buyer uses to choose, so the number
- * on it has to come from the reviews that exist. Mean of the whole-rating column,
- * rounded to two decimals so the stored value is the value displayed.
+ * The order list is the only way a client or a seller finds an order again
+ * without keeping the id from the POST that created it - there is no orders
+ * inbox on either side otherwise (UX-AUDIT section B, row 4: "No list endpoint
+ * for buyer or seller"). Both lists return the same shape as
+ * `GET /gigs/orders/:orderId`, so one receipt component renders any row.
  */
-export async function recalculateGigRating(gigId: string): Promise<void> {
-  const aggregate = await prisma.gigReview.aggregate({
-    where: { order: { gigId } },
-    _avg: { rating: true },
-    _count: { _all: true },
-  });
-  const count = aggregate._count._all;
-  const average = aggregate._avg.rating ?? 0;
-  await prisma.gig.update({
-    where: { id: gigId },
-    data: {
-      ratingAverage: count === 0 ? 0 : Math.round(average * 100) / 100,
-      ratingCount: count,
-    },
-  });
-}
-
-// === ORDER RECORD, HISTORY AND LIFECYCLE ===
-
-/**
- * A stable, human-readable reference for an order.
- *
- * Derived from the order's own id and creation date rather than stored in a
- * column: a reference that can be recomputed can never drift from the row it
- * names, and it needs no migration or back-fill. It is a label for humans on a
- * receipt, not a primary key - the id remains the identifier everywhere else.
- */
-export function gigOrderReference(order: { id: string; createdAt: Date }): string {
-  const stamp = order.createdAt.toISOString().slice(2, 10).replace(/-/g, "");
-  return `YK-G-${stamp}-${order.id.slice(-6).toUpperCase()}`;
-}
-
-export interface GigOrderTrailEntry {
-  at: string;
-  eventType: string;
-  label: string;
-  amountMinor: number | null;
-}
-
-/**
- * Human labels for the audit events this module writes against an order.
- *
- * The trail is read from the audit log rather than from a new per-order table:
- * every transition already writes there, the rows are append-only and retained
- * for the statutory period, and reusing them means the receipt shows exactly
- * what the compliance record shows. An event with no label here is still
- * returned, under its raw event type, so a future transition cannot silently
- * vanish from the trail.
- */
-const GIG_ORDER_EVENT_LABELS: Record<string, string> = {
-  GIG_ORDER_CREATED: "Order placed",
-  GIG_ORDER_FUNDED: "Payment held in escrow",
-  GIG_ORDER_ACKNOWLEDGED: "Freelancer acknowledged the order",
-  GIG_ORDER_CANCELLED: "Order cancelled before payment",
-  GIG_DELIVERY_SUBMITTED: "Delivery submitted for review",
-  GIG_REVISION_REQUESTED: "Revision requested",
-  GIG_ORDER_ACCEPTED: "Delivery accepted and payment released",
-  GIG_ORDER_AUTO_RELEASED: "Payment released automatically after the review window",
-  GIG_REVIEWED: "Client reviewed the delivery",
-};
-
-export async function readGigOrderTrail(
-  orderId: string,
-): Promise<GigOrderTrailEntry[]> {
-  const rows = await prisma.auditLog.findMany({
-    where: { entityType: "GigOrder", entityId: orderId },
-    orderBy: { createdAt: "asc" },
-    select: {
-      eventType: true,
-      createdAt: true,
-      amountMinor: true,
-    },
-  });
-  return rows.map((row) => ({
-    at: row.createdAt.toISOString(),
-    eventType: row.eventType,
-    label: GIG_ORDER_EVENT_LABELS[row.eventType] ?? row.eventType,
-    amountMinor: row.amountMinor,
-  }));
-}
-
-const GIG_ORDER_LIST_INCLUDE = {
-  package: {
-    select: {
-      tier: true,
-      title: true,
-      priceMinor: true,
-      deliveryDays: true,
-      revisionsIncluded: true,
-    },
+export const GIG_ORDER_LIST_INCLUDE = {
+  package: true,
+  client: {
+    select: { id: true, displayName: true, avatarUrl: true },
   },
   gig: {
     select: {
       id: true,
       title: true,
+      category: true,
+      thumbnailUrl: true,
+      status: true,
+      maxRevisions: true,
       freelancerId: true,
-      freelancer: { select: { id: true, displayName: true, ucid: true } },
-    },
-  },
-  review: { select: { id: true, rating: true, createdAt: true } },
-} satisfies Prisma.GigOrderInclude;
-
-/**
- * Every order the caller is a party to, newest first.
- *
- * One route serves both sides: the viewer's own party is resolved per row so the
- * client sees "you bought this" and the freelancer sees "you sold this" without
- * either having to pass a role. `role` narrows it when a screen only wants one
- * side.
- */
-export async function listGigOrders(params: {
-  userId: string;
-  role?: "CLIENT" | "FREELANCER" | "ALL";
-  limit?: number;
-}) {
-  const role = params.role ?? "ALL";
-  const partyWhere: Prisma.GigOrderWhereInput =
-    role === "CLIENT"
-      ? { clientId: params.userId }
-      : role === "FREELANCER"
-        ? { gig: { freelancerId: params.userId } }
-        : {
-            OR: [
-              { clientId: params.userId },
-              { gig: { freelancerId: params.userId } },
-            ],
-          };
-
-  const orders = await prisma.gigOrder.findMany({
-    where: partyWhere,
-    include: GIG_ORDER_LIST_INCLUDE,
-    orderBy: { createdAt: "desc" },
-    take: Math.min(Math.max(params.limit ?? 50, 1), 100),
-  });
-
-  const clientIds = [
-    ...new Set(
-      orders.filter((o) => o.clientId !== params.userId).map((o) => o.clientId),
-    ),
-  ];
-  const clients = clientIds.length
-    ? await prisma.user.findMany({
-        where: { id: { in: clientIds } },
-        select: { id: true, displayName: true, ucid: true },
-      })
-    : [];
-  const clientById = new Map(clients.map((c) => [c.id, c]));
-
-  return orders.map((order) => ({
-    ...order,
-    reference: gigOrderReference(order),
-    counterparty:
-      order.clientId === params.userId
-        ? order.gig.freelancer
-        : (clientById.get(order.clientId) ?? null),
-    viewerRole:
-      order.clientId === params.userId
-        ? ("CLIENT" as const)
-        : ("FREELANCER" as const),
-  }));
-}
-
-/**
- * The full record for one order, for the receipt view.
- *
- * Party-only. The amounts are the amounts that were actually charged, not a
- * recomputation: `totalChargeMinor` is written by funding, so what the receipt
- * prints is what the wallet was debited.
- */
-export async function getGigOrderRecord(params: {
-  orderId: string;
-  userId: string;
-}) {
-  const order = await prisma.gigOrder.findUnique({
-    where: { id: params.orderId },
-    include: {
-      ...GIG_ORDER_LIST_INCLUDE,
-      dispute: {
-        select: { id: true, stage: true, resolvedAt: true },
+      freelancer: {
+        select: { id: true, displayName: true, avatarUrl: true },
       },
     },
-  });
-  if (!order) throw new GigOrderNotFoundError();
+  },
+  review: { select: { id: true, rating: true, isBlind: true, createdAt: true } },
+} satisfies Prisma.GigOrderInclude;
 
-  const viewerRole =
-    order.clientId === params.userId
-      ? ("CLIENT" as const)
-      : order.gig.freelancerId === params.userId
-        ? ("FREELANCER" as const)
-        : null;
-  if (!viewerRole) throw new GigNotPartyError();
-
-  const client = await prisma.user.findUnique({
-    where: { id: order.clientId },
-    select: { id: true, displayName: true, ucid: true },
-  });
-
-  const grossMinor = order.package.priceMinor;
-  const chargedMinor = order.totalChargeMinor;
-  /**
-   * Until the order is funded, `totalChargeMinor` still holds the bare package
-   * price: the client fee is written by funding, because that is when it is
-   * actually taken. An unpaid receipt must not therefore print a fee of zero
-   * and a total that understates the bill, so the same quote the buy dialog
-   * shows is computed here for the "total to pay" line.
-   */
-  // A cancelled order also sits at `escrowState = PAYMENT_PENDING` (the enum has
-  // no cancellation state), so the status has to agree before a receipt may
-  // offer to take money for it.
-  const unpaid =
-    order.escrowState === "PAYMENT_PENDING" && order.status === "PENDING_PAYMENT";
-  const quote = unpaid && order.packageId ? await quoteGigPackage(order.packageId) : null;
-  const trail = await readGigOrderTrail(order.id);
-
-  return {
-    ...order,
-    reference: gigOrderReference(order),
-    viewerRole,
-    client,
-    receipt: {
-      reference: gigOrderReference(order),
-      issuedAt: order.createdAt.toISOString(),
-      currency: "ETB" as const,
-      grossMinor,
-      clientFeeMinor: quote ? quote.clientFeeMinor : Math.max(chargedMinor - grossMinor, 0),
-      totalChargedMinor: chargedMinor,
-      /** What paying now would take: the quote while unpaid, the charge after. */
-      totalDueMinor: quote ? quote.totalChargeMinor : chargedMinor,
-      feePending: unpaid,
-      paidFromWallet: !unpaid,
-      escrowState: order.escrowState,
-      releasedAt: order.releasedAt?.toISOString() ?? null,
+export const GIG_ORDER_DETAIL_INCLUDE = {
+  ...GIG_ORDER_LIST_INCLUDE,
+  gig: {
+    select: {
+      id: true,
+      title: true,
+      category: true,
+      thumbnailUrl: true,
+      status: true,
+      maxRevisions: true,
+      freelancerId: true,
+      freelancer: {
+        select: { id: true, displayName: true, avatarUrl: true },
+      },
+      packages: true,
     },
-    trail,
-  };
-}
+  },
+} satisfies Prisma.GigOrderInclude;
 
-/**
- * Cancels an order that was never paid for.
- *
- * Only `PENDING_PAYMENT` qualifies: once funds are in escrow the only ways out
- * are delivery plus acceptance, or a dispute. The conditional `updateMany` makes
- * the cancel and a concurrent funding mutually exclusive - whoever touches the
- * row first wins, and the loser is told, rather than a funded order being
- * cancelled underneath a held payment.
- */
-export async function cancelUnfundedGigOrder(params: {
+/** Orders the signed-in member placed, newest first. */
+export async function listClientGigOrders(params: {
   clientId: string;
-  orderId: string;
+  status?: string;
+  /** Optional: the route schema defaults to 50, a direct caller need not pass it. */
+  limit?: number;
 }) {
-  const order = await prisma.gigOrder.findUnique({
-    where: { id: params.orderId },
-    select: { id: true, clientId: true, status: true, escrowState: true },
-  });
-  if (!order) throw new GigOrderNotFoundError();
-  if (order.clientId !== params.clientId) throw new GigNotPartyError();
-
-  const cancelled = await prisma.gigOrder.updateMany({
-    where: {
-      id: order.id,
-      clientId: params.clientId,
-      status: "PENDING_PAYMENT",
-      escrowState: "PAYMENT_PENDING",
-    },
-    data: { status: "CANCELLED" },
-  });
-  if (cancelled.count !== 1) {
-    throw new GigInvalidStateError(
-      "Only an order that has not been paid for can be cancelled. This one is already in escrow.",
-    );
-  }
-
-  await recordAuditEvent({
-    userId: params.clientId,
-    eventType: "GIG_ORDER_CANCELLED",
-    entityType: "GigOrder",
-    entityId: order.id,
-  });
-
-  return prisma.gigOrder.findUniqueOrThrow({ where: { id: order.id } });
+  const where = {
+    clientId: params.clientId,
+    ...(params.status ? { status: params.status as GigOrderStatus } : {}),
+  };
+  const [items, total] = await Promise.all([
+    prisma.gigOrder.findMany({
+      where,
+      include: GIG_ORDER_LIST_INCLUDE,
+      orderBy: { createdAt: "desc" },
+      take: params.limit ?? 50,
+    }),
+    prisma.gigOrder.count({ where }),
+  ]);
+  return { items, total };
 }
 
-/**
- * The freelancer's acknowledgement that work has started.
- *
- * `ESCROW_HELD` is the state a funded order rests in until the seller picks it
- * up. Making the acknowledgement explicit gives both sides a moment they can
- * point at ("the order was funded on X, acknowledged on Y") and moves the order
- * into `WORK_IN_PROGRESS`, which is what the existing dashboard vocabulary and
- * the dispute settleability rules already expect. Idempotent from the client's
- * point of view: a second call is a 409, not a duplicate transition.
- */
-export async function acknowledgeGigOrder(params: {
+/** Orders on the signed-in member's own gigs, newest first. */
+export async function listFreelancerGigOrders(params: {
   freelancerId: string;
-  orderId: string;
+  status?: string;
+  limit?: number;
 }) {
-  const order = await prisma.gigOrder.findUnique({
-    where: { id: params.orderId },
-    include: { gig: { select: { freelancerId: true } } },
-  });
-  if (!order) throw new GigOrderNotFoundError();
-  if (order.gig.freelancerId !== params.freelancerId) throw new GigNotPartyError();
-
-  const started = await prisma.gigOrder.updateMany({
-    where: {
-      id: order.id,
-      escrowState: "ESCROW_HELD",
-      status: "ESCROW_HELD",
-    },
-    data: { escrowState: "WORK_IN_PROGRESS", status: "WORK_IN_PROGRESS" },
-  });
-  if (started.count !== 1) {
-    throw new GigInvalidStateError(
-      `Cannot start work on an order in state ${order.status}/${order.escrowState}.`,
-    );
-  }
-
-  await recordAuditEvent({
-    userId: params.freelancerId,
-    eventType: "GIG_ORDER_ACKNOWLEDGED",
-    entityType: "GigOrder",
-    entityId: order.id,
-  });
-
-  await notificationQueue.add("gig-order-acknowledged", {
-    userId: order.clientId,
-    gigOrderId: order.id,
-    message: "The freelancer acknowledged your order and has started work.",
-  });
-
-  return prisma.gigOrder.findUniqueOrThrow({ where: { id: order.id } });
+  const where = {
+    gig: { freelancerId: params.freelancerId },
+    ...(params.status ? { status: params.status as GigOrderStatus } : {}),
+  };
+  const [items, total] = await Promise.all([
+    prisma.gigOrder.findMany({
+      where,
+      include: GIG_ORDER_LIST_INCLUDE,
+      orderBy: { createdAt: "desc" },
+      take: params.limit ?? 50,
+    }),
+    prisma.gigOrder.count({ where }),
+  ]);
+  return { items, total };
 }

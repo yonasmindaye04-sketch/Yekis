@@ -52,7 +52,7 @@ async function createFlag(params: {
 
   logger.warn(
     { flagId: flag.id, type: params.type, userId: params.userId },
-    "AML rule triggered â€” flag created",
+    "AML rule triggered — flag created",
   );
 
   // Staff alert: flags previously landed in a dashboard nobody watched.
@@ -446,7 +446,7 @@ async function sweepOverdueStrFlags(): Promise<number> {
 
     await notifyStaffOfEvent({
       eventType: "str-sla-breach",
-      message: `STR filing deadline breached for flag ${flag.id} â€” file with the FIC immediately.`,
+      message: `STR filing deadline breached for flag ${flag.id} — file with the FIC immediately.`,
       metadata: {
         flagId: flag.id,
         flagType: flag.type,
@@ -456,7 +456,7 @@ async function sweepOverdueStrFlags(): Promise<number> {
 
     logger.error(
       { flagId: flag.id },
-      "STR SLA breached â€” flag still unfiled past the 24-hour deadline.",
+      "STR SLA breached — flag still unfiled past the 24-hour deadline.",
     );
     newlyBreached++;
   }
@@ -631,7 +631,7 @@ export async function fileStr(params: {
   if (!withinSla) {
     logger.error(
       { flagId: flag.id, createdAt: flag.createdAt, filedAt },
-      "STR filed outside the 24-hour SLA window â€” compliance process gap to review.",
+      "STR filed outside the 24-hour SLA window — compliance process gap to review.",
     );
   }
 

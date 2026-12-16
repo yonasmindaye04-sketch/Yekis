@@ -5,6 +5,7 @@ import { recordAuditEvent } from "../../lib/audit.js";
 import { notificationQueue, gigAutoReleaseQueue } from "../../queue/queues.js";
 import { calculateFees } from "../escrow/fees.js";
 import { recordGigPlatformEarnings } from "../gigs/gig.service.js";
+import { recalculateUserStats } from "../profiles/profile.service.js";
 import {
   recordDisputeRefundLedger,
   recordMilestoneReleaseLedger,
@@ -396,6 +397,17 @@ export async function resolveGigDispute(params: {
     disputeId: dispute.id,
     message: "Your gig order dispute has been resolved.",
   });
+
+  if (params.outcome === "RELEASE_TO_FREELANCER") {
+    try {
+      await recalculateUserStats(order.gig.freelancerId);
+    } catch (err) {
+      logger.warn(
+        { err, gigOrderId: order.id, freelancerId: order.gig.freelancerId },
+        "Failed to recalculate user stats after gig dispute release",
+      );
+    }
+  }
 
   logger.info(
     { disputeId: dispute.id, outcome: params.outcome, gigOrderId: order.id },

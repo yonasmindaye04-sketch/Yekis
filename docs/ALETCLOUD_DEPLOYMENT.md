@@ -1,6 +1,6 @@
 # Deploying Yekis to AletCloud
 
-Last updated: 2026-12-07
+Last updated: 2026-12-11
 
 A runbook for hosting the platform on **AletCloud** — Ethiopia's first
 self-service sovereign cloud — for **testing purposes**. It describes what
@@ -275,11 +275,13 @@ build to run again — which is what a redeploy does.
 | `BREVO_API_KEY` | *optional* | The Brevo HTTPS API transport. The API key is the only credential; the sender address is configured through `EMAIL_FROM` and must be a **verified sender** in the Brevo account |
 | `EMAIL_TRANSPORT` | `auto` | Which transport carries the mail: `smtp`, `brevo`, or `auto` (SMTP when it is configured, otherwise the Brevo API). An explicit value never silently falls back to the other transport |
 | `EMAIL_FROM` | `Yekis Notifications <notifications@yekis.com>` | The sender of every platform mail |
-| `SMS_PROVIDER` | *auto* | `textbee`, `httpsms`, `smsgate` or `smsethiopia`. Unset, the first configured transport wins in that order, so a free gateway is preferred over the paid aggregator |
-| `TEXTBEE_API_KEY` / `TEXTBEE_DEVICE_ID` | *optional* | textbee sends through an Android phone you own (free tier). `TEXTBEE_BASE_URL` defaults to `https://api.textbee.dev/api/v1` |
-| `HTTPSMS_API_KEY` / `HTTPSMS_FROM_PHONE` | *optional* | httpSMS sends through an Android phone you own (free tier); `HTTPSMS_FROM_PHONE` is the E.164 number of that phone |
-| `SMS_GATE_USERNAME` / `SMS_GATE_PASSWORD` | *optional* | A self-hosted SMSGate instance; `SMS_GATE_BASE_URL` defaults to `https://api.sms-gate.app` |
-| `SMS_ETHIOPIA_API_KEY` | *optional* | The paid Ethiopian aggregator. With **no** transport configured, the phone OTP channel reports itself as unavailable (`GET /auth/verification/channels` carries `smsConfigured:false`) and the onboarding falls back to email or Telegram |
+| `SMS_PROVIDER` | *optional* | Forces one SMS provider: `smsethiopia`, `textbee`, `smsgate` or `httpsms`. Unset, the first configured one wins in that order |
+| `SMS_ETHIOPIA_API_KEY` | *optional* | SMSEthiopia, the paid national aggregator (`KEY` header against `https://smsethiopia.com/api/sms/send`) |
+| `TEXTBEE_API_KEY` + `TEXTBEE_GATEWAY_ID` | *optional* | textbee's free plan; `TEXTBEE_BASE_URL` points at a self-hosted instance instead of `https://api.textbee.dev` |
+| `SMSGATE_USERNAME` + `SMSGATE_PASSWORD` | *optional* | SMS Gate API token as Basic auth; `SMSGATE_BASE_URL` for a private server instead of `https://api.sms-gate.app/3rdparty/v1` |
+| `HTTPSMS_API_KEY` + `HTTPSMS_FROM` | *optional* | httpSMS; `HTTPSMS_FROM` is the sending phone's own number in E.164 form |
+
+With **no** transport configured, the phone OTP channel reports itself as unavailable (`GET /auth/verification/channels` carries `smsConfigured:false`) and onboarding falls back to email or Telegram.
 
 **The onboarding OTP on a testing deployment.** The signup flow proves control
 of the signup address with a 6-digit code before the account is created. With
@@ -313,7 +315,22 @@ key as both `SMTP_USER` and `SMTP_PASS`.
 
 `GET /api/v1/auth/verification/channels` reports what the running host can
 actually deliver. Check it after deploying: if `email.available` is `false`
-the signup step will not be able to send a code.
+the signup step will not be able to send a code. The `phone.label` in the same
+reply names the gateway that would carry an SMS (`SMS via textbee`, `SMS via
+SMSEthiopia`, …) or falls back to `Telegram`/`Phone`, so one request tells you
+whether a real SMS provider is wired.
+
+**SMS has no free hosted vendor with an account you can create in a minute, but
+it does have free gateways.** SMSEthiopia is a paid aggregator and this
+deployment has no key, which left the phone channel deliverable only through a
+linked Telegram chat — and that is exactly the case where a member cannot prove
+the number their withdrawals would need. Any of textbee, SMS Gate or httpSMS
+sends through an ordinary Android phone's SIM with no per-message fee: install
+the vendor app on a spare phone, sign in, point the gateway at this host with
+the variables above, and phone verification works. A phone that is off is
+simply a provider that fails; `sendSms()` reports that as
+`not_configured`/`network_error`, the route falls through to Telegram, and the
+code is never claimed as delivered.
 
 **Leave the Telebirr, CBE and Fayda credentials blank.** With no Telebirr
 credentials the payment client falls back to its deterministic mock mode, so
@@ -467,8 +484,8 @@ Then, in the console's **runtime log**, confirm these lines appear:
 [yekis] applying Prisma migrations
 [yekis] migrations applied
 [yekis] starting the API on port 8080
-🚀 API listening on port 8080 (staging)
-🐘 Database connected to PostgreSQL
+ API listening on port 8080 (staging)
+ Database connected to PostgreSQL
 ```
 
 Finally, open the platform in a browser, sign in, and **upload a KYC
@@ -647,7 +664,22 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — kept identical to `main` (both at `b305775`, aligned 2026-12-08) |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `7121c92` (2026-12-15); `main` also carries these records |
+
+> **Redeploy state corrected (2026-12-11, evening).** An earlier note here said
+> the host was serving a build older than `7307ffc` because
+> `/api/v1/gigs/orders` answered 404 and the served bundle
+> (`index-QQUvHx80.js`) matched no locally built commit. Both signals were
+> read the wrong way round; the host was already current, and the 404 was a
+> route-ordering bug in `7307ffc` itself, fixed in `2528991` and deployed at
+> `2026-12-11T14:19:26Z`. The reasoning is kept in the §11 entry for that fix
+> because the same trap can recur: **neither asset hash is a build
+> fingerprint**. The JavaScript hash varies with the build environment. The
+> CSS hash held for several deploys and then changed from
+> `index-CYqEZUi3.css` to `index-BjxjT7pt.css` across a rebuild whose frontend
+> sources were byte-identical (`git diff 2528991..05da9d4 -- apps/frontend`
+> is empty), so it is not deterministic either. Verify the deployed behaviour
+> and the deploy timestamp, not a filename.
 | Database | `yekis-jobs` — Managed PostgreSQL **18**, Solo, free, internal network only, 10 connections |
 | Object storage | `yekis-test-media` (bucket `t1370-yekis-test-media`) — 5 GB, private, 50 ETB/mo |
 | Telegram bot | `@ye_kis_bot` — **live** since 2026-11-14; webhook registered at `https://yekis.app.aletcloud.com/api/v1/telegram/webhook` |
@@ -754,6 +786,372 @@ What was verified against the live instance:
   (`[yekis] termination signal received; shutting down` → `exited with
   status 143`).
 
+### SMS delivery configured on the host with TextBee (2026-12-11, evening)
+
+The host had no SMS provider, so `GET /auth/verification/channels` reported
+`phone.label: "Telegram"` and a member with no linked Telegram chat had no way
+to receive a phone code. TextBee is now configured.
+
+**Environment** (merged into the existing 62 variables with `getAppEnv` →
+`setAppEnv`; 66 total afterwards, none lost, then `redeployApp` because a
+restart reuses the environment snapshot):
+
+| Variable | Value |
+|---|---|
+| `SMS_PROVIDER` | `textbee` |
+| `TEXTBEE_API_KEY` | set on the host only — never written to the repo |
+| `TEXTBEE_GATEWAY_ID` | the account's gateway id |
+| `TEXTBEE_BASE_URL` | `https://api.textbee.dev` (pinned so the host does not depend on a code default) |
+
+**Verified against the live host** at `2026-12-11T17:03:36Z` (uptime reset
+after the rebuild):
+
+- `GET /api/v1/auth/verification/channels` now answers
+  `{"email":{"available":true,"label":"Email"},"phone":{"available":true,"label":"SMS via textbee"}}`
+  — the label is derived from the configured provider, so this is a direct
+  read of the host's environment, not of the repository.
+- `/health` 200; `/` serves the SPA; the API answers with the strict
+  JSON-only CSP; `/api/v1/gigs/orders` still answers 401; an unknown API path
+  answers 404 JSON. (`scripts/check-deployment.mjs` reported `fetch failed`
+  from the operator machine while `execute`'s fetch reached the same host
+  successfully in the same minute — the failures were local, so the contract
+  was re-checked directly.)
+- The runtime log shows 56 migrations, the API on 8080, the database, the
+  bucket and the Telegram bot, with **no** `level:50`/`level:60` entries.
+
+**Not claimed:** an actual SMS delivery. No send was made — that needs a real
+handset number and consumes a TextBee credit. Delivery also depends on the
+TextBee Android gateway device being online and signed in; the API reports
+success only when the gateway accepts the message.
+
+### TextBee sends used a removed endpoint; the fix is deployed (2026-12-11, late evening)
+
+The first real phone-code attempt after the provider was configured failed with
+`503 SMS_UNAVAILABLE`. The host log named the provider's answer:
+
+```
+{"level":50,"provider":"textbee","status":404,
+ "detail":"Cannot POST /api/v1/gateway/<device>/send-sms"}
+```
+
+TextBee moved the device out of the path (`POST /api/v1/gateway/send-sms`, with
+`deviceId` in the body). The client still called the old route. `05da9d4`
+changes `modules/notifications/sms.client.ts` to the current route and treats a
+`200` with `data.success:false` as a refusal; `tests/sms-client.unit.test.ts`
+asserts the URL and body.
+
+Checked against TextBee directly: the old path answers `404`, the current path
+answers `400` validation for an empty body, and the configured device
+(`6b1c…`, `lge LM-Q720`) is enabled, default and online
+(`apiKeyRevoked:false`).
+
+**Deployed** at `2026-12-11T20:35:46Z` after the build sat in `BUILDING` for
+about 2h45m. While it was stuck, `redeployApp` answered `409` and `stopApp` /
+`restartApp` answered `500`; the old pod kept serving throughout. The live
+contract was re-checked after it landed:
+
+- `/health` 200; `/` serves the SPA; `phone.label` is `SMS via textbee`;
+  `/api/v1/gigs/orders` 401. Served assets: `index-B5qf5VKW.js`,
+  `index-BjxjT7pt.css`.
+- `GET /api/v1/gateway/messages?direction=sent` returns **0** messages, so no
+  live send is claimed. A member must retry the phone change with a number that
+  is not already attached to another account (`409 PHONE_IN_USE` is a separate
+  condition and is unchanged).
+
+### Reviews, profiles and the gig-order fix went live (2026-12-12)
+
+`fix/code-only-compliance-gaps` was fast-forwarded from `273def5` to `b291027`
+(`2bc0c9e` links ratings, reviews and completed jobs to public profiles and
+featured talent; `b291027` fixes the gig-order 500 and surfaces the buyer and
+seller order workflows). Live at `2026-12-12T11:22:26Z`, about 12 minutes after
+the push.
+
+**Gates on the exact commit** — `b291027` was checked in a clean worktree,
+because the shared checkout carries another agent's uncommitted work and
+testing there would have measured something else: backend `tsc --noEmit`,
+unit **501/501** across 57 files, `pnpm --filter frontend build`, doc parity,
+lockfile parity, and a clean secret scan (1,305 tracked files). No migration
+ships in this range, so the live schema is unchanged (56 migrations).
+
+**Verified against the live host:**
+
+- `/health` 200; `GET /auth/verification/channels` reports
+  `phone.label: "SMS via textbee"`; `GET /gigs/orders` and
+  `GET /gigs/mine/orders` answer 401; an unknown API path answers 404; the SPA
+  is served (`index-CYeVsJNj.js`, `index-D1hE8_Wc.css`).
+- 56 migrations, the API on 8080, the database, the bucket and the Telegram bot
+  all start, with **no** `level:50`/`level:60` entries.
+
+**Not claimed:** a member-facing gig-order round trip. The order flows need a
+signed-in buyer and seller with a funded order, which this run did not create;
+the 401 answers prove the routes are registered and guarded, not that the
+transaction completes.
+
+### The engagement, lifecycle and retention release went live (2026-12-14)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `b291027` to
+`f042a0f`; the host rebuilds `fix/code-only-compliance-gaps`. The range is five
+commits: `654d232` (engagement and retention - append-only `EngagementEvent`
+with post-commit `track()`, a derived `UserLifecycle`, privacy export and
+erasure, behaviour-triggered lifecycle messaging behind
+`LIFECYCLE_MESSAGING_ENABLED` (default off) with per-member mute/channel
+preferences, the member's own quiet hours, a 24 h cap, a `MessageSend` log and
+locale fallback, proof-statistic snapshots with an authenticated
+`GET /api/v1/proof/stats`, and the staff-only
+`GET /api/v1/admin/engagement/metrics` behind the Member Retention page), plus
+`9fe1aa1` (the previous deployment record), `8e5fe0c` (the gig-order test loads
+its components past the old 5 s timeout), `64d2ddf` (CI supplies the production
+variables the route audit reads) and `f042a0f` (CI starts s3rver, the object
+store the integration suite uploads to). Three migrations ship:
+`20261212120000_engagement_events_and_lifecycle`,
+`20261212130000_lifecycle_preferences_and_message_sends` and
+`20261212140000_proof_stat_snapshots`.
+
+**Build.** The first build of `f042a0f` FAILED. A `redeployApp` retry succeeded;
+the push that carries a commit does not reliably start a build on this host, so
+the redeploy is the trigger. Live at `2026-12-14T07:15:48Z`.
+
+**Gates.** CI on `f042a0f` passed the typecheck, route audit, migration and
+object-store steps and reported **132 of 133 files / 1406 of 1408 tests**. The
+two failures were the withdrawal 2FA tests, and the defect was in the fixture,
+not the release: `makeUser` invented a wallet balance with no ledger inflow, so
+the payout credited the settlement asset account below zero and
+`LedgerAccount_balance_check` refused it (`23514`) - the database doing its job.
+A follow-up commit (`86e198d`) seeds the top-up journal (the fixture
+`payout-atomicity.test.ts` already uses) and passes **9/9** locally; its CI run
+reported the whole integration suite green for the first time - **133/133
+files** - and then failed on the next step: `Unit tests (backend unit +
+frontend)` ran with no environment, `config/env.ts` exits at import when a
+required variable is missing, and 16 of 66 files could not be collected (`474`
+tests passed; the failing files never started). The step had never run before,
+because the integration step above it always failed first. The environment it
+needs was added in `0a4ea43`, and CI on that commit is fully green: **133/133
+integration files / 1408 tests**, **66/66 unit files / 680 tests**, and every
+other step including the fresh-database migration check. The deploy branch
+advanced to `0a4ea43`; the host rebuilt it at `2026-12-14T09:06:34Z` and still
+serves `index-CqFa4lNx.js` / `index-Bc_YB6O7.css`, because nothing after
+`f042a0f` changes runtime code.
+
+**Verified against the live host:**
+
+- `/health` 200 (`status: ok`, `version: 0.1.0`); the served build is
+  `index-CqFa4lNx.js` / `index-Bc_YB6O7.css` (the previous release served
+  `index-CYeVsJNj.js` / `index-D1hE8_Wc.css`); the page title is `Yekis Jobs`.
+- `GET /api/v1/gigs/orders` and `GET /api/v1/gigs/mine/orders` answer 401; an
+  unknown API path answers 404;
+  `GET /api/v1/auth/verification/channels` reports
+  `phone.label: "SMS via textbee"`; `GET /api/v1/auth/oauth/providers` reports
+  Google and Telegram enabled for `@ye_kis_bot`.
+- The new staff routes are registered and guarded:
+  `GET /api/v1/admin/engagement/metrics` and
+  `GET /api/v1/admin/retention/metrics` both answer **401** unauthenticated.
+- The runtime log shows **59** migrations with the three new ones applied, the
+  API on 8080, the database, the bucket and the Telegram bot, and **no**
+  `level:50`/`level:60` entries after startup.
+
+**Not claimed:**
+
+- An SMS delivery. No send was made; that needs a real handset number and
+  consumes a TextBee credit, and TextBee's sent-message log is empty.
+- Lifecycle messaging delivery. It ships **off** by default, so the host
+  dispatches nothing; those paths are covered by tests only.
+- Email. Brevo was still blocked on sender and domain verification at this
+  point; the 2026-12-15 entry above records the first live delivery.
+
+### The transactional email redesign went live (2026-12-15)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded to `7121c92`
+(17 files, no migration). Live at `2026-12-15T03:44:03Z`. The old pod kept
+serving until the new one passed its checks.
+
+**What changed.** All six transactional templates now share one 600 px card: a
+dark branded header with the Yekis mark, a category badge, a preheader, a green
+accent button, a monospace value box and a security callout, with mobile rules
+and `prefers-color-scheme` / `[data-ogsc]` overrides on top of the inline light
+values. The six are password reset, email-address change notice, invoice
+receipt, platform movement, chat reminder and verification code; the broadcast
+header uses the same mark. The logo is a **hosted PNG** (`/yj-logo.png`,
+256×256, 6,298 bytes) because Gmail and Outlook reject SVG and strip data URIs;
+the SVG source ships beside it. `emailBrand.ts` builds the URL from
+`FRONTEND_URL`, and `staticSite.ts` serves the PNG with
+`Cross-Origin-Resource-Policy: cross-origin` and `max-age=604800`, so
+CORP-enforcing clients can load it. Text alternatives use the raw name
+(`Dawit & Liya`, not `&amp;`), which a unit assertion covers. The `â€”` mojibake
+was repaired in non-comment strings across seven services, and
+`formatNotificationTitle` gained cases for gig, payout, top-up, dispute, KYC,
+job and payment events.
+
+**Gates.** CI on `7121c92` (run `49335723863`) passed every job. Locally:
+20/20 focused template and notification tests, 39/39 existing email integration
+tests against a scratch database, backend type-check, doc parity, lockfile
+parity, and a clean secret scan.
+
+**Build.** Four attempts failed before a new pod started. The log for
+`build-yekis-test-28eabb` shows the failure was the platform's **repository
+clone**, before the Dockerfile ran: `RPC failed; curl 92 HTTP/2 stream 7 was
+not closed cleanly: CANCEL (err 8)`, `error: 279 bytes of body are still
+expected` and `fatal: early EOF`. The repo is private and about 135 MB packed
+(31 tracked files exceed 1 MB, mostly the motion-design renders); GitHub
+reported all systems operational, and the code had already passed CI on Linux.
+This was the builder's link to GitHub, not the release; the next attempt
+cloned and went live in about four minutes.
+
+**Verified against the live host:**
+
+- `/health` 200 on a new pod (`uptimeSec` reset). The SPA still serves
+  `index-CqFa4lNx.js` / `index-Bc_YB6O7.css` and the title `Yekis Jobs` —
+  expected, because no frontend source changed and the new files are static.
+- `/yj-logo.png` answers 200 `image/png`,
+  `Cross-Origin-Resource-Policy: cross-origin`,
+  `Cache-Control: public, max-age=604800`, 6,298 bytes, and its SHA-256
+  (`8a8f2d40…2168c`) matches the committed file byte for byte.
+- `/api/v1/auth/verification/channels` reports `email.available: true` and
+  `phone.available: true` (`SMS via textbee`); `/gigs/orders` and
+  `/gigs/mine/orders` answer 401; an unknown API path answers 404; OAuth
+  reports Google and Telegram (`@ye_kis_bot`).
+- Startup logs: **59** migrations found with none pending, the API on 8080, the
+  database connected, the bucket ready and the Telegram bot started, with no
+  `level:50`/`level:60` entries.
+- A live `POST /api/v1/auth/reset-password-request` for the account's own
+  address answered `200 {"success":true}`, and the host logged
+  `Email delivered via the Brevo API` at `03:46:13Z`.
+
+**Not claimed:** rendering in a specific mail client; the six templates were
+reviewed in local light and dark previews, and the live proof is that Brevo
+accepted the message. No SMS was sent.
+
+### The gig-order list route was shadowed, not undeployed (2026-12-11, evening)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `dd80ba5`
+to `2528991` and the host rebuilt; live at `2026-12-11T14:19:26Z`.
+
+**What it looked like:** `GET /api/v1/gigs/orders` answered
+`404 {"error":"NOT_FOUND","message":""}` while `/gigs/mine/orders`, `/gigs/mine`
+and `/escrow/fee-config` all answered `401`. Combined with a served JavaScript
+bundle (`index-QQUvHx80.js`) that matched no locally built commit, that read as
+a host stuck on an older image.
+
+**What it was:** both signals were misleading.
+
+- `GET /:gigId` was registered above `GET /orders`. Express matches in
+  registration order, so `/orders` arrived at the gig handler as a gig id,
+  `getGigById("orders")` threw `GigNotFoundError`, and `handleKnownErrors`
+  rendered it as `404 NOT_FOUND` with an empty `message` because that error
+  class carries none. `/mine/orders` has two segments, so `/:gigId` never
+  matched it — which is why one route of the pair looked deployed and the other
+  did not.
+- The JavaScript hash is **not** a build fingerprint on this host: the same
+  tree has produced `index-BQLhUeC1.js`, `index-BUrVqELk.js` and
+  `index-BV0iDWXi.js` locally against `index-WHhbZf3I.js`,
+  `index-xUBRp-JQ.js` and `index-QQUvHx80.js` on the host. The CSS hash looked
+  deterministic — `index-CYqEZUi3.css` was served across several deploys — and
+  that is what settled the question here. **Correction (2026-12-12):** it is
+  not deterministic either. The next rebuild, whose frontend sources were
+  identical (`git diff 2528991..05da9d4 -- apps/frontend` is empty), served
+  `index-BjxjT7pt.css`. What actually proved the host was current here is
+  behavioural: `/gigs/orders` answered 401 after the deploy, and the served
+  bundle contains the string `gigs/orders`, which only exists from `7307ffc`
+  onward.
+
+**What changed:** `GET /orders` and `GET /mine/orders` moved above
+`GET /:gigId`, with a comment recording why the order matters. No path,
+response or permission changed. A new `tests/gig-route-order.unit.test.ts`
+asserts the registration order and fails on the old arrangement.
+
+**Gates:** doc-parity, lockfile parity and secret scan clean (1,291 tracked
+files); backend `tsc --noEmit`; route audit; unit suite **482/482** across 54
+files. The new test was checked in both directions — it fails on the previous
+order (`expected 7 to be less than 2`) and passes on the fix.
+
+**Verified against the live host:**
+
+- `GET /api/v1/gigs/orders` → **401** `Missing or malformed Authorization
+  header` (was 404), and `/api/v1/gigs/mine/orders` → **401**.
+- `scripts/check-deployment.mjs` passes **12/12**.
+- **56** migrations found, then `API listening on port 8080 (staging)`, the
+  bucket, the database and the Telegram bot, with **no** `level:50`/`level:60`
+  entries.
+- The served assets were unchanged (`index-QQUvHx80.js`,
+  `index-CYqEZUi3.css`) because the fix is backend-only — a reminder that an
+  unchanged bundle hash across a deploy is not itself evidence of a stale
+  image. That reminder cuts both ways: the next backend-only deploy (the
+  TextBee fix) did change both hashes, so a changed hash is not evidence of a
+  new frontend either.
+
+**Method note for the next run:** do not use an asset hash as the build
+fingerprint — neither the JS nor the CSS filename is stable across builds of the
+same tree. Check the deployed behaviour (a route's status/body), the app's
+`lastDeployedAt`, and the branch head at build time. Also check whether a 404
+body carries a handler's shape before concluding a route is missing.
+`{"error":"NOT_FOUND","message":""}` is `handleKnownErrors`, not the app's
+`{ error: "NOT_FOUND", path }` fallback.
+
+### The auth and payments hardening release went live (2026-12-11)
+
+`fix/code-only-compliance-gaps` was fast-forwarded from `de3cecb` to
+`ee890e5` (three commits, no force-push): the auth and payments hardening
+with its security remediations (`81d45fd`), the motion-design skill files
+(`5ff8e01`), and the merge that put the YekisBot rename (`de3cecb`) and the
+hardening into one history. The YekisBot release had gone live a day earlier,
+at `2026-12-10T13:30:53Z`, with the assistant renamed and its answer corpus
+grown to 74 articles; this deployment put the branch and `main` back on one
+commit.
+
+**This push did start the build.** `getApp` reported `BUILDING` with
+`lastDeployedAt` still at `2026-12-10T13:30:53Z`, then `LIVE` at
+`2026-12-11T07:52:18Z` - so no `redeployApp` was needed, unlike the morning
+before. The cold build took about fifty minutes against the twenty-odd
+minutes the previous release took. The repository is 152 MB and
+`.dockerignore` excludes `docs/` but not `.agents/`, so the skill media
+travels in the build context; expect the repository size to set a floor on
+build time.
+
+**The container applied 56 migrations** - including
+`20261209120000_wallet_mismatch_resolution_and_reference_uniqueness` and
+`20261209140000_reciprocal_contract_reviews` - then started the API, found the
+bucket `t1370-yekis-test-media`, connected to PostgreSQL and started the bot.
+No migration failed.
+
+**Gates before the push**, all run in a clean worktree detached at `ee890e5`
+so the uncommitted work in the main checkout was never involved:
+
+- doc parity, lockfile parity, and the secret scan (1,284 tracked text files,
+  no findings).
+- backend `tsc --noEmit` and the route audit.
+- unit suite **439/439** across 49 files.
+- DB-backed suite **1,199/1,199** across 121 files, and `db:check-fresh` with
+  no difference.
+- frontend `tsc -b && vite build`, and `docker build` of the deployment image.
+
+One environment trap is worth recording: the DB-backed suite has to run in
+the shape CI runs it - with **no Telebirr credentials** in
+`apps/backend/.env`. With the sandbox credentials set, `initiateDisbursement`
+takes the real gateway path and three cases in
+`tests/withdrawal-preconditions.test.ts` see `PROCESSING` where the simulated
+rail returns `CONFIRMED`. The same three pass with the variables absent, which
+is exactly what `.github/workflows/ci.yml` provides. It is an environment
+difference, not a defect: do not weaken the test for a credentialed local
+environment.
+
+**Verified against the live host** on `2026-12-11`:
+
+- `node scripts/check-deployment.mjs` passes **12/12**.
+- The host serves `/assets/index-Br2ftHXB.css`, byte-identical to what
+  `pnpm --filter frontend build` produces for `ee890e5`. The served bundle is
+  `/assets/index-DQ3u_Hzo.js`; diffed against the local build, the only
+  differing bytes are CRLF in the Windows build against LF in the Linux image,
+  inside one embedded SVG path - the same source, a different build host.
+- The bundle carries the copy only the hardening release introduces -
+  `contract-review-stars-static`, `Enter your password to continue.`,
+  `linked-accounts-code-input`, `Provider Escrow Payment Volume` - and still
+  carries `YekisBot` and `/api/v1/ai/ask` from the previous release.
+- `scripts/e2e-onboarding.mjs` discovers the delivery channels (`email`, and
+  Telegram as `phone`) and issues a code. The host is in production mode, so
+  the response carries no `devCode`: the code goes by mail and the walk stops
+  there, by design.
+- `GET /api/v1/auth/me` and `GET /api/v1/escrow/wallet` answer **401** without
+  a session.
+
 ### Batched chat reminders and the collapsed console sidebar went live (2026-12-08, afternoon)
 
 `main` and `fix/code-only-compliance-gaps` were fast-forwarded from `cc6f4f8`
@@ -806,8 +1204,8 @@ image regenerates in a clean layer, so no gate depended on that rename.
 - The runtime log shows **54** migrations with
   `Applying migration '20261208100000_add_chat_email_reminders'` and
   `All migrations have been successfully applied.`, then
-  `🚀 API listening on port 8080 (staging)`, the database, the object-store
-  bucket and `🤖 Telegram bot started`, with no `level` 50 or 60 entries.
+  `API listening on port 8080 (staging)`, the database, the object-store
+  bucket and `Telegram bot started`, with no `level` 50 or 60 entries.
 
 **Not verified here:** a reminder email actually leaving, and the sidebar
 walked in a browser. The first needs an unanswered conversation, a 30-minute
@@ -862,8 +1260,8 @@ stays `lexical`, so the deployment needs no embedding index.
 - The runtime log shows **53** migrations with
   `Applying migration '20261207120000_add_ai_assistant_feedback'`,
   `All migrations have been successfully applied.`, then
-  `🚀 API listening on port 8080 (staging)`, the database, the object-store
-  bucket and `🤖 Telegram bot started`, with no `level` 50 or 60 entries.
+  `API listening on port 8080 (staging)`, the database, the object-store
+  bucket and `Telegram bot started`, with no `level` 50 or 60 entries.
 
 **Not verified here:** an authenticated assistant answer. This workspace has
 no session against the deployed database, so the panel has not been walked end
@@ -1008,8 +1406,8 @@ matters):
   rather than **404**, so the four push routes are deployed and guarded.
 - The runtime log shows the bundled Redis, **52** migrations found with both
   new ones applied, `All migrations have been successfully applied.`,
-  `🚀 API listening on port 8080 (staging)`, the database, the object-store
-  bucket and `🤖 Telegram bot started`, with no `level` 50 or 60 entries.
+  `API listening on port 8080 (staging)`, the database, the object-store
+  bucket and `Telegram bot started`, with no `level` 50 or 60 entries.
 - `/health` answers `200 {"status":"ok"}` after the restart.
 
 **Not verified here:** a signed-in browser registration and a live assistant
@@ -1064,8 +1462,8 @@ passes sequentially — a test-infrastructure race, not a code regression.
   be opened." and "Open contract".
 - The runtime log shows the bundled Redis, **50** migrations found and
   `All migrations have been successfully applied.`,
-  `🚀 API listening on port 8080 (staging)`, the database connected, the
-  object-store bucket ready and `🤖 Telegram bot started`, with **no** `level`
+  `API listening on port 8080 (staging)`, the database connected, the
+  object-store bucket ready and `Telegram bot started`, with **no** `level`
   50 or 60 entries.
 
 ### Telegram account linking, button ergonomics and broadcast email went live (2026-12-05)
@@ -1119,8 +1517,8 @@ deployment image.
   account is already linked to another Yekis account that has activity on it."
 - The runtime log shows the bundled Redis, **49** migrations found and
   `All migrations have been successfully applied.`,
-  `🚀 API listening on port 8080 (staging)`, the database connected, the
-  object-store bucket ready and `🤖 Telegram bot started`.
+  `API listening on port 8080 (staging)`, the database connected, the
+  object-store bucket ready and `Telegram bot started`.
 - `GET /api/v1/auth/verification/channels` answers `email.available: true`
   (the Brevo transport is configured) and `phone.available: true`; and
   `/api/v1/skills` returns rows from the managed PostgreSQL.
@@ -1266,7 +1664,7 @@ passed; unit suite **163/163** (26 files); `pnpm --filter frontend build`.
   `20261201120000_telegram_broadcasts` and
   `20261202120000_add_dispute_evidence_role_and_visibility` — followed by
   `API listening on port 8080 (staging)`, the database connected, the
-  object-store bucket ready and `🤖 Telegram bot started`, with no errors.
+  object-store bucket ready and `Telegram bot started`, with no errors.
 - The served CSS is `/assets/index-DwFNKCRA.css`, byte-identical to the local
   build. The JavaScript is `/assets/index-B6YmKoXU.js` (host build environment
   changes the hash) and it carries the strings this range introduced —
@@ -1318,7 +1716,7 @@ routes; unit suite **103/103** (12 files, including the new
 - The runtime log shows the bundled Redis, **42** migrations found with
   `No pending migrations to apply.`, `API listening on port 8080 (staging)`,
   the database connected, the object-store bucket ready
-  (`t1370-yekis-test-media`) and `🤖 Telegram bot started` — no errors.
+  (`t1370-yekis-test-media`) and `Telegram bot started` — no errors.
 - `POST /api/v1/jobs/:jobId/proposals` now returns the freelancer's
   `displayName`, `firstName`, `lastName`, `avatarUrl`, `ratingAverage`
   (normalised to `null` when `ratingCount` is 0), `ratingCount`,
@@ -1416,7 +1814,7 @@ The bot registered its own webhook on boot and the app confirms it:
 
 ```
 {"msg":"Bot webhook set","webhookUrl":"https://yekis.app.aletcloud.com/api/v1/telegram/webhook"}
-{"msg":"🤖 Telegram bot started"}
+{"msg":"Telegram bot started"}
 ```
 
 `getWebhookInfo` reports that URL with no delivery error, and the bot's

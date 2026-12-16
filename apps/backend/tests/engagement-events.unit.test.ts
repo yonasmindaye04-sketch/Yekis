@@ -1,0 +1,209 @@
+// The engagement event log must be safe to call from anywhere:
+//   * `track()` never rejects, even when Postgres or Redis is down;
+//   * staff, guest, suspended and demo accounts are skipped;
+//   * metadata cannot smuggle personal data or a whole row into the table;
+//   * the event-name union rejects free text.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { mockPrisma, mockRedis, mockLogger } = vi.hoisted(() => ({
+  mockPrisma: {
+    user: { findUnique: vi.fn(), update: vi.fn() },
+    engagementEvent: { create: vi.fn() },
+  },
+  mockRedis: { get: vi.fn(), set: vi.fn() },
+  mockLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+vi.mock("../src/config/env.js", () => ({
+  env: { ENGAGEMENT_ACTIVITY_THROTTLE_MINUTES: 15 },
+}));
+vi.mock("../src/lib/prisma.js", () => ({ prisma: mockPrisma }));
+vi.mock("../src/lib/redis.js", () => ({ redis: mockRedis }));
+vi.mock("../src/lib/logger.js", () => ({ logger: mockLogger }));
+
+import {
+  ENGAGEMENT_EVENT_NAMES,
+  isEngagementEventName,
+  sanitizeMetadata,
+  recordEvent,
+  track,
+} from "../src/lib/engagement/events.js";
+
+const REAL_MEMBER = {
+  email: "marta@gmail.com",
+  staffRole: null,
+  isGuestContact: false,
+  isSuspended: false,
+  role: "FREELANCER",
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockRedis.get.mockResolvedValue(null);
+  mockRedis.set.mockResolvedValue("OK");
+  mockPrisma.user.findUnique.mockResolvedValue(REAL_MEMBER);
+  mockPrisma.user.update.mockResolvedValue({});
+  mockPrisma.engagementEvent.create.mockResolvedValue({});
+});
+
+describe("event names", () => {
+  it("accepts every declared name", () => {
+    for (const name of ENGAGEMENT_EVENT_NAMES) {
+      expect(isEngagementEventName(name)).toBe(true);
+    }
+  });
+
+  it("rejects a free-text name", () => {
+    expect(isEngagementEventName("clicked-the-big-button")).toBe(false);
+  });
+
+  it("has no duplicate entries", () => {
+    expect(new Set(ENGAGEMENT_EVENT_NAMES).size).toBe(ENGAGEMENT_EVENT_NAMES.length);
+  });
+});
+
+describe("sanitizeMetadata", () => {
+  it("drops personal-data keys", () => {
+    const clean = sanitizeMetadata({
+      jobId: "job_1",
+      email: "marta@gmail.com",
+      phone: "+251911000000",
+      fullName: "Marta",
+      accessToken: "secret",
+    });
+    expect(clean).toEqual({ jobId: "job_1" });
+  });
+
+  it("drops nested objects, which is how a whole row would arrive", () => {
+    const clean = sanitizeMetadata({
+      jobId: "job_1",
+      job: { title: "x", clientEmail: "a@b.c" },
+    });
+    expect(clean).toEqual({ jobId: "job_1" });
+  });
+
+  it("caps long strings and keeps primitives and arrays of primitives", () => {
+    const clean = sanitizeMetadata({
+      note: "x".repeat(500),
+      count: 2,
+      ok: true,
+      roles: ["CLIENT", { nested: true }, 3],
+    });
+    expect((clean?.note as string).length).toBe(200);
+    expect(clean?.count).toBe(2);
+    expect(clean?.ok).toBe(true);
+    expect(clean?.roles).toEqual(["CLIENT", 3]);
+  });
+
+  it("returns undefined for an empty or absent bag", () => {
+    expect(sanitizeMetadata(undefined)).toBeUndefined();
+    expect(sanitizeMetadata({ email: "a@b.c" })).toBeUndefined();
+  });
+});
+
+describe("recordEvent", () => {
+  it("writes an event for an eligible member and mirrors lastActiveAt", async () => {
+    const ok = await recordEvent({
+      userId: "user_1",
+      role: "FREELANCER",
+      eventName: "proposal.submitted",
+      metadata: { jobId: "job_1", email: "leak@example.com" },
+      occurredAt: new Date("2026-12-12T10:00:00.000Z"),
+    });
+
+    expect(ok).toBe(true);
+    expect(mockPrisma.engagementEvent.create).toHaveBeenCalledTimes(1);
+    const data = mockPrisma.engagementEvent.create.mock.calls[0][0].data;
+    expect(data.userId).toBe("user_1");
+    expect(data.role).toBe("FREELANCER");
+    expect(data.eventName).toBe("proposal.submitted");
+    expect(data.metadata).toEqual({ jobId: "job_1" });
+    expect(mockPrisma.user.update).toHaveBeenCalledWith({
+      where: { id: "user_1" },
+      data: { lastActiveAt: new Date("2026-12-12T10:00:00.000Z") },
+    });
+  });
+
+  it("skips staff accounts", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      ...REAL_MEMBER,
+      staffRole: "COMPLIANCE_OFFICER",
+    });
+
+    const ok = await recordEvent({
+      userId: "staff_1",
+      role: "CLIENT",
+      eventName: "auth.login",
+    });
+
+    expect(ok).toBe(false);
+    expect(mockPrisma.engagementEvent.create).not.toHaveBeenCalled();
+  });
+
+  it("skips demo and test addresses", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      ...REAL_MEMBER,
+      email: "probe.9@example.com",
+    });
+
+    const ok = await recordEvent({
+      userId: "test_1",
+      role: "CLIENT",
+      eventName: "auth.login",
+    });
+
+    expect(ok).toBe(false);
+    expect(mockPrisma.engagementEvent.create).not.toHaveBeenCalled();
+  });
+
+  it("skips an unknown user", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(null);
+    const ok = await recordEvent({
+      userId: "missing",
+      role: "CLIENT",
+      eventName: "auth.login",
+    });
+    expect(ok).toBe(false);
+  });
+
+  it("rejects an event name outside the union before touching the database", async () => {
+    const ok = await recordEvent({
+      userId: "user_1",
+      role: "CLIENT",
+      // @ts-expect-error - deliberately outside the union
+      eventName: "made.up.event",
+    });
+    expect(ok).toBe(false);
+    expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("honours the Redis activity throttle: a second event in the window skips the mirror", async () => {
+    mockRedis.set.mockResolvedValueOnce("OK").mockResolvedValueOnce(null);
+
+    await recordEvent({ userId: "user_1", role: "CLIENT", eventName: "auth.login" });
+    await recordEvent({ userId: "user_1", role: "CLIENT", eventName: "auth.login" });
+
+    // Two events are recorded; only the first wins the NX lock for lastActiveAt.
+    expect(mockPrisma.engagementEvent.create).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.user.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns false instead of throwing when the event write fails", async () => {
+    mockPrisma.engagementEvent.create.mockRejectedValue(new Error("db down"));
+    const ok = await recordEvent({
+      userId: "user_1",
+      role: "CLIENT",
+      eventName: "auth.login",
+    });
+    expect(ok).toBe(false);
+  });
+
+  it("track() is fire-and-forget even when everything fails", async () => {
+    mockPrisma.user.findUnique.mockRejectedValue(new Error("db down"));
+    expect(() =>
+      track({ userId: "user_1", role: "CLIENT", eventName: "auth.login" }),
+    ).not.toThrow();
+    // Let the floating promise settle.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+});

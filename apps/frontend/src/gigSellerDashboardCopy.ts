@@ -60,6 +60,24 @@ export type GigSellerDashboardCopy = {
   archiveSummaryGig: string;
   archiveSummaryStatus: string;
   tiers: Record<string, string>;
+  /** Tab labels for the seller's gig dashboard. */
+  tabGigs: string;
+  tabOrders: string;
+  /** The Orders tab: what buyers ordered from this seller. */
+  ordersHeading: string;
+  ordersDescription: string;
+  ordersEmptyTitle: string;
+  ordersEmptyDesc: string;
+  ordersLoadError: string;
+  ordersActiveCount: (n: number) => string;
+  ordersEarningsLabel: string;
+  ordersBuyerLabel: string;
+  ordersOrderedAt: (formattedDate: string) => string;
+  ordersAwaitingDelivery: string;
+  ordersSubmittedOn: (formattedDate: string) => string;
+  ordersAutoReleaseOn: (formattedDate: string) => string;
+  ordersReviewRating: (rating: number) => string;
+  ordersOpenGig: string;
 };
 
 export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy> = {
@@ -144,6 +162,22 @@ export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy>
     archiveSummaryGig: "Gig",
     archiveSummaryStatus: "Status",
     tiers: { BASIC: "BASIC", STANDARD: "STANDARD", PREMIUM: "PREMIUM" },
+    tabGigs: "My gigs",
+    tabOrders: "Orders",
+    ordersHeading: "Orders for your gigs",
+    ordersDescription: "Every order a buyer placed on one of your packages, and what it pays you.",
+    ordersEmptyTitle: "No orders yet",
+    ordersEmptyDesc: "When a buyer orders one of your packages it appears here, funded in escrow, and you get a notification.",
+    ordersLoadError: "Could not load your orders.",
+    ordersActiveCount: (n) => `${n} in progress`,
+    ordersEarningsLabel: "Your net",
+    ordersBuyerLabel: "Buyer",
+    ordersOrderedAt: (date) => `Ordered ${date}`,
+    ordersAwaitingDelivery: "Not delivered yet",
+    ordersSubmittedOn: (date) => `Delivered ${date}`,
+    ordersAutoReleaseOn: (date) => `Auto-releases ${date}`,
+    ordersReviewRating: (rating) => `Buyer rated ${rating}/5`,
+    ordersOpenGig: "View gig",
   },
   am: {
     categories: {
@@ -222,6 +256,22 @@ export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy>
     archiveSummaryGig: "ጊግ",
     archiveSummaryStatus: "ሁኔታ",
     tiers: { BASIC: "መሠረታዊ", STANDARD: "መደበኛ", PREMIUM: "ፕሪሚየም" },
+    tabGigs: "ጊጎቼ",
+    tabOrders: "ትዕዛዞች",
+    ordersHeading: "የጊጎችዎ ትዕዛዞች",
+    ordersDescription: "ገዢዎች ከጥቅሎችዎ ላይ የሰጡ ትዕዛዞች እና ምን እንደሚከፍሉዎት።",
+    ordersEmptyTitle: "እስካሁን ትዕዛዝ የለም",
+    ordersEmptyDesc: "ገዢ አንዱን ጥቅልዎን ሲያዝዝ ከኤስክሮ ገንዘብ ጋር እዚህ ይታያል፤ ማሳወቂያም ይደርስዎታል።",
+    ordersLoadError: "ትዕዛዞችዎን መጫን አልተቻለም።",
+    ordersActiveCount: (n) => `${n} በሂደት ላይ`,
+    ordersEarningsLabel: "የእርስዎ የተጣራ",
+    ordersBuyerLabel: "ገዢ",
+    ordersOrderedAt: (date) => `የታዘዘው ${date}`,
+    ordersAwaitingDelivery: "ገና አልተላለፈም",
+    ordersSubmittedOn: (date) => `የተላለፈው ${date}`,
+    ordersAutoReleaseOn: (date) => `በራስ-ሰር ይለቀቃል ${date}`,
+    ordersReviewRating: (rating) => `ገዢ ${rating}/5 ገምግሟል`,
+    ordersOpenGig: "ጊጉን ይመልከቱ",
   },
   om: {
     categories: {
@@ -305,6 +355,22 @@ export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy>
     archiveSummaryGig: "Giigii",
     archiveSummaryStatus: "Haala",
     tiers: { BASIC: "BU'UURAA", STANDARD: "IDILEE", PREMIUM: "PIRIIMIYAM" },
+    tabGigs: "Giigota koo",
+    tabOrders: "Ajajoota",
+    ordersHeading: "Ajajoota giigota keetiif",
+    ordersDescription: "Ajaja hundaa bittaan paakeejii kee irratti kenna fi maal siif kaffalu.",
+    ordersEmptyTitle: "Hanga ammaatti ajajni hin jiru",
+    ordersEmptyDesc: "Yeroo bittaan paakeejii kee ajaju kun asitti maallaqa escrow waliin mul'ata, beeksisniis sitti dhufa.",
+    ordersLoadError: "Ajajawwan kee fe'uun hin danda'amne.",
+    ordersActiveCount: (n) => `${n} adeemsa irra`,
+    ordersEarningsLabel: "Qulqulluu kee",
+    ordersBuyerLabel: "Bittaa",
+    ordersOrderedAt: (date) => `Ajajame ${date}`,
+    ordersAwaitingDelivery: "Hanga ammaatti hin dhiyeessine",
+    ordersSubmittedOn: (date) => `Dhiyaate ${date}`,
+    ordersAutoReleaseOn: (date) => `Ofumaan ni gadhiifama ${date}`,
+    ordersReviewRating: (rating) => `Bittaan ${rating}/5 kenneera`,
+    ordersOpenGig: "Giigii ilaali",
   },
   ti: {
     categories: {
@@ -384,5 +450,21 @@ export const GIG_SELLER_DASHBOARD_COPY: Record<Language, GigSellerDashboardCopy>
     archiveSummaryGig: "ጊግ",
     archiveSummaryStatus: "ኩነታት",
     tiers: { BASIC: "መሰረታዊ", STANDARD: "ስሩዕ", PREMIUM: "ፕሪሚየም" },
+    tabGigs: "ጊጋተይ",
+    tabOrders: "ትእዛዛት",
+    ordersHeading: "ትእዛዛት ናይ ጊጋታትካ",
+    ordersDescription: "ዓደግቲ ኣብ ጥሽጥታትካ ዝሃቡዎም ትእዛዛትን እንታይ ከም ዝኸፍሉኻን።",
+    ordersEmptyTitle: "ክሳብ ሕጂ ትእዛዝ የለን",
+    ordersEmptyDesc: "ዓዳጊ ካብ ጥሽጥታትካ ሓደ ምስ ኣዘዘ ምስ ገንዘብ ኤስክሮ ኣብዚ ይርአ፡ መልእኽቲ ምልክታን ይበጽሓካ።",
+    ordersLoadError: "ትእዛዛትካ ክትጽዕን ኣይተኻእለን።",
+    ordersActiveCount: (n) => `${n} ኣብ ከይዲ`,
+    ordersEarningsLabel: "ጽሩይ ናትካ",
+    ordersBuyerLabel: "ዓዳጊ",
+    ordersOrderedAt: (date) => `ዝተኣዘዘ ${date}`,
+    ordersAwaitingDelivery: "ክሳብ ሕጂ ኣይተላለፈን",
+    ordersSubmittedOn: (date) => `ዝተላለፈ ${date}`,
+    ordersAutoReleaseOn: (date) => `ብራሱ ይለቀቕ ${date}`,
+    ordersReviewRating: (rating) => `ዓዳጊ ${rating}/5 ገምጊሙ`,
+    ordersOpenGig: "ጊግ ርአ",
   },
 };

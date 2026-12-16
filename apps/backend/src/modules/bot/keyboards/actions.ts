@@ -330,6 +330,10 @@ export function notificationSettingsKeyboard(ctx: BotContext): InlineKeyboard {
     ).row();
   }
 
+  // The lifecycle reminders are a separate thing from the category toggles
+  // above, and they are a real, recorded mute rather than a session flag.
+  kb.text(ctx.t("lifecycle_mute_button"), "lifecycle:mute").row();
+
   kb.text(ctx.t("back"), "menu:settings");
   return kb;
 }

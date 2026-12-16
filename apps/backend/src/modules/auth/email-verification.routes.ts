@@ -7,7 +7,7 @@ import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
 import { env, isDevCodeDisclosureAllowed } from "../../config/env.js";
-import { isSmsConfigured } from "../notifications/sms.client.js";
+import { getSmsConfig } from "../notifications/sms.client.js";
 import {
   requestEmailCode,
   verifyEmailCode,
@@ -144,7 +144,8 @@ export function registerEmailVerificationRoutes(router: Router): void {
           }))?.telegramChatId != null
         : false;
 
-      const smsConfigured = isSmsConfigured();
+      const sms = getSmsConfig();
+      const smsConfigured = Boolean(sms.provider);
       const devDelivery = isDevCodeDisclosureAllowed();
 
       return res.json({
@@ -155,7 +156,14 @@ export function registerEmailVerificationRoutes(router: Router): void {
         phone: {
           // A code can arrive only if one of these can actually carry it.
           available: smsConfigured || telegramReachable || devDelivery,
-          label: smsConfigured ? "SMS" : telegramReachable ? "Telegram" : "Phone",
+          // Name the provider that would carry the SMS rather than a fixed
+          // "SMS", so an operator can tell from one request which gateway the
+          // host is using (SMSEthiopia, textbee, SMSGate, httpSMS).
+          label: smsConfigured
+            ? `SMS via ${sms.label}`
+            : telegramReachable
+              ? "Telegram"
+              : "Phone",
           // Kept separate so the UI can explain *why* the step is unavailable
           // instead of only disabling it.
           smsConfigured,

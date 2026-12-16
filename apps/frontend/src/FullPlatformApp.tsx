@@ -32,6 +32,7 @@ import {
   type JobsTabKey,
 } from "./navigation/workspaceNavigation";
 import {
+  currentHashParam,
   currentHashPathname,
   isPasswordResetLocation,
   readPasswordResetToken,
@@ -43,6 +44,7 @@ import { ChatWorkspace } from "./ChatWorkspace";
 import { OpsConsole } from "./pages/ops/OpsConsole";
 import { BrowserWallet } from "./BrowserWallet";
 import { clearFundReturnContext } from "./utils/fundReturnContext";
+import { formatEtbMajor } from "./pages/ops/components/ui";
 import { BrowserVerification } from "./BrowserVerification";
 import { NotificationCenter } from "./NotificationCenter";
 import { OnboardingVerification } from "./OnboardingVerification";
@@ -78,6 +80,8 @@ import {
   X,
   Menu,
   Camera,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import { ProfilePage } from "./ProfilePage";
 import { ProfileEditPage } from "./ProfileEditPage";
@@ -110,8 +114,9 @@ import { initAnalytics, events } from "./analytics";
 import { SocialSignInButtons } from "./components/SocialSignInButtons";
 import { resolveMemberDisplayName } from "./lib/memberDisplayName";
 import { GigMarketplace } from "./GigMarketplace";
+import { GigOrdersPage } from "./GigOrders";
+import { GIG_MARKETPLACE_COPY } from "./gigMarketplaceCopy";
 import { GigSellerDashboard } from "./GigSellerDashboard";
-import { OrdersWorkspace } from "./OrdersWorkspace";
 import { TelegramAuthPage } from "./pages/TelegramAuthPage";
 import { useI18n, isLanguage, type Language } from "./i18n";
 import {
@@ -127,6 +132,7 @@ import {
   LayoutCustomizerTrigger,
 } from "./components/dashboard/ShadcnLayoutContext";
 import { MarketplaceShadcnDashboard } from "./components/dashboard/MarketplaceShadcnDashboard";
+import { ProofStatsStrip } from "./components/proof/ProofStatsStrip";
 import { WorkspaceCommandPalette } from "./components/dashboard/WorkspaceCommandPalette";
 import "./components/guide/guide.css";
 import {
@@ -189,6 +195,7 @@ type View =
   | "jobs"
   | "proposals"
   | "gigs"
+  | "gig-orders"
   | "my-gigs"
   | "orders"
   | "contracts"
@@ -264,6 +271,19 @@ export const categoryLabels: Record<string, string> = {
 };
 
 export const categories = Object.keys(categoryLabels);
+
+/** One editable row of the brief's suggested milestone plan. */
+type JobMilestoneDraft = {
+  title: string;
+  amountEtb: string;
+  dueDate: string;
+};
+
+const emptyMilestoneDraft = (): JobMilestoneDraft => ({
+  title: "",
+  amountEtb: "",
+  dueDate: "",
+});
 
 /**
  * How long the "Finish your profile" reminder waits before it says anything.
@@ -830,6 +850,11 @@ function FullPlatformAppInner() {
     if (route.contractsTab && route.contractsTab !== contractsTab) {
       setContractsTab(route.contractsTab);
     }
+    // A deep link can name an order; a plain route change clears the focus so
+    // Back out of a receipt shows the list.
+    if (route.view === "gig-orders") {
+      setGigOrdersFocusId(currentHashParam("orderId"));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hashLocation.pathname, hashLocation.key, user?.id]);
 
@@ -844,16 +869,17 @@ function FullPlatformAppInner() {
     hashNavigate(-1);
   }, [hashNavigate, workspacePath]);
   const [focusContractId, setFocusContractId] = useState<string | null>(null);
-  const [focusChatConversationId, setFocusChatConversationId] = useState<string | null>(null);
   /**
-   * The order a notification or receipt link pointed at.
+   * The order the gig-orders view opens on.
    *
-   * Gig-order notifications used to carry only a view name, so "your order was
-   * funded" opened the marketplace home and the member had to find the order
-   * themselves. The id now survives the trip through the hash and selects the
-   * order when the Orders view mounts.
+   * Set by the order confirmation ("View my orders") and read from the
+   * `?orderId=` deep link, so a notification or a pasted receipt URL lands on
+   * the receipt itself rather than the top of the list.
    */
-  const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
+  const [gigOrdersFocusId, setGigOrdersFocusId] = useState<string | null>(
+    () => currentHashParam("orderId"),
+  );
+  const [focusChatConversationId, setFocusChatConversationId] = useState<string | null>(null);
   const [marketingPage, setMarketingPage] = useState<MarketingPage>(
     () => resolveMarketingPageFromLocation() ?? "home",
   );
@@ -873,6 +899,12 @@ function FullPlatformAppInner() {
   const [jobBudgetMin, setJobBudgetMin] = useState("");
   const [jobBudgetMax, setJobBudgetMax] = useState("");
   const [jobDeadline, setJobDeadline] = useState("");
+  const [jobMilestones, setJobMilestones] = useState<JobMilestoneDraft[]>([
+    emptyMilestoneDraft(),
+  ]);
+  const [editingJobId, setEditingJobId] = useState<string | null>(null);
+  const [jobSuccess, setJobSuccess] = useState("");
+  const jobFormRef = useRef<HTMLFormElement | null>(null);
   /* Overview interactivity state */
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -1133,8 +1165,9 @@ function FullPlatformAppInner() {
     const params = new URLSearchParams(hashLocation.search);
     const conversationId = params.get("conversationId");
     if (conversationId) setFocusChatConversationId(conversationId);
-    const orderId = params.get("orderId");
-    if (orderId) setFocusOrderId(orderId);
+    // `?orderId=` is already restored by the `gigOrdersFocusId` initialiser
+    // above, which reads the same hash parameter; doing it here as well would
+    // be a second, disagreeing source for one piece of state.
   }, [hashLocation.key, hashLocation.pathname, hashLocation.search, user]);
 
   // Keep public marketing subpage in sync with hash routes (#/faq, #/fees, etc.)
@@ -1595,9 +1628,69 @@ const loadWorkspace = async () => {
     hashNavigate("/", { replace: true });
   };
 
+  const resetJobForm = () => {
+    setEditingJobId(null);
+    setJobTitle("");
+    setJobDescription("");
+    setJobBudgetMin("");
+    setJobBudgetMax("");
+    setJobDeadline("");
+    setJobMilestones([emptyMilestoneDraft()]);
+    setJobError("");
+    setJobErrorNextAction(null);
+  };
+
+  /**
+   * Loads an OPEN brief back into the posting form.
+   *
+   * Only OPEN briefs are editable: accepting a proposal moves the job to
+   * IN_PROGRESS and turns its scope into a signed contract, so the server
+   * rejects edits after that point. The button that calls this is hidden for
+   * those briefs too.
+   */
+  const startEditingJob = (job: Job) => {
+    setEditingJobId(job.id);
+    setJobTitle(job.title);
+    setJobCategory(job.category);
+    setJobDescription(job.description);
+    setJobBudgetMin(String(job.budgetMinMinor / 100));
+    setJobBudgetMax(String(job.budgetMaxMinor / 100));
+    setJobDeadline(job.deadline.slice(0, 10));
+    const stored = job.proposedMilestones ?? [];
+    setJobMilestones(
+      stored.length > 0
+        ? stored.map((milestone) => ({
+            title: milestone.title ?? "",
+            amountEtb: String(
+              (milestone.amount?.amountMinor ??
+                (milestone as unknown as { amountMinor?: number })
+                  .amountMinor ??
+                0) / 100,
+            ),
+            dueDate: String(milestone.dueDate ?? "").slice(0, 10),
+          }))
+        : [
+            {
+              title: copy.initialDeliveryMilestone,
+              amountEtb: String(job.budgetMaxMinor / 100),
+              dueDate: job.deadline.slice(0, 10),
+            },
+          ],
+    );
+    setJobSuccess("");
+    setJobError("");
+    setJobErrorNextAction(null);
+    setView("jobs");
+    setJobsTab("jobs");
+    window.requestAnimationFrame(() => {
+      jobFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
   const submitJob = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
+    setJobSuccess("");
     setIsLoading(true);
     try {
       const min = Math.round(Number(jobBudgetMin) * 100);
@@ -1614,31 +1707,56 @@ const loadWorkspace = async () => {
       )
         throw new Error(copy.jobErrBudgetRange);
       if (!jobDeadline) throw new Error(copy.jobErrChooseDeadline);
-      await api.createJob({
-        title: jobTitle,
-        category: jobCategory,
-        description: jobDescription,
-        budgetMin: { amountMinor: min, currency: "ETB" },
-        budgetMax: { amountMinor: max, currency: "ETB" },
-        proposedMilestones: [
-          {
-            title: copy.initialDeliveryMilestone,
-            amount: { amountMinor: max, currency: "ETB" },
-            dueDate: jobDeadline,
-          },
-        ],
-        deadline: jobDeadline,
+
+      const plannedMilestones = jobMilestones.map((milestone) => {
+        const amountMinor = Math.round(Number(milestone.amountEtb) * 100);
+        if (
+          milestone.title.trim().length < 3 ||
+          !Number.isFinite(amountMinor) ||
+          amountMinor <= 0 ||
+          !milestone.dueDate
+        ) {
+          throw new Error(copy.milestoneIncompleteError);
+        }
+        if (milestone.dueDate > jobDeadline) {
+          throw new Error(copy.milestoneDueAfterDeadline);
+        }
+        return {
+          title: milestone.title.trim(),
+          amount: { amountMinor, currency: "ETB" as const },
+          dueDate: milestone.dueDate,
+        };
       });
-      await loadWorkspace();
-      events.jobPosted();
-      setJobTitle("");
-      setJobDescription("");
-      setJobBudgetMin("");
-      setJobBudgetMax("");
-      setJobDeadline("");
-      setJobError("");
-      setJobErrorNextAction(null);
-      setView("jobs");
+      const planMinor = plannedMilestones.reduce(
+        (sum, milestone) => sum + milestone.amount.amountMinor,
+        0,
+      );
+      if (planMinor < min || planMinor > max) {
+        throw new Error(copy.milestonePlanOutOfRange);
+      }
+
+      const payload = {
+        title: jobTitle.trim(),
+        category: jobCategory,
+        description: jobDescription.trim(),
+        budgetMin: { amountMinor: min, currency: "ETB" as const },
+        budgetMax: { amountMinor: max, currency: "ETB" as const },
+        proposedMilestones: plannedMilestones,
+        deadline: jobDeadline,
+      };
+
+      if (editingJobId) {
+        await api.updateJob(editingJobId, payload);
+        await loadWorkspace();
+        resetJobForm();
+        setJobSuccess(copy.briefUpdated);
+      } else {
+        await api.createJob(payload);
+        await loadWorkspace();
+        events.jobPosted();
+        resetJobForm();
+        setView("jobs");
+      }
     } catch (err) {
       const withAction = err as Error & { nextAction?: { type: string; path: string } };
       setJobError(
@@ -1651,6 +1769,30 @@ const loadWorkspace = async () => {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const updateMilestoneDraft = (
+    index: number,
+    patch: Partial<JobMilestoneDraft>,
+  ) => {
+    setJobMilestones((current) =>
+      current.map((milestone, i) =>
+        i === index ? { ...milestone, ...patch } : milestone,
+      ),
+    );
+  };
+
+  const removeMilestoneDraft = (index: number) => {
+    setJobMilestones((current) =>
+      current.length <= 1 ? current : current.filter((_, i) => i !== index),
+    );
+  };
+
+  const addMilestoneDraft = () => {
+    setJobMilestones((current) => [
+      ...current,
+      { ...emptyMilestoneDraft(), dueDate: jobDeadline },
+    ]);
   };
 
   const basePlatformRole = (user?.role as PlatformRole) || "CLIENT";
@@ -1773,10 +1915,16 @@ const loadWorkspace = async () => {
   // post, instead of waiting for the 60s workspace poll. The chime is for
   // people who can actually propose; a client does not get notified about
   // their own brief.
+  //
+  // An edit arrives on the same channel. It is merged into the existing rows
+  // in place — the payload omits fields the job did not change, so a spread
+  // keeps the local copy intact while the board, the edit form and any open
+  // proposal form read the new scope. The bidder's bell is a separate record
+  // (see notificationTargets.ts); this only keeps the lists from going stale.
   useEffect(() => {
     if (!user) return;
     realtimeSocket.subscribe("jobs");
-    const off = realtimeSocket.on<{ job?: Job }>("jobs:new", (payload) => {
+    const offNew = realtimeSocket.on<{ job?: Job }>("jobs:new", (payload) => {
       const job = payload?.job;
       if (!job?.id) return;
       setJobs((prev) =>
@@ -1786,9 +1934,23 @@ const loadWorkspace = async () => {
         playSound("notification");
       }
     });
+    const offUpdated = realtimeSocket.on<{ job?: Job }>(
+      "jobs:updated",
+      (payload) => {
+        const job = payload?.job;
+        if (!job?.id) return;
+        const merge = (prev: Job[]) =>
+          prev.map((existing) =>
+            existing.id === job.id ? { ...existing, ...job } : existing,
+          );
+        setJobs(merge);
+        setMyJobs(merge);
+      },
+    );
     void syncPushSubscription();
     return () => {
-      off();
+      offNew();
+      offUpdated();
       realtimeSocket.unsubscribe("jobs");
     };
   }, [canWork, user]);
@@ -3140,7 +3302,9 @@ const loadWorkspace = async () => {
                               : viewedProfileName || t.workspace.profile.memberProfileLabel
                             : view === "profile-edit"
                               ? t.workspace.profile.editHeading
-                              : navItems.find((item) => item.view === view)?.label ||
+                              : view === "gig-orders"
+                                ? GIG_MARKETPLACE_COPY[language].viewOrdersBtn
+                                : navItems.find((item) => item.view === view)?.label ||
                                 t.nav.settings}
               </strong>
             </div>
@@ -3183,15 +3347,7 @@ const loadWorkspace = async () => {
             </button>
             <NotificationCenter
               onNavigate={(v, focusId) => {
-                // The bell knows which record the event was about. Hand it to
-                // the view instead of dropping it, so "your order was funded"
-                // opens that order rather than the top of the list.
-                if (focusId) {
-                  if (v === "orders") setFocusOrderId(focusId);
-                  else if (v === "contracts" || v === "escrow")
-                    setFocusContractId(focusId);
-                  else if (v === "chat") setFocusChatConversationId(focusId);
-                }
+                if (v === "gig-orders") setGigOrdersFocusId(focusId ?? null);
                 navigateToView(v as View);
               }}
             />
@@ -3472,6 +3628,12 @@ const loadWorkspace = async () => {
               onSelectProfile={(id) => openProfileOf(id)}
               onOpenChat={(id, name) => void openChatWithUser(id, name)}
             />
+
+            {/* The platform's own figures — escrow held, refunds, milestones
+                completed. The strip renders nothing at all unless the server
+                published a figure, so it never sits there as an empty card
+                waiting to be explained. */}
+            <ProofStatsStrip />
           </div>
         )}
 
@@ -3606,20 +3768,28 @@ const loadWorkspace = async () => {
                     className="sh-card job-form"
                     onSubmit={submitJob}
                     data-tour="jobs-publish-form"
+                    ref={jobFormRef}
+                    aria-labelledby="job-form-title"
                   >
                     <div className="sh-card-header">
                       <div>
                         <div className="yk-help-heading-row">
-                          <h3 className="sh-card-title">{copy.publishBriefTitle}</h3>
+                          <h3 className="sh-card-title" id="job-form-title">
+                            {editingJobId
+                              ? copy.editBriefTitle
+                              : copy.publishBriefTitle}
+                          </h3>
                           <ContextualHelpTrigger helpId="jobs-brief-publishing" />
                         </div>
                         <p className="sh-card-desc">
-                          {copy.publishBriefDesc}
+                          {editingJobId
+                            ? copy.editBriefDesc
+                            : copy.publishBriefDesc}
                         </p>
                       </div>
                       <span className="sh-kbd">{copy.escrowProtectedBadge}</span>
                     </div>
-                    {user.kyc?.status !== "VERIFIED" && (
+                    {!editingJobId && user.kyc?.status !== "VERIFIED" && (
                       <div className="sh-pending-banner" role="alert" style={{ marginBottom: 14 }}>
                         <ShieldCheck size={16} />
                         <span style={{ flex: 1 }}>
@@ -3702,6 +3872,103 @@ const loadWorkspace = async () => {
                         />
                       </label>
                     </div>
+
+                    <fieldset className="form-wide milestone-plan">
+                      <legend>{copy.milestonePlanLabel}</legend>
+                      <p className="sh-cell-meta">{copy.milestonePlanDesc}</p>
+                      <div className="milestone-plan-rows">
+                        {jobMilestones.map((milestone, index) => (
+                          <div className="milestone-plan-row" key={index}>
+                            <label>
+                              {copy.milestoneTitleLabel}
+                              <input
+                                value={milestone.title}
+                                onChange={(event) =>
+                                  updateMilestoneDraft(index, {
+                                    title: event.target.value,
+                                  })
+                                }
+                                placeholder={copy.initialDeliveryMilestone}
+                                minLength={3}
+                                required
+                              />
+                            </label>
+                            <label>
+                              {copy.milestoneAmountLabel}
+                              <input
+                                type="number"
+                                min="1"
+                                value={milestone.amountEtb}
+                                onChange={(event) =>
+                                  updateMilestoneDraft(index, {
+                                    amountEtb: event.target.value,
+                                  })
+                                }
+                                required
+                              />
+                            </label>
+                            <label>
+                              {copy.milestoneDueDateLabel}
+                              <input
+                                type="date"
+                                value={milestone.dueDate}
+                                max={jobDeadline || undefined}
+                                onChange={(event) =>
+                                  updateMilestoneDraft(index, {
+                                    dueDate: event.target.value,
+                                  })
+                                }
+                                required
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              className="sh-icon-only-btn milestone-remove"
+                              aria-label={copy.removeMilestoneAria(index + 1)}
+                              disabled={jobMilestones.length <= 1}
+                              onClick={() => removeMilestoneDraft(index)}
+                            >
+                              <Trash2 size={15} aria-hidden="true" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="milestone-plan-actions">
+                        <button
+                          type="button"
+                          className="sh-btn sh-btn-secondary"
+                          onClick={addMilestoneDraft}
+                        >
+                          <Plus size={14} aria-hidden="true" />{" "}
+                          {copy.addMilestoneBtn}
+                        </button>
+                        <span className="sh-cell-meta sh-mono">
+                          {copy.milestonePlanSum(
+                            formatEtbMajor(
+                              jobMilestones.reduce(
+                                (sum, milestone) =>
+                                  sum +
+                                  (Number.isFinite(Number(milestone.amountEtb))
+                                    ? Number(milestone.amountEtb)
+                                    : 0),
+                                0,
+                              ),
+                            ),
+                            formatEtbMajor(
+                              Number.isFinite(Number(jobBudgetMax))
+                                ? Number(jobBudgetMax)
+                                : 0,
+                            ),
+                          )}
+                        </span>
+                      </div>
+                    </fieldset>
+
+                    {jobSuccess && (
+                      <div className="form-success" role="status">
+                        {jobSuccess}
+                      </div>
+                    )}
                     {jobError && (
                       <div className="form-error" style={{ marginTop: 8 }}>
                         {jobError}
@@ -3717,14 +3984,32 @@ const loadWorkspace = async () => {
                         )}
                       </div>
                     )}
-                    <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <div className="job-form-actions">
+                      {editingJobId && (
+                        <button
+                          type="button"
+                          className="sh-btn sh-btn-secondary"
+                          disabled={isLoading}
+                          onClick={() => {
+                            resetJobForm();
+                            setJobSuccess("");
+                          }}
+                        >
+                          {copy.cancelEditBtn}
+                        </button>
+                      )}
                       <button
                         className="sh-btn sh-btn-primary"
-                        disabled={isLoading || user.kyc?.status !== "VERIFIED"}
+                        disabled={
+                          isLoading ||
+                          (!editingJobId && user.kyc?.status !== "VERIFIED")
+                        }
                       >
-                        {user.kyc?.status === "VERIFIED"
-                          ? copy.publishBriefBtn
-                          : copy.publishLockedBtn}
+                        {editingJobId
+                          ? copy.saveBriefBtn
+                          : user.kyc?.status === "VERIFIED"
+                            ? copy.publishBriefBtn
+                            : copy.publishLockedBtn}
                       </button>
                     </div>
                   </form>
@@ -3743,6 +4028,7 @@ const loadWorkspace = async () => {
                     setFocusContractId(contractId || null);
                     navigateToView("contracts");
                   }}
+                  onEditJob={startEditingJob}
                 />
               </div>
             ) : (
@@ -3765,6 +4051,7 @@ const loadWorkspace = async () => {
                     setFocusContractId(contractId || null);
                     navigateToView("contracts");
                   }}
+                  onEditJob={startEditingJob}
                 />
               </div>
             )}
@@ -3772,27 +4059,112 @@ const loadWorkspace = async () => {
           );
         })()}
 
-        {view === "gigs" && (
-          <section className="sh-dashboard-wrap">
-            <GigMarketplace
-              onOpenChat={(id, name) => void openChatWithUser(id, name)}
-              onOpenOrders={(orderId) => {
-                setFocusOrderId(orderId);
-                setView("orders");
-                hashNavigate(`/app/orders?orderId=${encodeURIComponent(orderId)}`);
-              }}
-            />
-          </section>
-        )}
+        {(view === "gigs" || view === "gig-orders") && (() => {
+          const activeGigsTab = view === "gig-orders" ? "gig-orders" : "gigs";
+          const selectGigsTab = (nextTab: "gigs" | "gig-orders") => {
+            if (nextTab === "gigs") setGigOrdersFocusId(null);
+            navigateToView(nextTab);
+          };
+          const handleGigsTabKeyDown = (
+            event: React.KeyboardEvent<HTMLDivElement>,
+          ) => {
+            const order: Array<"gigs" | "gig-orders"> = ["gigs", "gig-orders"];
+            const currentIdx = order.indexOf(activeGigsTab);
+            let nextIdx = -1;
+            if (event.key === "ArrowRight") nextIdx = (currentIdx + 1) % order.length;
+            if (event.key === "ArrowLeft")
+              nextIdx = (currentIdx - 1 + order.length) % order.length;
+            if (event.key === "Home") nextIdx = 0;
+            if (event.key === "End") nextIdx = order.length - 1;
+            if (nextIdx >= 0) {
+              event.preventDefault();
+              const nextTab = order[nextIdx];
+              selectGigsTab(nextTab);
+              document.getElementById(`gigs-nav-tab-${nextTab}`)?.focus();
+            }
+          };
+          return (
+            <section className="sh-dashboard-wrap">
+              <GlassCard className="settings-nav-card sh-workspace-nav-card" noPadding>
+                <div
+                  className="sh-workspace-tablist"
+                  role="tablist"
+                  aria-label={`${t.workspace.nav.gigs} & ${GIG_MARKETPLACE_COPY[language].viewOrdersBtn}`}
+                  onKeyDown={handleGigsTabKeyDown}
+                >
+                  <button
+                    type="button"
+                    id="gigs-nav-tab-gigs"
+                    role="tab"
+                    aria-selected={activeGigsTab === "gigs"}
+                    aria-controls="gigs-nav-panel-gigs"
+                    tabIndex={activeGigsTab === "gigs" ? 0 : -1}
+                    className="sh-workspace-tab"
+                    onClick={(e) => {
+                      selectGigsTab("gigs");
+                      e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                    }}
+                  >
+                    <Package size={15} aria-hidden="true" />
+                    <span>{t.workspace.nav.gigs}</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="gigs-nav-tab-gig-orders"
+                    role="tab"
+                    aria-selected={activeGigsTab === "gig-orders"}
+                    aria-controls="gigs-nav-panel-gig-orders"
+                    tabIndex={activeGigsTab === "gig-orders" ? 0 : -1}
+                    className="sh-workspace-tab"
+                    onClick={(e) => {
+                      selectGigsTab("gig-orders");
+                      e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                    }}
+                  >
+                    <FileCheck size={15} aria-hidden="true" />
+                    <span>{GIG_MARKETPLACE_COPY[language].viewOrdersBtn}</span>
+                  </button>
+                </div>
+              </GlassCard>
+
+              {activeGigsTab === "gigs" ? (
+                <div
+                  role="tabpanel"
+                  id="gigs-nav-panel-gigs"
+                  aria-labelledby="gigs-nav-tab-gigs"
+                >
+                  <GigMarketplace
+                    onOpenChat={(id, name) => void openChatWithUser(id, name)}
+                    onOpenOrders={(orderId) => {
+                      setGigOrdersFocusId(orderId ?? null);
+                      navigateToView("gig-orders");
+                    }}
+                  />
+                </div>
+              ) : (
+                <div
+                  role="tabpanel"
+                  id="gigs-nav-panel-gig-orders"
+                  aria-labelledby="gigs-nav-tab-gig-orders"
+                >
+                  <GigOrdersPage
+                    initialOrderId={gigOrdersFocusId}
+                    currentUserId={user.id}
+                    canWork={canWork}
+                    onBrowseServices={() => {
+                      setGigOrdersFocusId(null);
+                      navigateToView("gigs");
+                    }}
+                    onOpenChat={(id, name) => void openChatWithUser(id, name)}
+                  />
+                </div>
+              )}
+            </section>
+          );
+        })()}
         {view === "my-gigs" && (
           <section className="sh-dashboard-wrap">
-            <GigSellerDashboard onOpenOrders={() => setView("orders")} />
-          </section>
-        )}
-        {view === "orders" && (
-          <section className="sh-dashboard-wrap">
-            <OrdersWorkspace
-              initialOrderId={focusOrderId}
+            <GigSellerDashboard
               onOpenChat={(id, name) => void openChatWithUser(id, name)}
             />
           </section>

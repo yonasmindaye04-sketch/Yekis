@@ -1,0 +1,39 @@
+meta {
+  name: Ask The Assistant
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/api/v1/ai/ask
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "question": "How do I withdraw money from my wallet?"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,429,503]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/ai/ask`
+  Auth: `member`
+
+  Answers a support question — generated when a provider is configured, quoted from the knowledge corpus when not. Rate limited.
+}

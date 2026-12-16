@@ -2,6 +2,7 @@
 import type { CreateProposalInput } from "../../schemas";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import { track } from "../../lib/engagement/events.js";
 import {
   ForbiddenRoleError,
   JobNotFoundError,
@@ -124,6 +125,19 @@ export async function submitProposal(params: {
         proposalId: proposal.id,
         attachmentCount: attachmentPaths.length,
       },
+    });
+
+    track({
+      userId: params.freelancerId,
+      role: "FREELANCER",
+      eventName: "proposal.submitted",
+      metadata: { jobId: job.id, proposalId: proposal.id },
+    });
+    track({
+      userId: job.clientId,
+      role: "CLIENT",
+      eventName: "proposal.received",
+      metadata: { jobId: job.id, proposalId: proposal.id },
     });
 
     return withAttachments(proposal);
@@ -468,6 +482,13 @@ export async function decideProposal(params: {
   const contract = await prisma.contract.findUniqueOrThrow({
     where: { id: ensured.contractId },
     include: { milestones: true },
+  });
+
+  track({
+    userId: params.requestingUserId,
+    role: "CLIENT",
+    eventName: "proposal.accepted",
+    metadata: { jobId: proposal.jobId, proposalId: proposal.id, contractId: contract.id },
   });
 
   return { proposal: withAttachments(acceptedProposal), contract };

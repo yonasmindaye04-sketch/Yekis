@@ -1,0 +1,35 @@
+meta {
+  name: Unsubscribe From Email
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/api/v1/email/unsubscribe
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "token": "placeholder-unsubscribe-token-min-10-chars"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,429]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/email/unsubscribe`
+  Auth: `public`
+
+  One-click unsubscribe reached from a link in an email, so it is public and carries its own signed token. `scope=lifecycle` silences behavioural reminders, otherwise it silences broadcasts; 400 INVALID_TOKEN for a bad token. Rate limited.
+}

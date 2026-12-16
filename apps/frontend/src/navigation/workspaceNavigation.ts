@@ -5,6 +5,7 @@ export type WorkspaceView =
   | "jobs"
   | "proposals"
   | "gigs"
+  | "gig-orders"
   | "my-gigs"
   | "orders"
   | "contracts"
@@ -109,6 +110,7 @@ export function getActiveGuideModule(state: {
   contractsTab: ContractsTabKey;
 }): GuideModuleId {
   if (state.view === "my-gigs") return "gigs";
+  if (state.view === "gig-orders") return "gigs";
   if (state.view === "profile-edit") return "profile";
   if (state.view === "jobs" && state.jobsTab === "proposals") return "proposals";
   if (state.view === "contracts" && state.contractsTab === "payments") return "escrow";

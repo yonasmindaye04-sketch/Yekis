@@ -1,18 +1,75 @@
 // === IMPORTS ===
-import type { CreateJobInput, JobSearchQuery } from "../../schemas";
+import { z } from "zod";
+import type {
+  CreateJobInput,
+  JobSearchQuery,
+  UpdateJobInput,
+} from "../../schemas";
+import { MilestonePlanItem } from "../../schemas";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import { logger } from "../../lib/logger.js";
+import { track } from "../../lib/engagement/events.js";
 import { broadcastToChannel } from "../../lib/socket.js";
+import { notificationQueue } from "../../queue/queues.js";
 import {
   isSearchConfigured,
   indexJob,
   searchText,
 } from "../search/searchIndex.service.js";
+import { recalculateUserStats } from "../profiles/profile.service.js";
 
 // === MAIN FUNCTIONS ===
 export class ForbiddenRoleError extends Error {}
 export class JobNotFoundError extends Error {}
 export class InvalidJobStateError extends Error {}
+export class JobValidationError extends Error {}
+
+const StoredMilestonePlan = z.array(MilestonePlanItem);
+
+function readStoredMilestonePlan(value: unknown): MilestonePlanItem[] {
+  const parsed = StoredMilestonePlan.safeParse(value);
+  return parsed.success ? parsed.data : [];
+}
+
+function assertMilestonePlanFitsBudget(params: {
+  milestones: MilestonePlanItem[];
+  budgetMinMinor: number;
+  budgetMaxMinor: number;
+  deadline: Date;
+}) {
+  if (params.budgetMaxMinor < params.budgetMinMinor) {
+    throw new JobValidationError(
+      "budgetMax must be greater than or equal to budgetMin.",
+    );
+  }
+
+  // Legacy rows may have an empty plan. A caller that supplies one — and every
+  // new brief does — must keep it inside the budget the brief advertises.
+  if (params.milestones.length === 0) return;
+
+  const planMinor = params.milestones.reduce(
+    (sum, milestone) => sum + milestone.amount.amountMinor,
+    0,
+  );
+  if (
+    planMinor < params.budgetMinMinor ||
+    planMinor > params.budgetMaxMinor
+  ) {
+    throw new JobValidationError(
+      "The suggested milestone plan must add up to an amount inside the budget range.",
+    );
+  }
+
+  const deadlineMs = params.deadline.getTime();
+  for (const milestone of params.milestones) {
+    if (new Date(`${milestone.dueDate}T00:00:00.000Z`).getTime() > deadlineMs) {
+      throw new JobValidationError(
+        "A milestone due date cannot be after the brief deadline.",
+      );
+    }
+  }
+}
 
 /** Clients (CLIENT or BOTH) post jobs. Freelancer-only accounts cannot. */
 export async function createJob(params: {
@@ -23,6 +80,13 @@ export async function createJob(params: {
   if (params.clientRole !== "CLIENT" && params.clientRole !== "BOTH") {
     throw new ForbiddenRoleError("Only client accounts can post jobs.");
   }
+
+  assertMilestonePlanFitsBudget({
+    milestones: params.input.proposedMilestones,
+    budgetMinMinor: params.input.budgetMin.amountMinor,
+    budgetMaxMinor: params.input.budgetMax.amountMinor,
+    deadline: new Date(params.input.deadline),
+  });
 
   const job = await prisma.job.create({
     data: {
@@ -48,6 +112,15 @@ export async function createJob(params: {
   // Search index upsert â€” no-op unless OPENSEARCH_URL is configured.
   await indexJob(job);
 
+  try {
+    await recalculateUserStats(params.clientId);
+  } catch (err) {
+    logger.warn(
+      { err, jobId: job.id, clientId: params.clientId },
+      "Failed to recalculate user stats after job creation",
+    );
+  }
+
   // The job board is a public feed: every signed-in user may subscribe to the
   // `jobs` channel, so one broadcast reaches every open tab immediately. The
   // sidebar dot and the notification chime both key off this event, which is
@@ -64,10 +137,149 @@ export async function createJob(params: {
       deadline: job.deadline,
       status: job.status,
       createdAt: job.createdAt,
+      proposedMilestones: job.proposedMilestones,
     },
   });
 
+  track({
+    userId: params.clientId,
+    role: "CLIENT",
+    eventName: "job.posted",
+    metadata: { jobId: job.id, category: job.category },
+  });
+
   return job;
+}
+
+/**
+ * Edit a published brief.
+ *
+ * Only the posting client may edit it, and only while it is still OPEN. Once
+ * a proposal is accepted the Job becomes IN_PROGRESS and its scope is part of
+ * a signed contract — changing it from here would rewrite what the freelancer
+ * agreed to. Changes at that point belong in a formal change order.
+ *
+ * The service validates the *merged* values, not just the supplied patch:
+ * raising the ceiling alone can still leave the stored milestone plan outside
+ * the new range, and shortening the deadline can leave a milestone due after
+ * it.
+ */
+export async function updateJob(params: {
+  jobId: string;
+  requestingUserId: string;
+  input: UpdateJobInput;
+}) {
+  const job = await prisma.job.findUnique({ where: { id: params.jobId } });
+  if (!job) throw new JobNotFoundError();
+  if (job.clientId !== params.requestingUserId) {
+    throw new ForbiddenRoleError("Not your job posting.");
+  }
+  if (job.status !== "OPEN") {
+    throw new InvalidJobStateError(
+      `Cannot edit a job in status ${job.status}.`,
+    );
+  }
+
+  const budgetMinMinor =
+    params.input.budgetMin?.amountMinor ?? job.budgetMinMinor;
+  const budgetMaxMinor =
+    params.input.budgetMax?.amountMinor ?? job.budgetMaxMinor;
+  const deadline = params.input.deadline
+    ? new Date(params.input.deadline)
+    : job.deadline;
+  const proposedMilestones =
+    params.input.proposedMilestones ??
+    readStoredMilestonePlan(job.proposedMilestones);
+
+  assertMilestonePlanFitsBudget({
+    milestones: proposedMilestones,
+    budgetMinMinor,
+    budgetMaxMinor,
+    deadline,
+  });
+
+  const updated = await prisma.job.update({
+    where: { id: job.id },
+    data: {
+      ...(params.input.title !== undefined
+        ? { title: params.input.title }
+        : {}),
+      ...(params.input.category !== undefined
+        ? { category: params.input.category }
+        : {}),
+      ...(params.input.description !== undefined
+        ? { description: params.input.description }
+        : {}),
+      ...(params.input.budgetMin !== undefined
+        ? { budgetMinMinor }
+        : {}),
+      ...(params.input.budgetMax !== undefined
+        ? { budgetMaxMinor }
+        : {}),
+      ...(params.input.deadline !== undefined ? { deadline } : {}),
+      ...(params.input.proposedMilestones !== undefined
+        ? { proposedMilestones }
+        : {}),
+    },
+  });
+
+  await recordAuditEvent({
+    userId: params.requestingUserId,
+    eventType: "JOB_UPDATED",
+    entityType: "Job",
+    entityId: updated.id,
+    metadata: { fields: Object.keys(params.input) },
+  });
+
+  // The search index, the live job board and anyone who already bid all need
+  // to see the new brief. A proposal submitted against the old text must not
+  // silently become a bid on different scope.
+  await indexJob(updated);
+  broadcastToChannel("jobs", "jobs:updated", {
+    job: {
+      id: updated.id,
+      clientId: updated.clientId,
+      title: updated.title,
+      category: updated.category,
+      description: updated.description,
+      budgetMinMinor: updated.budgetMinMinor,
+      budgetMaxMinor: updated.budgetMaxMinor,
+      deadline: updated.deadline,
+      status: updated.status,
+      createdAt: updated.createdAt,
+      proposedMilestones: updated.proposedMilestones,
+    },
+  });
+
+  const activeProposals = await prisma.proposal.findMany({
+    where: {
+      jobId: updated.id,
+      status: { in: ["SUBMITTED", "SHORTLISTED"] },
+    },
+    select: { freelancerId: true },
+  });
+  const recipients = [...new Set(activeProposals.map((p) => p.freelancerId))];
+  try {
+    await Promise.all(
+      recipients.map((userId) =>
+        notificationQueue.add("job-updated", {
+          userId,
+          type: "job-updated",
+          message: `The brief "${updated.title}" was updated. Review the latest scope before it is awarded.`,
+          metadata: { jobId: updated.id },
+        }),
+      ),
+    );
+  } catch (err) {
+    // The edit is already committed and visible. A notification outage must
+    // not turn a successful save into an error the client tries to repeat.
+    logger.error(
+      { err, jobId: updated.id },
+      "Could not notify bidders about the updated brief",
+    );
+  }
+
+  return updated;
 }
 
 export async function searchJobs(query: JobSearchQuery & { q?: string }) {

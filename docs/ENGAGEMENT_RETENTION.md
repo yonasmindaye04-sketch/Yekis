@@ -1,0 +1,222 @@
+# Engagement & Retention
+
+> **Implementation status (2026-12-12): Phases A, B, C and E.** Behavioural
+> event collection, lifecycle derivation, retention and privacy handling are
+> live in code; so are the behaviour-triggered reminder, the member's
+> preference for it, the delivery log, the platform's own proof statistics and
+> the staff-only funnel/retention metrics. **The reminder master switch ships
+> off** (`LIFECYCLE_MESSAGING_ENABLED=false`), so no lifecycle message is sent
+> yet, and the proof statistics publish only when they clear their own
+> thresholds — on a platform without the activity behind them, nothing is shown
+> at all. The funnel/retention metrics are **staff-only** and are withheld
+> below their own thresholds as well. Referral tracking and A/B experiments are
+> explicitly held until real users exist.
+
+This document records the boundaries that the implementation must preserve.
+`SYSTEM_DESIGN.md` §3.23 is the canonical module description; `DATABASE.md`
+contains the schema and migration.
+
+## Phase A — events and lifecycle (implemented)
+
+- `track()` is called **after** the business transaction commits. It is
+  fire-and-forget and never changes the business response.
+- `EngagementEvent.eventName` is a closed TypeScript union. Metadata is
+  allowlisted by shape, capped and scrubbed of likely personal-data fields.
+- Staff, seeded/demo, automated test, guest, suspended and erased accounts are
+  never tracked or scanned. The same eligibility rules must be used by any
+  later aggregate.
+- Lifecycle state is one row per `(userId, role)`. A `BOTH` account has client
+  and freelancer journeys; client history must not silently activate its
+  freelancer journey.
+- `User.lastActiveAt` is mirrored through a Redis NX throttle (15 minutes by
+  default). The event log remains the fallback recency signal.
+- Raw events are exported and erased with the account and are retained for 13
+  months by default. Derived lifecycle rows are exported and erased too, but
+  are not removed by the raw-event age sweep.
+
+Phase A exposes no new routes and displays no new member-facing claim.
+
+## Phase B — behaviour-triggered lifecycle messaging (implemented, switch off)
+
+- **What may be sent, and why it is not marketing.** Only three things, and
+  only when the member's own behaviour produced the state that makes them
+  relevant:
+  - **Onboarding nudge (SERVICE)** — the member started a step they have not
+    finished (profile or identity verification). It is a completion nudge
+    about something already started. The step is an **account-level** fact
+    (one profile, one verification), so a dual-role account gets one onboarding
+    note rather than two near-identical ones.
+  - **Dormant note + follow-up (PROMOTIONAL)** — the member has been silent for
+    30 days, then 45.
+  - **Lapsed note (PROMOTIONAL)** — the member has been silent for 60 days. It
+    is the last note of the sequence.
+- **Consent split.** SERVICE traffic does not need marketing consent, because
+  it is about something the member already started. PROMOTIONAL traffic
+  additionally requires the existing `marketing_communications` consent and
+  honours `emailBroadcastOptOutAt`. **Legal must confirm this split under the
+  PDPP before the master switch is turned on.**
+- **One mute, three doors.** The email footer, the Telegram inline button and
+  the settings screen all write the same two fields
+  (`NotificationPreference.lifecycleMutedAt` and `lifecycleChannel`), so
+  stopping the reminders on one channel stops them everywhere. The email footer
+  uses a **separate** lifecycle-scoped HMAC token: a broadcast token cannot
+  mute the reminders and a lifecycle token cannot opt out of broadcasts. The
+  public route `POST /api/v1/email/unsubscribe` was **extended** with a
+  `scope` field rather than duplicated; the two new lifecycle-preference
+  routes are authenticated.
+- **Gates, in order.** dedupe key → mute/preference → channel priority →
+  cap/sunset → quiet hours. An explicit channel choice is honoured **without
+  fallback**: a member who chose Telegram and has no linked chat gets nothing
+  rather than being quietly rerouted to email.
+- **Allowances.** At most one lifecycle message per member per 24 hours
+  **across both journeys** of a dual-role account, and at most three per lapse
+  before the journey is sunset. Only PROMOTIONAL messages spend the lapse
+  budget; a SERVICE nudge never retires a member.
+- **Quiet hours.** 21:00–07:00 in the member's own `User.timezone`. A message
+  inside the window is **deferred, not sent**: no `MessageSend` row, no budget
+  spent, no 24-hour allowance consumed. It is reconsidered on the next tick.
+- **Idempotency and logging.** The `MessageSend` row is written **before** the
+  channel is called and its `dedupeKey` is unique, so two workers — or a crash
+  between the send and the bookkeeping — cannot produce two deliveries. Every
+  attempt ends as `SENT` or `FAILED` with the provider reference or the
+  failure reason.
+- **Copy.** English and Amharic ship together; Amharic is a **draft pending
+  native review**. Oromo and Tigrinya explicitly fall back to English and the
+  fallback is logged on the `MessageSend` row (`localeFallback = true`).
+  Lifecycle templates may not contain a literal digit outside a
+  `{{variable}}` — enforced by a CI test over all four locale files.
+- **Channel choice.** Telegram → email → in-app by default. SMS is never
+  chosen automatically and is not offered as a choice. Transactional
+  notifications are not gated by the lifecycle switch and do not read the
+  lifecycle mute.
+- **Privacy.** `MessageSend` and `NotificationPreference` are included in the
+  PDPP export and explicitly deleted during erasure.
+
+## Phase C — proof statistics (implemented)
+
+- **One service, one source.** `lib/proof/proofStats.ts` is the only code that
+  may produce a publishable number about the platform. It reads the
+  double-entry ledger, so every figure has an auditable source and two code
+  paths cannot disagree about the same statistic.
+- **What may be published.** Exactly three things: `escrow_held` (money
+  currently held in escrow), `refunds_processed` (money returned to clients
+  after a dispute) and `milestones_completed` (milestones completed and paid
+  out). There is **no member count, no earnings figure, no success rate, no
+  testimonial, no satisfaction score and no "money saved" claim**. "Saved from
+  non-payers" is not a claim the platform makes anywhere: there is no evidence
+  for it and no way to produce it.
+- **Real accounts only.** The same eligibility filter as the event log
+  excludes staff, demo/seed accounts, automated test addresses, guest
+  contacts and suspended accounts. A milestone is counted only when **both**
+  of its parties are real members.
+- **Aggregate only.** A `ProofStatSnapshot` row has no member id, no name and
+  no transaction reference, and the table has no foreign key to `User`.
+- **Threshold per statistic.** Below its threshold a statistic is **not
+  published**: the web hides it entirely and the message surfaces fall back
+  to describing the mechanism. A statistic is never rounded into existence and
+  never partially shown.
+- **Coarse buckets.** An ETB amount is rounded **down** to a bucket (default
+  50,000 ETB) before it is published, so a published figure cannot be used to
+  reconstruct one person's payment. The exact value stays server-side for
+  audit.
+- **Dated and daily.** Every figure carries the moment the ledger was true,
+  and there is at most one snapshot per statistic per day.
+- **Authenticated only.** `GET /api/v1/proof/stats` requires a session; there
+  is no public route, and the demo/mock store is deliberately not allowed to
+  answer it.
+- **Escrow is labelled as escrow.** The copy says "currently held in escrow"
+  — the money is held, not earned, and the figure never says otherwise.
+- **Refunds come from the ledger.** A refund is counted only when its journal
+  exists. A milestone row that says "refunded" without a ledger entry behind
+  it contributes nothing.
+
+## Phase E — staff-only funnel and retention metrics (implemented)
+
+- **One service, one source.** `lib/engagement/retentionMetrics.ts` is the only
+  code that may produce a funnel or a retention figure. It reads the same
+  `EngagementEvent` log and the same marketplace records the rest of the
+  platform writes, so every figure traces back to a row.
+- **Staff only.** The route is `GET /api/v1/admin/engagement/metrics`, gated on
+  `reports.view`, and is read by one Operations Console page
+  (`Member Retention`). **No public marketing surface exposes these figures**,
+  and no member-facing surface reads them.
+- **Real accounts only.** The same eligibility filter as the event log and the
+  proof statistics excludes staff, demo/seed accounts, automated test
+  addresses, guest contacts and suspended accounts. A contract counts only
+  when **both** parties are real members, and a proposal counts only when the
+  job's client is a real member.
+- **Aggregate only.** No member id, name, email or transaction reference
+  appears in the response.
+- **Threshold per figure.** A journey population below
+  `RETENTION_METRICS_MIN_BASE` publishes **nothing** — not a partial ladder,
+  not a zero. A registration month below `RETENTION_METRICS_MIN_COHORT` is
+  withheld entirely and the console says how many months were withheld. The
+  surface explains the gap in words instead of showing a figure it cannot
+  support.
+- **A nested ladder.** Each step of the funnel requires every earlier step, so
+  the counts can never run backwards: `Registered → Contact verified →
+  Identity verified → First marketplace action → Contract signed → Milestone
+  completed`. The ladder deliberately excludes "profile started", because a
+  member may transact without completing a profile.
+- **Honest coverage.** A month that has not finished, a month the event log
+  did not cover, and a month whose records have passed the retention window
+  are all reported as **not measurable** — never as zero. "Not measurable" and
+  "nobody came back" are different facts.
+- **Dated.** Every response carries the moment it was computed, and the first
+  tracked activity on record.
+
+## Approved rules for later phases
+
+These are implementation constraints, not claims that the behaviour already
+exists:
+
+1. Lifecycle messaging is disabled by default and can never gate transactional
+   notifications. Sends are idempotent and logged, at most one per 24 hours per
+   user, at most three per lapse before sunset, and deferred out of the
+   21:00–07:00 Africa/Addis_Ababa quiet window. Deferral does not consume the
+   24-hour allowance.
+2. Gate order is dedupe key → mute/preference → channel priority → cap/sunset →
+   quiet hours. Channel and locale come from the existing user/notification
+   settings; no duplicate locale or timezone columns.
+3. Service messages include transactional notices and nudges to finish an
+   onboarding step the member already started. Dormant win-backs and new-job
+   digests are promotional and require the existing broadcast/marketing
+   consent in addition to lifecycle preference. Legal must confirm this split
+   under the PDPP before lifecycle messaging is enabled.
+4. English and Amharic copy must ship together; Amharic is a draft pending
+   native review. Oromo and Tigrinya explicitly fall back to English and the
+   fallback is logged on `MessageSend`. Lifecycle templates must not contain
+   literal digits outside variables.
+5. Every proof number must be computed by one shared service from real
+   production ledger/escrow data, excluding staff/test/demo/seed accounts.
+   Stats are aggregate-only, threshold-gated per statistic, timestamped, and
+   snapshotted at most daily. ETB amounts are rounded down to coarse buckets.
+   Below threshold, web hides the stat and message surfaces use an honest
+   mechanism explanation. No public landing-page numbers, invented urgency,
+   testimonials, user counts, earnings or “saved from non-payers” claims.
+6. Referral work and A/B experiments are on hold. A later referral design may
+   use normalised phone, `faydaPsut` and KYC duplicate checks, never device
+   fingerprinting.
+
+## Unsourceable numbers
+
+The following must remain unclaimed until a real, reviewed data source and
+minimum cohort exist. **Phase A adds no source for any of them, Phase B adds
+none either, and Phase C adds none as well** — Phase C publishes escrow held,
+money refunded and milestones completed, all read from the ledger. It does
+**not** publish a member count, an earnings figure, a rate or a testimonial:
+
+- total members, active freelancers, clients or completed sign-ups presented as
+  marketing proof;
+- total freelancer earnings, average earnings, income growth or “money saved”;
+- payment success rate, escrow protection rate, dispute rate or resolution time
+  presented publicly;
+- testimonial counts, satisfaction scores, retention uplift, conversion uplift
+  or referral performance;
+- any cohort retention/funnel percentage **outside the staff-only metrics
+  surface**. Phase E builds that surface, but it is staff-only and
+  threshold-gated: a figure is published only once the cohort is large enough
+  to mean something, and it is never copied onto a public page.
+
+Existing real records may support carefully scoped internal calculations later;
+their presence is not permission to turn them into public advertising copy.

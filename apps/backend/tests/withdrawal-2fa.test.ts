@@ -33,6 +33,9 @@ vi.mock("../src/modules/notifications/sms.client.js", () => ({
 }));
 
 const { sendSms } = await import("../src/modules/notifications/sms.client.js");
+const { getUserAccountCode, recordWalletTopUpLedger } = await import(
+  "../src/modules/finance/ledger.service.js"
+);
 
 const { createAuthTokens } = await import("../src/modules/auth/auth.service.js");
 const { requestPhoneCode } = await import(
@@ -42,10 +45,35 @@ const { requestPhoneCode } = await import(
 const app: Express = buildApp();
 const STAMP = Date.now();
 const userIds: string[] = [];
+const OPENING_BALANCE_MINOR = 5_000_000;
 
 async function cleanup() {
   const ids = userIds.splice(0, userIds.length);
   if (!ids.length) return;
+
+  // Ledger rows first, SCOPED TO THIS FILE'S JOURNALS.
+  //
+  // A journal's lines must be deleted together: the statement-level balance
+  // guard rejects a delete that leaves a journal with only one side. Whole
+  // journals are removed by idempotency key — the seeded top-up and each
+  // payout belonging to one of our users.
+  const payoutIds = (
+    await prisma.payoutTransaction.findMany({
+      where: { userId: { in: ids } },
+      select: { id: true },
+    })
+  ).map((p) => p.id);
+  const journalKeys = [
+    ...ids.map((id) => `topup-seed-${id}`),
+    ...payoutIds.map((id) => `payout-${id}`),
+  ];
+  await prisma.ledgerEntry.deleteMany({
+    where: { journal: { idempotencyKey: { in: journalKeys } } },
+  });
+  await prisma.ledgerJournal.deleteMany({
+    where: { idempotencyKey: { in: journalKeys } },
+  });
+
   await prisma.$transaction([
     prisma.consentRecord.deleteMany({ where: { userId: { in: ids } } }),
     prisma.kycRecord.deleteMany({ where: { userId: { in: ids } } }),
@@ -54,6 +82,9 @@ async function cleanup() {
     prisma.notification.deleteMany({ where: { userId: { in: ids } } }),
     prisma.transactionFlag.deleteMany({ where: { userId: { in: ids } } }),
     prisma.phoneVerificationCode.deleteMany({ where: { userId: { in: ids } } }),
+    prisma.ledgerAccount.deleteMany({
+      where: { code: { in: ids.map(getUserAccountCode) } },
+    }),
     prisma.wallet.deleteMany({ where: { userId: { in: ids } } }),
     prisma.user.deleteMany({ where: { id: { in: ids } } }),
   ]);
@@ -69,11 +100,30 @@ async function makeUser() {
       role: "FREELANCER",
       phoneVerifiedAt: new Date(),
       kyc: { create: { tier: "TIER_1", status: "VERIFIED" } },
-      wallet: { create: { balanceMinor: 5_000_000 } },
+      wallet: { create: { balanceMinor: OPENING_BALANCE_MINOR } },
     } as never,
     include: { wallet: true },
   });
   userIds.push(u.id);
+
+  // Put the money into the platform before letting the test move it.
+  //
+  // A wallet balance is a promise the platform owes; the cash behind it
+  // arrives as a top-up. Without this journal the withdrawal credits the
+  // settlement asset account into negative, and
+  // `LedgerAccount_balance_check` rejects it — the database correctly
+  // refusing to pay out money the platform never received. This is the same
+  // fixture `payout-atomicity.test.ts` uses, and it also makes the test
+  // independent of whatever balance the shared asset account carries.
+  await prisma.$transaction(async (tx) => {
+    await recordWalletTopUpLedger(tx, {
+      userId: u.id,
+      topUpId: `seed-${u.id}`,
+      amountMinor: OPENING_BALANCE_MINOR,
+      provider: "TELEBIRR",
+    });
+  });
+
   return u;
 }
 

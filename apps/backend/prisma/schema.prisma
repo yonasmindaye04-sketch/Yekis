@@ -287,6 +287,11 @@ circumventionAlertCount Int        @default(0)
   // --- TIMESTAMPS ---
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  /// Last moment the account did something that counts as activity. Written by
+  /// `lib/engagement/events.ts` only, and at most once per
+  /// ENGAGEMENT_ACTIVITY_THROTTLE_MINUTES per user. NULL means no tracked
+  /// activity since the column was added.
+  lastActiveAt DateTime?
 
   // --- EXISTING RELATIONS ---
   kyc                      KycRecord?
@@ -340,8 +345,15 @@ circumventionAlertCount Int        @default(0)
   broadcastDeliveries  TelegramBroadcastDelivery[]
   broadcastEmailDeliveries BroadcastEmailDelivery[]
 
+  // --- ENGAGEMENT / RETENTION ---
+  engagementEvents       EngagementEvent[]
+  lifecycleStates        UserLifecycle[]
+  notificationPreference NotificationPreference?
+  messageSends           MessageSend[]
+
   @@index([faydaPsut])
   @@index([isGuestContact])
+  @@index([lastActiveAt])
 }
 
 model ConsentRecord {
@@ -1819,4 +1831,223 @@ model AiAssistantFeedback {
 
   @@index([userId, createdAt])
   @@index([kind, createdAt])
+}
+
+// ---------- Engagement & Lifecycle (Phases A and B) ----------
+
+enum LifecycleStage {
+  SIGNED_UP
+  ONBOARDING
+  ACTIVE
+  DORMANT
+  LAPSED
+  SUNSET
+}
+
+/// Append-only behavioural event log.
+///
+/// Written by `lib/engagement/events.ts` AFTER the caller's database
+/// transaction has committed — never inside it. An event that describes work
+/// which was rolled back would be a lie, and a fire-and-forget write inside a
+/// transaction holds the transaction open on a network round trip.
+///
+/// The row deliberately carries no email, phone, token or free text. `metadata`
+/// is a small bag of ids and enums (a job id, a milestone state) so a future
+/// analysis can join without storing another copy of personal data.
+///
+/// Staff, guest-contact, suspended and demo/test accounts are never written to
+/// this table; see `lib/engagement/eligibility.ts`.
+model EngagementEvent {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The role the event happened under. Dual-role ("BOTH") accounts produce
+  /// CLIENT and FREELANCER lifecycle rows; an event that is not role-specific
+  /// stores the account's current role.
+  role       UserRole
+  /// Dotted event name from ENGAGEMENT_EVENT_NAMES, e.g. "proposal.submitted".
+  eventName  String   @db.VarChar(80)
+  metadata   Json?
+  occurredAt DateTime @default(now())
+
+  @@index([userId, occurredAt])
+  @@index([eventName, occurredAt])
+  @@index([occurredAt])
+}
+
+/// One lifecycle record per (user, role).
+///
+/// DUAL-ROLE ACCOUNTS
+/// A `BOTH` account is two journeys: a client who hires and a freelancer who
+/// bids. Deriving one stage from both would let a busy freelancer side hide a
+/// client side that never posted a job. Each side therefore gets its own row,
+/// its own last-activity stamp and its own message budget.
+///
+/// MESSAGE BUDGET
+/// `lapseMessageCount` counts lifecycle messages sent during the CURRENT
+/// lapse. It resets when the account becomes active again. `sunsetAt` is set
+/// when the budget is spent, and from then on no lifecycle message is sent for
+/// that (user, role) until they return.
+model UserLifecycle {
+  id                String         @id @default(cuid())
+  userId            String
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role              UserRole
+  stage             LifecycleStage @default(SIGNED_UP)
+  stageChangedAt    DateTime       @default(now())
+  /// Last activity observed for this role. Mirrors User.lastActiveAt filtered
+  /// to events that happened under this role.
+  lastActiveAt      DateTime?
+  /// Lifecycle messages sent for the current lapse. Reset on return.
+  lapseMessageCount Int            @default(0)
+  /// When the last lifecycle message went out. Drives the 24-hour cap.
+  lastMessageAt     DateTime?
+  /// Set when the lapse sequence is finished; no further lifecycle mail.
+  sunsetAt          DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@unique([userId, role])
+  @@index([stage, lastActiveAt])
+  @@index([lastMessageAt])
+}
+
+/// Where a lifecycle message can be delivered.
+///
+/// The member picks one channel in their settings; NULL means "use the
+/// platform's default order" (Telegram, then email, then in-app). SMS is never
+/// chosen automatically because it costs money per message.
+enum LifecycleChannel {
+  IN_APP
+  TELEGRAM
+  EMAIL
+  SMS
+}
+
+/// The outcome of one lifecycle delivery attempt.
+///
+/// A row is written BEFORE the channel is called, so a retry of the same
+/// logical message cannot produce a second delivery. The row is then marked
+/// SENT or FAILED.
+enum LifecycleSendStatus {
+  SENDING
+  SENT
+  FAILED
+}
+
+/// Service vs promotional lifecycle traffic.
+///
+/// SERVICE messages help with something the member already started (finish
+/// verification, complete the profile). PROMOTIONAL messages win the member
+/// back or advertise something new, and therefore additionally require
+/// marketing consent. The split is a product/legal decision, not a technical
+/// one, and must be confirmed by counsel under the PDPP before the lifecycle
+/// master switch is turned on.
+enum LifecycleMessageCategory {
+  SERVICE
+  PROMOTIONAL
+}
+
+/// Per-user lifecycle preferences.
+///
+/// There is exactly one row per user, created on first write. Locale and
+/// timezone are NOT stored here: they belong to `User.languagePreference` and
+/// `User.timezone`, and a second copy would drift.
+model NotificationPreference {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Set when the member asked for no lifecycle messages at all. This is the
+  /// mute that works from an email link, from the Telegram bot and from the
+  /// settings screen — one flag, honoured by every channel.
+  lifecycleMutedAt DateTime?
+  /// The channel the member chose. NULL = platform default order.
+  lifecycleChannel LifecycleChannel?
+  /// When the member last changed the lifecycle preferences.
+  lifecycleUpdatedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// One lifecycle delivery attempt.
+///
+/// The row is the idempotency record: `dedupeKey` is unique, so the same
+/// logical message (member + journey + template + lapse) can only ever be
+/// attempted once. No message body is stored — the copy lives in the locale
+/// files, and the row holds only what a support answer needs.
+model MessageSend {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The journey the message belongs to. A dual-role account has one row per
+  /// journey.
+  role   UserRole
+
+  /// Stable identity of this logical message.
+  dedupeKey String @unique @db.VarChar(240)
+  /// Template key in the bot locale files, e.g. "dormant.freelancer".
+  templateKey String @db.VarChar(80)
+  stage       LifecycleStage
+  category    LifecycleMessageCategory
+  channel     LifecycleChannel
+  status      LifecycleSendStatus @default(SENDING)
+
+  /// The locale the member asked for, and the locale the copy was actually
+  /// written in. They differ when the member's language has no lifecycle copy
+  /// yet (Oromo, Tigrinya) and English was used instead.
+  requestedLocale String  @db.VarChar(8)
+  locale          String  @db.VarChar(8)
+  localeFallback  Boolean @default(false)
+
+  /// Provider reference or the reason the attempt failed.
+  providerMessageId String?  @db.VarChar(200)
+  failureReason     String?  @db.VarChar(300)
+  sentAt            DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([userId, status, sentAt])
+  @@index([userId, role, createdAt])
+  @@index([status, createdAt])
+}
+
+/// One dated snapshot of a publishable platform statistic.
+///
+/// The snapshot is the unit of truth for what the platform may publish. It is
+/// written by ONE shared service that reads the double-entry ledger, so a
+/// number can never be produced by two different code paths and disagree.
+///
+/// It is aggregate-only: no member id, no name, no transaction reference and
+/// no amount that identifies a single payment. The exact value is kept for
+/// audit (`rawValue`); the publishable value (`value`) is what passed the
+/// threshold and the bucketing rule.
+model ProofStatSnapshot {
+  id String @id @default(cuid())
+
+  /// Stable key of the statistic, e.g. "escrow_held".
+  statKey String @db.VarChar(60)
+  /// "ETB" for a money amount (minor units), "COUNT" for a count.
+  unit String @db.VarChar(12)
+  /// The publishable value. For ETB this is already rounded DOWN to a coarse
+  /// bucket, so a single large transaction cannot be reconstructed from it.
+  value Int
+  /// The exact computed value, kept so staff can audit the bucket. Never
+  /// published.
+  rawValue Int
+
+  /// When the underlying ledger was true. This is what a member sees as the
+  /// "as of" date.
+  asOf DateTime @default(now())
+  /// The UTC day this snapshot belongs to. There is at most one snapshot per
+  /// statistic per day, so re-running the job updates the day's row instead
+  /// of growing a pile of near-identical rows.
+  snapshotDate DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([statKey, snapshotDate])
+  @@index([statKey, asOf])
 }

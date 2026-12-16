@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MilestonePlanItem } from "../../schemas";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import { track } from "../../lib/engagement/events.js";
 import { env } from "../../config/env.js";
 import { logger } from "../../lib/logger.js";
 import { getSignedObjectUrl } from "../../lib/objectStore.js";
@@ -15,6 +16,7 @@ import {
   SERVICE_AGREEMENT_TEMPLATE_VERSION,
 } from "./serviceAgreement.template.js";
 import { notificationQueue } from "../../queue/queues.js";
+import { recalculateUserStats } from "../profiles/profile.service.js";
 
 export class ContractNotFoundError extends Error {}
 export class NotContractPartyError extends Error {}
@@ -218,6 +220,19 @@ export async function createContractFromProposal(proposalId: string) {
       cancellableUntil: contract.cancellableUntil,
       coolingOffDays: env.COOLING_OFF_DAYS,
     },
+  });
+
+  track({
+    userId: contract.clientId,
+    role: "CLIENT",
+    eventName: "contract.created",
+    metadata: { contractId: contract.id, jobId: proposal.jobId },
+  });
+  track({
+    userId: contract.freelancerId,
+    role: "FREELANCER",
+    eventName: "contract.created",
+    metadata: { contractId: contract.id, jobId: proposal.jobId },
   });
 
   return contract;
@@ -492,6 +507,19 @@ export async function acceptContract(userId: string, contractId: string) {
       message: `The contract for "${updated.job.title}" has been signed by both parties. Wait for the client to fund the first milestone before beginning work.`,
       metadata: { contractId },
     });
+
+    track({
+      userId: updated.clientId,
+      role: "CLIENT",
+      eventName: "contract.executed",
+      metadata: { contractId },
+    });
+    track({
+      userId: updated.freelancerId,
+      role: "FREELANCER",
+      eventName: "contract.executed",
+      metadata: { contractId },
+    });
   }
 
   return { ...updated, fullyExecuted };
@@ -596,9 +624,10 @@ export async function checkAndUpdateContractCompletion(milestoneId: string) {
   );
   if (!allTerminal) return;
 
-  await prisma.contract.update({
+  const completed = await prisma.contract.update({
     where: { id: milestone.contractId },
     data: { status: "COMPLETED" },
+    select: { id: true, clientId: true, freelancerId: true },
   });
 
   await recordAuditEvent({
@@ -606,4 +635,14 @@ export async function checkAndUpdateContractCompletion(milestoneId: string) {
     entityType: "Contract",
     entityId: milestone.contractId,
   });
+
+  try {
+    await recalculateUserStats(completed.freelancerId);
+    await recalculateUserStats(completed.clientId);
+  } catch (err) {
+    logger.warn(
+      { err, contractId: completed.id },
+      "Failed to recalculate user stats after contract completion",
+    );
+  }
 }

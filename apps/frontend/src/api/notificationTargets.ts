@@ -36,6 +36,7 @@ type AppView =
   | "jobs"
   | "proposals"
   | "gigs"
+  | "gig-orders"
   | "my-gigs"
   | "orders"
   | "contracts"
@@ -95,20 +96,25 @@ const APP_TARGETS: Record<string, AppView> = {
   "proposal-received": "proposals",
   "proposal-accepted": "proposals",
   "proposal-rejected": "proposals",
-  // Order events open the Orders view. They used to open the marketplace,
-  // which lists other people's services and says nothing about this order.
-  "gig-order-funded": "orders",
-  "gig-delivery-submitted": "orders",
-  "gig-revision-requested": "orders",
-  "gig-order-completed": "orders",
-  "gig-order-acknowledged": "orders",
-  "gig-order-cancelled": "orders",
+  // A brief the freelancer already bid on was edited. It belongs on the Jobs
+  // board, where the current scope lives, not in the bid pipeline.
+  "job-updated": "jobs",
+  // A gig order event belongs on the order itself, not on the marketplace the
+  // client browsed: the receipt is where the amount, the status and the
+  // delivery live. `focusId` is the order id, which the orders view opens on.
+  "gig-order-funded": "gig-orders",
+  "gig-delivery-submitted": "gig-orders",
+  "gig-revision-requested": "gig-orders",
+  "gig-order-completed": "gig-orders",
   // The moderation decision on a seller's own gig lands in their seller
   // dashboard, where the listing and its status live.
   "gig-approved": "my-gigs",
   "gig-rejected": "my-gigs",
   "new-message": "chat",
   "kyc-periodic-review-due": "verification",
+  // A lifecycle reminder (an onboarding nudge or a win-back note). It has no
+  // record to open, so it lands on the overview the member can act from.
+  "lifecycle-message": "overview",
 };
 
 /**
@@ -178,12 +184,9 @@ export function appTargetFor(n: NotificationItem): NotificationTarget | null {
               ? ["conversationId"]
               : page === "my-gigs"
                 ? ["gigId"]
-                : page === "orders"
-                  ? // Producers name it `gigOrderId`; the view reads `orderId`.
-                    ["orderId", "gigOrderId"]
-                  : page === "gigs"
-                    ? ["gigId"]
-                    : undefined;
+                : page === "gig-orders"
+                  ? ["gigOrderId", "orderId"]
+                  : undefined;
   return target(page, keys, n.metadata);
 }
 

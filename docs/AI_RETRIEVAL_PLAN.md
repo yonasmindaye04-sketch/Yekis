@@ -125,7 +125,7 @@ to embeddings and SQL.
 ```
 ingestion (offline CLI)                     request (chat.service.ts)
   documents -> chunk -> embed -> upsert       query -> embed -> hybrid top-k
-        |          |         |                    |           |
+        | | | | |
         v          v         v                    v           v
    source text   KnowledgeChunk rows        lexical scorer  pgvector cosine
    (Markdown,    (content, hash, ids,       (knowledge.ts)  ($queryRaw)

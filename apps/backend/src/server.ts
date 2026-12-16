@@ -44,6 +44,9 @@ import "./queue/auditPurge.worker.js";
 import "./queue/broadcast.worker.js";
 import "./queue/pushReminders.worker.js";
 import "./queue/chatReminder.worker.js";
+import "./queue/lifecycle.worker.js";
+import "./queue/engagementRetention.worker.js";
+import "./queue/proofStats.worker.js";
 import { scheduleRecurringJobs } from "./queue/kycRefresh.worker.js";
 import { scheduleWithholdingRemittanceJob } from "./queue/withholdingRemittance.worker.js";
 import { schedulePaymentReconcileJob } from "./queue/paymentReconcile.worker.js";
@@ -53,7 +56,10 @@ import { scheduleTmsScanJob } from "./queue/tmsScan.worker.js";
 import { scheduleAuditPurgeJob } from "./queue/auditPurge.worker.js";
 import { schedulePushRemindersJob } from "./queue/pushReminders.worker.js";
 import { scheduleChatReminderJob } from "./queue/chatReminder.worker.js";
-import { describeSmsConfiguration } from "./modules/notifications/sms.client.js";
+import { getSmsConfig } from "./modules/notifications/sms.client.js";
+import { scheduleLifecycleJob } from "./queue/lifecycle.worker.js";
+import { scheduleEngagementRetentionJob } from "./queue/engagementRetention.worker.js";
+import { scheduleProofStatsJob } from "./queue/proofStats.worker.js";
 
 // T2-K: PEP stub safety guard — structurally impossible to run production with the mock.
 // A silent mock PEP check in production is a real AML/CTF regulatory violation, not
@@ -100,12 +106,18 @@ const app = buildApp();
 // several systems, so a local `fetch` would start failing with ECONNREFUSED.
 const server = app.listen(env.PORT, async () => {
   logger.info(`API listening on port ${env.PORT} (${env.NODE_ENV})`);
-
   // Which SMS transport phone verification will use, or that there is none.
   // A deployment with no transport is not "broken" -- dev and test hosts rely
   // on the disclosed dev code -- but it must be visible here rather than
   // discovered by a member who never receives a code.
-  logger.info(describeSmsConfiguration());
+  {
+    const sms = getSmsConfig();
+    logger.info(
+      sms.provider
+        ? `SMS transport for phone verification: ${sms.label}`
+        : "No SMS transport is configured - phone verification will report the channel as unavailable.",
+    );
+  }
 
   // Initialize Real-Time WebSocket Server
   try {
@@ -274,6 +286,15 @@ schedulePushRemindersJob().catch((err) =>
 );
 scheduleChatReminderJob().catch((err) =>
   logger.error({ err }, "Failed to schedule chat reminder job"),
+);
+scheduleLifecycleJob().catch((err) =>
+  logger.error({ err }, "Failed to schedule lifecycle scan job"),
+);
+scheduleEngagementRetentionJob().catch((err) =>
+  logger.error({ err }, "Failed to schedule engagement retention job"),
+);
+scheduleProofStatsJob().catch((err) =>
+  logger.error({ err }, "Failed to schedule proof stat snapshot job"),
 );
 
 // === MAIN FUNCTIONS ===

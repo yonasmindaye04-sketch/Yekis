@@ -11,6 +11,7 @@ import {
 import { logger } from "../../lib/logger.js";
 import { randomBytes } from "node:crypto";
 import { redis } from "../../lib/redis.js";
+import { track } from "../../lib/engagement/events.js";
 import * as esignet from "./esignet.client.js";
 import { env } from "../../config/env.js";
 
@@ -39,7 +40,7 @@ const SUBMITTED_KYC_WHERE = {
   ],
 };
 
-const REVIEW_CYCLE_MONTHS = 12; // periodic refresh cadence for Tier 2/3 â€” confirm exact cadence with counsel
+const REVIEW_CYCLE_MONTHS = 12; // periodic refresh cadence for Tier 2/3 — confirm exact cadence with counsel
 
 function monthsFromNow(months: number): Date {
   const d = new Date();
@@ -128,6 +129,12 @@ export async function submitKycDocument(params: {
       submittedDocumentNumber: params.documentNumber.trim(),
       submittedDateOfBirth: params.dateOfBirth.trim(),
     },
+  });
+
+  track({
+    userId: params.userId,
+    eventName: "kyc.submitted",
+    metadata: { documentType: params.documentType },
   });
 
   // Persist the declared identity alongside the document. These two fields are
@@ -244,7 +251,7 @@ export async function submitKycDocument(params: {
       eventType: "kyc-pending-review",
       message:
         `KYC Tier 1 submission from user ${params.userId} needs manual review` +
-        ` â€” Fayda ${failureKind === "UNAVAILABLE" ? "service unavailable" : `returned ${failureKind}`}.`,
+        ` — Fayda ${failureKind === "UNAVAILABLE" ? "service unavailable" : `returned ${failureKind}`}.`,
       metadata: {
         kycRecordId: kyc.id,
         targetUserId: params.userId,
@@ -295,7 +302,7 @@ export async function submitKycDocument(params: {
       eventType: "kyc-duplicate-identity-pending-review",
       message:
         `User ${params.userId} submitted a Fayda identity already linked to user ` +
-        `${existingWithSameBiometric.id} â€” manual review required.`,
+        `${existingWithSameBiometric.id} — manual review required.`,
       metadata: {
         kycRecordId: kyc.id,
         targetUserId: params.userId,
@@ -559,6 +566,10 @@ export async function reviewKycRecord(params: {
         params.decision === "VERIFIED" ? kyc.tier : kyc.highestVerifiedTier,
     },
   });
+
+  if (params.decision === "VERIFIED") {
+    track({ userId: params.targetUserId, eventName: "kyc.verified" });
+  }
 
   // Preserved permanently â€” the KycRecord row above only ever holds the
   // LATEST decision, so a reviewer looking at a resubmission after a prior

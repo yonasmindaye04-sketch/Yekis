@@ -84,11 +84,11 @@
 | Feature | Bot Interaction |
 |---------|-----------------|
 | **View contract** | `/contract <id>` → inline PDF link (signed URL) |
-| **Sign contract** | Button: "✍️ Sign" → Mini App signature flow |
+| **Sign contract** | Button: " Sign" → Mini App signature flow |
 | **Fund milestone** | `/fund <milestone_id>` → payment provider selection → webhook |
 | **Submit delivery** | `/deliver <milestone_id>` → file/link upload → Mini App |
 | **Accept delivery** | `/accept_delivery <milestone_id>` → one-tap |
-| **Auto-release timer** | Shows countdown: "⏳ Auto-release in 3d 14h" |
+| **Auto-release timer** | Shows countdown: " Auto-release in 3d 14h" |
 | **Raise dispute** | `/dispute <milestone_id>` → structured form |
 
 ### 3.4 Wallet & Payments
@@ -108,7 +108,7 @@
 | **Stage 1: Negotiation** | `/dispute <id> chat` → threaded messages, 7-day timer |
 | **Stage 2: Evidence** | `/evidence <id>` → upload files, links, screenshots |
 | **Stage 3: Mediation** | Staff: `/mediate <id>` → view evidence, propose split |
-| **Resolution** | Buttons: "✅ Accept mediator proposal" / "⚖️ Escalate to arbitration" |
+| **Resolution** | Buttons: " Accept mediator proposal" / " Escalate to arbitration" |
 
 ### 3.6 KYC & Verification
 
@@ -136,20 +136,20 @@
 
 | Event | Template | Channel |
 |-------|----------|---------|
-| Job posted (matching saved search) | 🎯 New job: {title} - {budget} ETB | Push |
-| Proposal received | 📩 New proposal on "{job}" from {freelancer} | Push |
-| Proposal accepted | ✅ Your proposal accepted! Contract ready. | Push |
-| Milestone funded | 💰 Milestone funded: {amount} ETB held in escrow | Push |
-| Delivery submitted | 📦 {freelancer} submitted work for review | Push |
-| Auto-release warning | ⏳ 24h until auto-release for {milestone} | Push |
-| Auto-release executed | ✅ Funds released to {freelancer} | Push |
-| Dispute raised | ⚠️ Dispute opened on {milestone} | Push |
-| Mediation proposal | 🤝 Mediator proposed: {split} | Push |
-| KYC approved/rejected | ✅/❌ KYC {status} | Push |
-| Top-up approved | ✅ {amount} ETB added to wallet | Push |
-| Withdrawal processed | 🏦 Withdrawal of {amount} ETB completed | Push |
-| TMS flag | 🚨 Compliance review needed | Staff only |
-| SLA breach (staff) | ⏰ Queue item overdue: {type} #{id} | Staff only |
+| Job posted (matching saved search) | New job: {title} - {budget} ETB | Push |
+| Proposal received | New proposal on "{job}" from {freelancer} | Push |
+| Proposal accepted | Your proposal accepted! Contract ready. | Push |
+| Milestone funded | Milestone funded: {amount} ETB held in escrow | Push |
+| Delivery submitted | {freelancer} submitted work for review | Push |
+| Auto-release warning | 24h until auto-release for {milestone} | Push |
+| Auto-release executed | Funds released to {freelancer} | Push |
+| Dispute raised | Dispute opened on {milestone} | Push |
+| Mediation proposal | Mediator proposed: {split} | Push |
+| KYC approved/rejected | KYC {status} | Push |
+| Top-up approved | {amount} ETB added to wallet | Push |
+| Withdrawal processed | Withdrawal of {amount} ETB completed | Push |
+| TMS flag | Compliance review needed | Staff only |
+| SLA breach (staff) | Queue item overdue: {type} #{id} | Staff only |
 
 ### 3.9 Admin Broadcast Center (Web Console)
 
@@ -475,9 +475,9 @@ export function jobFiltersKeyboard(ctx: BotContext, page = 0, filters = {}) {
 
   // Pagination
   kb.row(
-    InlineKeyboard.text("⬅️", `job_page:${page-1}`),
+    InlineKeyboard.text("", `job_page:${page-1}`),
     InlineKeyboard.text(`${page+1}`, "noop"),
-    InlineKeyboard.text("➡️", `job_page:${page+1}`),
+    InlineKeyboard.text("", `job_page:${page+1}`),
   );
 
   // Open in Mini App
@@ -558,14 +558,14 @@ export async function staffDashboard(ctx: BotContext) {
   ]);
 
   const kb = new InlineKeyboard()
-    .text(`📋 KYC Queue (${kycCount})`, "staff:kyc_queue:0")
-    .text(`💳 TopUps (${topupCount})`, "staff:topup_queue:0").row()
-    .text(`⚖️ Disputes (${disputeCount})`, "staff:dispute_queue:0")
-    .text(`🚨 TMS Flags (${tmsCount})`, "staff:tms_queue:0").row()
-    .text("📊 Analytics", "staff:analytics")
-    .text("📢 Broadcast", "staff:broadcast");
+    .text(` KYC Queue (${kycCount})`, "staff:kyc_queue:0")
+    .text(`TopUps (${topupCount})`, "staff:topup_queue:0").row()
+    .text(` Disputes (${disputeCount})`, "staff:dispute_queue:0")
+    .text(` TMS Flags (${tmsCount})`, "staff:tms_queue:0").row()
+    .text(" Analytics", "staff:analytics")
+    .text(" Broadcast", "staff:broadcast");
 
-  await ctx.reply("🛠 Staff Dashboard", { reply_markup: kb });
+  await ctx.reply(" Staff Dashboard", { reply_markup: kb });
 }
 
 // KYC Queue with inline EvidenceViewer
@@ -582,14 +582,14 @@ export async function kycQueue(ctx: BotContext, page = 0) {
 
   for (const kyc of displayItems) {
     const kb = new InlineKeyboard()
-      .url("👁 View Evidence", `${env.FRONTEND_URL}/staff/kyc/${kyc.id}`)
-      .text("✅ Approve", `staff:kyc:approve:${kyc.id}`)
-      .text("❌ Reject", `staff:kyc:reject:${kyc.id}`)
-      .text("🚩 Flag", `staff:kyc:flag:${kyc.id}`).row()
-      .text("⬅️ Back", "staff:dashboard");
+      .url(" View Evidence", `${env.FRONTEND_URL}/staff/kyc/${kyc.id}`)
+      .text(" Approve", `staff:kyc:approve:${kyc.id}`)
+      .text(" Reject", `staff:kyc:reject:${kyc.id}`)
+      .text(" Flag", `staff:kyc:flag:${kyc.id}`).row()
+      .text(" Back", "staff:dashboard");
 
     await ctx.reply(
-      `👤 *${kyc.user.fullName}* (${kyc.user.ucid})\n` +
+      ` *${kyc.user.fullName}* (${kyc.user.ucid})\n` +
       `Tier: ${kyc.tier} | Docs: ${kyc.documents.length}\n` +
       `Submitted: ${formatDate(kyc.createdAt)}`,
       { parse_mode: "Markdown", reply_markup: kb }
@@ -599,8 +599,8 @@ export async function kycQueue(ctx: BotContext, page = 0) {
   // Pagination
   if (hasMore || page > 0) {
     const kb = new InlineKeyboard();
-    if (page > 0) kb.text("⬅️ Prev", `staff:kyc_queue:${page-1}`);
-    if (hasMore) kb.text("Next ➡️", `staff:kyc_queue:${page+1}`);
+    if (page > 0) kb.text(" Prev", `staff:kyc_queue:${page-1}`);
+    if (hasMore) kb.text("Next ", `staff:kyc_queue:${page+1}`);
     await ctx.reply("Pagination", { reply_markup: kb });
   }
 }
@@ -624,28 +624,28 @@ const i18n = new I18n<BotContext>({
 
 // locales/en.json
 {
-  "welcome": "Welcome to Yekis Marketplace! 🚀",
+  "welcome": "Welcome to Yekis Marketplace! ",
   "jobs.title": "Job Opportunities",
   "propose.cover_letter_prompt": "Write a brief cover letter:",
   "propose.amount_prompt": "Your quoted amount (ETB):",
-  "wallet.balance": "💰 Balance: {balance} ETB\n⏳ Pending: {pending} ETB\n✅ Available: {available} ETB",
-  "notify.escrow_funded": "💰 *Milestone Funded*\n{amount} ETB held in escrow for \"{title}\"",
-  "notify.auto_release_warning": "⏳ *Auto-release in 24 hours*\nMilestone: {title}\nAmount: {amount} ETB\n\nClick to review delivery.",
-  "staff.dashboard": "🛠 Staff Dashboard",
+  "wallet.balance": " Balance: {balance} ETB\n Pending: {pending} ETB\n Available: {available} ETB",
+  "notify.escrow_funded": " *Milestone Funded*\n{amount} ETB held in escrow for \"{title}\"",
+  "notify.auto_release_warning": " *Auto-release in 24 hours*\nMilestone: {title}\nAmount: {amount} ETB\n\nClick to review delivery.",
+  "staff.dashboard": " Staff Dashboard",
   "errors.unauthorized": "You don't have permission for this action.",
   "errors.kyc_required": "Please complete KYC verification first."
 }
 
 // locales/am.json
 {
-  "welcome": "ወደ የኪስ ማርኬትፕላስ እንኳን በሰላም መጣችሁ! 🚀",
+  "welcome": "ወደ የኪስ ማርኬትፕላስ እንኳን በሰላም መጣችሁ! ",
   "jobs.title": "የስራ ንቸሮች",
   "propose.cover_letter_prompt": "አጭር የክብር መልእክት ይጻፉ:",
   "propose.amount_prompt": "የሚሰጡት መጠን (ETB):",
-  "wallet.balance": "💰 ቀሪ: {balance} ETB\n⏳ በመጠበቅ: {pending} ETB\n✅ የሚገኝ: {available} ETB",
-  "notify.escrow_funded": "💰 *ሜይስቶን ተገኝቷል*\n{amount} ETB ለ\"{title}\" በኤስክሮ ተጠብቧል",
-  "notify.auto_release_warning": "⏳ *24 ሰአት ውስጥ ራስን አስተላልፎ ይፈታል*\nሜይስቶን: {title}\nመጠን: {amount} ETB\n\nለመመርየት ይጫኑ።",
-  "staff.dashboard": "🛠 የሠራተኞች ዳሽቦርድ",
+  "wallet.balance": " ቀሪ: {balance} ETB\n በመጠበቅ: {pending} ETB\n የሚገኝ: {available} ETB",
+  "notify.escrow_funded": " *ሜይስቶን ተገኝቷል*\n{amount} ETB ለ\"{title}\" በኤስክሮ ተጠብቧል",
+  "notify.auto_release_warning": " *24 ሰአት ውስጥ ራስን አስተላልፎ ይፈታል*\nሜይስቶን: {title}\nመጠን: {amount} ETB\n\nለመመርየት ይጫኑ።",
+  "staff.dashboard": " የሠራተኞች ዳሽቦርድ",
   "errors.unauthorized": "ለዚህ ሥራ አስፈላጊ ፈቃድ የለዎትም።",
   "errors.kyc_required": "እባክዎ ቀደም KYC ማረጋገጫዎን ያከናውኑ።"
 }
@@ -748,7 +748,7 @@ app.get("/health/bot", async (req, res) => {
 - [ ] Redis session storage
 - [ ] `/start` → role detection → main menu
 - [ ] `/help` with contextual commands per role
-- [ ] Language switcher (🇺🇸/🇪🇹)
+- [ ] Language switcher (/)
 - [ ] Webhook setup + health check
 
 ### Phase 2: Core User Flows (Week 3-5)

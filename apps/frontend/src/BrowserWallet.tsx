@@ -12,7 +12,6 @@ import {
   ExternalLink,
   FileText,
   Info,
-  Printer,
   RefreshCw,
   Search,
   ShieldAlert,
@@ -169,19 +168,40 @@ export function BrowserWallet({
   const [attachFile, setAttachFile] = useState<File | null>(null);
   const [isAttachingSubmitting, setIsAttachingSubmitting] = useState(false);
   const [copiedAccount, setCopiedAccount] = useState<string | null>(null);
-  const [copiedTxField, setCopiedTxField] = useState<string | null>(null);
   const [activeFiscalDoc, setActiveFiscalDoc] =
     useState<FiscalDocumentData | null>(null);
+  const [selectedMovement, setSelectedMovement] =
+    useState<TransactionMovement | null>(null);
+  const movementDialogRef = useRef<HTMLDialogElement | null>(null);
+  const movementDialogTitleId = useId();
+  const [receiptEvidence, setReceiptEvidence] = useState<{
+    url: string;
+    title: string;
+  } | null>(null);
+  const receiptEvidenceDialogRef = useRef<HTMLDialogElement | null>(null);
+  const receiptEvidenceTitleId = useId();
+  const receiptEvidenceDescriptionId = useId();
 
   // --- Transaction Movements & Ledger State ---
   const [movements, setMovements] = useState<TransactionMovement[]>([]);
   const [isLoadingMovements, setIsLoadingMovements] = useState(false);
-  const [selectedMovement, setSelectedMovement] = useState<TransactionMovement | null>(null);
   const [movementCategoryFilter, setMovementCategoryFilter] = useState<
     "ALL" | "IN" | "OUT" | "PAYOUT" | "TOP_UP" | "ESCROW_LOCK"
   >("ALL");
   const [movementStatusFilter, setMovementStatusFilter] = useState<string>("ALL");
   const [movementSearchQuery, setMovementSearchQuery] = useState("");
+
+  useEffect(() => {
+    const dialog = receiptEvidenceDialogRef.current;
+    if (receiptEvidence && dialog && !dialog.open) dialog.showModal();
+    if (!receiptEvidence && dialog?.open) dialog.close();
+  }, [receiptEvidence]);
+
+  useEffect(() => {
+    const dialog = movementDialogRef.current;
+    if (selectedMovement && dialog && !dialog.open) dialog.showModal();
+    if (!selectedMovement && dialog?.open) dialog.close();
+  }, [selectedMovement]);
 
   const loadMovements = useCallback(async () => {
     setIsLoadingMovements(true);
@@ -456,12 +476,6 @@ export function BrowserWallet({
     void navigator.clipboard.writeText(acc);
     setCopiedAccount(label);
     setTimeout(() => setCopiedAccount(null), 2500);
-  };
-
-  const copyTxFieldToClipboard = (val: string, key: string) => {
-    void navigator.clipboard.writeText(val);
-    setCopiedTxField(key);
-    setTimeout(() => setCopiedTxField(null), 2500);
   };
 
   const switchToManualFallback = (p: PaymentRail, amt?: string) => {
@@ -740,23 +754,58 @@ export function BrowserWallet({
     }
   };
 
+  const openReceiptEvidence = async (topUpId: string, title: string) => {
+    try {
+      const { url } = await api.getTopUpReceiptUrl(topUpId);
+      setReceiptEvidence({ url, title });
+    } catch {
+      setTopUpError("Could not open the uploaded receipt. Please try again.");
+    }
+  };
+
   const openFiscalDocForMovement = (m: TransactionMovement) => {
-    const isIncome = m.category === "PAYOUT" || m.direction === "IN";
+    const rail =
+      m.paymentRail === "TELEBIRR" ||
+      m.paymentRail === "CBE_BIRR" ||
+      m.paymentRail === "M_PESA"
+        ? m.paymentRail
+        : undefined;
     setActiveFiscalDoc({
-      docType: isIncome ? "FREELANCER_VOUCHER" : "CLIENT_INVOICE",
-      serialNumber: `YKS-TX-${m.id.slice(-6).toUpperCase()}`,
-      principalEtb: Math.round(m.netAmountMinor / 100),
-      rail: m.paymentRail === "CBE_BIRR" ? "CBE_BIRR" : m.paymentRail === "M_PESA" ? "M_PESA" : "TELEBIRR",
-      providerReference: m.reference || m.id,
-      contractRef: m.contractId ? `#${m.contractId.slice(0, 8).toUpperCase()}` : undefined,
-      milestoneTitle: m.milestoneTitle || m.title,
-      clientName: m.counterpartyRole === "CLIENT" ? m.counterpartyName : undefined,
-      freelancerName: m.counterpartyRole === "FREELANCER" ? m.counterpartyName : undefined,
+      documentMode: "WALLET_STATEMENT",
+      movementId: m.id,
+      principalEtb: m.amountMinor / 100,
+      movementTitle: m.title,
+      movementDescription: m.description,
+      movementCategory: m.category.replace(/_/g, " "),
+      movementDirection: m.direction,
+      amountEtb: m.amountMinor / 100,
+      feeEtb: m.feeMinor / 100,
+      netAmountEtb: m.netAmountMinor / 100,
+      currency: m.currency,
+      rail,
+      providerReference: m.providerReference,
       issuedAtIso: m.date,
-      statusLabel: m.status === "COMPLETED" ? "SETTLED" : m.status.replace("_", " "),
-      includeVat15: false,
-      includeWithholding: false,
-      hasVerifiedTin: true,
+      statusLabel: m.status.replace(/_/g, " "),
+    });
+  };
+
+  const openTopUpStatement = (item: TopUpRequest) => {
+    setActiveFiscalDoc({
+      documentMode: "WALLET_STATEMENT",
+      movementId: item.id,
+      principalEtb: item.amountMinor / 100,
+      movementTitle: "Wallet top-up",
+      movementDescription: "Wallet top-up request recorded by Yekis.",
+      movementCategory: "TOP UP",
+      movementDirection: "IN",
+      amountEtb: item.amountMinor / 100,
+      feeEtb: 0,
+      netAmountEtb: item.amountMinor / 100,
+      currency: "ETB",
+      rail: item.provider,
+      providerReference: item.referenceNumber || item.providerTransactionId || undefined,
+      issuedAtIso: item.createdAt,
+      statusLabel: item.status.replace(/_/g, " "),
     });
   };
 
@@ -791,7 +840,7 @@ export function BrowserWallet({
       const q = movementSearchQuery.toLowerCase();
       const matchTitle = m.title.toLowerCase().includes(q);
       const matchDesc = m.description.toLowerCase().includes(q);
-      const matchRef = (m.reference || "").toLowerCase().includes(q);
+      const matchRef = (m.providerReference || "").toLowerCase().includes(q);
       const matchAcc = (m.accountIdentifier || "").toLowerCase().includes(q);
       const matchContract = (m.contractTitle || "").toLowerCase().includes(q);
       const matchCounterparty = (m.counterpartyName || "").toLowerCase().includes(q);
@@ -871,37 +920,11 @@ export function BrowserWallet({
           </span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() =>
-              setActiveFiscalDoc({
-                docType:
-                  role === "FREELANCER"
-                    ? "FREELANCER_VOUCHER"
-                    : "CLIENT_INVOICE",
-                principalEtb:
-                  Number(withdrawAmount) > 0
-                    ? Number(withdrawAmount)
-                    : Number(amount) > 0
-                      ? Number(amount)
-                      : Math.max(25000, Math.round(wallet.balanceMinor / 100)),
-                rail:
-                  role === "FREELANCER" ? withdrawRail : checkoutRail,
-                includeVat15: true,
-                includeWithholding: true,
-                hasVerifiedTin: true,
-              })
-            }
-          >
-            <FileText size={15} />
-            <span>
-              {role === "FREELANCER"
-                ? "Payout & Tax Voucher"
-                : "Invoice & Escrow Receipt"}
-            </span>
-          </button>
-          <WalletCards size={36} />
+          <a className="btn-secondary" href="#wallet-activity">
+            <FileText size={15} aria-hidden="true" />
+            <span>Wallet activity</span>
+          </a>
+          <WalletCards size={36} aria-hidden="true" />
         </div>
       </section>
 
@@ -1701,38 +1724,25 @@ export function BrowserWallet({
                         </button>
                       </>
                     )}
-                    <button
-                      type="button"
-                      className="btn-secondary bw-topup-btn"
-                      onClick={() =>
-                        setActiveFiscalDoc({
-                          docType: "CLIENT_INVOICE",
-                          serialNumber: `YKS-INV-${item.id.slice(-5).toUpperCase()}`,
-                          principalEtb: Math.round(item.amountMinor / 100),
-                          rail:
-                            item.provider === "CBE_BIRR"
-                              ? "CBE_BIRR"
-                              : item.provider === "M_PESA"
-                                ? "M_PESA"
-                                : "TELEBIRR",
-                          providerReference:
-                            item.referenceNumber ||
-                            item.providerTransactionId ||
-                            "PENDING-REF",
-                          issuedAtIso: item.createdAt,
-                          statusLabel:
-                            item.status === "APPROVED"
-                              ? "ESCROW FUNDED"
-                              : item.status.replace("_", " "),
-                          includeVat15: true,
-                          includeWithholding: true,
-                          hasVerifiedTin: true,
-                        })
-                      }
-                    >
-                      <FileText size={13} aria-hidden="true" />
-                      <span>Receipt</span>
-                    </button>
+                    {item.receiptImagePath ? (
+                      <button
+                        type="button"
+                        className="btn-secondary bw-topup-btn"
+                        onClick={() => void openReceiptEvidence(item.id, "Uploaded top-up receipt")}
+                      >
+                        <FileText size={13} aria-hidden="true" />
+                        <span>View uploaded receipt</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-secondary bw-topup-btn"
+                        onClick={() => openTopUpStatement(item)}
+                      >
+                        <FileText size={13} aria-hidden="true" />
+                        <span>Transaction summary</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1861,7 +1871,7 @@ export function BrowserWallet({
       {/* =========================================================================
           Transaction Movements & Payout Details Section
           ========================================================================= */}
-      <section className="tx-movements-panel">
+      <section id="wallet-activity" className="tx-movements-panel">
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}>
           <div>
             <p className="eyebrow" style={{ margin: "0 0 4px 0" }}>Ledger Statement & Activity</p>
@@ -2060,9 +2070,9 @@ export function BrowserWallet({
                             {item.paymentRail}
                           </span>
                         )}
-                        {item.reference && (
+                        {item.providerReference && (
                           <span className="sh-kbd sh-mono" style={{ fontSize: "0.72rem" }}>
-                            #{item.reference.length > 20 ? item.reference.slice(0, 18) + "…" : item.reference}
+                            #{item.providerReference.length > 20 ? item.providerReference.slice(0, 18) + "…" : item.providerReference}
                           </span>
                         )}
                       </div>
@@ -2132,9 +2142,8 @@ export function BrowserWallet({
                           className="btn-secondary"
                           style={{ fontSize: "0.78rem", padding: "5px 10px", display: "inline-flex", alignItems: "center", gap: 5 }}
                           onClick={() => setSelectedMovement(item)}
-                          title="View complete transaction breakdown"
                         >
-                          <Info size={13} />
+                          <Info size={13} aria-hidden="true" />
                           <span>Details</span>
                         </button>
                         <button
@@ -2142,10 +2151,10 @@ export function BrowserWallet({
                           className="btn-secondary"
                           style={{ fontSize: "0.78rem", padding: "5px 10px", display: "inline-flex", alignItems: "center", gap: 5 }}
                           onClick={() => openFiscalDocForMovement(item)}
-                          title="View official Ethiopian tax invoice / receipt voucher"
+                          title="View recorded wallet activity"
                         >
-                          <FileText size={13} />
-                          <span>Receipt</span>
+                          <FileText size={13} aria-hidden="true" />
+                          <span>Statement</span>
                         </button>
                         {topUpId && item.status === "PENDING" && item.description.includes("checkout") && (
                           <button
@@ -2244,318 +2253,154 @@ export function BrowserWallet({
         )}
       </section>
 
-      {/* =========================================================================
-          Transaction Movement Detail Modal / Drawer (Excel Spreadsheet Styled)
-          ========================================================================= */}
+      {/* Wallet movement details — factual ledger data, not an invoice. */}
       {selectedMovement && (
-        <div
-          className="excel-sheet-backdrop"
-          onClick={() => setSelectedMovement(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="tx-detail-title"
+        <dialog
+          ref={movementDialogRef}
+          className="bw-movement-dialog"
+          aria-labelledby={movementDialogTitleId}
+          {...({ closedby: "any" } as Record<string, string>)}
+          onClose={() => setSelectedMovement(null)}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) event.currentTarget.close();
+          }}
         >
-          <div
-            className="excel-sheet-modal-container"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="excel-sheet-wrap">
-              {/* Printable Excel-Styled Detail Sheet Card */}
-              <article className="excel-sheet-card yk-fiscal-sheet">
-                {/* Document Top Bar with Actions (Integrated inside card) */}
-                <div className="excel-sheet-top-bar no-print">
-                  <div className="excel-sheet-top-left">
-                    <span className="excel-sheet-top-badge">
-                      <FileText size={13} />
-                      Movement Breakdown · ዝርዝር
-                    </span>
-                    <span className="sh-kbd" style={{ fontSize: "0.82rem", fontWeight: 700 }}>
-                      #{selectedMovement.id.slice(0, 8).toUpperCase()}
-                    </span>
-                    <span style={{ fontSize: "0.82rem", color: "var(--color-text-secondary)" }}>
-                      {selectedMovement.category.replace(/_/g, " ")}
-                    </span>
-                  </div>
-                  <div className="excel-sheet-top-actions">
-                    <button
-                      type="button"
-                      className="excel-btn-action"
-                      onClick={() => copyTxFieldToClipboard(selectedMovement.id, "id")}
-                      title="Copy Movement ID"
-                    >
-                      {copiedTxField === "id" ? <Check size={14} style={{ color: "var(--color-primary)" }} /> : <Copy size={14} />}
-                      <span>{copiedTxField === "id" ? "Copied ID" : "Copy ID"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="excel-btn-action is-primary"
-                      onClick={() => window.print()}
-                      title="Print or Save PDF"
-                    >
-                      <Printer size={14} />
-                      <span>Print / Save PDF</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="excel-btn-close"
-                      onClick={() => setSelectedMovement(null)}
-                      aria-label="Close details"
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
+          <article className="yk-wallet-statement__card bw-movement-card">
+            <header className="yk-wallet-statement__header">
+              <div>
+                <p className="yk-wallet-statement__eyebrow">Yekis · Wallet activity</p>
+                <h1 id={movementDialogTitleId}>{selectedMovement.title}</h1>
+                <p>{selectedMovement.description}</p>
+              </div>
+              <span className="yk-wallet-statement__status">
+                {selectedMovement.status.replace(/_/g, " ")}
+              </span>
+            </header>
+            <dl className="yk-wallet-statement__grid">
+              <div>
+                <dt>Movement type</dt>
+                <dd>{selectedMovement.category.replace(/_/g, " ")}</dd>
+              </div>
+              <div>
+                <dt>Direction</dt>
+                <dd>{selectedMovement.direction === "IN" ? "Money in" : "Money out"}</dd>
+              </div>
+              <div>
+                <dt>Recorded</dt>
+                <dd>{new Date(selectedMovement.date).toLocaleString()}</dd>
+              </div>
+              <div>
+                <dt>Movement ID</dt>
+                <dd className="yk-wallet-statement__mono">{selectedMovement.id}</dd>
+              </div>
+              <div>
+                <dt>Provider reference</dt>
+                <dd className="yk-wallet-statement__mono">{selectedMovement.providerReference || "Not provided"}</dd>
+              </div>
+              <div>
+                <dt>Payment method</dt>
+                <dd>{selectedMovement.paymentRail || "Not recorded"}</dd>
+              </div>
+              {selectedMovement.counterpartyName && (
+                <div>
+                  <dt>Counterparty</dt>
+                  <dd>{selectedMovement.counterpartyName}</dd>
                 </div>
-
-                {/* Header */}
-                <header className="excel-header">
-                  <div className="excel-header-left">
-                    <h1 id="tx-detail-title" className="excel-doc-title">
-                      INVOICE
-                    </h1>
-                    <div className="excel-doc-subtitle">
-                      Transaction Movement Detail &amp; Breakdown · የእንቅስቃሴ ዝርዝር መረጃ
-                    </div>
-                  </div>
-
-                  <div className="excel-header-right">
-                    <div className="excel-company-name">
-                      Yekis Technologies PLC · ዬኪስ ቴክኖሎጂስ ኃ/የተ/የግ/ማ
-                    </div>
-                    <div className="excel-company-tagline">
-                      Custodial Escrow &amp; Digital Work Marketplace · አዲስ አበባ፣ ኢትዮጵያ
-                    </div>
-                    <div className="excel-company-details">
-                      ERCA Platform TIN: <strong>0078492104</strong> · VAT Reg: <strong>ETH-VAT-99201</strong> · Addis Ababa, Ethiopia
-                    </div>
-                  </div>
-                </header>
-
-                {/* Unified Metadata Block (Single Wide Box) */}
-                <section className="excel-meta-wide-box">
-                  <div className="excel-meta-wide-col excel-meta-wide-left">
-                    <span className="excel-meta-box-label">To:</span>
-                    <div className="excel-meta-recipient-name">
-                      {selectedMovement.counterpartyName || "Platform User"}
-                    </div>
-                    <div className="excel-meta-recipient-sub">
-                      {selectedMovement.counterpartyRole
-                        ? `${selectedMovement.counterpartyRole} Party`
-                        : (selectedMovement.direction === "IN" ? "Client Party" : "Freelancer Party")}
-                    </div>
-                    <div className="excel-meta-line" style={{ marginTop: 4 }}>
-                      <span>Destination / Account:</span>
-                      <strong>{selectedMovement.accountIdentifier || "Platform Wallet Vault"}</strong>
-                    </div>
-                    <div className="excel-meta-line">
-                      <span>Direction:</span>
-                      <strong style={{ color: selectedMovement.direction === "IN" ? "var(--color-primary)" : "var(--color-text)" }}>
-                        {selectedMovement.direction === "IN" ? "Credit (Money In)" : "Debit (Money Out)"}
-                      </strong>
-                    </div>
-                  </div>
-
-                  <div className="excel-meta-wide-col excel-meta-wide-right">
-                    <div className="excel-meta-line">
-                      <span>Date:</span>
-                      <strong>{new Date(selectedMovement.date).toISOString().slice(0, 10)}</strong>
-                    </div>
-                    <div className="excel-meta-line">
-                      <span>Invoice #:</span>
-                      <strong style={{ fontFamily: "var(--font-mono)", fontSize: "0.95rem" }}>
-                        #{selectedMovement.id.slice(0, 8).toUpperCase()}
-                      </strong>
-                    </div>
-                    <div className="excel-meta-line">
-                      <span>Customer ID:</span>
-                      <strong style={{ fontFamily: "var(--font-mono)" }}>
-                        {selectedMovement.contractId
-                          ? `#${selectedMovement.contractId.slice(0, 8).toUpperCase()}`
-                          : `#${selectedMovement.id.slice(-6).toUpperCase()}`}
-                      </strong>
-                    </div>
-                    <div className="excel-meta-line">
-                      <span>Status:</span>
-                      <strong
-                        className={`excel-status-bold ${
-                          selectedMovement.status === "COMPLETED"
-                            ? "completed"
-                            : selectedMovement.status === "PENDING"
-                            ? "pending"
-                            : selectedMovement.status === "PROCESSING"
-                            ? "processing"
-                            : "rejected"
-                        }`}
-                      >
-                        {selectedMovement.status}
-                      </strong>
-                    </div>
-                  </div>
-                </section>
-
-                {/* 7-Column Metadata Band */}
-                <section className="excel-band-wrap">
-                  <table className="excel-band-table">
-                    <thead>
-                      <tr>
-                        <th>Party / Initiator</th>
-                        <th>Job / Contract</th>
-                        <th>Payment Rail</th>
-                        <th>Terms</th>
-                        <th>Value Date</th>
-                        <th>Settlement Type</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td>{selectedMovement.counterpartyName || "Yekis Settlement Engine"}</td>
-                        <td>{selectedMovement.contractTitle || selectedMovement.title}</td>
-                        <td>{selectedMovement.paymentRail || "Internal Platform Escrow"}</td>
-                        <td>{selectedMovement.direction === "IN" ? "Escrow Deposit (Credit)" : "Disbursal (Debit)"}</td>
-                        <td>{new Date(selectedMovement.date).toISOString().slice(0, 10)}</td>
-                        <td>Instant Settlement</td>
-                        <td>
-                          <strong
-                            className={`excel-status-bold ${
-                              selectedMovement.status === "COMPLETED"
-                                ? "completed"
-                                : selectedMovement.status === "PENDING"
-                                ? "pending"
-                                : selectedMovement.status === "PROCESSING"
-                                ? "processing"
-                                : "rejected"
-                            }`}
-                          >
-                            {selectedMovement.status}
-                          </strong>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </section>
-
-                {/* Line Items Table */}
-                <section className="excel-table-wrap">
-                  <table className="excel-table">
-                    <thead>
-                      <tr>
-                        <th style={{ width: "6%" }}>Qty</th>
-                        <th style={{ width: "12%" }}>Item #</th>
-                        <th style={{ width: "42%" }}>Description</th>
-                        <th style={{ width: "14%" }}>Custom column</th>
-                        <th style={{ width: "12%" }} className="num-col">Unit price</th>
-                        <th style={{ width: "10%" }} className="num-col">Discount</th>
-                        <th style={{ width: "14%" }} className="num-col">Line total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td>1</td>
-                        <td style={{ fontFamily: "var(--font-mono)" }}>#{selectedMovement.id.slice(0, 8).toUpperCase()}</td>
-                        <td>
-                          <div style={{ fontWeight: 700, color: "var(--color-text)" }}>
-                            {selectedMovement.title}
-                          </div>
-                          <div style={{ fontSize: "0.76rem", color: "var(--color-text-secondary)" }}>
-                            {selectedMovement.description}
-                          </div>
-                        </td>
-                        <td style={{ color: "var(--color-text-secondary)" }}>
-                          {selectedMovement.category.replace(/_/g, " ")}
-                        </td>
-                        <td className="num-col">
-                          ETB {(selectedMovement.amountMinor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                        <td className="num-col">
-                          {selectedMovement.feeMinor > 0
-                            ? `ETB ${(selectedMovement.feeMinor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                            : "0"}
-                        </td>
-                        <td className="num-col" style={{ fontWeight: 700 }}>
-                          ETB {(selectedMovement.netAmountMinor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </section>
-
-                {/* Totals Box (CSV Rows 25-30, Right Aligned Stacked Calculation) */}
-                <section className="excel-totals-wrap">
-                  <table className="excel-totals-table">
-                    <tbody>
-                      <tr>
-                        <td>Total Discount:</td>
-                        <td>
-                          ETB {(selectedMovement.feeMinor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td>Subtotal:</td>
-                        <td>
-                          ETB {(selectedMovement.amountMinor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td>Sales tax:</td>
-                        <td>ETB 0.00</td>
-                      </tr>
-                      <tr className="excel-totals-grand">
-                        <td>Total:</td>
-                        <td>
-                          ETB {(selectedMovement.netAmountMinor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </section>
-
-                {/* Sign-off Footer (CSV Row 34: Thank you for your business!) */}
-                <footer className="excel-signoff">
-                  <div className="excel-thank-you">
-                    Thank you for your business! · ስለመረጡን እናመሰግናለን!
-                  </div>
-                  <div className="excel-signoff-meta">
-                    <span>ID: #{selectedMovement.id.slice(0, 12).toUpperCase()}</span>
-                    <span>·</span>
-                    <span>Rail Ref: {selectedMovement.reference || "N/A"}</span>
-                  </div>
-                </footer>
-
-                {/* Actions Footer */}
-                <div className="excel-actions-bar no-print">
-                  <button
-                    type="button"
-                    className="excel-btn-action is-primary"
-                    style={{ padding: "8px 18px" }}
-                    onClick={() => {
-                      const m = selectedMovement;
-                      setSelectedMovement(null);
-                      openFiscalDocForMovement(m);
-                    }}
-                  >
-                    <FileText size={15} />
-                    <span>View Official Fiscal Receipt / Voucher</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="excel-btn-action"
-                    style={{ padding: "8px 18px" }}
-                    onClick={() => setSelectedMovement(null)}
-                  >
-                    Close
-                  </button>
+              )}
+              {selectedMovement.contractTitle && (
+                <div>
+                  <dt>Contract</dt>
+                  <dd>{selectedMovement.contractTitle}</dd>
                 </div>
-              </article>
+              )}
+            </dl>
+            <div className="yk-wallet-statement__amounts" aria-label="Recorded movement amounts">
+              <div><span>Amount</span><strong>ETB {(selectedMovement.amountMinor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
+              <div><span>Fee</span><strong>ETB {(selectedMovement.feeMinor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
+              <div className="yk-wallet-statement__net"><span>Net movement</span><strong>ETB {(selectedMovement.netAmountMinor / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
             </div>
-          </div>
-        </div>
+            <footer className="yk-wallet-statement__footer no-print">
+              <span>Wallet record · not a tax invoice or provider receipt</span>
+              <div>
+                {selectedMovement.receiptTopUpId && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => void openReceiptEvidence(selectedMovement.receiptTopUpId!, "Uploaded top-up receipt")}
+                  >
+                    View uploaded receipt
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => {
+                    const movement = selectedMovement;
+                    movementDialogRef.current?.close();
+                    openFiscalDocForMovement(movement);
+                  }}
+                >
+                  Print / save statement
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => movementDialogRef.current?.close()}>
+                  Close
+                </button>
+              </div>
+            </footer>
+          </article>
+        </dialog>
       )}
 
-      {/* Official Fiscal Document / Receipt Sheet Modal */}
+      {/* Uploaded receipt viewer. Files are served from a short-lived, owner-authorized URL. */}
+      <dialog
+        ref={receiptEvidenceDialogRef}
+        className="bw-receipt-dialog"
+        aria-labelledby={receiptEvidenceTitleId}
+        aria-describedby={receiptEvidenceDescriptionId}
+        {...({ closedby: "any" } as Record<string, string>)}
+        onClose={() => setReceiptEvidence(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+      >
+        {receiptEvidence && (
+          <div className="bw-receipt-dialog__shell">
+            <header className="bw-receipt-dialog__header">
+              <div className="bw-receipt-dialog__identity">
+                <span className="bw-receipt-dialog__icon" aria-hidden="true">
+                  <FileText size={18} />
+                </span>
+                <div className="bw-receipt-dialog__copy">
+                  <p className="bw-receipt-dialog__eyebrow">Payment evidence</p>
+                  <h1 id={receiptEvidenceTitleId}>{receiptEvidence.title}</h1>
+                  <p id={receiptEvidenceDescriptionId}>
+                    A secure, time-limited preview of the file attached to this top-up.
+                  </p>
+                </div>
+              </div>
+              <button type="button" className="btn-secondary" autoFocus onClick={() => receiptEvidenceDialogRef.current?.close()}>
+                Close
+              </button>
+            </header>
+            <iframe
+              src={receiptEvidence.url}
+              title={receiptEvidence.title}
+              referrerPolicy="no-referrer"
+            />
+            <footer className="bw-receipt-dialog__footer">
+              <span>Uploaded receipt · visible only to you</span>
+              <a href={receiptEvidence.url} target="_blank" rel="noreferrer">
+                <ExternalLink size={14} aria-hidden="true" />
+                Open receipt in a new tab
+              </a>
+            </footer>
+          </div>
+        )}
+      </dialog>
+
       {activeFiscalDoc && (
         <FiscalDocumentSheet
           mode="modal"
-          interactiveControls={false}
           data={activeFiscalDoc}
           onClose={() => setActiveFiscalDoc(null)}
         />

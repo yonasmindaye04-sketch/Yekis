@@ -30,9 +30,9 @@ A client can browse and pay. After that, nothing can happen.
 | Raise a dispute | yes | **no** | **no** |
 | Submit dispute evidence | yes | **no** | **no** |
 | Staff resolves gig dispute | yes | **no** | **no** |
-| Moderation before publishing | ✅ Phase 0 | — | **no** |
+| Moderation before publishing | Phase 0 | — | **no** |
 | Double-entry ledger for gig escrow | **no** | — | — |
-| Automated tests | ✅ Phase 0 (26) | — | — |
+| Automated tests | Phase 0 (26) | — | — |
 
 Three of fifteen operations are reachable from a browser.
 
@@ -143,7 +143,7 @@ Each phase is independently shippable. Phases 1 and 2 are the ones that make gig
 ### Dependencies
 
 ```
-Phase 0  ✅ done, no prerequisites
+Phase 0   done, no prerequisites
 Phase 1  lifecycle UI      ── needs nothing
 Phase 2  ledger            ── independent of 1; do NOT let real money flow without it
 Phase 4  tests             ── start alongside 1; gates the merge, not the demo
@@ -169,7 +169,7 @@ Gigs are functional when all of the following hold:
 
 Items 1–5 are Phase 1 + 2. Item 6 is Phase 4.
 
-### Phase 0 — Hotfix: close the disclosure holes (½ day) — ✅ COMPLETE
+### Phase 0 — Hotfix: close the disclosure holes (½ day) —  COMPLETE
 
 See §1a for what shipped. *Ship condition met:* `?status=DRAFT` cannot widen the result set; a
 DRAFT gig id 404s for anonymous callers and strangers while remaining visible to its owner.
@@ -197,6 +197,23 @@ order detail most likely wants to be a route segment rather than a new top-level
 
 *Ship condition:* a client can buy, a freelancer can deliver, a client can accept or request a
 revision, and both can review — with no console or curl involvement.
+
+#### Phase 1 progress (2026-12-10)
+
+| Item | State |
+|---|---|
+| 1. Client SDK gaps | **Done** — `listMyGigs`, `updateGig`, `setGigStatus`, `getGigOrder`, `createGigOrder`, `fundGigOrder`, `submitGigDelivery`, `requestGigRevision`, `acceptGigOrder`, `reviewGigOrder`, and now `listMyGigOrders` / `listGigOrdersForSeller`. **Still missing**: the two dispute calls (`raiseGigDispute`, `submitGigDisputeEvidence`). |
+| 2. Publish flow | **Done** — `GigSellerDashboard` create → edit → status, package tier editor validated by the shared `CreateGigInput`. |
+| 3. "My gigs" surface | **Done** — plus a new **Orders** tab backed by `GET /gigs/mine/orders`, so the seller sees orders in flight rather than a `-` where the KPI should be. |
+| 4. Order workspace | **Partly done** — the client side exists (`GigOrdersPage`, `#/app/gigs/orders`, list + receipt). **Still missing**: deliver/submit, accept, request-revision and dispute *buttons*. The SDK methods for submit, revision and accept already exist and nothing calls them, so this is wiring, not new API work. The revision counter against `gig.maxRevisions` is not surfaced. |
+| 5. Post-completion review form | **Done** for the writing half — the receipt offers the form on a `COMPLETED`, unreviewed order. The reveal half is **still open** (`reviewReveal.worker.ts` never reads `prisma.gigReview`, see Known Gaps in `SYSTEM_DESIGN.md` §3.13). |
+| 6. Deep links | **Done** — `notificationTargets.ts` routes all four `gig-*` types to `gig-orders` with the `gigOrderId` as `focusId`, and `pushUrlFor()` emits `#/app/gigs/orders?orderId=...`. |
+
+Ordering is now confirmed before it costs anything: the marketplace button opens
+`BuyConfirmDialog`, which shows the amount the funding call will charge (read from
+`GET /escrow/fee-config`), requires acknowledgement, and names a wallet shortfall instead
+of letting the debit fail. The *ship condition* above is **not yet met** — item 4's
+deliver/accept/revision/dispute buttons still need a screen.
 
 ### Phase 2 — Double-entry ledger for gig escrow (1 day)
 
@@ -279,7 +296,7 @@ Per the validation checklist in `GIG_MODEL_PLAN.md` §9, all of these must land 
 ## 5. Suggested sequencing
 
 ```
-Phase 0  hotfix          ── ✅ shipped
+Phase 0  hotfix          ──  shipped
 Phase 1  lifecycle UI    ── the actual "make it functional" work
 Phase 2  ledger          ── do this before real money flows in Phase 1 reaches production
 Phase 4  tests           ── start writing alongside Phase 1; it gates the merge, not the demo

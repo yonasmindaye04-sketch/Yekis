@@ -107,7 +107,7 @@ topupsRouter.get("/queue", requireAuth, requireStaffRole("COMPLIANCE_OFFICER","A
 
 | Frontend call | Actual backend route |
 |---|---|
-| `GET  /api/v1/portfolios/${userId}` | `GET  /api/v1/portfolio/users/:userId/portfolio` |
+| `GET /api/v1/portfolios/${userId}` | `GET /api/v1/portfolio/users/:userId/portfolio` |
 | `POST /api/v1/portfolios` | `POST /api/v1/portfolio/me` |
 | `PATCH /api/v1/portfolios/${itemId}` | `PATCH /api/v1/portfolio/me/:itemId` |
 | `DELETE /api/v1/portfolios/${itemId}` | `DELETE /api/v1/portfolio/me/:itemId` |

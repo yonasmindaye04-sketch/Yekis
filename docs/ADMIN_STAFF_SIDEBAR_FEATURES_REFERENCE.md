@@ -19,12 +19,12 @@ Access inside the Operations Console is governed by two layers:
 
 | Tier | `staffRole` Values | `ROLE_LABEL` Display | Scope Summary | Sidebar Pages Visible |
 |---|---|---|---|---|
-| **Platform Administrators** | `SUPER_ADMIN`, `ADMIN` (legacy) | `Super Admin`, `Admin (legacy)` | Holds all 30 `PERMISSIONS` keys (`ALL` / `["*"]`). Unlocks every workbench and exclusive platform administration & escrow control actions. | **23 / 23** |
-| **Operations Employee** | `OPERATIONS_ADMIN` | `Operations Admin` | Runs support tickets, contract/payment/payout settlement, user suspensions, and system health monitoring. Read-only on disputes and escrow; no moderation/admin config access. | **10 / 23** |
-| **Finance Employee** | `FINANCE_ADMIN` | `Finance Admin` | Runs payments, payout settlement, escrow inspection, reconciliation, ERCA withholding reports, ledger accounting, financial/cohort analytics, user lookup, and audit logs. | **11 / 23** |
-| **Dispute Mediator Employee** | `DISPUTE_MEDIATOR` | `Dispute Mediator` | Claims and resolves contract/gig milestone disputes (`RELEASE_TO_FREELANCER`, `PARTIAL_SPLIT`, `REFUND_TO_CLIENT`) with contract & user inspection. | **5 / 23** |
-| **Compliance Employee** | `COMPLIANCE_ADMIN`, `COMPLIANCE_OFFICER` (legacy) | `Compliance Admin`, `Compliance Officer (legacy)` | Owns Fayda KYC review, Risk/AML (`TMS`) alert review & STR filing, profile report moderation, top-up receipt approvals, audit logs, monitoring, read/claim dispute access, and assigned support threads. | **11 / 23** |
-| **Support Employee** | `SUPPORT` | `Support Agent` | Full support conversation queue visibility (`isFullStaff`), live chat reply/internal notes/claim/close/reopen, plus read-only user lookup and own profile. | **4 / 23** |
+| **Platform Administrators** | `SUPER_ADMIN`, `ADMIN` (legacy) | `Super Admin`, `Admin (legacy)` | Holds all 30 `PERMISSIONS` keys (`ALL` / `["*"]`). Unlocks every workbench and exclusive platform administration & escrow control actions. | **24 / 24** |
+| **Operations Employee** | `OPERATIONS_ADMIN` | `Operations Admin` | Runs support tickets, contract/payment/payout settlement, user suspensions, and system health monitoring. Read-only on disputes and escrow; no moderation/admin config access. | **10 / 24** |
+| **Finance Employee** | `FINANCE_ADMIN` | `Finance Admin` | Runs payments, payout settlement, escrow inspection, reconciliation, ERCA withholding reports, ledger accounting, financial/cohort analytics, user lookup, and audit logs. | **12 / 24** |
+| **Dispute Mediator Employee** | `DISPUTE_MEDIATOR` | `Dispute Mediator` | Claims and resolves contract/gig milestone disputes (`RELEASE_TO_FREELANCER`, `PARTIAL_SPLIT`, `REFUND_TO_CLIENT`) with contract & user inspection. | **5 / 24** |
+| **Compliance Employee** | `COMPLIANCE_ADMIN`, `COMPLIANCE_OFFICER` (legacy) | `Compliance Admin`, `Compliance Officer (legacy)` | Owns Fayda KYC review, Risk/AML (`TMS`) alert review & STR filing, profile report moderation, top-up receipt approvals, audit logs, monitoring, read/claim dispute access, and assigned support threads. | **11 / 24** |
+| **Support Employee** | `SUPPORT` | `Support Agent` | Full support conversation queue visibility (`isFullStaff`), live chat reply/internal notes/claim/close/reopen, plus read-only user lookup and own profile. | **4 / 24** |
 
 > **Verified RBAC Mismatches & Backend-Only Capabilities**:
 > - **Receipt Approvals mismatch**: `OPERATIONS_ADMIN` and `FINANCE_ADMIN` hold `receipts.view` in `permissions.ts`, whereas `opsPerms.ts` gates the **Receipt Approvals** (`receipts`) page on `topups.review` (held only by `SUPER_ADMIN`, `ADMIN`, `COMPLIANCE_ADMIN`, and `COMPLIANCE_OFFICER`). Backend receipt endpoints likewise gate on `topups.review`.
@@ -78,11 +78,12 @@ Access inside the Operations Console is governed by two layers:
 
 ## 2. Sidebar Role Visibility & Route Map
 
-All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.tsx` (`PAGE_MAP`), optionally paired with a `focusId` when jumping from another page, search result, or notification. Primary list calls run through `opsListApi.*` with `strictErrors: true` (`ApiClient.isStaffApiPath`), never falling back to `mockStore`.
+All 24 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.tsx` (`PAGE_MAP`), optionally paired with a `focusId` when jumping from another page, search result, or notification. Primary list calls run through `opsListApi.*` with `strictErrors: true` (`ApiClient.isStaffApiPath`), never falling back to `mockStore`.
 
 | Group | Page Title | `OpsPageId` | Gate Permission (`opsPerms.ts`) | Admin (`SUPER_ADMIN`, `ADMIN`) | `OPERATIONS_ADMIN` | `FINANCE_ADMIN` | `DISPUTE_MEDIATOR` | `COMPLIANCE_ADMIN` / `_OFFICER` | `SUPPORT` | Primary Component |
 |---|---|---|---|---|---|---|---|---|---|---|
 | **Overview** | Overview | `overview` | `overview.view` | Full (all feeds) | Filtered feeds | Filtered feeds | Filtered feeds | Filtered feeds | Minimal feeds | `Overview.tsx` |
+| **Overview** | Member Retention | `retention` | `reports.view` | Full | Hidden | Full | Hidden | Hidden | Hidden | `Retention.tsx` |
 | **Cases** | Support Desk | `support` | `support.view` | Full queue | Full queue | Hidden | Hidden | Assigned only | Full queue | `SupportDesk.tsx` |
 | **Cases** | Disputes & Mediation | `dispute-queue` | `disputes.view` | View + Claim + Resolve | View only | Hidden | View + Claim + Resolve | View + Claim only | Hidden | `DisputeQueue.tsx` |
 | **Cases** | Risk & AML Alerts | `risk` | `tms.view` | Full + `tms.review` | Hidden | Hidden | Hidden | Full + `tms.review` | Hidden | `Risk.tsx` |
@@ -108,7 +109,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-## 3. Detailed Feature Reference (All 23 Sidebar Pages)
+## 3. Detailed Feature Reference (All 24 Sidebar Pages)
 
 ### 3.1 Overview (`overview`) — Operations Command Center
 
@@ -120,7 +121,24 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.2 Support Desk (`support`)
+### 3.2 Member Retention (`retention`)
+- **Component**: `apps/frontend/src/pages/ops/pages/Retention.tsx`
+- **Permission Gate**: `reports.view`
+  - **Admin & Finance Admin**: Full view.
+  - **Operations Admin / Dispute Mediator / Compliance Admin / Compliance Officer / Support**: Hidden.
+- **Backend**: `GET /api/v1/admin/engagement/metrics` (`requirePermission("reports.view")`), served by the one shared service `apps/backend/src/lib/engagement/retentionMetrics.ts`. **Staff-only**: no public marketing page, landing page or member-facing surface displays these figures, and the Operations Console is their only reader.
+- **What It Shows**:
+  - **Staff-only banner**: States plainly that the figures are internal and that no public page displays them.
+  - **Journey funnels (Client / Freelancer)**: A nested ladder — `Registered → Contact verified → Identity verified → First marketplace action → Contract signed → Milestone completed` — with the member count and the share of registered members at each step. Each step requires every earlier step, so the counts can never run backwards.
+  - **Registration cohorts**: A table of registration months, the number of members in each cohort, and the members with tracked activity in month 0 through month N after registration.
+  - **Withheld figures are explained, never filled in**: a journey population below `RETENTION_METRICS_MIN_BASE` and a registration month below `RETENTION_METRICS_MIN_COHORT` are withheld, and the page says how many months were withheld. A cohort month that has not finished, one the event log did not cover, and one whose records have passed the retention window render as a dash with the reason in its tooltip — never as a zero.
+  - **Provenance footer**: the moment the figures were computed and the first tracked activity on record.
+- **What It Executes**:
+  - Read-only inspection, plus a **Recalculate** button that re-runs the query. Errors render as an error box (`503 RETENTION_METRICS_UNAVAILABLE`), never as an empty console — a broken query must never read as "no members".
+
+---
+
+### 3.3 Support Desk (`support`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/SupportDesk.tsx`
 - **Permission Gate**: `support.view`
@@ -139,7 +157,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.3 Disputes & Mediation (`dispute-queue`)
+### 3.4 Disputes & Mediation (`dispute-queue`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/DisputeQueue.tsx`
 - **Permission Gate**: `disputes.view`
@@ -159,7 +177,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.4 Risk & AML Alerts (`risk`)
+### 3.5 Risk & AML Alerts (`risk`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/Risk.tsx`
 - **Permission Gate**: `tms.view` (actions require `tms.review`)
@@ -177,7 +195,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.5 KYC Identity (`kyc`)
+### 3.6 KYC Identity (`kyc`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/KycQueue.tsx`
 - **Permission Gate**: `kyc.view` (decisions require `kyc.review`)
@@ -195,7 +213,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.6 Profile Reports (`reports-queue`)
+### 3.7 Profile Reports (`reports-queue`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/ReportsQueue.tsx`
 - **Permission Gate**: `profiles.moderate`
@@ -214,7 +232,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.7 Gig Moderation (`gigs-moderation`)
+### 3.8 Gig Moderation (`gigs-moderation`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/GigModeration.tsx`
 - **Permission Gate**: `gigs.moderate` (**Admin-only** — `SUPER_ADMIN` and legacy `ADMIN`).
@@ -227,7 +245,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.8 Receipt Approvals (`receipts`)
+### 3.9 Receipt Approvals (`receipts`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/Receipts.tsx`
 - **Permission Gate**: `topups.review`
@@ -243,7 +261,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.9 Contracts (`contracts`)
+### 3.10 Contracts (`contracts`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/Contracts.tsx`
 - **Permission Gate**: `contracts.view`
@@ -260,7 +278,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.10 Payments (`payments`)
+### 3.11 Payments (`payments`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/Payments.tsx`
 - **Permission Gate**: `payments.view`
@@ -275,7 +293,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.11 Payouts (`payouts`)
+### 3.12 Payouts (`payouts`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/Payouts.tsx`
 - **Permission Gate**: `payouts.view` (settlement requires `payouts.settle`)
@@ -290,7 +308,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.12 Escrow Control (`escrow`)
+### 3.13 Escrow Control (`escrow`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/Escrow.tsx`
 - **Permission Gate**: `escrow.view` (mutations require `escrow.release` and `escrow.freeze`)
@@ -307,7 +325,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.13 Reconciliation (`reconciliation`)
+### 3.14 Reconciliation (`reconciliation`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/Reconciliation.tsx`
 - **Permission Gate**: `reconciliation.view`
@@ -323,7 +341,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.14 ERCA Withholding (`withholding`)
+### 3.15 ERCA Withholding (`withholding`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/WithholdingReports.tsx`
 - **Permission Gate**: `ledger.view`
@@ -337,7 +355,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.15 Platform Ledger (`ledger`)
+### 3.16 Platform Ledger (`ledger`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/Ledger.tsx`
 - **Permission Gate**: `ledger.view`
@@ -353,7 +371,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.16 Reports & Analytics (`reports`)
+### 3.17 Reports & Analytics (`reports`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/Reports.tsx`
 - **Permission Gate**: `reports.view`
@@ -369,7 +387,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.17 User Directory (`users`)
+### 3.18 User Directory (`users`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/Users.tsx`
 - **Permission Gate**: `users.view` (plus `users.suspend` for suspend/reinstate, `kyc.review` for force KYC re-review)
@@ -387,7 +405,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.18 Staff & Roles (`staff`)
+### 3.19 Staff & Roles (`staff`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/Staff.tsx`
 - **Permission Gate**: `admins.manage` (**Admin-only** — `SUPER_ADMIN` and legacy `ADMIN`).
@@ -400,7 +418,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.19 Featured Talent (`featured`)
+### 3.20 Featured Talent (`featured`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/FeaturedTalent.tsx`
 - **Permission Gate**: `featured.manage` (**Admin-only** — `SUPER_ADMIN` and legacy `ADMIN`).
@@ -411,7 +429,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.20 Telegram Bot (`bot`)
+### 3.21 Telegram Bot (`bot`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/BotOperations.tsx` and `apps/frontend/src/pages/ops/pages/BroadcastCenter.tsx`
 - **Permission Gate**: `bot.manage` (**Admin-only** — `SUPER_ADMIN` and legacy `ADMIN`).
@@ -441,7 +459,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.21 Audit Logs (`audit`)
+### 3.22 Audit Logs (`audit`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/AuditLogs.tsx`
 - **Permission Gate**: `audit.view`
@@ -454,7 +472,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.22 System Health (`monitoring`)
+### 3.23 System Health (`monitoring`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/Monitoring.tsx`
 - **Permission Gate**: `monitoring.view`
@@ -468,7 +486,7 @@ All 23 pages use in-console state navigation (`OpsPageId`) inside `OpsConsole.ts
 
 ---
 
-### 3.23 My Profile (`profile`)
+### 3.24 My Profile (`profile`)
 
 - **Component**: `apps/frontend/src/pages/ops/pages/Profile.tsx`
 - **Permission Gate**: `null` (available to **all 8 Admin and Employee roles**).

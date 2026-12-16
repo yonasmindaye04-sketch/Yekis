@@ -7,6 +7,7 @@ import { prisma } from "../../lib/prisma.js";
 import { Prisma } from "@prisma/client";
 import { notifyStaffOfEvent } from "../../lib/staffAlerts.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import { track } from "../../lib/engagement/events.js";
 import { autoReleaseQueue, notificationQueue } from "../../queue/queues.js";
 import {
   releaseMilestoneFunds,
@@ -195,7 +196,7 @@ const SETTLEABLE_ESCROW_STATES = [
   "WORK_IN_PROGRESS",
 ] as const;
 
-const NEGOTIATION_WINDOW_DAYS = 7; // Stage 1 â€” matches the roadmap's dispute-flow design
+const NEGOTIATION_WINDOW_DAYS = 7; // Stage 1 — matches the roadmap's dispute-flow design
 const MEDIATION_WINDOW_DAYS = 5; // Stage 3 target SLA (3-5 business days)
 
 function daysFromNow(days: number): Date {
@@ -316,6 +317,16 @@ export async function raiseDispute(params: {
     eventType: "dispute-raised-staff",
     message: `New dispute ${dispute.id} raised on milestone ${milestone.id}. Mediation queue updated.`,
     metadata: { disputeId: dispute.id, milestoneId: milestone.id },
+  });
+
+  track({
+    userId: params.raisedByUserId,
+    eventName: "dispute.raised",
+    metadata: {
+      disputeId: dispute.id,
+      milestoneId: milestone.id,
+      category: params.category,
+    },
   });
 
   return dispute;
@@ -966,6 +977,19 @@ try {
     message: "Your dispute has been resolved.",
   });
 
+  track({
+    userId: contract.clientId,
+    role: "CLIENT",
+    eventName: "dispute.resolved",
+    metadata: { disputeId: dispute.id, outcome: params.outcome },
+  });
+  track({
+    userId: contract.freelancerId,
+    role: "FREELANCER",
+    eventName: "dispute.resolved",
+    metadata: { disputeId: dispute.id, outcome: params.outcome },
+  });
+
   logger.info(
     { disputeId: dispute.id, outcome: params.outcome },
     "Dispute resolved",
@@ -1018,7 +1042,7 @@ export async function escalateToArbitration(params: {
 
   logger.warn(
     { disputeId: dispute.id },
-    "Dispute escalated to arbitration â€” a human must now actually file with AACCSA; this is not automated.",
+    "Dispute escalated to arbitration — a human must now actually file with AACCSA; this is not automated.",
   );
 
   return updated;
@@ -1286,7 +1310,7 @@ export async function withdrawDisputeMutually(params: {
     disputeId: dispute.id,
     outcome: params.proposedOutcome,
     recommendation:
-      "Mutual settlement agreed by both parties â€” no staff mediation required.",
+      "Mutual settlement agreed by both parties — no staff mediation required.",
     freelancerShareMinor: params.proposedFreelancerShareMinor,
   });
 

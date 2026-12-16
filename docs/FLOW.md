@@ -150,8 +150,8 @@ CLIENT                          PLATFORM                        FREELANCER
 
 | Role | Permitted? | Conditions & Gates |
 |---|---|---|
-| **Freelancer** | ✅ Yes | Verified identity (Tier 1 verified in MVP; TIN/Tier 2 deferred); destination phone/account matches KYC identity; account not compliance-held or suspended. |
-| **Client** | ✅ Yes | Permitted only if user has **zero active contract milestones** in non-terminal states and **no open disputes**. |
+| **Freelancer** | Yes | Verified identity (Tier 1 verified in MVP; TIN/Tier 2 deferred); destination phone/account matches KYC identity; account not compliance-held or suspended. |
+| **Client** | Yes | Permitted only if user has **zero active contract milestones** in non-terminal states and **no open disputes**. |
 
 ---
 

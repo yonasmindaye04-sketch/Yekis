@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useMemo } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Bookmark,
   Share2,
@@ -20,9 +20,11 @@ import { FEATURED_CAROUSEL_COPY } from "./featuredCarouselCopy";
 import { localizeSkillName } from "./lib/skillLabels";
 
 export interface TalentReview {
+  id?: string;
   name: string;
   stars: number;
   date: string;
+  isoDate?: string;
   text: string;
 }
 
@@ -125,8 +127,17 @@ export const FeaturedCarousel = ({
   const [activeFilter, setActiveFilter] = useState<"all" | "saved">("all");
   const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set());
   const [selectedTalent, setSelectedTalent] = useState<TalentItem | null>(null);
+  const [modalReviews, setModalReviews] = useState<TalentReview[] | null>(null);
+  const [modalStats, setModalStats] = useState<{
+    ratingAverage: number | null;
+    ratingCount: number;
+    totalJobsCompleted: number;
+  } | null>(null);
+  const [modalReviewsLoading, setModalReviewsLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const modalDialogRef = useRef<HTMLDialogElement | null>(null);
+  const modalTitleId = useId();
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = (msg: string) => {
@@ -157,7 +168,13 @@ export const FeaturedCarousel = ({
           const hues = [160, 210, 265, 25, 330, 190];
           const hue = hues[idx % hues.length];
           const jobsCount = typeof t.totalJobsCompleted === "number" ? t.totalJobsCompleted : 0;
-          const isNew = !t.ratingAverage || jobsCount === 0;
+          const ratingCount = typeof t.ratingCount === "number" ? t.ratingCount : 0;
+          const parsedRating = t.ratingAverage != null ? Number(t.ratingAverage) : null;
+          const hasRating =
+            typeof parsedRating === "number" &&
+            parsedRating > 0 &&
+            (typeof t.ratingCount !== "number" || ratingCount > 0);
+          const isNew = jobsCount === 0 && !hasRating;
           const primarySkillName =
             t.roleTitle ||
             t.primarySkill?.nameEn ||
@@ -174,8 +191,8 @@ export const FeaturedCarousel = ({
               Array.isArray(t.skills) && t.skills.length > 0
                 ? t.skills
                 : [primarySkillName],
-            ratingAverage: t.ratingAverage != null ? Number(t.ratingAverage) : null,
-            ratingCount: typeof t.ratingCount === "number" ? t.ratingCount : 0,
+            ratingAverage: hasRating ? parsedRating : null,
+            ratingCount,
             totalJobsCompleted: jobsCount,
             onTimePercent: t.onTimePercent ?? null,
             hourlyRateETB: typeof t.hourlyRateETB === "number" ? t.hourlyRateETB : undefined,
@@ -189,7 +206,16 @@ export const FeaturedCarousel = ({
             responseTime: t.responseTime || undefined,
             portfolioUrl: t.portfolioUrl || null,
             about: t.bio || t.about || undefined,
-            reviews: Array.isArray(t.reviews) ? t.reviews : [],
+            reviews: Array.isArray(t.reviews)
+              ? t.reviews.map((r: any) => ({
+                  id: r.id,
+                  name: r.name || r.authorName || "Anonymous",
+                  stars: Number(r.stars ?? r.rating ?? 0),
+                  date: r.date ? new Date(r.date).toLocaleDateString() : "",
+                  isoDate: r.date || r.createdAt || undefined,
+                  text: r.text ?? r.comment ?? "",
+                }))
+              : [],
             hue: t.hue || hue,
             isNew,
           };
@@ -289,6 +315,122 @@ export const FeaturedCarousel = ({
   const handleCardClick = (talent: TalentItem) => {
     setSelectedTalent(talent);
   };
+
+  // Native <dialog> lifecycle + Safari light-dismiss fallback when closedBy is missing
+  useEffect(() => {
+    const dialog = modalDialogRef.current;
+    if (!dialog) return;
+
+    if (selectedTalent && !dialog.open) {
+      dialog.showModal();
+    } else if (!selectedTalent && dialog.open) {
+      dialog.close();
+    }
+  }, [selectedTalent]);
+
+  useEffect(() => {
+    const dialog = modalDialogRef.current;
+    if (!dialog) return;
+
+    const handleClose = () => {
+      setSelectedTalent(null);
+    };
+    dialog.addEventListener("close", handleClose);
+
+    const supportsClosedBy = "closedBy" in HTMLDialogElement.prototype;
+    let pressedOutside = false;
+    const isOutside = (e: PointerEvent) => {
+      const r = dialog.getBoundingClientRect();
+      return (
+        e.clientX < r.left ||
+        e.clientX > r.right ||
+        e.clientY < r.top ||
+        e.clientY > r.bottom
+      );
+    };
+    const handlePointerDown = (e: PointerEvent) => {
+      if (!supportsClosedBy) pressedOutside = isOutside(e);
+    };
+    const handlePointerUp = (e: PointerEvent) => {
+      if (!supportsClosedBy && pressedOutside && isOutside(e)) {
+        dialog.close();
+      }
+      pressedOutside = false;
+    };
+
+    if (!supportsClosedBy) {
+      dialog.addEventListener("pointerdown", handlePointerDown);
+      dialog.addEventListener("pointerup", handlePointerUp);
+    }
+
+    return () => {
+      dialog.removeEventListener("close", handleClose);
+      if (!supportsClosedBy) {
+        dialog.removeEventListener("pointerdown", handlePointerDown);
+        dialog.removeEventListener("pointerup", handlePointerUp);
+      }
+    };
+  }, [selectedTalent]);
+
+  // Fetch fresh profile stats + revealed reviews when opening the Quick-View modal
+  useEffect(() => {
+    if (!selectedTalent) {
+      setModalReviews(null);
+      setModalStats(null);
+      setModalReviewsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setModalReviewsLoading(true);
+    setModalReviews(null);
+    setModalStats(null);
+
+    Promise.all([
+      api.getPublicProfile(selectedTalent.id).catch(() => null),
+      api.getReviews(selectedTalent.id).catch(() => []),
+    ])
+      .then(([profileRes, reviewsRes]) => {
+        if (cancelled) return;
+        const p = profileRes as {
+          stats?: {
+            jobsCompleted?: number;
+            rating?: { average?: number | null; count?: number };
+          };
+        } | null;
+
+        if (p?.stats) {
+          const avg = p.stats.rating?.average ?? null;
+          const cnt = p.stats.rating?.count ?? 0;
+          setModalStats({
+            ratingAverage: avg != null && cnt > 0 ? Number(avg) : null,
+            ratingCount: cnt,
+            totalJobsCompleted: p.stats.jobsCompleted ?? selectedTalent.totalJobsCompleted,
+          });
+        }
+
+        const rawList = Array.isArray(reviewsRes)
+          ? reviewsRes
+          : ((reviewsRes as { items?: any[] } | null)?.items ?? []);
+
+        const normalized: TalentReview[] = rawList.map((r: any) => ({
+          id: r.id,
+          name: r.authorName || r.reviewerName || r.author?.displayName || r.name || "Anonymous",
+          stars: Number(r.rating ?? r.stars ?? 0),
+          date: (r.createdAt || r.date) ? new Date(r.createdAt || r.date).toLocaleDateString() : "",
+          isoDate: r.createdAt || r.date || undefined,
+          text: r.comment ?? r.text ?? "",
+        }));
+        setModalReviews(normalized);
+      })
+      .finally(() => {
+        if (!cancelled) setModalReviewsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTalent]);
 
   const handleOpenFullProfile = (talentId: string) => {
     setSelectedTalent(null);
@@ -409,8 +551,10 @@ export const FeaturedCarousel = ({
               ).values(),
             ).slice(0, 3);
             const hasRating =
-              typeof talent.ratingAverage === "number" && talent.ratingAverage > 0;
-            const isNew = talent.isNew || (talent.totalJobsCompleted === 0 && !hasRating);
+              typeof talent.ratingAverage === "number" &&
+              talent.ratingAverage > 0 &&
+              (typeof talent.ratingCount !== "number" || talent.ratingCount > 0);
+            const isNew = talent.totalJobsCompleted === 0 && !hasRating;
             const isTopRated = !isNew && (talent.ratingAverage ?? 0) >= 4.8;
             const isAvailable = talent.isAvailableForWork ?? talent.totalJobsCompleted <= 0;
             const statusText =
@@ -493,7 +637,7 @@ export const FeaturedCarousel = ({
                   <span className="ft-meta-item sh-tabular">
                     <Star size={12} aria-hidden="true" />
                     {hasRating
-                      ? Number(talent.ratingAverage).toFixed(1)
+                      ? `${Number(talent.ratingAverage).toFixed(1)}${talent.ratingCount ? ` (${talent.ratingCount})` : ""}`
                       : copy.statNoReviews}
                   </span>
                   {talent.totalJobsCompleted > 0 && (
@@ -556,17 +700,29 @@ export const FeaturedCarousel = ({
         {copy.countFooter(displayedTalents.length, activeFilter === "saved")}
       </p>
 
-      {/* Quick-View Profile Modal (Functional inspection) */}
-      {selectedTalent && (
-        <div
-          className="ft-modal-backdrop"
-          onClick={() => setSelectedTalent(null)}
-          role="dialog"
-          aria-modal="true"
+      {/* Quick-View Profile Modal (Native top-layer <dialog>) */}
+      {selectedTalent && (() => {
+        const effectiveRatingAverage =
+          modalStats ? modalStats.ratingAverage : selectedTalent.ratingAverage;
+        const effectiveRatingCount =
+          modalStats ? modalStats.ratingCount : (selectedTalent.ratingCount ?? 0);
+        const effectiveJobsCompleted =
+          modalStats ? modalStats.totalJobsCompleted : (selectedTalent.totalJobsCompleted || 0);
+        const effectiveReviews = modalReviews ?? selectedTalent.reviews ?? [];
+        const hasModalRating =
+          typeof effectiveRatingAverage === "number" &&
+          effectiveRatingAverage > 0 &&
+          effectiveRatingCount > 0;
+
+        return (
+        <dialog
+          ref={modalDialogRef}
+          className="ft-modal-dialog"
+          aria-labelledby={modalTitleId}
+          {...({ closedby: "any" } as Record<string, string>)}
         >
           <div
             className="ft-modal-content"
-            onClick={(e) => e.stopPropagation()}
             style={{ "--h": selectedTalent.hue || 160 } as React.CSSProperties}
           >
             {/* Modal Header */}
@@ -574,17 +730,17 @@ export const FeaturedCarousel = ({
               <button
                 type="button"
                 className="ft-modal-back-btn"
-                onClick={() => setSelectedTalent(null)}
+                onClick={() => modalDialogRef.current?.close()}
               >
-                <ChevronLeft size={16} /> {copy.modalBackBtn}
+                <ChevronLeft size={16} aria-hidden="true" /> {copy.modalBackBtn}
               </button>
               <button
                 type="button"
                 className="ft-modal-close-btn"
-                onClick={() => setSelectedTalent(null)}
+                onClick={() => modalDialogRef.current?.close()}
                 aria-label={copy.modalCloseAria}
               >
-                <X size={18} />
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 
@@ -613,7 +769,7 @@ export const FeaturedCarousel = ({
                 </div>
               </span>
 
-              <h2 className="ft-modal-name">{selectedTalent.displayName}</h2>
+              <h1 id={modalTitleId} className="ft-modal-name">{selectedTalent.displayName}</h1>
               <p className="ft-modal-role">
                 {selectedTalent.roleTitle ||
                   selectedTalent.primarySkill?.nameEn ||
@@ -682,11 +838,11 @@ export const FeaturedCarousel = ({
               {/* Stat Strip */}
               <div className="ft-statstrip">
                 <div className="ft-stat-box">
-                  <b>{selectedTalent.ratingAverage ? Number(selectedTalent.ratingAverage).toFixed(1) : "—"}</b>
-                  <span>{selectedTalent.ratingAverage ? copy.statRating : copy.statNoReviews}</span>
+                  <b>{hasModalRating ? Number(effectiveRatingAverage).toFixed(1) : "—"}</b>
+                  <span>{hasModalRating ? `${copy.statRating} (${effectiveRatingCount})` : copy.statNoReviews}</span>
                 </div>
                 <div className="ft-stat-box">
-                  <b>{selectedTalent.totalJobsCompleted || 0}</b>
+                  <b>{effectiveJobsCompleted}</b>
                   <span>{copy.statJobsDone}</span>
                 </div>
                 <div className="ft-stat-box">
@@ -706,13 +862,13 @@ export const FeaturedCarousel = ({
               <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                 {selectedTalent.about && (
                   <section className="ft-card-box">
-                    <h3 className="ft-box-label">{copy.aboutHeading}</h3>
+                    <h2 className="ft-box-label">{copy.aboutHeading}</h2>
                     <p className="ft-about-text">{selectedTalent.about}</p>
                   </section>
                 )}
 
                 <section className="ft-card-box">
-                  <h3 className="ft-box-label">{copy.skillsHeading}</h3>
+                  <h2 className="ft-box-label">{copy.skillsHeading}</h2>
                   <div className="ft-modal-tags">
                     {(selectedTalent.skills || [
                       selectedTalent.primarySkill?.nameEn || copy.professionalFreelancerFallback,
@@ -725,48 +881,58 @@ export const FeaturedCarousel = ({
                 </section>
 
                 <section className="ft-card-box">
-                  <h3 className="ft-box-label">
+                  <h2 className="ft-box-label">
                     {copy.reviewsHeading}{" "}
-                    {selectedTalent.ratingAverage && (
+                    {hasModalRating && (
                       <span style={{ marginLeft: "auto", color: "var(--color-text)", textTransform: "none", display: "inline-flex", alignItems: "center", gap: 4 }}>
-                        <Star size={13} fill="var(--color-warning)" color="var(--color-warning)" />
-                        {selectedTalent.ratingAverage.toFixed(1)} · {copy.reviewsCount(selectedTalent.ratingCount || selectedTalent.reviews?.length || 0)}
+                        <Star size={13} fill="var(--color-warning)" color="var(--color-warning)" aria-hidden="true" />
+                        {Number(effectiveRatingAverage).toFixed(1)} · {copy.reviewsCount(effectiveRatingCount || effectiveReviews.length)}
                       </span>
                     )}
-                  </h3>
+                  </h2>
 
-                  {selectedTalent.reviews && selectedTalent.reviews.length > 0 ? (
-                    <div>
-                      {selectedTalent.reviews.map((r, idx) => (
-                        <div key={idx} className="ft-review-item">
-                          <span className="ft-review-av">
+                  {modalReviewsLoading && effectiveReviews.length === 0 ? (
+                    <p className="ft-about-text" style={{ color: "var(--color-text-secondary)" }}>
+                      {copy.loadingLabel}
+                    </p>
+                  ) : effectiveReviews.length > 0 ? (
+                    <ul className="ft-reviews-list" role="list">
+                      {effectiveReviews.map((r, idx) => (
+                        <li key={r.id ?? idx} className="ft-review-item">
+                          <span className="ft-review-av" aria-hidden="true">
                             {r.name.slice(0, 2).toUpperCase()}
                           </span>
                           <div className="ft-review-body">
                             <div className="ft-review-head">
                               <span className="ft-review-name">{r.name}</span>
-                              <span className="ft-review-stars">
+                              <span className="ft-review-stars" aria-label={`${r.stars} out of 5 stars`}>
                                 {Array.from({ length: 5 }).map((_, i) => (
                                   <Star
                                     key={i}
                                     size={12}
+                                    aria-hidden="true"
                                     fill={i < r.stars ? "var(--color-warning)" : "none"}
                                     color="var(--color-warning)"
                                     style={{ opacity: i < r.stars ? 1 : 0.3 }}
                                   />
                                 ))}
                               </span>
-                              <span className="ft-review-date">{r.date}</span>
+                              {r.date && (
+                                <time className="ft-review-date" dateTime={r.isoDate}>
+                                  {r.date}
+                                </time>
+                              )}
                             </div>
-                            <p className="ft-review-text">{r.text}</p>
+                            {r.text && <p className="ft-review-text">{r.text}</p>}
                           </div>
-                        </div>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   ) : (
                     <div style={{ textAlign: "center", padding: "16px 8px 8px" }}>
                       <CheckCircle
                         size={28}
+                        aria-hidden="true"
                         style={{ margin: "0 auto 8px", color: "var(--color-primary)", opacity: 0.8 }}
                       />
                       <strong style={{ display: "block", fontSize: "0.92rem", marginBottom: 4 }}>
@@ -783,7 +949,7 @@ export const FeaturedCarousel = ({
               {/* Aside Column */}
               <aside style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                 <section className="ft-card-box">
-                  <h3 className="ft-box-label">{copy.engagementHeading}</h3>
+                  <h2 className="ft-box-label">{copy.engagementHeading}</h2>
                   {typeof selectedTalent.hourlyRateETB === "number" && (
                     <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 8 }}>
                       <span className="ft-rate-lg">
@@ -801,7 +967,7 @@ export const FeaturedCarousel = ({
                   <div style={{ borderTop: "1px solid var(--color-border)", paddingTop: 10, fontSize: "0.82rem" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0" }}>
                       <span style={{ color: "var(--color-text-tertiary)" }}>{copy.jobsCompletedLabel}</span>
-                      <strong style={{ color: "var(--color-text)" }}>{selectedTalent.totalJobsCompleted || "—"}</strong>
+                      <strong style={{ color: "var(--color-text)" }}>{effectiveJobsCompleted || "—"}</strong>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0" }}>
                       <span style={{ color: "var(--color-text-tertiary)" }}>{copy.onTimeRateLabel}</span>
@@ -838,12 +1004,12 @@ export const FeaturedCarousel = ({
                 </section>
 
                 <section className="ft-card-box">
-                  <h3 className="ft-box-label">
+                  <h2 className="ft-box-label">
                     {copy.identityVerificationHeading}
                     <span className="ft-bold-verified" style={{ marginLeft: "auto", fontSize: "0.76rem" }}>
                       {copy.tierBadge(selectedTalent.kycTier || 1)}
                     </span>
-                  </h3>
+                  </h2>
 
                   <div className="ft-verify-row">
                     <CheckCircle size={15} />
@@ -878,8 +1044,9 @@ export const FeaturedCarousel = ({
               </aside>
             </div>
           </div>
-        </div>
-      )}
+        </dialog>
+        );
+      })()}
     </section>
   );
 };

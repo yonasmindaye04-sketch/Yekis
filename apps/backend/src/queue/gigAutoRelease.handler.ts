@@ -5,6 +5,7 @@ import { notificationQueue } from "./queues.js";
 import { logger } from "../lib/logger.js";
 import { calculateFees } from "../modules/escrow/fees.js";
 import { recordGigPlatformEarnings } from "../modules/gigs/gig.service.js";
+import { recalculateUserStats } from "../modules/profiles/profile.service.js";
 import {
   recordMilestoneReleaseLedger,
   resolveClientFeeAtRelease,
@@ -98,6 +99,15 @@ export async function handleGigAutoReleaseJob(job: {
     gigOrderId: order.id,
     message: "A gig order was auto-released to your wallet.",
   });
+
+  try {
+    await recalculateUserStats(order.gig.freelancerId);
+  } catch (err) {
+    logger.warn(
+      { err, gigOrderId, freelancerId: order.gig.freelancerId },
+      "Failed to recalculate user stats after gig auto-release",
+    );
+  }
 
   logger.info({ gigOrderId }, "Gig order auto-released");
 }
