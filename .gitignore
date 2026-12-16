@@ -71,3 +71,6 @@ test-evidence/**/*.png
 
 # Generated API verification reports
 api-tests/reports/
+
+# local git bundles
+*.bundle
