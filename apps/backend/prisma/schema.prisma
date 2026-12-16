@@ -1937,11 +1937,15 @@ enum LifecycleChannel {
 ///
 /// A row is written BEFORE the channel is called, so a retry of the same
 /// logical message cannot produce a second delivery. The row is then marked
-/// SENT or FAILED.
+/// SENT or FAILED - or SKIPPED in dry-run mode, where skipReason is "dry_run"
+/// under the separate `dryrun:` dedupe namespace.
 enum LifecycleSendStatus {
   SENDING
   SENT
   FAILED
+  /// A dry run exercised the whole pipeline but deliberately delivered
+  /// nothing; skipReason says why (e.g. "dry_run").
+  SKIPPED
 }
 
 /// Service vs promotional lifecycle traffic.
@@ -2016,6 +2020,8 @@ model MessageSend {
   /// Delivery attempts completed on this row. A FAILED row is retried only
   /// while this is below the bounded retry limit, never on every tick.
   attemptCount    Int      @default(0)
+  /// Why nothing was delivered when status is SKIPPED (e.g. "dry_run").
+  skipReason      String?  @db.VarChar(80)
   sentAt            DateTime?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
@@ -2023,6 +2029,26 @@ model MessageSend {
   @@index([userId, status, sentAt])
   @@index([userId, role, createdAt])
   @@index([status, createdAt])
+}
+
+/// The runtime lifecycle switches, in Postgres rather than in an env var.
+///
+/// One row per switch: "global" is the platform-wide pause, and
+/// "template:<templateKey>" disables a single template. A row is written by a
+/// staff member and carries WHO changed it, WHEN and WHY, so a pause is an
+/// auditable act rather than an invisible flag. The dispatch tick reads this
+/// table (through a short cache) on every run and refuses to send when the
+/// read fails.
+model LifecycleControl {
+  /// "global" or "template:<templateKey>".
+  key              String   @id @db.VarChar(100)
+  /// Set while the switch is OFF (paused/disabled). NULL means no pause.
+  disabledAt       DateTime?
+  /// The staff account that last changed the switch (audit: who).
+  disabledByUserId String?
+  /// Why the switch was changed (audit: why).
+  reason           String?  @db.VarChar(300)
+  updatedAt        DateTime @updatedAt
 }
 
 /// One dated snapshot of a publishable platform statistic.

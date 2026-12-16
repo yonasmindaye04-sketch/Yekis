@@ -26,6 +26,7 @@ export const STAFF_ALERT_PERMISSIONS: Readonly<Record<string, readonly Permissio
   "security-breach": ["incidents.manage"],
   PAYMENT_RECEIVED_FOR_UNFUNDABLE_MILESTONE: ["reconciliation.view", "payments.view"],
   "vat-threshold-reached": ["reports.view", "tms.review"],
+  "lifecycle-stale-sending": ["engagement.view"],
 };
 
 // === MAIN FUNCTIONS ===

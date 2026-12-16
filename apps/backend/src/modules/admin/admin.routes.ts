@@ -37,6 +37,15 @@ import {
 } from "./operational.service.js";
 import { slaSummary } from "../sla/sla.service.js";
 import { computeRetentionMetrics } from "../../lib/engagement/retentionMetrics.js";
+import { LIFECYCLE_TEMPLATES } from "../../lib/engagement/lifecycle.copy.js";
+import {
+  LIFECYCLE_CONTROL_GLOBAL_KEY,
+  LIFECYCLE_CONTROL_TEMPLATE_PREFIX,
+  LifecycleTemplateNotFoundError,
+  readLifecycleControls,
+  setLifecycleGlobalPause,
+  setLifecycleTemplateDisabled,
+} from "../../lib/engagement/lifecycle.controls.js";
 import {
   settlePayout,
   PayoutNotFoundError,
@@ -1074,6 +1083,125 @@ adminRouter.get(
       // activity".
       logger.error({ err }, "Failed to compute engagement retention metrics");
       return res.status(503).json({ error: "RETENTION_METRICS_UNAVAILABLE" });
+    }
+  },
+);
+
+// ---------- Lifecycle messaging runtime controls (Step 5) ----------
+// Audited switches for lifecycle traffic only: a global pause and per-template
+// disables, stored in the LifecycleControl table with who/when/why and an
+// AuditLog row each. Reading the state needs `engagement.view`; changing it
+// needs `settings.manage` (SUPER_ADMIN/ADMIN). Transactional email is never
+// affected by these controls.
+const lifecycleControlChangeSchema = z.object({
+  reason: z.string().trim().min(3).max(300),
+});
+const lifecycleGlobalControlSchema = lifecycleControlChangeSchema.extend({
+  paused: z.boolean(),
+});
+const lifecycleTemplateControlSchema = lifecycleControlChangeSchema.extend({
+  disabled: z.boolean(),
+});
+
+adminRouter.get(
+  "/lifecycle/controls",
+  requirePermission("engagement.view"),
+  async (_req: AuthedRequest, res) => {
+    try {
+      const snapshot = await readLifecycleControls({ fresh: true });
+      if (!snapshot.readOk) {
+        return res
+          .status(503)
+          .json({ error: "LIFECYCLE_CONTROLS_UNAVAILABLE" });
+      }
+      const byKey = new Map(snapshot.rows.map((row) => [row.key, row]));
+      return res.json({
+        asOf: snapshot.readAt.toISOString(),
+        paused: snapshot.globalPaused,
+        global: byKey.get(LIFECYCLE_CONTROL_GLOBAL_KEY) ?? null,
+        templates: LIFECYCLE_TEMPLATES.map((template) => {
+          const row =
+            byKey.get(`${LIFECYCLE_CONTROL_TEMPLATE_PREFIX}${template.key}`) ??
+            null;
+          return {
+            templateKey: template.key,
+            disabled: row?.disabled === true,
+            disabledAt: row?.disabledAt ?? null,
+            disabledByUserId: row?.disabledByUserId ?? null,
+            reason: row?.reason ?? null,
+            updatedAt: row?.updatedAt ?? null,
+          };
+        }),
+      });
+    } catch (err) {
+      logger.error({ err }, "Failed to read lifecycle controls");
+      return res
+        .status(503)
+        .json({ error: "LIFECYCLE_CONTROLS_UNAVAILABLE" });
+    }
+  },
+);
+
+adminRouter.put(
+  "/lifecycle/controls/global",
+  requirePermission("settings.manage"),
+  async (req: AuthedRequest, res) => {
+    const parsed = lifecycleGlobalControlSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res
+        .status(400)
+        .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+    }
+    try {
+      const row = await setLifecycleGlobalPause({
+        paused: parsed.data.paused,
+        reason: parsed.data.reason,
+        actorUserId: req.user!.id,
+        actorRole: req.user!.staffRole ?? null,
+        requestId: String(req.id ?? ""),
+        ipAddress: req.ip ?? null,
+      });
+      return res.json(row);
+    } catch (err) {
+      logger.error({ err, actorUserId: req.user!.id }, "Failed to update lifecycle global pause");
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
+    }
+  },
+);
+
+adminRouter.put(
+  "/lifecycle/controls/templates/:templateKey",
+  requirePermission("settings.manage"),
+  async (req: AuthedRequest, res) => {
+    const templateKey = String(req.params.templateKey ?? "");
+    const parsed = lifecycleTemplateControlSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res
+        .status(400)
+        .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
+    }
+    try {
+      const row = await setLifecycleTemplateDisabled({
+        templateKey,
+        disabled: parsed.data.disabled,
+        reason: parsed.data.reason,
+        actorUserId: req.user!.id,
+        actorRole: req.user!.staffRole ?? null,
+        requestId: String(req.id ?? ""),
+        ipAddress: req.ip ?? null,
+      });
+      return res.json(row);
+    } catch (err) {
+      if (err instanceof LifecycleTemplateNotFoundError) {
+        return res
+          .status(404)
+          .json({ error: "LIFECYCLE_TEMPLATE_NOT_FOUND" });
+      }
+      logger.error(
+        { err, templateKey },
+        "Failed to update lifecycle template switch",
+      );
+      return res.status(500).json({ error: "INTERNAL_ERROR" });
     }
   },
 );

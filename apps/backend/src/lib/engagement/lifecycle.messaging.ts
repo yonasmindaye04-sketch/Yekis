@@ -9,11 +9,18 @@
 // then every gate has to agree.
 //
 // THE ORDER OF OPERATIONS
-//   1. collect candidates from the lifecycle table,
-//   2. apply the gates (see lifecycle.gates.ts) in their fixed order,
-//   3. check the quiet hours, which may DEFER the message,
-//   4. write the MessageSend row BEFORE the channel is called,
-//   5. call the channel, then mark the row SENT or FAILED.
+//   0. reap `SENDING` rows abandoned for more than 30 minutes (even when the
+//      switch is off - this is cleanup, not sending),
+//   1. check the default-off env fallback, then the audited runtime controls
+//      in Postgres (global pause and per-template disables). If the controls
+//      cannot be read the tick does not send,
+//   2. collect candidates from the lifecycle table,
+//   3. apply the rollout allowlist before any gate,
+//   4. apply the gates (see lifecycle.gates.ts) in their fixed order,
+//   5. check the quiet hours, which may DEFER the message,
+//   6. write the MessageSend row BEFORE the channel is called - under the
+//      separate `dryrun:` namespace with status SKIPPED in dry-run mode,
+//   7. call the channel, then mark the row SENT or FAILED.
 //
 // WHY THE ROW IS WRITTEN FIRST
 // The unique `dedupeKey` is the idempotency record. Two workers, or a retry
@@ -25,10 +32,11 @@
 // no allowance: no row, no lapse budget, no 24-hour window. It is simply
 // looked at again on the next tick.
 //
-// WHAT IS NEVER GATED BY LIFECYCLE_MESSAGING_ENABLED
-// Transactional mail. The switch turns lifecycle traffic on and off; it has
-// no effect on receipts, verification codes, dispute notices or security
-// mail, which go through the notification pipeline.
+// WHAT IS NEVER GATED BY LIFECYCLE CONTROLS
+// Transactional mail. The env switch and the Postgres pause turn lifecycle
+// traffic on and off; they have no effect on receipts, verification codes,
+// dispute notices or security mail, which go through the notification
+// pipeline.
 // ==========================================================================
 
 import { randomUUID } from "node:crypto";
@@ -64,6 +72,12 @@ import {
   type OnboardingStep,
 } from "./lifecycle.copy.js";
 import { quietHoursDecision } from "./quietHours.js";
+import {
+  isAllowlistedUser,
+  parseAllowlistUserIds,
+  readLifecycleControls,
+} from "./lifecycle.controls.js";
+import { notifyStaffOfEvent } from "../staffAlerts.js";
 import { getPublishedProofStat } from "../proof/proofStats.js";
 import { lifecycleUnsubscribeUrl } from "../../modules/bot/broadcast.email.js";
 import { sendTelegramMessage } from "../../modules/notifications/telegram.client.js";
@@ -99,20 +113,97 @@ export interface LifecycleCandidate {
 }
 
 export interface LifecycleDispatchSummary {
-  /** False when the master switch is off; nothing was even looked at. */
+  /** False when the master env switch is off; nothing was even looked at. */
   enabled: boolean;
+  /** True when LIFECYCLE_DRY_RUN is on: rows are SKIPPED, nothing delivered. */
+  dryRun: boolean;
   journeysScanned: number;
   candidates: number;
   sent: number;
+  /** In dry-run mode, how many messages passed every gate and would send. */
+  wouldSend: number;
   failed: number;
   deferred: number;
   skipped: number;
+  /** Skipped because the rollout allowlist excludes the member (pre-gate). */
+  notAllowlisted: number;
+  /** Skipped because a runtime template disable is active. */
+  templateDisabled: number;
+  /** Stale SENDING rows reaped to FAILED "stale" during this tick. */
+  staleReaped: number;
   errors: number;
+  /** True when the runtime global pause stopped the tick. */
+  paused: boolean;
+  /** True when the control table could not be read; the tick failed closed. */
+  controlReadFailed: boolean;
   /** Why candidates were not sent, counted by reason. */
   skippedByReason: Partial<Record<LifecycleGateRejection, number>>;
 }
 
 // === DEDUPE KEYS ========================================================
+
+/** Prefix isolating dry-run rows from real sends. */
+export const LIFECYCLE_DRY_RUN_DEDUPE_PREFIX = "dryrun:";
+
+/**
+ * The dedupe key actually stored and looked up for a candidate.
+ *
+ * Dry runs live in their own namespace so a SKIPPED dry-run row can never
+ * make a real message look like a duplicate.
+ */
+export function lifecycleSendDedupeKey(
+  dedupeKey: string,
+  dryRun: boolean,
+): string {
+  return dryRun ? `${LIFECYCLE_DRY_RUN_DEDUPE_PREFIX}${dedupeKey}` : dedupeKey;
+}
+
+/** A SENDING row older than this was abandoned by a crashed worker. */
+export const STALE_SENDING_AFTER_MINUTES = 30;
+
+/**
+ * Turns abandoned `SENDING` rows into `FAILED` with failureReason "stale".
+ *
+ * A row stuck in SENDING blocks every retry and hides a failure; this reaper
+ * runs on each dispatch tick (even when messaging is off) and alerts staff
+ * whenever it finds any. It returns the number of rows reaped.
+ */
+export async function reapStaleSendingMessages(
+  now: Date = new Date(),
+): Promise<number> {
+  const cutoff = new Date(
+    now.getTime() - STALE_SENDING_AFTER_MINUTES * 60_000,
+  );
+  const result = await prisma.messageSend.updateMany({
+    where: { status: "SENDING", updatedAt: { lt: cutoff } },
+    data: { status: "FAILED", failureReason: "stale", sentAt: null },
+  });
+
+  if (result.count > 0) {
+    logger.error(
+      {
+        alert: "lifecycle-stale-sending",
+        count: result.count,
+        cutoff: cutoff.toISOString(),
+      },
+      "Lifecycle SENDING rows older than 30 minutes were marked FAILED (stale)",
+    );
+    try {
+      await notifyStaffOfEvent({
+        eventType: "lifecycle-stale-sending",
+        message: `${result.count} lifecycle message(s) were stuck in SENDING for more than ${STALE_SENDING_AFTER_MINUTES} minutes and were marked FAILED (stale).`,
+        metadata: { count: result.count, cutoff: cutoff.toISOString() },
+      });
+    } catch (error) {
+      logger.error(
+        { err: error, alert: "lifecycle-stale-alert-failed" },
+        "Could not notify staff about stale lifecycle sends",
+      );
+    }
+  }
+
+  return result.count;
+}
 
 /**
  * The stable identity of one logical message.
@@ -592,7 +683,7 @@ export const FAILED_RETRY_LIMIT = 3;
 export const FAILED_RETRY_DELAY_HOURS = 24;
 
 export interface ExistingSend {
-  status: "SENDING" | "SENT" | "FAILED";
+  status: "SENDING" | "SENT" | "FAILED" | "SKIPPED";
   attemptCount: number;
   updatedAt: Date;
 }
@@ -672,29 +763,68 @@ export function lastSeenForRow(row: LifecycleRowView): Date {
 /**
  * Runs one lifecycle dispatch tick.
  *
- * The master switch is checked first: with it off, the platform still knows
- * who is lapsing (the daily scan keeps the table current) but it writes
- * nothing and sends nothing.
+ * Order: stale-SENDING reaper (always), the default-off env switch, the
+ * audited runtime controls in Postgres (fail closed), candidate selection,
+ * allowlist, gates, quiet hours, then dry-run or real delivery.
  */
 export async function dispatchLifecycleMessages(
   now: Date = new Date(),
 ): Promise<LifecycleDispatchSummary> {
   const summary: LifecycleDispatchSummary = {
     enabled: env.LIFECYCLE_MESSAGING_ENABLED,
+    dryRun: env.LIFECYCLE_DRY_RUN === true,
     journeysScanned: 0,
     candidates: 0,
     sent: 0,
+    wouldSend: 0,
     failed: 0,
     deferred: 0,
     skipped: 0,
+    notAllowlisted: 0,
+    templateDisabled: 0,
+    staleReaped: 0,
     errors: 0,
+    paused: false,
+    controlReadFailed: false,
     skippedByReason: {},
   };
+
+  // --- stale-SENDING reaper ----------------------------------------------
+  // Cleanup, not sending: it runs even while the switch is off or paused, so
+  // an abandoned SENDING row cannot hide forever.
+  try {
+    summary.staleReaped = await reapStaleSendingMessages(now);
+  } catch (error) {
+    summary.errors += 1;
+    logger.error(
+      { err: error, alert: "lifecycle-stale-reaper-failed" },
+      "Lifecycle stale-SENDING reaper failed",
+    );
+  }
 
   if (!summary.enabled) {
     logger.info("Lifecycle dispatch skipped: LIFECYCLE_MESSAGING_ENABLED is off");
     return summary;
   }
+
+  // --- runtime controls ----------------------------------------------------
+  // Read every tick through a short cache. A read failure fails CLOSED: a
+  // control plane we cannot read is not permission to send.
+  const controls = await readLifecycleControls({ now });
+  if (!controls.readOk) {
+    summary.controlReadFailed = true;
+    return summary;
+  }
+  if (controls.globalPaused) {
+    summary.paused = true;
+    logger.info(
+      { alert: "lifecycle-paused" },
+      "Lifecycle dispatch skipped: lifecycle messaging is paused",
+    );
+    return summary;
+  }
+
+  const allowlist = parseAllowlistUserIds(env.LIFECYCLE_ALLOWLIST_USER_IDS);
 
   // --- candidate selection, split by category ----------------------------
   //
@@ -805,7 +935,26 @@ export async function dispatchLifecycleMessages(
         },
       }),
       prisma.messageSend.findMany({
-        where: { userId: { in: userIds }, sentAt: { gte: capWindowStart } },
+        where: {
+          userId: { in: userIds },
+          OR: [
+            { sentAt: { gte: capWindowStart } },
+            // In dry-run mode a SKIPPED dryrun: row stands in for the send
+            // that would have happened, so it occupies the simulated cap
+            // window too - a dry run that repeats stays stable instead of
+            // advancing to the next message in the sequence.
+            ...(summary.dryRun
+              ? [
+                  {
+                    dedupeKey: {
+                      startsWith: LIFECYCLE_DRY_RUN_DEDUPE_PREFIX,
+                    },
+                    updatedAt: { gte: capWindowStart },
+                  },
+                ]
+              : []),
+          ],
+        },
         select: { userId: true, dedupeKey: true },
       }),
     ]);
@@ -883,10 +1032,14 @@ export async function dispatchLifecycleMessages(
     for (const candidate of candidates) pending.push({ row, candidate });
   }
 
-  const dedupeKeys = [...new Set(pending.map(({ candidate }) => candidate.dedupeKey))];
+  const effectiveDedupeKey = (dedupeKey: string): string =>
+    lifecycleSendDedupeKey(dedupeKey, summary.dryRun);
+  const dedupeKeys = [
+    ...new Set(pending.map(({ candidate }) => effectiveDedupeKey(candidate.dedupeKey))),
+  ];
   let existingSends: Array<{
     dedupeKey: string;
-    status: "SENDING" | "SENT" | "FAILED";
+    status: "SENDING" | "SENT" | "FAILED" | "SKIPPED";
     attemptCount: number;
     updatedAt: Date;
   }> = [];
@@ -914,8 +1067,25 @@ export async function dispatchLifecycleMessages(
     summary.candidates += 1;
 
     try {
+      // Rollout allowlist and runtime template disable are checked BEFORE the
+      // member gates: an unlisted or template-disabled candidate neither
+      // consumes an allowance nor reveals itself through gate counters.
+      if (!isAllowlistedUser(candidate.userId, allowlist)) {
+        summary.skipped += 1;
+        summary.notAllowlisted += 1;
+        closedRows.add(row.id);
+        continue;
+      }
+      if (controls.disabledTemplateKeys.has(candidate.template.key)) {
+        summary.skipped += 1;
+        summary.templateDisabled += 1;
+        closedRows.add(row.id);
+        continue;
+      }
+
       const preferenceRow = preferenceByUser.get(candidate.userId);
-      const previousSend = sendByKey.get(candidate.dedupeKey);
+      const rowDedupeKey = effectiveDedupeKey(candidate.dedupeKey);
+      const previousSend = sendByKey.get(rowDedupeKey);
       const facts: LifecycleGateFacts = {
         // A FAILED row is not automatically a duplicate: it may be retried
         // under the bounded policy. SENT, SENDING and an exhausted or
@@ -999,7 +1169,22 @@ export async function dispatchLifecycleMessages(
         // The cap is re-checked INSIDE the lock: the set loaded at the start
         // of the tick is already stale by the time we get here.
         const recentInsideLock = await prisma.messageSend.findFirst({
-          where: { userId: candidate.userId, sentAt: { gte: capWindowStart } },
+          where: {
+            userId: candidate.userId,
+            OR: [
+              { sentAt: { gte: capWindowStart } },
+              ...(summary.dryRun
+                ? [
+                    {
+                      dedupeKey: {
+                        startsWith: LIFECYCLE_DRY_RUN_DEDUPE_PREFIX,
+                      },
+                      updatedAt: { gte: capWindowStart },
+                    },
+                  ]
+                : []),
+            ],
+          },
           select: { id: true },
         });
         if (recentInsideLock) {
@@ -1018,7 +1203,7 @@ export async function dispatchLifecycleMessages(
         // a race safety net, not the dedupe mechanism.
         let messageSendId: string;
         const existing = await prisma.messageSend.findUnique({
-          where: { dedupeKey: candidate.dedupeKey },
+          where: { dedupeKey: rowDedupeKey },
           select: { id: true, status: true, attemptCount: true, updatedAt: true },
         });
 
@@ -1026,6 +1211,80 @@ export async function dispatchLifecycleMessages(
           summary.skipped += 1;
           summary.skippedByReason.DUPLICATE =
             (summary.skippedByReason.DUPLICATE ?? 0) + 1;
+          continue;
+        }
+
+        // --- dry run: record what WOULD have been sent --------------------
+        // The full pipeline has already run (allowlist, template switch,
+        // gates, quiet hours, render, lock, cap re-check). Nothing is
+        // delivered: a SKIPPED row under the separate dryrun: namespace is the
+        // record, and it touches neither the lapse counter nor the 24h cap.
+        if (summary.dryRun) {
+          if (existing) {
+            await prisma.messageSend.update({
+              where: { id: existing.id },
+              data: {
+                status: "SKIPPED",
+                skipReason: "dry_run",
+                channel: decision.channel!,
+                templateKey: candidate.template.key,
+                stage: candidate.stage,
+                category: candidate.template.category,
+                requestedLocale: copy.requestedLocale,
+                locale: copy.locale,
+                localeFallback: copy.localeFallback,
+                failureReason: null,
+                providerMessageId: null,
+                sentAt: null,
+              },
+            });
+          } else {
+            try {
+              await prisma.messageSend.create({
+                data: {
+                  userId: candidate.userId,
+                  role: candidate.journeyRole,
+                  dedupeKey: rowDedupeKey,
+                  templateKey: candidate.template.key,
+                  stage: candidate.stage,
+                  category: candidate.template.category,
+                  channel: decision.channel!,
+                  status: "SKIPPED",
+                  skipReason: "dry_run",
+                  requestedLocale: copy.requestedLocale,
+                  locale: copy.locale,
+                  localeFallback: copy.localeFallback,
+                  sentAt: null,
+                },
+                select: { id: true },
+              });
+            } catch (error) {
+              if (
+                error instanceof Prisma.PrismaClientKnownRequestError &&
+                error.code === "P2002"
+              ) {
+                summary.skipped += 1;
+                summary.skippedByReason.DUPLICATE =
+                  (summary.skippedByReason.DUPLICATE ?? 0) + 1;
+                continue;
+              }
+              throw error;
+            }
+          }
+          summary.wouldSend += 1;
+          recentlySentTo.add(candidate.userId);
+          messagedUsers.add(candidate.userId);
+          closedRows.add(row.id);
+          logger.info(
+            {
+              userId: candidate.userId,
+              role: candidate.journeyRole,
+              templateKey: candidate.template.key,
+              channel: decision.channel,
+              dryRun: true,
+            },
+            "Lifecycle message would have been sent (dry run)",
+          );
           continue;
         }
 
@@ -1044,6 +1303,7 @@ export async function dispatchLifecycleMessages(
               localeFallback: copy.localeFallback,
               failureReason: null,
               providerMessageId: null,
+              skipReason: null,
               sentAt: null,
             },
           });
@@ -1053,7 +1313,7 @@ export async function dispatchLifecycleMessages(
               data: {
                 userId: candidate.userId,
                 role: candidate.journeyRole,
-                dedupeKey: candidate.dedupeKey,
+                dedupeKey: rowDedupeKey,
                 templateKey: candidate.template.key,
                 stage: candidate.stage,
                 category: candidate.template.category,

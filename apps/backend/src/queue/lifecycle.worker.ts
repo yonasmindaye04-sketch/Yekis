@@ -9,11 +9,14 @@
 // lapsing, even while the messaging switch is off — knowing and writing are
 // different permissions, and the switch only controls the second.
 //
-// The dispatch tick is the ONLY thing that can send a lifecycle message, and
-// it checks LIFECYCLE_MESSAGING_ENABLED itself before it does anything. The
-// flag is therefore safe to flip at runtime: turning it on starts the traffic
-// on the next tick, turning it off stops it on the next tick, and neither
-// needs a redeploy.
+// The dispatch tick is the ONLY thing that can send a lifecycle message. It
+// first checks the default-off env fallback (LIFECYCLE_MESSAGING_ENABLED),
+// then reads the runtime pause and per-template switches from Postgres on
+// every tick (through a short cache). If the pause state cannot be read it
+// does NOT send. Pausing globally or disabling a template is an audited staff
+// action stored in the LifecycleControl table and takes effect without a
+// redeploy; the env flag remains the default-off fallback. Neither touches
+// transactional mail.
 import { Worker } from "bullmq";
 import { redis } from "../lib/redis.js";
 import { logger } from "../lib/logger.js";

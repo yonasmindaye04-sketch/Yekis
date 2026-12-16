@@ -448,6 +448,34 @@ const EnvSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
+  /**
+   * Dry-run mode for lifecycle messaging.
+   *
+   * When true the dispatch tick runs the whole pipeline - gates, quiet hours,
+   * rendering, dedupe - but delivers nothing. A message that would have been
+   * sent is recorded as `SKIPPED` with skipReason `"dry_run"` under a separate
+   * `dryrun:` dedupe namespace, so a dry run never blocks a real send. Still
+   * requires LIFECYCLE_MESSAGING_ENABLED=true; default false.
+   */
+  LIFECYCLE_DRY_RUN: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  /**
+   * Comma-separated member ids allowed to receive lifecycle messages (the
+   * 7-day staff allowlist before opening to everyone). Empty means everyone.
+   * Checked before the gates, so an unlisted member is never counted against
+   * any allowance.
+   */
+  LIFECYCLE_ALLOWLIST_USER_IDS: z
+    .string()
+    .default("")
+    .transform((v) =>
+      v
+        .split(",")
+        .map((id) => id.trim())
+        .filter((id) => id.length > 0),
+    ),
   /** How often the lifecycle scan recomputes stages. */
   LIFECYCLE_SCAN_CRON: z.string().default("15 1 * * *"), // 01:15 daily
   /**
