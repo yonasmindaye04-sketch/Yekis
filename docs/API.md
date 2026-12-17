@@ -630,17 +630,35 @@ The rules are enforced on the server:
 
 `503 RETENTION_METRICS_UNAVAILABLE` is returned when the query fails. The console renders that as an error rather than as an empty console, so a broken query can never be mistaken for "no members".
 
-## Lifecycle runtime controls (`/api/v1/admin/lifecycle`)
+## Lifecycle runtime controls and ops metrics (`/api/v1/admin/lifecycle`)
 
 The live switches for **lifecycle messaging only**. `LIFECYCLE_MESSAGING_ENABLED`
 stays the default-off fallback; these routes are how staff pause traffic or hold
-one template without a redeploy. Transactional email is never affected.
+one template without a redeploy, and read aggregate delivery visibility.
+Transactional email is never affected.
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
+| `GET` | `/api/v1/admin/lifecycle/metrics` | Staff (`engagement.view`) | Aggregate-only lifecycle messaging ops metrics: `{ generatedAt, sends, staleSending, optOut, runs }`. `sends` has `total`, `byStatus` (pre-zeroed `SENDING`/`SENT`/`FAILED`/`SKIPPED`), `byTemplate`, `byChannel` (pre-zeroed `IN_APP`/`TELEGRAM`/`EMAIL`/`SMS`), `sent`, `failed` and `failureRate`; `staleSending` is `{ count, thresholdMinutes, cutoff }`; `optOut` is `{ eligibleMembers, lifecycleMuted: { count, rate }, emailBroadcastOptOut: { count, rate } }`; `runs` is `{ readOk, scan, dispatch }` |
 | `GET` | `/api/v1/admin/lifecycle/controls` | Staff (`engagement.view`) | Fresh control state: `{ asOf, paused, global, templates }`. `global` is the `LifecycleControl` row (or `null`), and `templates` lists every lifecycle template with `{ templateKey, disabled, disabledAt, disabledByUserId, reason, updatedAt }` |
 | `PUT` | `/api/v1/admin/lifecycle/controls/global` | Staff (`settings.manage`: SUPER_ADMIN/ADMIN) | Body `{ paused: boolean, reason: string (3-300 chars) }`. Pauses/resumes all lifecycle sends and returns the updated row |
 | `PUT` | `/api/v1/admin/lifecycle/controls/templates/:templateKey` | Staff (`settings.manage`: SUPER_ADMIN/ADMIN) | Body `{ disabled: boolean, reason: string (3-300 chars) }`. Disables/re-enables one template and returns the updated row |
+
+The **metrics** response is aggregate-only - no member id, address, dedupe key,
+provider reference or failure string leaves the service. Its definitions:
+`sends.byStatus`/`byTemplate`/`byChannel` count every `MessageSend` row
+(including dry-run `SKIPPED` rows); `failureRate` is `FAILED / (SENT + FAILED)`
+over terminal rows only, and is `null` when that denominator is zero (never a
+fabricated 0%); `staleSending.count` uses the exact reaper predicate (`status =
+SENDING` and `updatedAt` older than `STALE_SENDING_AFTER_MINUTES`, 30 minutes);
+`optOut.lifecycleMuted` and `optOut.emailBroadcastOptOut` are separate counts
+and rates over `eligibleMemberWhere()` (rate `null` when the eligible-member
+count is zero); `runs` returns the last Redis telemetry record for the scan and
+dispatch jobs (`{ jobName, startedAt, finishedAt, ok, summary }`, with
+`summary: null` on a failed run). `runs.readOk: false` means Redis telemetry
+could not be read and is distinct from `readOk: true` with `scan`/`dispatch`
+`null` ("never recorded"). A metrics failure returns
+`503 LIFECYCLE_METRICS_UNAVAILABLE`.
 
 Every mutation writes the `LifecycleControl` row **and** an `AuditLog` row in one
 transaction (`LIFECYCLE_CONTROL_DISABLED` or `LIFECYCLE_CONTROL_ENABLED`,
@@ -654,6 +672,17 @@ The dispatch tick reads the table on every run through a 5-second cache and
 `400 VALIDATION_ERROR` covers an invalid body, `404 LIFECYCLE_TEMPLATE_NOT_FOUND`
 an unknown template key, and `503 LIFECYCLE_CONTROLS_UNAVAILABLE` an unreadable
 control table on the read route.
+
+**Lifecycle delivery:** lifecycle emails render the call-to-action and the
+footer unsubscribe URL as real HTML anchors (the plain-text alternative keeps
+the raw URLs), set `<html lang>` to the locale actually rendered (`en` or `am`),
+and add `List-Unsubscribe: <api unsubscribe URL>` and
+`List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers. The API URL uses
+`API_PUBLIC_URL` (with `FRONTEND_URL` as the local fallback). Telegram messages
+carry a URL CTA button on its own row above the existing `lifecycle:mute`
+callback button, with the raw action URL removed from the message text. Run
+telemetry is stored in Redis under `lifecycle:run:v1:scan` and
+`lifecycle:run:v1:dispatch`.
 
 **Push is a delivery channel, not a second inbox.** Every event still writes the `Notification` row first, then `notify:*` reaches an open socket, then `web-push` attempts the OS notification. A row pushed once is retried as a single unread digest after `PUSH_REMINDER_COOLDOWN_MINUTES` and at most `PUSH_REMINDER_MAX_COUNT` times; both defaults (60 minutes, 2) are operator-configurable and `0` disables reminders without disabling the immediate push. Stale endpoints are deleted on a `404`/`410` response. Push requires HTTPS (or `localhost`), a configured VAPID key pair and a root-scoped `/sw.js`.
 
@@ -848,7 +877,7 @@ Error codes: `BROADCAST_NOT_FOUND` (404), `BROADCAST_INVALID` / `BROADCAST_AUDIE
 
 | Method | Path | Input | Purpose |
 |---|---|---|---|
-| `POST` | `/api/v1/email/unsubscribe` | `{ token, scope? }` | Public, rate-limited (20/minute, keyed on the **token hash plus the client IP**) opt-out. `scope` defaults to `"broadcast"`: the token is an HMAC of the user id and its issue time; a valid token sets `User.emailBroadcastOptOutAt` and writes `email.broadcast_unsubscribed`. With `scope: "lifecycle"` the token is a **separate** lifecycle-scoped HMAC and the request instead sets `NotificationPreference.lifecycleMutedAt` and writes `email.lifecycle_unsubscribed`. The two scopes have separate signed tokens, so a broadcast token cannot mute the reminders and a lifecycle token cannot opt out of broadcasts. **Every token expires after 90 days**; undated v1 tokens are no longer accepted. Idempotent, returns `{ unsubscribed: true, scope }`; `400 INVALID_TOKEN` for a missing, tampered or expired token (including a token from the wrong scope) and `404 NOT_FOUND` for a deleted account. Account email (sign-in codes, receipts, security notices) is unaffected in both scopes |
+| `POST` | `/api/v1/email/unsubscribe` | `{ token, scope? }` in a JSON body, or `token`/`scope` in the query string with an RFC 8058 form body | Public, rate-limited (20/minute, keyed on the **token hash plus the client IP**, reading the token from the body or the query string). `scope` defaults to `"broadcast"`: the token is an HMAC of the user id and its issue time; a valid token sets `User.emailBroadcastOptOutAt` and writes `email.broadcast_unsubscribed`. With `scope: "lifecycle"` the token is a **separate** lifecycle-scoped HMAC and the request instead sets `NotificationPreference.lifecycleMutedAt` and writes `email.lifecycle_unsubscribed`. The two scopes have separate signed tokens, so a broadcast token cannot mute the reminders and a lifecycle token cannot opt out of broadcasts. **Every token expires after 90 days**; undated v1 tokens are no longer accepted. Both the existing JSON-body contract and a mail client's one-click form POST (query-string token/scope plus body `List-Unsubscribe=One-Click`) are accepted; the audit row's `metadata.source` is `email_unsubscribe_link` for a body token and `list_unsubscribe_one_click` for a query token. Idempotent, returns `{ unsubscribed: true, scope }`; `400 INVALID_TOKEN` for a missing, tampered or expired token (including a token from the wrong scope) and `404 NOT_FOUND` for a deleted account. Account email (sign-in codes, receipts, security notices) is unaffected in both scopes |
 
 Staff queue and moderation routers (`kyc`, `tms`, `topups`, `finance`, `featured`, `bot`, `staff/reports`) enforce granular `requirePermission(...)` guards aligned with the RBAC matrix.
 

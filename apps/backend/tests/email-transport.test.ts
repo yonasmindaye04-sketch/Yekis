@@ -43,6 +43,7 @@ type LoadedModule = {
     html: string;
     text?: string;
     from?: string;
+    headers?: Record<string, string>;
   }) => Promise<{ success: boolean; messageId?: string }>;
 };
 
@@ -181,6 +182,25 @@ describe("the mail transport", () => {
     expect(body.to).toEqual([{ email: "member@example.test" }]);
     // The API key must never end up in the payload.
     expect(JSON.stringify(body)).not.toContain("xkeysib-test-key");
+  });
+
+  it("forwards List-Unsubscribe headers in the Brevo payload", async () => {
+    const { calls } = stubFetch(201, { messageId: "<headers@smtp-relay>" });
+    const mod = await loadEmailModule({ brevoKey: "xkeysib-test-key" });
+    const headers = {
+      "List-Unsubscribe": "<https://api.example.test/api/v1/email/unsubscribe?scope=lifecycle&token=abc>",
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    };
+
+    const result = await mod.sendEmail({
+      to: "member@example.test",
+      subject: "Yekis reminders",
+      html: "<p>hello</p>",
+      headers,
+    });
+    expect(result.success).toBe(true);
+    const body = JSON.parse(String(calls[0].init.body));
+    expect(body.headers).toEqual(headers);
   });
 
   it("reports a failed send when Brevo rejects the message", async () => {

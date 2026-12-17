@@ -1,15 +1,18 @@
 # Engagement & Retention
 
-> **Implementation status (2026-12-12): Phases A, B, C and E.** Behavioural
-> event collection, lifecycle derivation, retention and privacy handling are
-> live in code; so are the behaviour-triggered reminder, the member's
-> preference for it, the delivery log, the platform's own proof statistics and
-> the staff-only funnel/retention metrics. **The reminder master switch ships
-> off** (`LIFECYCLE_MESSAGING_ENABLED=false`), so no lifecycle message is sent
-> yet, and the proof statistics publish only when they clear their own
-> thresholds — on a platform without the activity behind them, nothing is shown
-> at all. The funnel/retention metrics are **staff-only** and are withheld
-> below their own thresholds as well. Referral tracking and A/B experiments are
+> **Implementation status (2026-12-17): Phases A, B, C and E plus the Step 5/6
+> operational rails and delivery visibility.** Behavioural event collection,
+> lifecycle derivation, retention and privacy handling are live in code; so are
+> the behaviour-triggered reminder, the member's preference for it, the delivery
+> log, the platform's own proof statistics, the staff-only funnel/retention
+> metrics, the audited runtime controls and the staff-only lifecycle ops metrics.
+> **The reminder master switch ships off** (`LIFECYCLE_MESSAGING_ENABLED=false`),
+> so no lifecycle message is sent yet, and the proof statistics publish only
+> when they clear their own thresholds - on a platform without the activity
+> behind them, nothing is shown at all. The funnel/retention and lifecycle ops
+> metrics are **staff-only** and the funnel figures are withheld below their own
+> thresholds as well. Enabling the switch requires the signed gates in
+> `docs/LAUNCH_CHECKLIST_LIFECYCLE.md`. Referral tracking and A/B experiments are
 > explicitly held until real users exist.
 
 This document records the boundaries that the implementation must preserve.
@@ -458,6 +461,74 @@ send, an allowlisted/unlisted pair proving the allowlist runs before the
 gates, fail-closed behaviour with the control table renamed away, and the
 30-minute reaper boundary.
 
+## Step 6 - delivery, visibility and launch checklist (implemented 2026-12-17)
+
+Lifecycle delivery and staff visibility were completed without changing the
+default-off master switch or touching transactional mail.
+`LIFECYCLE_MESSAGING_ENABLED` remains `false`.
+
+- **Email is clickable, one-click compliant and honest about its language.**
+  The lifecycle HTML email now renders the call-to-action as a real `<a href>`
+  button and the footer unsubscribe URL as a real `<a href>` link, escaping all
+  surrounding prose rather than the URL itself; the plain-text alternative keeps
+  the raw URLs. `<html lang>` is the locale actually rendered (`en` or `am`), not
+  hardcoded `en`. Delivery adds `List-Unsubscribe: <api unsubscribe URL>` and
+  `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers; the API URL is
+  built from `API_PUBLIC_URL` (with `FRONTEND_URL` only as the local fallback).
+- **One-click unsubscribe accepts both clients.** `POST /api/v1/email/unsubscribe`
+  reads `token`/`scope` from a JSON body or from the query string, so an RFC
+  8058 one-click form POST from a mail client and the existing web unsubscribe
+  call both work. The limiter keys on the body-or-query token hash plus client
+  IP, and the audit row records `email_unsubscribe_link` for a body token or
+  `list_unsubscribe_one_click` for a query token.
+- **Telegram carries a CTA as well as the mute.** The Telegram message now has a
+  URL button labelled from the locale (`lifecycle_cta_button`) on its own row
+  above the existing `lifecycle:mute` callback button; the raw action URL is
+  removed from the message text. The new locale keys `lifecycle_cta_button` and
+  `lifecycle_unsubscribe_link` exist in all four bot locale files (English and
+  Amharic written; Oromo and Tigrinya fall back to English with
+  `localeFallback` recorded as before).
+- **Staff-only lifecycle ops metrics.** `GET /api/v1/admin/lifecycle/metrics`
+  (`engagement.view`, same staff audience as the retention metrics) returns
+  aggregate counts only: sends by status (`SENDING`/`SENT`/`FAILED`/`SKIPPED`,
+  pre-zeroed), template and channel (pre-zeroed), terminal failure rate
+  `FAILED / (SENT + FAILED)` (`null` when there are no terminal sends, never a
+  fabricated 0%), separate lifecycle-mute and broadcast-opt-out counts/rates over
+  the eligible-member population (`null` when that population is zero), the
+  stale-SENDING count using the reaper's exact predicate (`SENDING` with
+  `updatedAt` older than 30 minutes, plus the cutoff), and last scan/dispatch
+  run telemetry (`{ readOk, scan, dispatch }`). Run telemetry is written to
+  Redis under `lifecycle:run:v1:scan` and `lifecycle:run:v1:dispatch` by a
+  runner wrapper around both jobs: a clean return (including "switch off" or
+  "paused") records `ok: true` with aggregate counters, a thrown failure records
+  `ok: false, summary: null` and rethrows for BullMQ, and an unreadable Redis
+  reports `readOk: false` rather than "never ran". A failed metrics query returns
+  `503 LIFECYCLE_METRICS_UNAVAILABLE`.
+- **Operations Console panel.** The `Member Retention` page now mounts a
+  separate `LifecycleOpsPanel` with its own loading/error/refresh state. It
+  shows the aggregate-only sends tables, failure rate, opt-out tiles, stale
+  SENDING card and last scan/dispatch cards, using a dash for null rates and
+  distinguishing "Never recorded" from "Run telemetry unavailable".
+- **Launch checklist.** `docs/LAUNCH_CHECKLIST_LIFECYCLE.md` records the gates
+  that must be completed and signed before the master switch is enabled: written
+  legal sign-off on the SERVICE vs PROMOTIONAL split under the PDPP (first
+  enablement is SERVICE onboarding nudges only; promotional templates stay
+  disabled), native Amharic review, owner-reviewed dry run, seven-day staff
+  allowlist run, tested pause/template controls, and live staleness and
+  reconciliation alert routes.
+- **Verification:** `tests/lifecycle-delivery.test.ts` (3 real-DB tests: real
+  CTA/unsubscribe anchors and headers, locale-aware `<html lang>`, Telegram URL
+  CTA button), `tests/lifecycle-unsubscribe-one-click.test.ts` (2 tests: RFC
+  8058 query-string form POST and the original JSON-body contract),
+  `tests/email-transport.test.ts` (11 tests, including forwarding
+  `List-Unsubscribe` headers through Brevo), `tests/lifecycle-metrics.unit.test.ts`
+  (2 tests: null rate on zero population, terminal-only failure rate),
+  `tests/lifecycle-metrics.test.ts` (5 real-Postgres/HTTP tests: permission
+  matrix, aggregate counts and no per-member data, stale predicate, 503 on
+  failure, never-run vs unreadable telemetry and run recording) and
+  `apps/frontend/tests/retention-metrics-page.test.tsx` (13 tests, including the
+  lifecycle panel, null-rate dashes, telemetry states and independent errors).
+
 ## Approved rules for later phases
 
 These are implementation constraints, not claims that the behaviour already
@@ -497,22 +568,25 @@ exists:
 ## Unsourceable numbers
 
 The following must remain unclaimed until a real, reviewed data source and
-minimum cohort exist. **Phase A adds no source for any of them, Phase B adds
-none either, and Phase C adds none as well** — Phase C publishes escrow held,
-money refunded and milestones completed, all read from the ledger. It does
-**not** publish a member count, an earnings figure, a rate or a testimonial:
+minimum cohort exist. **Steps 0-6 add no source for any of them** - Phase C
+publishes escrow held, money refunded and milestones completed, all read from
+the ledger. The Step 6 lifecycle ops metrics are staff-only operational counts
+and rates; they are not marketing claims. None of these steps publishes a
+member count, an earnings figure, a rate or a testimonial:
 
 - total members, active freelancers, clients or completed sign-ups presented as
   marketing proof;
-- total freelancer earnings, average earnings, income growth or “money saved”;
+- total freelancer earnings, average earnings, income growth or "money saved";
 - payment success rate, escrow protection rate, dispute rate or resolution time
   presented publicly;
 - testimonial counts, satisfaction scores, retention uplift, conversion uplift
   or referral performance;
-- any cohort retention/funnel percentage **outside the staff-only metrics
-  surface**. Phase E builds that surface, but it is staff-only and
-  threshold-gated: a figure is published only once the cohort is large enough
-  to mean something, and it is never copied onto a public page.
+- any cohort retention/funnel percentage, lifecycle send/failure/opt-out rate
+  or stale-send count **outside the staff-only metrics surfaces**. Phase E
+  builds the funnel/retention surface and Step 6 adds the lifecycle ops panel,
+  but both are staff-only: funnel figures are threshold-gated and published only
+  once the cohort is large enough to mean something, and none of these figures
+  is ever copied onto a public or member-facing surface.
 
 Existing real records may support carefully scoped internal calculations later;
 their presence is not permission to turn them into public advertising copy.

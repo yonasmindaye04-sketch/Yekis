@@ -174,7 +174,7 @@ Defaults:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `LIFECYCLE_MESSAGING_ENABLED` | `false` | Lifecycle-delivery default-off fallback. With it off, the platform still knows who is lapsing but sends nothing. Transactional notifications are never controlled by it. **Leave it off until counsel confirms the SERVICE/PROMOTIONAL split under the PDPP and the Amharic copy has been reviewed by a native speaker** |
+| `LIFECYCLE_MESSAGING_ENABLED` | `false` | Lifecycle-delivery default-off fallback. With it off, the platform still knows who is lapsing but sends nothing. Transactional notifications are never controlled by it. **Leave it off until counsel confirms the SERVICE/PROMOTIONAL split under the PDPP, the Amharic copy has been reviewed by a native speaker and the remaining gates in `docs/LAUNCH_CHECKLIST_LIFECYCLE.md` are signed off** |
 | `LIFECYCLE_DRY_RUN` | `false` | Dry-run mode. The dispatch tick runs the whole pipeline - allowlist, gates, quiet hours, rendering, dedupe - but delivers nothing: each message that would have been sent is written as `SKIPPED` with `skipReason = "dry_run"` under a separate `dryrun:` dedupe namespace, so a dry run never blocks a real send and spends no lapse/24-hour allowance. Still requires `LIFECYCLE_MESSAGING_ENABLED=true` |
 | `LIFECYCLE_ALLOWLIST_USER_IDS` | empty (everyone) | Comma-separated member ids lifecycle dispatch may consider; empty means everyone. Checked before the gates, so an unlisted member gets no `MessageSend` row and spends no allowance. Rollout: dry run, then a staff allowlist for 7 days, then everyone |
 | `LIFECYCLE_SCAN_CRON` | `15 1 * * *` | Daily lifecycle recomputation schedule (01:15 UTC) |

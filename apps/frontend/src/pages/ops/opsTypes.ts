@@ -132,6 +132,89 @@ export interface RetentionMetrics {
   notes: string[];
 }
 
+/* — lifecycle messaging ops metrics (Step 6.2) — */
+export type LifecycleSendStatus = "SENDING" | "SENT" | "FAILED" | "SKIPPED";
+export type LifecycleChannel = "IN_APP" | "TELEGRAM" | "EMAIL" | "SMS";
+
+export interface LifecycleCountRate {
+  count: number;
+  /** Fraction of eligible members, or null when there are none. */
+  rate: number | null;
+}
+
+export interface LifecycleScanRunSummary {
+  job: "lifecycle-scan";
+  scanned: number;
+  updated: number;
+  byStage: Record<string, number>;
+  errors: number;
+  truncated: boolean;
+}
+
+export interface LifecycleDispatchRunSummary {
+  job: "lifecycle-dispatch";
+  enabled: boolean;
+  dryRun: boolean;
+  paused: boolean;
+  controlReadFailed: boolean;
+  journeysScanned: number;
+  candidates: number;
+  sent: number;
+  wouldSend: number;
+  failed: number;
+  deferred: number;
+  skipped: number;
+  notAllowlisted: number;
+  templateDisabled: number;
+  staleReaped: number;
+  errors: number;
+  skippedByReason: Record<string, number>;
+}
+
+export type LifecycleRunSummary =
+  | LifecycleScanRunSummary
+  | LifecycleDispatchRunSummary;
+
+export interface LifecycleRunRecord {
+  jobName: "lifecycle-scan" | "lifecycle-dispatch";
+  startedAt: string;
+  finishedAt: string;
+  ok: boolean;
+  summary: LifecycleRunSummary | null;
+}
+
+export interface LifecycleRunTelemetry {
+  /** False when telemetry could not be read; distinct from never-run (null). */
+  readOk: boolean;
+  scan: LifecycleRunRecord | null;
+  dispatch: LifecycleRunRecord | null;
+}
+
+export interface LifecycleMetrics {
+  generatedAt: string;
+  sends: {
+    total: number;
+    byStatus: Record<LifecycleSendStatus, number>;
+    byTemplate: Record<string, number>;
+    byChannel: Record<LifecycleChannel, number>;
+    sent: number;
+    failed: number;
+    /** FAILED / (SENT + FAILED), or null when no terminal sends exist. */
+    failureRate: number | null;
+  };
+  staleSending: {
+    count: number;
+    thresholdMinutes: number;
+    cutoff: string;
+  };
+  optOut: {
+    eligibleMembers: number;
+    lifecycleMuted: LifecycleCountRate;
+    emailBroadcastOptOut: LifecycleCountRate;
+  };
+  runs: LifecycleRunTelemetry;
+}
+
 export interface FeeConfiguration {
   freelancerFeeRate: number;
   clientFeeRate: number;

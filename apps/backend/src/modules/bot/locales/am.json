@@ -362,6 +362,8 @@
   "lifecycle_step_profile": "መገልጫዎ",
   "lifecycle_step_kyc": "የማንነት ማረጋገጫዎ",
   "lifecycle_mute_button": "እነዚህን መልዕክቶች ያቁሙ",
+  "lifecycle_cta_button": "Yekis ይክፈቱ",
+  "lifecycle_unsubscribe_link": "ምዝገባ ያቁሙ",
   "lifecycle_mute_confirm": "ተሽሟል — እነዚህ የአስታወስድ መልዕክቶች ቆሟል። የሂሳብ ኢሜይሎች እንደ ደረሰኝ እና የደህንነት ማስጠንቀቂያ አይተነካሉም። በቅንጥቦች ውስጥ ማስተካከል ይችላሉ።",
   "lifecycle_email_footer": "እነዚህን የአስታወስድ መልዕክቶች ያቁሙ: {{unsubscribeUrl}} — የሂሳብ ኢሜይሎች እንደ ደረሰኝ እና የደህንነት ማስጠንቀቂያ አይተነካሉም።",
   "proof_escrow_held_line": "በየክስ የተያዘ {{amount}} በአስተዓማኒ ውስጥ እየተጠበቀ ነው።",

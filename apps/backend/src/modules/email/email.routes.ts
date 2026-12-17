@@ -34,7 +34,14 @@ const unsubscribeLimiter = rateLimit({
   scope: "email-unsubscribe",
   windowSec: 60,
   limit: 20,
-  deriveKey: (req) => unsubscribeRateLimitKey(req.body?.token, clientIp(req)),
+  deriveKey: (req) =>
+    // RFC 8058 one-click POSTs carry the token in the query string; JSON
+    // unsubscribe calls carry it in the body. Both must share the same
+    // token+IP bucket or the header would bypass the public limiter.
+    unsubscribeRateLimitKey(
+      req.body?.token ?? req.query.token,
+      clientIp(req),
+    ),
 });
 
 const unsubscribeSchema = z.object({
@@ -63,12 +70,21 @@ emailRouter.post(
   "/unsubscribe",
   unsubscribeLimiter,
   async (req: Request, res: Response) => {
-    const parsed = unsubscribeSchema.safeParse(req.body);
+    // Two clients, one decision: the unsubscribe page posts JSON { token,
+    // scope }, while an RFC 8058 one-click mail client POSTs a form body of
+    // `List-Unsubscribe=One-Click` with the token and scope in the query.
+    const parsed = unsubscribeSchema.safeParse({
+      token: req.body?.token ?? req.query.token,
+      scope: req.body?.scope ?? req.query.scope,
+    });
     if (!parsed.success) {
       return res.status(400).json({ error: "INVALID_TOKEN" });
     }
 
     const scope = parsed.data.scope;
+    const source = req.body?.token
+      ? "email_unsubscribe_link"
+      : "list_unsubscribe_one_click";
 
     const userId =
       scope === "lifecycle"
@@ -97,7 +113,7 @@ emailRouter.post(
           eventType: "email.lifecycle_unsubscribed",
           entityType: "User",
           entityId: userId,
-          metadata: { source: "email_unsubscribe_link" },
+          metadata: { source },
         });
       } catch (error) {
         // The opt-out is the user's instruction; a failed audit write must not
@@ -118,7 +134,7 @@ emailRouter.post(
           eventType: "email.broadcast_unsubscribed",
           entityType: "User",
           entityId: userId,
-          metadata: { source: "email_unsubscribe_link" },
+          metadata: { source },
         });
       } catch (error) {
         // The opt-out is the user's instruction; a failed audit write must not

@@ -61,9 +61,11 @@ import {
 } from "./lifecycle.preferences.js";
 import {
   getLifecycleTemplate,
+  lifecycleCtaLabel,
   lifecycleEmailFooter,
   lifecycleMuteLabel,
   lifecycleStepLabel,
+  lifecycleUnsubscribeLinkLabel,
   onboardingTemplateFor,
   proofEscrowLine,
   renderLifecycleCopy,
@@ -79,7 +81,10 @@ import {
 } from "./lifecycle.controls.js";
 import { notifyStaffOfEvent } from "../staffAlerts.js";
 import { getPublishedProofStat } from "../proof/proofStats.js";
-import { lifecycleUnsubscribeUrl } from "../../modules/bot/broadcast.email.js";
+import {
+  lifecycleUnsubscribeApiUrl,
+  lifecycleUnsubscribeUrl,
+} from "../../modules/bot/broadcast.email.js";
 import { sendTelegramMessage } from "../../modules/notifications/telegram.client.js";
 
 /** The stages in which a member may be sent a message. */
@@ -486,12 +491,36 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&#34;")
 }
 
+/**
+ * Removes the raw action URL from an HTML/Telegram body.
+ *
+ * The plain-text email keeps the URL (a text-only client cannot follow a
+ * button), but the HTML email and Telegram message now carry a real CTA. The
+ * locale sentences end in "Open Yekis: {{actionUrl}}"; once the URL becomes a
+ * button, the dangling colon becomes a full stop instead of a second link.
+ */
+function withoutRawActionUrl(text: string, actionUrl?: string): string {
+  if (!actionUrl || !text.includes(actionUrl)) return text;
+  return text
+    .split(actionUrl)
+    .join("")
+    .replace(/[ \t]*:[ \t]*(?=\r?\n|$)/g, ".")
+    .replace(/[ \t]+\r?\n/g, "\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
 function renderLifecycleEmail(params: {
   subject: string;
   body: string;
   footer: string;
+  locale: string;
+  actionUrl?: string;
+  actionLabel?: string;
+  unsubscribeUrl?: string;
+  unsubscribeLabel?: string;
 }): { html: string; text: string } {
-  const paragraphs = params.body
+  const paragraphs = withoutRawActionUrl(params.body, params.actionUrl)
     .replace(/\r\n/g, "\n")
     .split(/\n{2,}/)
     .map((part) => part.trim())
@@ -504,8 +533,36 @@ function renderLifecycleEmail(params: {
     )
     .join("");
 
+  const cta =
+    params.actionUrl && params.actionLabel
+      ? `<tr>
+              <td style="padding: 4px 30px 26px;">
+                <a href="${escapeHtml(params.actionUrl)}" style="display: inline-block; background-color: #16a34a; color: #ffffff; padding: 12px 24px; border-radius: 8px; font-size: 15px; font-weight: 700; line-height: 1.4; text-decoration: none;">${escapeHtml(
+                  params.actionLabel,
+                )}</a>
+              </td>
+            </tr>`
+      : "";
+
+  // Escape the prose, not the link: the unsubscribe URL used to arrive as
+  // inert text because the whole footer was HTML-escaped. Split around it and
+  // emit a genuine anchor while leaving every other character escaped.
+  let footerHtml: string;
+  if (params.unsubscribeUrl && params.footer.includes(params.unsubscribeUrl)) {
+    const parts = params.footer.split(params.unsubscribeUrl);
+    const before = parts[0] ?? "";
+    const after = parts.slice(1).join(params.unsubscribeUrl);
+    footerHtml = `${escapeHtml(before)}<a href="${escapeHtml(
+      params.unsubscribeUrl,
+    )}" style="color: #475569; text-decoration: underline;">${escapeHtml(
+      params.unsubscribeLabel ?? params.unsubscribeUrl,
+    )}</a>${escapeHtml(after)}`;
+  } else {
+    footerHtml = escapeHtml(params.footer);
+  }
+
   const html = `<!DOCTYPE html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<html lang="${escapeHtml(params.locale)}" xmlns="http://www.w3.org/1999/xhtml">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -532,11 +589,10 @@ function renderLifecycleEmail(params: {
             <tr>
               <td style="padding: 0 30px;">${paragraphs}</td>
             </tr>
+            ${cta}
             <tr>
               <td style="padding: 22px 30px; border-top: 1px solid #e2e8f0; background-color: #f8fafc;">
-                <p style="margin: 0; font-size: 12px; line-height: 1.6; color: #64748b;">${escapeHtml(
-                  params.footer,
-                )}</p>
+                <p style="margin: 0; font-size: 12px; line-height: 1.6; color: #64748b;">${footerHtml}</p>
               </td>
             </tr>
           </table>
@@ -563,14 +619,16 @@ async function deliverTelegram(
   body: string,
   locale: string,
 ): Promise<DeliveryResult> {
-  const keyboard = new InlineKeyboard().text(
-    lifecycleMuteLabel(locale),
-    "lifecycle:mute",
-  );
+  const actionUrl = candidate.variables.actionUrl;
+  const keyboard = new InlineKeyboard();
+  // The CTA is a real Telegram URL button, not another raw link in the body;
+  // the mute action stays as a separate callback button on its own row.
+  if (actionUrl) keyboard.url(lifecycleCtaLabel(locale), actionUrl).row();
+  keyboard.text(lifecycleMuteLabel(locale), "lifecycle:mute");
 
   const result = await sendTelegramMessage({
     userId: candidate.userId,
-    text: body,
+    text: withoutRawActionUrl(body, actionUrl),
     replyMarkup: keyboard,
   });
 
@@ -590,17 +648,31 @@ async function deliverEmail(
   locale: string,
   email: string,
 ): Promise<DeliveryResult> {
-  const footer = lifecycleEmailFooter(
+  const unsubscribeUrl = lifecycleUnsubscribeUrl(candidate.userId);
+  // The page link lives in the footer; the API link goes in the RFC 8058
+  // headers, where a mail client POSTs List-Unsubscribe=One-Click.
+  const oneClickUrl = lifecycleUnsubscribeApiUrl(candidate.userId);
+  const footer = lifecycleEmailFooter(locale, unsubscribeUrl);
+  const rendered = renderLifecycleEmail({
+    subject,
+    body,
+    footer,
     locale,
-    lifecycleUnsubscribeUrl(candidate.userId),
-  );
-  const rendered = renderLifecycleEmail({ subject, body, footer });
+    actionUrl: candidate.variables.actionUrl,
+    actionLabel: lifecycleCtaLabel(locale),
+    unsubscribeUrl,
+    unsubscribeLabel: lifecycleUnsubscribeLinkLabel(locale),
+  });
 
   const result = await sendEmail({
     to: email,
     subject,
     html: rendered.html,
     text: rendered.text,
+    headers: {
+      "List-Unsubscribe": `<${oneClickUrl}>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    },
   });
 
   if (!result.success) {

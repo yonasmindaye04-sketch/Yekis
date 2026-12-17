@@ -37,6 +37,7 @@ import {
 } from "./operational.service.js";
 import { slaSummary } from "../sla/sla.service.js";
 import { computeRetentionMetrics } from "../../lib/engagement/retentionMetrics.js";
+import { computeLifecycleMetrics } from "../../lib/engagement/lifecycleMetrics.js";
 import { LIFECYCLE_TEMPLATES } from "../../lib/engagement/lifecycle.copy.js";
 import {
   LIFECYCLE_CONTROL_GLOBAL_KEY,
@@ -1083,6 +1084,27 @@ adminRouter.get(
       // activity".
       logger.error({ err }, "Failed to compute engagement retention metrics");
       return res.status(503).json({ error: "RETENTION_METRICS_UNAVAILABLE" });
+    }
+  },
+);
+
+// ---------- Lifecycle messaging ops metrics (Step 6.2) ----------
+// Staff-only aggregate view: sends by status/template/channel, failure rate,
+// current opt-out counts/rates, stale SENDING count and last scan/dispatch
+// run. No member id, address, dedupe key or failure string leaves the
+// service. Errors are explicit 503s so the console cannot mistake a broken
+// query for "no sends".
+adminRouter.get(
+  "/lifecycle/metrics",
+  requirePermission("engagement.view"),
+  async (_req: AuthedRequest, res) => {
+    try {
+      return res.json(await computeLifecycleMetrics());
+    } catch (err) {
+      logger.error({ err }, "Failed to compute lifecycle messaging metrics");
+      return res
+        .status(503)
+        .json({ error: "LIFECYCLE_METRICS_UNAVAILABLE" });
     }
   },
 );

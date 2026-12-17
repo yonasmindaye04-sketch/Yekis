@@ -63,6 +63,13 @@ import type {
   KycDecision,
   KycItem,
   LedgerBundle,
+  LifecycleChannel,
+  LifecycleDispatchRunSummary,
+  LifecycleMetrics,
+  LifecycleRunRecord,
+  LifecycleRunSummary,
+  LifecycleScanRunSummary,
+  LifecycleSendStatus,
   OpsBadges,
   OverviewBundle,
   Payment,
@@ -95,6 +102,8 @@ import type {
   RawJournal,
   RawKycItem,
   RawLedgerSummary,
+  RawLifecycleMetrics,
+  RawLifecycleRunRecord,
   RawPayment,
   RawPayout,
   RawPermissionMatrix,
@@ -327,6 +336,13 @@ const rFlags = () =>
  */
 const rRetentionMetrics = () =>
   api.adminEngagementMetrics() as Promise<RawRetentionMetrics>;
+/**
+ * Staff-only lifecycle messaging ops metrics (Step 6.2). Not wrapped in
+ * `soft()`: a failure must reach the lifecycle panel as an error, never as
+ * empty delivery figures that look like "nothing has been sent".
+ */
+const rLifecycleMetrics = () =>
+  api.adminLifecycleMetrics() as Promise<RawLifecycleMetrics>;
 const rProfileReports = (params?: { status?: string; reason?: string; search?: string }) =>
   api.getProfileReports({ limit: TABLE_LIMIT, ...params }) as Promise<RawProfileReportPage>;
 const rTopUps = (status: string) =>
@@ -1317,6 +1333,80 @@ export const opsListApi = {
   },
 };
 
+const LIFECYCLE_SEND_STATUSES: readonly LifecycleSendStatus[] = [
+  "SENDING",
+  "SENT",
+  "FAILED",
+  "SKIPPED",
+];
+const LIFECYCLE_CHANNELS: readonly LifecycleChannel[] = [
+  "IN_APP",
+  "TELEGRAM",
+  "EMAIL",
+  "SMS",
+];
+
+function finiteOr(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function numericRecord(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!value || typeof value !== "object") return out;
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof entry === "number" && Number.isFinite(entry)) out[key] = entry;
+  }
+  return out;
+}
+
+function toLifecycleRunRecord(raw: RawLifecycleRunRecord): LifecycleRunRecord {
+  const s = raw.summary;
+  let summary: LifecycleRunSummary | null = null;
+  if (s && raw.jobName === "lifecycle-scan" && s.job === "lifecycle-scan") {
+    const scan: LifecycleScanRunSummary = {
+      job: "lifecycle-scan",
+      scanned: finiteOr(s.scanned, 0),
+      updated: finiteOr(s.updated, 0),
+      byStage: numericRecord(s.byStage),
+      errors: finiteOr(s.errors, 0),
+      truncated: s.truncated === true,
+    };
+    summary = scan;
+  } else if (
+    s &&
+    raw.jobName === "lifecycle-dispatch" &&
+    s.job === "lifecycle-dispatch"
+  ) {
+    const dispatch: LifecycleDispatchRunSummary = {
+      job: "lifecycle-dispatch",
+      enabled: s.enabled === true,
+      dryRun: s.dryRun === true,
+      paused: s.paused === true,
+      controlReadFailed: s.controlReadFailed === true,
+      journeysScanned: finiteOr(s.journeysScanned, 0),
+      candidates: finiteOr(s.candidates, 0),
+      sent: finiteOr(s.sent, 0),
+      wouldSend: finiteOr(s.wouldSend, 0),
+      failed: finiteOr(s.failed, 0),
+      deferred: finiteOr(s.deferred, 0),
+      skipped: finiteOr(s.skipped, 0),
+      notAllowlisted: finiteOr(s.notAllowlisted, 0),
+      templateDisabled: finiteOr(s.templateDisabled, 0),
+      staleReaped: finiteOr(s.staleReaped, 0),
+      errors: finiteOr(s.errors, 0),
+      skippedByReason: numericRecord(s.skippedByReason),
+    };
+    summary = dispatch;
+  }
+  return {
+    jobName: raw.jobName,
+    startedAt: raw.startedAt,
+    finishedAt: raw.finishedAt,
+    ok: raw.ok === true,
+    summary,
+  };
+}
+
 export const opsApi = {
   overview: () => loadOverview(),
   badges: () => loadBadges(),
@@ -1416,6 +1506,72 @@ export const opsApi = {
       cohorts: r.cohorts ?? [],
       suppressedCohorts: r.suppressedCohorts ?? 0,
       notes: r.notes ?? [],
+    };
+  },
+
+  /** Staff-only lifecycle messaging ops metrics (Step 6.2). */
+  lifecycleMetrics: async (): Promise<LifecycleMetrics> => {
+    const r = await rLifecycleMetrics();
+    const rawStatus = r.sends?.byStatus ?? {};
+    const rawChannel = r.sends?.byChannel ?? {};
+    const byStatus = Object.fromEntries(
+      LIFECYCLE_SEND_STATUSES.map((status) => [
+        status,
+        finiteOr(rawStatus[status], 0),
+      ]),
+    ) as Record<LifecycleSendStatus, number>;
+    const byChannel = Object.fromEntries(
+      LIFECYCLE_CHANNELS.map((channel) => [
+        channel,
+        finiteOr(rawChannel[channel], 0),
+      ]),
+    ) as Record<LifecycleChannel, number>;
+    return {
+      generatedAt: r.generatedAt,
+      sends: {
+        total: finiteOr(r.sends?.total, 0),
+        byStatus,
+        byTemplate: numericRecord(r.sends?.byTemplate),
+        byChannel,
+        sent: finiteOr(r.sends?.sent, 0),
+        failed: finiteOr(r.sends?.failed, 0),
+        failureRate:
+          typeof r.sends?.failureRate === "number" &&
+          Number.isFinite(r.sends.failureRate)
+            ? r.sends.failureRate
+            : null,
+      },
+      staleSending: {
+        count: finiteOr(r.staleSending?.count, 0),
+        thresholdMinutes: finiteOr(r.staleSending?.thresholdMinutes, 0),
+        cutoff: r.staleSending?.cutoff ?? "",
+      },
+      optOut: {
+        eligibleMembers: finiteOr(r.optOut?.eligibleMembers, 0),
+        lifecycleMuted: {
+          count: finiteOr(r.optOut?.lifecycleMuted?.count, 0),
+          rate:
+            typeof r.optOut?.lifecycleMuted?.rate === "number" &&
+            Number.isFinite(r.optOut.lifecycleMuted.rate)
+              ? r.optOut.lifecycleMuted.rate
+              : null,
+        },
+        emailBroadcastOptOut: {
+          count: finiteOr(r.optOut?.emailBroadcastOptOut?.count, 0),
+          rate:
+            typeof r.optOut?.emailBroadcastOptOut?.rate === "number" &&
+            Number.isFinite(r.optOut.emailBroadcastOptOut.rate)
+              ? r.optOut.emailBroadcastOptOut.rate
+              : null,
+        },
+      },
+      runs: {
+        readOk: r.runs?.readOk === true,
+        scan: r.runs?.scan ? toLifecycleRunRecord(r.runs.scan) : null,
+        dispatch: r.runs?.dispatch
+          ? toLifecycleRunRecord(r.runs.dispatch)
+          : null,
+      },
     };
   },
 

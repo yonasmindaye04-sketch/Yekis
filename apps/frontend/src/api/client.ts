@@ -3596,6 +3596,19 @@ export class ApiClient {
       { strictHttpErrors: true },
     );
   }
+  /**
+   * Staff-only lifecycle messaging ops metrics (Step 6.2).
+   *
+   * Same reasoning as `adminEngagementMetrics`: strict HTTP errors keep the
+   * offline mock store from ever standing in for these delivery figures.
+   */
+  async adminLifecycleMetrics(): Promise<unknown> {
+    return this.request(
+      "/api/v1/admin/lifecycle/metrics",
+      {},
+      { strictHttpErrors: true },
+    );
+  }
   async adminDashboardSummary(): Promise<unknown> {
     return this.request("/api/v1/admin/dashboard/summary");
   }

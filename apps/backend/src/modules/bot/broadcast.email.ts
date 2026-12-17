@@ -163,6 +163,20 @@ export function lifecycleUnsubscribeUrl(userId: string): string {
   return `${base}/#/unsubscribe?scope=lifecycle&token=${encodeURIComponent(token)}`;
 }
 
+/**
+ * The API URL carried by List-Unsubscribe.
+ *
+ * RFC 8058 one-click POSTs go to the API, not to the web app's unsubscribe
+ * page: the route accepts the token in the query string and a form body of
+ * `List-Unsubscribe=One-Click`. In production API_PUBLIC_URL is required and
+ * is the service origin; the frontend origin is only a local-dev fallback.
+ */
+export function lifecycleUnsubscribeApiUrl(userId: string): string {
+  const token = createLifecycleUnsubscribeToken(userId);
+  const base = (env.API_PUBLIC_URL || env.FRONTEND_URL).replace(/\/+$/, "");
+  return `${base}/api/v1/email/unsubscribe?scope=lifecycle&token=${encodeURIComponent(token)}`;
+}
+
 // === RENDERING ===
 function escapeHtml(value: string): string {
   return String(value)

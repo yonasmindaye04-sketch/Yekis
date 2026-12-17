@@ -776,6 +776,49 @@ export interface RawRetentionMetrics {
   notes: string[];
 }
 
+/* — lifecycle messaging ops metrics (Step 6.2) — */
+/**
+ * Staff-only aggregates over the lifecycle messaging program.
+ *
+ * Counts and rates only: the backend never returns a member id, address,
+ * dedupe key, provider reference or failure string. A rate is `null` when
+ * its denominator is zero (rendered as a dash, never as 0%).
+ */
+export interface RawLifecycleRunRecord {
+  jobName: "lifecycle-scan" | "lifecycle-dispatch";
+  startedAt: string;
+  finishedAt: string;
+  ok: boolean;
+  summary: Record<string, unknown> | null;
+}
+export interface RawLifecycleMetrics {
+  generatedAt: string;
+  sends: {
+    total: number;
+    byStatus: Record<string, number>;
+    byTemplate: Record<string, number>;
+    byChannel: Record<string, number>;
+    sent: number;
+    failed: number;
+    failureRate: number | null;
+  };
+  staleSending: {
+    count: number;
+    thresholdMinutes: number;
+    cutoff: string;
+  };
+  optOut: {
+    eligibleMembers: number;
+    lifecycleMuted: { count: number; rate: number | null };
+    emailBroadcastOptOut: { count: number; rate: number | null };
+  };
+  runs: {
+    readOk: boolean;
+    scan: RawLifecycleRunRecord | null;
+    dispatch: RawLifecycleRunRecord | null;
+  };
+}
+
 export interface RawGigModeration {
   id: string;
   title: string;

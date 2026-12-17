@@ -22,16 +22,15 @@ import { redis } from "../lib/redis.js";
 import { logger } from "../lib/logger.js";
 import { env } from "../config/env.js";
 import { lifecycleQueue } from "./queues.js";
-import { refreshAllLifecycles } from "../lib/engagement/lifecycle.service.js";
-import { dispatchLifecycleMessages } from "../lib/engagement/lifecycle.messaging.js";
+import { runLifecycleJob } from "../lib/engagement/lifecycle.runner.js";
 
 export const lifecycleWorker = new Worker(
   lifecycleQueue.name,
   async (job) => {
     if (job.name === "lifecycle-dispatch") {
-      return dispatchLifecycleMessages();
+      return runLifecycleJob("lifecycle-dispatch");
     }
-    return refreshAllLifecycles();
+    return runLifecycleJob("lifecycle-scan");
   },
   { connection: redis },
 );

@@ -261,6 +261,28 @@ export function lifecycleMuteLabel(locale: string | null | undefined): string {
   );
 }
 
+/** The label on the lifecycle call-to-action link/button. */
+export function lifecycleCtaLabel(locale: string | null | undefined): string {
+  const resolved = resolveLifecycleLocale(locale);
+  return (
+    getBotTranslationRaw(resolved.locale, "lifecycle_cta_button") ??
+    getBotTranslationRaw(DEFAULT_LIFECYCLE_LOCALE, "lifecycle_cta_button") ??
+    "Open Yekis"
+  );
+}
+
+/** The anchor text for the unsubscribe link in a lifecycle email footer. */
+export function lifecycleUnsubscribeLinkLabel(
+  locale: string | null | undefined,
+): string {
+  const resolved = resolveLifecycleLocale(locale);
+  return (
+    getBotTranslationRaw(resolved.locale, "lifecycle_unsubscribe_link") ??
+    getBotTranslationRaw(DEFAULT_LIFECYCLE_LOCALE, "lifecycle_unsubscribe_link") ??
+    "Unsubscribe"
+  );
+}
+
 /** The confirmation shown after the member pressed the mute button. */
 export function lifecycleMuteConfirmation(
   locale: string | null | undefined,

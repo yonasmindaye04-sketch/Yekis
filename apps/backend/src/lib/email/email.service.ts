@@ -10,6 +10,8 @@ export interface EmailPayload {
   html: string;
   text?: string;
   from?: string;
+  /** RFC headers such as List-Unsubscribe / List-Unsubscribe-Post. */
+  headers?: Record<string, string>;
 }
 
 export interface PasswordResetEmailOptions {
@@ -178,6 +180,7 @@ async function sendViaBrevo(params: {
   html: string;
   text: string;
   from: string;
+  headers?: Record<string, string>;
 }): Promise<{ success: boolean; messageId?: string }> {
   const apiKey = env.BREVO_API_KEY;
   if (!apiKey) return { success: false };
@@ -196,6 +199,9 @@ async function sendViaBrevo(params: {
         subject: params.subject,
         htmlContent: params.html,
         textContent: params.text,
+        // Brevo forwards this object as the message's RFC headers. Omitting
+        // it entirely keeps transactional payloads byte-compatible.
+        ...(params.headers ? { headers: params.headers } : {}),
       }),
     });
 
@@ -257,7 +263,14 @@ export async function sendEmail(
   const transport = resolveEmailTransport();
 
   if (transport === "brevo") {
-    return sendViaBrevo({ to, subject, html: payload.html, text, from });
+    return sendViaBrevo({
+      to,
+      subject,
+      html: payload.html,
+      text,
+      from,
+      headers: payload.headers,
+    });
   }
 
   if (transport === "smtp") {
@@ -270,6 +283,7 @@ export async function sendEmail(
         subject,
         html: payload.html,
         text,
+        headers: payload.headers,
       });
       logger.info(
         { to, subject, messageId: info.messageId },

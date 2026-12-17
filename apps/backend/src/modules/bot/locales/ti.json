@@ -362,6 +362,8 @@
   "lifecycle_step_profile": "your profile",
   "lifecycle_step_kyc": "identity verification",
   "lifecycle_mute_button": "Stop these messages",
+  "lifecycle_cta_button": "Open Yekis",
+  "lifecycle_unsubscribe_link": "Unsubscribe",
   "lifecycle_mute_confirm": "Done — these reminder messages are paused. Account emails such as receipts and security notices are unaffected. You can turn them back on in Settings at any time.",
   "lifecycle_email_footer": "Stop these reminder messages: {{unsubscribeUrl}} — account emails such as receipts and security notices are unaffected.",
   "proof_escrow_held_line": "{{amount}} is currently held in escrow on Yekis.",

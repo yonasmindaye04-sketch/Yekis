@@ -29,7 +29,7 @@ Yekis is unusually strong on **identity, escrow integrity, dispute resolution, a
 | Gig/package model | **MISSING** | Not in Prisma schema. See `GIG_MODEL_PLAN.md` |
 | Hybrid model | **MISSING (planned)** | Requires Gig system |
 | Featured listings | **PARTIAL** | `FeaturedLog` + staff-pinned carousel exists, not paid/self-serve |
-| Verified badge | **PARTIAL** | `kyc.status` + `cachedKycTier` exist; no badge UI on profiles |
+| Verified badge | **DONE** | Rendered on profiles in `ProfilePage.tsx`: a gold shield with the tier label when `kyc.status === "VERIFIED"` and `kyc.tier` is `TIER_2`/`TIER_3`, a verified check with the tier label for `TIER_1`, and a verification row showing the tier or Unverified. `profile.service.ts` returns `kyc: { tier, status, badgeType }` (`shield`, `checkmark` or `null`) |
 | Job promotion fees | **MISSING** | — |
 | Agency accounts | **MISSING** | Only `CLIENT` / `FREELANCER` / `BOTH` and two staff roles |
 | Payment margin / commission | **DONE** | `fees.ts`, `PlatformOperatingAccount`, `PlatformFeeCredit` |
@@ -76,7 +76,7 @@ Yekis is unusually strong on **identity, escrow integrity, dispute resolution, a
 | Availability status | **DONE** (`isAvailableForWork`) |
 | Hourly rate / fixed-price availability | **MISSING** (freeform in bio) |
 | Response time / completion rate | **MISSING** (no computed metric) |
-| Identity/payment verification badges | **PARTIAL** (KYC cached, no visible badge system) |
+| Identity/payment verification badges | **DONE** (Fayda KYC tier verification badge shown on member profiles: gold shield for `TIER_2`/`TIER_3`, verified check for `TIER_1` when `kyc.status === "VERIFIED"`) |
 | Skill tests / testimonials | **MISSING** |
 
 ### C. Job posting
