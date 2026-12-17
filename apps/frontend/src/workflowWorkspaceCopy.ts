@@ -155,6 +155,29 @@ export type WorkflowWorkspaceCopy = {
     hideTaxFeeBtn: string;
     taxFeeSplitBtn: string;
     viewContractBtn: string;
+    ledgerToggleBtn: string;
+    ledgerHideBtn: string;
+    ledgerTitle: string;
+    ledgerNote: string;
+    ledgerLoading: string;
+    ledgerError: string;
+    ledgerEmpty: string;
+    ledgerStateLabel: string;
+    ledgerPostedLabel: string;
+    ledgerKinds: {
+      ESCROW_FUND: string;
+      MILESTONE_RELEASE: string;
+      DISPUTE_REFUND: string;
+    };
+    ledgerAmountLabels: {
+      escrowAmount: string;
+      chargedToYou: string;
+      netToYou: string;
+      refundedToYou: string;
+      platformFee: string;
+      providerFee: string;
+      withholding: string;
+    };
   };
   disputes: {
     categoryLabel: string;
@@ -358,6 +381,30 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
       hideTaxFeeBtn: "Hide Tax & Fee",
       taxFeeSplitBtn: "Tax & Fee Split",
       viewContractBtn: "View Contract",
+      ledgerToggleBtn: "Escrow Ledger",
+      ledgerHideBtn: "Hide Ledger",
+      ledgerTitle: "Escrow ledger",
+      ledgerNote: "Only your own amounts for this milestone are shown.",
+      ledgerLoading: "Loading ledger entries...",
+      ledgerError: "Ledger entries could not be loaded. Refresh and try again.",
+      ledgerEmpty:
+        "No ledger entries posted yet. Funding, release, or refund movements will appear here.",
+      ledgerStateLabel: "Escrow state",
+      ledgerPostedLabel: "Posted",
+      ledgerKinds: {
+        ESCROW_FUND: "Escrow funded",
+        MILESTONE_RELEASE: "Milestone released",
+        DISPUTE_REFUND: "Refund to client",
+      },
+      ledgerAmountLabels: {
+        escrowAmount: "Escrow amount",
+        chargedToYou: "Charged to you",
+        netToYou: "Net to your wallet",
+        refundedToYou: "Refunded to your wallet",
+        platformFee: "Platform fee",
+        providerFee: "Payment provider fee",
+        withholding: "Withholding tax",
+      },
     },
     disputes: {
       categoryLabel: "Category",
@@ -576,6 +623,30 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
       hideTaxFeeBtn: "ግብር እና ክፍያ ደብቅ",
       taxFeeSplitBtn: "የግብር እና ክፍያ ክፍፍል",
       viewContractBtn: "ውል ይመልከቱ",
+      ledgerToggleBtn: "የኤስክሮ መዝገብ",
+      ledgerHideBtn: "መዝገቡን ደብቅ",
+      ledgerTitle: "የኤስክሮ መዝገብ",
+      ledgerNote: "ለዚህ የስራ ደረጃ የእርስዎ መጠኖች ብቻ ይታያሉ።",
+      ledgerLoading: "የመዝገብ ግቤቶች በመጫን ላይ...",
+      ledgerError: "የመዝገብ ግቤቶች አልተጫኑም። እንደገና ያስተካክሉ እና ይሞክሩ።",
+      ledgerEmpty:
+        "እስካሁን የመዝገብ ግቤቶች አልተመዘገቡም። የኤስክሮ ገንዘብ ማስቀመጫ፣ ልቀት ወይም ተመላሽ እንቅስቃሴዎች እዚህ ይታያሉ።",
+      ledgerStateLabel: "የኤስክሮ ሁኔታ",
+      ledgerPostedLabel: "የተመዘገበበት",
+      ledgerKinds: {
+        ESCROW_FUND: "ወደ ኤስክሮ የተጫነ",
+        MILESTONE_RELEASE: "የስራ ደረጃ ተለቋል",
+        DISPUTE_REFUND: "ለደንበኛ ተመላሽ",
+      },
+      ledgerAmountLabels: {
+        escrowAmount: "የኤስክሮ መጠን",
+        chargedToYou: "ከእርስዎ የተቀነሰ",
+        netToYou: "ወደ ቦርሳዎ የተላከ",
+        refundedToYou: "ወደ ቦርሳዎ የተመላሸ",
+        platformFee: "የመድረክ ክፍያ",
+        providerFee: "የክፍያ አገልግሎት ክፍያ",
+        withholding: "የተቀነሰ ታክስ",
+      },
     },
     disputes: {
       categoryLabel: "ምድብ",
@@ -806,6 +877,31 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
       hideTaxFeeBtn: "Gibira & Kaffaltii Dhoksi",
       taxFeeSplitBtn: "Qoodinsa Gibira & Kaffaltii",
       viewContractBtn: "Waliigaltee Ilaali",
+      ledgerToggleBtn: "Galmee Escrow",
+      ledgerHideBtn: "Galmee Dhoksi",
+      ledgerTitle: "Galmee escrow",
+      ledgerNote: "Qabeenya keessan kan boqonnaa hojii kanaa qofa mul'ata.",
+      ledgerLoading: "Galmeen escrow fe'amaa jira...",
+      ledgerError:
+        "Galmeen escrow hin fe'amne. Irra deebi'ii yaalaa.",
+      ledgerEmpty:
+        "Ammatti galmeen escrow hin jiru. Sochiin maallaqaa escrow asitti mul'ata.",
+      ledgerStateLabel: "Haala escrow",
+      ledgerPostedLabel: "Maxxanfame",
+      ledgerKinds: {
+        ESCROW_FUND: "Escrow keessatti kaa'ame",
+        MILESTONE_RELEASE: "Boqonnaan hojii gadhiifame",
+        DISPUTE_REFUND: "Maamilaaf deebi'ee kenname",
+      },
+      ledgerAmountLabels: {
+        escrowAmount: "Hanga escrow",
+        chargedToYou: "Si irraa gaafatame",
+        netToYou: "Boorsaa keetti darbee",
+        refundedToYou: "Boorsaa keetti deebi'ee",
+        platformFee: "Kaffaltii waltajjii",
+        providerFee: "Kaffaltii dhiyeessaa kaffaltii",
+        withholding: "Gibira dhorkame",
+      },
     },
     disputes: {
       categoryLabel: "Ramaddii",
@@ -1025,6 +1121,30 @@ export const WORKFLOW_WORKSPACE_COPY: Record<Language, WorkflowWorkspaceCopy> = 
       hideTaxFeeBtn: "ግብርን ክፍሊትን ሕባእ",
       taxFeeSplitBtn: "ምምቕራሕ ግብርን ክፍሊትን",
       viewContractBtn: "ውዕል ርአ",
+      ledgerToggleBtn: "መዝገብ ኤስክሮ",
+      ledgerHideBtn: "መዝገብ ሕብእ",
+      ledgerTitle: "መዝገብ ኤስክሮ",
+      ledgerNote: "ንዚ ዕዮ ደረጃ ብሕልውናኻ ዝምልከቱ መጠናት ጥራይ ይርአ።",
+      ledgerLoading: "መዝገብ ኤስክሮ ይጽዕን ኣሎ...",
+      ledgerError: "መዝገብ ኤስክሮ ክጽዕን ኣይከኣለን። ኣሐድስ እሞ ደግም ፈትን።",
+      ledgerEmpty:
+        "ክሳብ ሕጂ መዝገብ ኤስክሮ ኣልተመዝገበን። ናይ ኤስክሮ እንቅስቃሴ ኣብዚ ክርአ እዩ።",
+      ledgerStateLabel: "ኩነታት ኤስክሮ",
+      ledgerPostedLabel: "ዝተመዝገበሉ",
+      ledgerKinds: {
+        ESCROW_FUND: "ናብ ኤስክሮ ዝተኣከበ",
+        MILESTONE_RELEASE: "ዕዮ ደረጃ ተፈትሐ",
+        DISPUTE_REFUND: "ንዓማሊ ተመሊሱ",
+      },
+      ledgerAmountLabels: {
+        escrowAmount: "መጠን ኤስክሮ",
+        chargedToYou: "ካባኻ ዝተቀነሰ",
+        netToYou: "ናብ ቦርሳኻ ዝተመሓላለፈ",
+        refundedToYou: "ናብ ቦርሳኻ ዝተመሊሰ",
+        platformFee: "ክፍሊት መድረኽ",
+        providerFee: "ክፍሊት ኣቕራቢ ክፍሊት",
+        withholding: "ዝተቀነሰ ቀረጽ",
+      },
     },
     disputes: {
       categoryLabel: "ምድብ",

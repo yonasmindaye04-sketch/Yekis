@@ -26,11 +26,15 @@ import {
   type Dispute,
   type EscrowFeeConfig,
   type Job,
+  type MilestoneLedgerEntry,
   type Proposal,
 } from "./api/client";
 import { events } from "./analytics";
 import { useI18n } from "./i18n";
-import { WORKFLOW_WORKSPACE_COPY } from "./workflowWorkspaceCopy";
+import {
+  WORKFLOW_WORKSPACE_COPY,
+  type WorkflowWorkspaceCopy,
+} from "./workflowWorkspaceCopy";
 import {
   ConfirmActionModal,
   EscrowFeeBreakdown,
@@ -2314,6 +2318,129 @@ export function ContractsWorkspace({
   );
 }
 
+/**
+ * Per-milestone escrow ledger, projected to the viewing member.
+ *
+ * The server strips internal account codes and the counterparty's fee split,
+ * so every number rendered here is the member's own amount for this milestone.
+ */
+export function MilestoneLedgerPanel({
+  entries,
+  status,
+  escrowStateLabel,
+  copy,
+}: {
+  entries: MilestoneLedgerEntry[];
+  status: "loading" | "ready" | "error";
+  escrowStateLabel: string;
+  copy: WorkflowWorkspaceCopy["escrow"];
+}) {
+  return (
+    <section
+      className="sh-card sh-ledger-panel"
+      aria-label={copy.ledgerTitle}
+      data-tour="escrow-milestone-ledger"
+    >
+      <div className="sh-ledger-head">
+        <div>
+          <h4 className="sh-ledger-title">{copy.ledgerTitle}</h4>
+          <span className="sh-cell-meta">
+            {copy.ledgerStateLabel}: <strong>{escrowStateLabel}</strong>
+          </span>
+        </div>
+        <span className="sh-cell-meta">{copy.ledgerNote}</span>
+      </div>
+
+      {status === "loading" && (
+        <p className="sh-cell-meta" role="status">
+          {copy.ledgerLoading}
+        </p>
+      )}
+
+      {status === "error" && (
+        <p className="sh-cell-meta" role="alert">
+          {copy.ledgerError}
+        </p>
+      )}
+
+      {status === "ready" && entries.length === 0 && (
+        <p className="sh-cell-meta">{copy.ledgerEmpty}</p>
+      )}
+
+      {status === "ready" && entries.length > 0 && (
+        <ol className="sh-ledger-entries">
+          {entries.map((entry) => {
+            const kindLabel = copy.ledgerKinds[entry.kind] ?? entry.kind;
+            let memberLabel: string | null = null;
+            if (entry.memberAmountMinor !== null) {
+              memberLabel =
+                entry.kind === "ESCROW_FUND"
+                  ? copy.ledgerAmountLabels.chargedToYou
+                  : entry.kind === "MILESTONE_RELEASE"
+                    ? copy.ledgerAmountLabels.netToYou
+                    : copy.ledgerAmountLabels.refundedToYou;
+            }
+            return (
+              <li key={entry.journalId} className="sh-ledger-entry">
+                <div className="sh-ledger-entry-head">
+                  <strong>{kindLabel}</strong>
+                  <span className="sh-cell-meta">
+                    {copy.ledgerPostedLabel}:{" "}
+                    <span className="sh-mono">
+                      {new Date(entry.postedAt).toLocaleString()}
+                    </span>
+                  </span>
+                </div>
+                <p className="sh-ledger-description">{entry.description}</p>
+                <dl className="sh-ledger-amounts">
+                  <div>
+                    <dt>{copy.ledgerAmountLabels.escrowAmount}</dt>
+                    <dd className="sh-mono">
+                      {money(entry.escrowAmountMinor)}
+                    </dd>
+                  </div>
+                  {memberLabel !== null && entry.memberAmountMinor !== null && (
+                    <div>
+                      <dt>{memberLabel}</dt>
+                      <dd className="sh-mono">
+                        {money(entry.memberAmountMinor)}
+                      </dd>
+                    </div>
+                  )}
+                  {entry.platformFeeMinor !== null && (
+                    <div>
+                      <dt>{copy.ledgerAmountLabels.platformFee}</dt>
+                      <dd className="sh-mono">
+                        {money(entry.platformFeeMinor)}
+                      </dd>
+                    </div>
+                  )}
+                  {entry.providerFeeMinor !== null && (
+                    <div>
+                      <dt>{copy.ledgerAmountLabels.providerFee}</dt>
+                      <dd className="sh-mono">
+                        {money(entry.providerFeeMinor)}
+                      </dd>
+                    </div>
+                  )}
+                  {entry.withholdingMinor !== null && (
+                    <div>
+                      <dt>{copy.ledgerAmountLabels.withholding}</dt>
+                      <dd className="sh-mono">
+                        {money(entry.withholdingMinor)}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
 export function EscrowWorkspace({
   userId,
   onChanged,
@@ -2331,11 +2458,20 @@ export function EscrowWorkspace({
   walletBalanceMinor?: number;
   onNavigateToWallet?: () => void;
 }) {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
+  const ec = (WORKFLOW_WORKSPACE_COPY[language] ?? WORKFLOW_WORKSPACE_COPY.en)
+    .escrow;
   const statuses = t.workspace.statuses;
   const fb = t.workspace.feeBreakdown;
   const ff = t.workspace.fundingFlow;
   const [contracts, setContracts] = useState<Contract[]>([]);
+  const [ledgerEntriesByMilestone, setLedgerEntriesByMilestone] = useState<
+    Record<string, MilestoneLedgerEntry[]>
+  >({});
+  const [ledgerStatus, setLedgerStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [expandedLedgerId, setExpandedLedgerId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -2375,11 +2511,23 @@ export function EscrowWorkspace({
   const [description, setDescription] = useState("");
 
   const refresh = useCallback(async () => {
-    try {
-      const list = await api.getContracts();
-      setContracts(list);
-    } catch {
-      // Retain current state on transient network error
+    const [contractsResult, milestonesResult] = await Promise.allSettled([
+      api.getContracts(),
+      api.getMilestones(),
+    ]);
+    if (contractsResult.status === "fulfilled") {
+      setContracts(contractsResult.value);
+    }
+    // On a transient contracts error retain current state instead of blanking.
+    if (milestonesResult.status === "fulfilled") {
+      const byMilestone: Record<string, MilestoneLedgerEntry[]> = {};
+      for (const milestone of milestonesResult.value) {
+        byMilestone[milestone.id] = milestone.ledgerEntries ?? [];
+      }
+      setLedgerEntriesByMilestone(byMilestone);
+      setLedgerStatus("ready");
+    } else {
+      setLedgerStatus("error");
     }
   }, []);
 
@@ -2721,6 +2869,7 @@ export function EscrowWorkspace({
                   "SUBMITTED_FOR_REVIEW",
                 ].includes(item.escrowState);
               const showBreakdown = expandedBreakdownId === item.id;
+              const showLedger = expandedLedgerId === item.id;
 
               return (
                 <div
@@ -2771,11 +2920,25 @@ export function EscrowWorkspace({
                     <button
                       type="button"
                       className="sh-btn sh-btn-secondary"
+                      aria-expanded={showBreakdown}
                       onClick={() =>
                         setExpandedBreakdownId(showBreakdown ? null : item.id)
                       }
                     >
-                      {showBreakdown ? "Hide Tax & Fee" : "Tax & Fee Split"}
+                      {showBreakdown
+                        ? ec.hideTaxFeeBtn
+                        : ec.taxFeeSplitBtn}
+                    </button>
+                    <button
+                      type="button"
+                      className="sh-btn sh-btn-secondary"
+                      aria-expanded={showLedger}
+                      aria-controls={`milestone-ledger-${item.id}`}
+                      onClick={() =>
+                        setExpandedLedgerId(showLedger ? null : item.id)
+                      }
+                    >
+                      {showLedger ? ec.ledgerHideBtn : ec.ledgerToggleBtn}
                     </button>
                     {onOpenContract && (
                       <button
@@ -2883,6 +3046,20 @@ export function EscrowWorkspace({
                         feeRate={feeConfig?.freelancerPlatformFeeRate}
                         providerFeeRate={feeConfig?.paymentProviderFeeRate}
                         labels={fb}
+                      />
+                    </div>
+                  )}
+
+                  {showLedger && (
+                    <div
+                      id={`milestone-ledger-${item.id}`}
+                      style={{ gridColumn: "1 / -1", marginTop: 10 }}
+                    >
+                      <MilestoneLedgerPanel
+                        entries={ledgerEntriesByMilestone[item.id] ?? []}
+                        status={ledgerStatus}
+                        escrowStateLabel={label(item.escrowState, statuses)}
+                        copy={ec}
                       />
                     </div>
                   )}

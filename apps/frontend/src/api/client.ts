@@ -295,6 +295,20 @@ export interface Milestone {
   paymentRail?: "TELEBIRR" | "CBE_BIRR" | "M_PESA" | "CHAPA" | null;
   /** When the escrow was funded; null while the milestone is unfunded. */
   fundedAt?: string | null;
+  /** The milestone's ledger journals, projected to the signed-in member's own amounts. */
+  ledgerEntries?: MilestoneLedgerEntry[];
+}
+
+export interface MilestoneLedgerEntry {
+  journalId: string;
+  kind: "ESCROW_FUND" | "MILESTONE_RELEASE" | "DISPUTE_REFUND";
+  postedAt: string;
+  description: string;
+  escrowAmountMinor: number;
+  memberAmountMinor: number | null;
+  platformFeeMinor: number | null;
+  providerFeeMinor: number | null;
+  withholdingMinor: number | null;
 }
 
 export interface TransactionMovement {

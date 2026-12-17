@@ -52,6 +52,7 @@ import { useI18n } from "../../i18n";
 import { DASHBOARD_COPY } from "./dashboardCopy";
 import { ConfirmActionModal, formatStatusLabel } from "../../pages/ops/components/ui";
 import { FirstRunChecklist } from "./FirstRunChecklist";
+import { FirstWinChecklist } from "./FirstWinChecklist";
 import { DASHBOARD_EXTRAS_COPY, type DashboardExtrasCopy } from "./dashboardExtrasCopy";
 import {
   GETTING_STARTED_CHANGED_EVENT,
@@ -80,6 +81,8 @@ interface MarketplaceShadcnDashboardProps {
   kycVerified?: boolean;
   kycStatus?: string;
   proposalsCount?: number;
+  /** Proposals the signed-in freelancer has sent (not received). */
+  myProposalsCount?: number;
   unreadMessagesCount?: number;
   lastUpdatedAt?: Date | null;
   workspaceError?: string | null;
@@ -168,6 +171,7 @@ export function MarketplaceShadcnDashboard({
   kycVerified = true,
   kycStatus = "VERIFIED",
   proposalsCount = 0,
+  myProposalsCount = 0,
   unreadMessagesCount = 0,
   lastUpdatedAt = null,
   workspaceError = null,
@@ -301,6 +305,10 @@ export function MarketplaceShadcnDashboard({
   const hasFundedMilestone = useMemo(
     () => effectiveMilestones.some((m) => FUNDED_ESCROW_STATES.has(m.escrowState)),
     [effectiveMilestones],
+  );
+  const hasWonContract = useMemo(
+    () => Boolean(userId) && contracts.some((c) => c.freelancerId === userId),
+    [contracts, userId],
   );
   const hasClientActivity = useMemo(
     () =>
@@ -1253,6 +1261,44 @@ export function MarketplaceShadcnDashboard({
          ===================================================================== */}
       {dashboardVariant === "dashboard-1" && viewerRole !== "CLIENT" && (
         <>
+          {viewerRole === "FREELANCER" && !hasWonContract && (
+            showGettingStarted ? (
+              <FirstWinChecklist
+                kycVerified={kycVerified}
+                kycStatus={kycStatus}
+                hasProposal={myProposalsCount > 0}
+                hasContract={hasWonContract}
+                onNavigateView={onNavigateView}
+                onHideChecklist={() => {
+                  setShowGettingStarted(false);
+                  setShowGettingStartedGuide(userId, false);
+                }}
+              />
+            ) : (
+              <div
+                className="sh-card"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  flexWrap: "wrap",
+                }}
+              >
+                <span className="sh-cell-meta">{extra.firstWin.subtitle}</span>
+                <button
+                  type="button"
+                  className="sh-btn sh-btn-secondary"
+                  onClick={() => {
+                    setShowGettingStarted(true);
+                    setShowGettingStartedGuide(userId, true);
+                  }}
+                >
+                  {extra.firstWin.showGuideBtn}
+                </button>
+              </div>
+            )
+          )}
           <div className="sh-kpi-grid" data-tour="dashboard-kpis">
             <article
               className={`sh-kpi-card ${expandedKpi === "wallet" ? "expanded" : ""}`}

@@ -59,6 +59,7 @@ Yekis is unusually strong on **identity, escrow integrity, dispute resolution, a
 | Login throttling | **DONE** (`express-rate-limit`) |
 | 2FA / OTP login / biometrics / device trust | **MISSING** |
 | Language selection | **DONE** (`languagePreference`, i18n stub) |
+| Freelancer first-win checklist | **DONE** (`FirstWinChecklist.tsx`: verify identity -> first proposal -> first contract, backed by the member's own proposal/contract records and the existing KYC gate) |
 | Country/city/currency selection | **MISSING** (ETB-only, no city selector) |
 | Local ID verification | **DONE** (Fayda/eSignet Tier 1, doc-upload Tier 2) |
 
@@ -78,6 +79,7 @@ Yekis is unusually strong on **identity, escrow integrity, dispute resolution, a
 | Response time / completion rate | **MISSING** (no computed metric) |
 | Identity/payment verification badges | **DONE** (Fayda KYC tier verification badge shown on member profiles: gold shield for `TIER_2`/`TIER_3`, verified check for `TIER_1` when `kyc.status === "VERIFIED"`) |
 | Skill tests / testimonials | **MISSING** |
+| Freelancer levels / progression | **MISSING** (deferred; `FREELANCER_LEVELS_DRAFT.md` contains unsourced DRAFT calibration values only, with no live thresholds, schema, UI or rewards) |
 
 ### C. Job posting
 
@@ -163,7 +165,7 @@ Yekis is unusually strong on **identity, escrow integrity, dispute resolution, a
 | Chargeback handling | **MISSING** |
 | Multi-currency | **MISSING** (ETB only) |
 | Invoices/receipts | **DONE** (branded transactional email templates) |
-| Earnings statement / client receipts | **PARTIAL** (ledger exists, user-facing statements missing) |
+| Earnings statement / client receipts | **PARTIAL** (member-scoped milestone ledger entries are now visible in `EscrowWorkspace`; full downloadable earnings statements remain missing) |
 
 ## 8. Reviews & Ratings
 
@@ -305,7 +307,7 @@ Yekis is unusually strong on **identity, escrow integrity, dispute resolution, a
 | Telegram Mini App + native app | **PARTIAL** (Mini App exists; no native push/biometrics) |
 | SEO on marketing site | **DONE** (`robots.txt`, sitemap, structured data) |
 | Freelancer profile SEO | **PARTIAL** (client-side SPA profiles, no SSR) |
-| Referral / promo codes / loyalty / lifecycle automation | **MISSING** |
+| Referral / promo codes / loyalty / lifecycle automation | **MISSING** (referral/loyalty remain on hold; any later referral design is limited to normalized phone, `faydaPsut` and existing KYC duplicate checks, with no device fingerprinting; see `FREELANCER_LEVELS_DRAFT.md`) |
 
 ## 27. AI Features
 

@@ -1299,6 +1299,19 @@ sequenceDiagram
 * **Purpose:** The core financial ledger engine. Manages milestone escrow states, wallet-first escrow funding, delivery submissions, client approvals, auto-release timers, fee and withholding tax splits, provider checkout initiation (Telebirr; CBE Birr and M-Pesa are throwing stubs), and freelancer withdrawals gated on Tier 1 KYC.
 * **Owns Models:** `Milestone`, `PaymentTransaction`, `Wallet`.
 
+#### Member-scoped milestone ledger projection (Step 7.1)
+
+`GET /api/v1/escrow/milestones` remains scoped to contracts where the caller is
+the client or freelancer. For those milestones it reads `ESCROW_FUND`,
+`MILESTONE_RELEASE` and `DISPUTE_REFUND` journals by milestone `referenceId` and
+returns them as `ledgerEntries`, ordered by `postedAt` then journal id. The
+projection exposes the gross escrow movement and only the caller's own wallet
+amount and deductions for each event. It removes internal account codes, the
+counterparty's amounts/fee split and platform revenue details; non-applicable
+amounts are `null`. The earliest funding journal also supplies `fundedAt` when
+there is no successful rail transaction. This is a read-only transparency
+projection: funding, release, refund and withdrawal writes are unchanged.
+
 #### Escrow Funds Flow (Plain-English Narrative)
 
 Funds move through six sequential phases. All amounts are stored and computed as **integer minor units (ETB cents)** — never floating-point — to prevent rounding errors.
@@ -2565,7 +2578,39 @@ The member workspace and the operations console both mount the same panel (`apps
 * **Launch checklist.** `docs/LAUNCH_CHECKLIST_LIFECYCLE.md` lists the gates before enablement - written legal sign-off on the SERVICE vs PROMOTIONAL split (first enablement is SERVICE onboarding nudges only), native Amharic review, owner-reviewed dry run, seven-day staff allowlist run, tested pause/template controls, and live staleness and reconciliation alerts.
 * **Verification:** `tests/lifecycle-delivery.test.ts` (3), `tests/lifecycle-unsubscribe-one-click.test.ts` (2), `tests/email-transport.test.ts` (11), `tests/lifecycle-metrics.unit.test.ts` (2), `tests/lifecycle-metrics.test.ts` (5) and `apps/frontend/tests/retention-metrics-page.test.tsx` (13).
 
-**Not built yet:** referral tracking and A/B experiments. No member count, earning, testimonial or platform performance claim is sourced from this module.
+#### Step 7 - member escrow ledger and freelancer first-win checklist
+
+* **Escrow Center ledger.** `MilestoneLedgerPanel` in `WorkflowWorkspace.tsx`
+  renders the member-scoped `ledgerEntries` projection described in section 3.5.
+  `EscrowWorkspace` independently loads contracts and enriched milestones with
+  `Promise.allSettled`, joins entries by milestone id, and preserves an explicit
+  error state rather than presenting a failed ledger read as an empty history.
+  Each row's native button exposes `aria-expanded`/`aria-controls`; the panel
+  shows the milestone state, journal kind, server description, posting time and
+  exact member-scoped ETB amounts, omitting null fields. New copy keys have
+  exact `en`/`am`/`om`/`ti` parity.
+* **Freelancer first win.** `FirstWinChecklist.tsx` mirrors the client
+  `FirstRunChecklist` without its escrow explainer. Its ordered steps are
+  identity verification, first proposal and first contract. KYC pending and
+  rejected states are distinct, and proposal navigation remains locked until
+  verification matches the backend Tier 1 proposal gate. `FullPlatformApp`
+  loads `GET /api/v1/jobs/proposals/mine` in the existing workspace refresh;
+  `MarketplaceShadcnDashboard` derives proposal/contract completion from the
+  signed-in member's own records and hides the guide after a contract exists.
+  The shared per-member onboarding-guide preference controls hide/restore.
+* **No invented live progression.** `docs/FREELANCER_LEVELS_DRAFT.md` records
+  DRAFT calibration values only. No level/tier UI, schema, reward, referral
+  tracking or experiment is implemented. Any later referral design may use
+  only normalized phone, `faydaPsut` and existing KYC duplicate checks, never
+  device fingerprinting.
+* **Verification:** `apps/backend/tests/escrow-milestone-ledger-transparency.test.ts`
+  (4 real-Postgres/HTTP tests), `apps/frontend/tests/milestone-ledger-panel.test.tsx`
+  (6 tests) and `apps/frontend/tests/first-win-checklist.test.tsx` (7 tests).
+
+**Not built yet:** freelancer levels, referral tracking and A/B experiments.
+The numeric values in `FREELANCER_LEVELS_DRAFT.md` are unsourced DRAFT
+calibration placeholders, not launched thresholds. No member count, earning,
+testimonial or platform performance claim is sourced from this module.
 
 ---
 

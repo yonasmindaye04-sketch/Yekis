@@ -885,6 +885,8 @@ function FullPlatformAppInner() {
   const [jobs, setJobs] = useState<Job[]>([]);
   /** The caller's own posted briefs — the hiring side of the workspace. */
   const [myJobs, setMyJobs] = useState<Job[]>([]);
+  /** How many proposals the caller has sent as a freelancer. */
+  const [myProposalsCount, setMyProposalsCount] = useState(0);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
@@ -1249,6 +1251,7 @@ const loadWorkspace = async () => {
       walletResult,
       jobsResult,
       myJobsResult,
+      myProposalsResult,
       milestonesResult,
       contractsResult,
       conversationsResult,
@@ -1260,6 +1263,7 @@ const loadWorkspace = async () => {
       api.getWallet(),
       api.getJobFeed(),
       api.getMyJobs(),
+      api.getMyProposals(),
       api.getMilestones(),
       api.getContracts(),
       api.getChatConversations(),
@@ -1279,6 +1283,8 @@ const loadWorkspace = async () => {
     if (walletResult.status === "fulfilled") setWallet(walletResult.value);
     if (jobsResult.status === "fulfilled") setJobs(jobsResult.value.jobs);
     if (myJobsResult.status === "fulfilled") setMyJobs(myJobsResult.value);
+    if (myProposalsResult.status === "fulfilled")
+      setMyProposalsCount(myProposalsResult.value.length);
     if (milestonesResult.status === "fulfilled")
       setMilestones(milestonesResult.value);
     if (contractsResult.status === "fulfilled")
@@ -3558,6 +3564,7 @@ const loadWorkspace = async () => {
               kycVerified={user.kyc?.status === "VERIFIED"}
               kycStatus={user.kyc?.status ?? "NOT_STARTED"}
               proposalsCount={myJobs.reduce((sum, j) => sum + (j.proposalsCount ?? 0), 0)}
+              myProposalsCount={myProposalsCount}
               unreadMessagesCount={unreadMessagesCount}
               lastUpdatedAt={lastUpdatedAt}
               workspaceError={error || null}

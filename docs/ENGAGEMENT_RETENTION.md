@@ -12,8 +12,11 @@
 > behind them, nothing is shown at all. The funnel/retention and lifecycle ops
 > metrics are **staff-only** and the funnel figures are withheld below their own
 > thresholds as well. Enabling the switch requires the signed gates in
-> `docs/LAUNCH_CHECKLIST_LIFECYCLE.md`. Referral tracking and A/B experiments are
-> explicitly held until real users exist.
+> `docs/LAUNCH_CHECKLIST_LIFECYCLE.md`. Step 7 adds the member-scoped milestone
+> ledger panel and the freelancer first-win checklist. Freelancer levels,
+> referral tracking and A/B experiments remain deferred;
+> `docs/FREELANCER_LEVELS_DRAFT.md` contains unsourced calibration values for
+> later real-data review, not live thresholds.
 
 This document records the boundaries that the implementation must preserve.
 `SYSTEM_DESIGN.md` §3.23 is the canonical module description; `DATABASE.md`
@@ -529,6 +532,51 @@ default-off master switch or touching transactional mail.
   `apps/frontend/tests/retention-metrics-page.test.tsx` (13 tests, including the
   lifecycle panel, null-rate dashes, telemetry states and independent errors).
 
+## Step 7 - in-app escrow transparency and freelancer first win (2026-12-17)
+
+Step 7 changes read projections and in-app guidance only. It does not change
+escrow funding, release, refund or withdrawal behavior, and it adds no schema,
+migration or runtime configuration. `LIFECYCLE_MESSAGING_ENABLED` remains
+`false`.
+
+- **Milestone-level escrow transparency.** `GET /api/v1/escrow/milestones`
+  returns `ledgerEntries` for each of the caller's own milestones. The service
+  selects only `ESCROW_FUND`, `MILESTONE_RELEASE` and `DISPUTE_REFUND` journals
+  whose `referenceId` is that milestone, ordered by `postedAt` then journal id.
+  It projects the journal to the viewer: the gross escrow movement, the
+  caller's own charge/net credit/refund where applicable, and only the caller's
+  platform fee, provider fee and withholding. Internal account codes,
+  counterparty amounts and platform revenue details are not returned.
+  Non-applicable amount fields are `null`, not a misleading zero. The Escrow
+  Center joins these entries to its contract rows and shows them behind an
+  accessible per-milestone ledger toggle with explicit loading, error and empty
+  states. Exact personal amounts are intentional; this is an authenticated
+  member record, not an aggregate proof statistic.
+- **Freelancer first-win path.** The freelancer dashboard mirrors the client
+  checklist with three ordered steps: verify identity, send the first proposal,
+  and win the first contract. Proposal guidance stays locked until KYC is
+  verified, matching the existing Tier 1 proposal-submission gate; pending and
+  rejected verification have distinct honest states. Completion comes from
+  `GET /api/v1/jobs/proposals/mine` and the caller's own contract records, not
+  demo counts. The checklist disappears after the freelancer has a contract,
+  and the existing per-member show/hide preference controls it otherwise. It
+  adds no percentage, earning estimate, urgency or platform performance claim.
+- **Levels, referrals and experiments stay deferred.**
+  `docs/FREELANCER_LEVELS_DRAFT.md` records internal DRAFT calibration values
+  and the definitions/data review needed before any level threshold can be
+  approved. None is implemented or member-visible. Referral and A/B work stays
+  on hold. Any later referral design is limited to normalized phone,
+  `faydaPsut` and existing KYC duplicate checks; device fingerprinting is
+  prohibited.
+- **Verification:** `apps/backend/tests/escrow-milestone-ledger-transparency.test.ts`
+  (4 real-Postgres/HTTP tests: unfunded empty history, client funding,
+  freelancer release deductions, client refund and non-party exclusion),
+  `apps/frontend/tests/milestone-ledger-panel.test.tsx` (6 tests: exact amounts,
+  null-field omission, loading/error, locale parity and the real API-joined row
+  toggle), and `apps/frontend/tests/first-win-checklist.test.tsx` (7 tests:
+  ordered steps, KYC lock/review states, honest progress, contract completion,
+  role scoping and four-locale parity).
+
 ## Approved rules for later phases
 
 These are implementation constraints, not claims that the behaviour already
@@ -561,17 +609,24 @@ exists:
    older than three days is hidden. No public landing-page numbers, invented
    urgency, testimonials, user counts, earnings or “saved from non-payers”
    claims.
-6. Referral work and A/B experiments are on hold. A later referral design may
-   use normalised phone, `faydaPsut` and KYC duplicate checks, never device
-   fingerprinting.
+6. Freelancer levels, referral work and A/B experiments are on hold. Numeric
+   level criteria in `docs/FREELANCER_LEVELS_DRAFT.md` are unsourced internal
+   DRAFT calibration values, never live thresholds or member-facing claims; real
+   cohort evidence must replace or explicitly approve them before implementation.
+   A later referral design may use only normalized phone, `faydaPsut` and the
+   existing KYC duplicate checks, never device fingerprinting.
 
 ## Unsourceable numbers
 
 The following must remain unclaimed until a real, reviewed data source and
-minimum cohort exist. **Steps 0-6 add no source for any of them** - Phase C
+minimum cohort exist. **Steps 0-7 add no source for any of them** - Phase C
 publishes escrow held, money refunded and milestones completed, all read from
 the ledger. The Step 6 lifecycle ops metrics are staff-only operational counts
-and rates; they are not marketing claims. None of these steps publishes a
+and rates; they are not marketing claims. Step 7 shows a member their own exact
+milestone records and checklist state, not a platform aggregate. The level
+counts, rating floors, rates, observation windows and repeat-client minimum in
+`docs/FREELANCER_LEVELS_DRAFT.md` are explicitly unsourced DRAFT calibration
+values, not evidence or launched thresholds. None of these steps publishes a
 member count, an earnings figure, a rate or a testimonial:
 
 - total members, active freelancers, clients or completed sign-ups presented as
@@ -581,6 +636,9 @@ member count, an earnings figure, a rate or a testimonial:
   presented publicly;
 - testimonial counts, satisfaction scores, retention uplift, conversion uplift
   or referral performance;
+- freelancer level thresholds, rating floors, on-time-rate targets, observation
+  windows or repeat-client minima presented as approved product rules; every
+  such value in `FREELANCER_LEVELS_DRAFT.md` is an unsourced DRAFT placeholder;
 - any cohort retention/funnel percentage, lifecycle send/failure/opt-out rate
   or stale-send count **outside the staff-only metrics surfaces**. Phase E
   builds the funnel/retention surface and Step 6 adds the lifecycle ops panel,

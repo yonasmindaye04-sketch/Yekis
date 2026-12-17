@@ -90,6 +90,33 @@ export interface DashboardExtrasCopy {
     gotItBtn: string;
     closeAria: string;
   };
+  firstWin: {
+    ariaLabel: string;
+    progressLabel: (done: number, total: number) => string;
+    heading: string;
+    subtitle: string;
+    hideGuideBtn: string;
+    showGuideBtn: string;
+    browseJobsBtn: string;
+    doneLabel: string;
+    steps: {
+      kycTitle: string;
+      kycVerifiedHint: string;
+      kycReviewHint: string;
+      kycRejectedHint: string;
+      kycDefaultHint: string;
+      kycActionStatus: string;
+      kycActionVerify: string;
+      proposalTitle: string;
+      proposalReadyHint: string;
+      proposalLockedHint: string;
+      proposalUnlockLink: string;
+      proposalAction: string;
+      contractTitle: string;
+      contractHint: string;
+      contractAction: string;
+    };
+  };
 }
 
 export const DASHBOARD_EXTRAS_COPY: Record<Language, DashboardExtrasCopy> = {
@@ -184,6 +211,36 @@ export const DASHBOARD_EXTRAS_COPY: Record<Language, DashboardExtrasCopy> = {
       gotItBtn: "Got it",
       closeAria: "Close dialog",
     },
+    firstWin: {
+      ariaLabel: "Freelancer first-win checklist",
+      progressLabel: (done, total) => `First win - ${done} of ${total} completed`,
+      heading: "Win your first contract on Yekis",
+      subtitle:
+        "Verify your identity, send a clear proposal, and turn your first accepted bid into a signed contract.",
+      hideGuideBtn: "Hide guide",
+      showGuideBtn: "Show first-win checklist",
+      browseJobsBtn: "Browse open briefs",
+      doneLabel: "Done",
+      steps: {
+        kycTitle: "Verify identity",
+        kycVerifiedHint: "Identity verified - sending proposals is unlocked.",
+        kycReviewHint: "Verification submitted for review. We will notify you once reviewed.",
+        kycRejectedHint: "Previous submission needed updates. Resubmit your KYC details.",
+        kycDefaultHint: "Required before you send your first proposal.",
+        kycActionStatus: "View KYC status",
+        kycActionVerify: "Verify identity",
+        proposalTitle: "Send your first proposal",
+        proposalReadyHint:
+          "Open a brief, set a clear quote and milestone breakdown, and submit your proposal.",
+        proposalLockedHint: "Unlocks once your identity is verified.",
+        proposalUnlockLink: "Verify identity to unlock",
+        proposalAction: "Browse open briefs",
+        contractTitle: "Win your first contract",
+        contractHint:
+          "When a client accepts your proposal, a contract is created for you to review and sign.",
+        contractAction: "View contracts",
+      },
+    },
   },
   // Machine-translated strings — flagged for native Amharic review
   am: {
@@ -276,6 +333,36 @@ export const DASHBOARD_EXTRAS_COPY: Record<Language, DashboardExtrasCopy> = {
       escrowBullet3Body: "ሥራው ከተስማሙት ውጭ ከሆነ ገንዘቡን ከመልቀቅዎ በፊት ክርክር መክፈት ይችላሉ።",
       gotItBtn: "ገባኝ",
       closeAria: "መስኮቱን ዝጋ",
+    },
+    firstWin: {
+      ariaLabel: "የፍሪላንሰር የመጀመሪያ ድል ማረጋገጫ",
+      progressLabel: (done, total) => `የመጀመሪያ ድል - ${done} ከ ${total} ተጠናቋል`,
+      heading: "በYekis የመጀመሪያ ውልዎን ያሸንፉ",
+      subtitle:
+        "ማንነትዎን ያረጋግጡ፣ ግልጽ ሀሳብ ይላኩ፣ እና የመጀመሪያ ተቀባይነት ያገኘውን ጨረታ ወደ ተፈረመ ውል ይቀይሩ።",
+      hideGuideBtn: "መመሪያውን ደብቅ",
+      showGuideBtn: "የመጀመሪያ ድል ማረጋገጫ አሳይ",
+      browseJobsBtn: "ክፍት ጥያቄዎችን ይመልከቱ",
+      doneLabel: "ተጠናቋል",
+      steps: {
+        kycTitle: "ማንነት ያረጋግጡ",
+        kycVerifiedHint: "ማንነት ተረጋግጧል - ሀሳብ መላክ ተከፍቷል።",
+        kycReviewHint: "ማረጋገጫ ለግምገማ ቀርቧል። ሲገመገም እናሳውቅዎታለን።",
+        kycRejectedHint: "ቀደም ሲል የቀረበው ማስተካከያ ያስፈለገው ነበር። የKYC መረጃዎን እንደገና ያስገቡ።",
+        kycDefaultHint: "የመጀመሪያ ሀሳብዎን ከመላክዎ በፊት ያስፈልጋል።",
+        kycActionStatus: "የKYC ሁኔታ ይመልከቱ",
+        kycActionVerify: "ማንነት ያረጋግጡ",
+        proposalTitle: "የመጀመሪያ ሀሳብዎን ይላኩ",
+        proposalReadyHint:
+          "ጥያቄ ይክፈቱ፣ ግልጽ ዋጋ እና የስራ ደረጃ ክፍፍል ያዘጋጁ፣ እና ሀሳብዎን ያስገቡ።",
+        proposalLockedHint: "ማንነትዎ ሲረጋገጥ ይከፈታል።",
+        proposalUnlockLink: "ለመክፈት ማንነት ያረጋግጡ",
+        proposalAction: "ክፍት ጥያቄዎችን ይመልከቱ",
+        contractTitle: "የመጀመሪያ ውልዎን ያሸንፉ",
+        contractHint:
+          "ደንበኛ ሀሳብዎን ሲቀበል፣ ለመገምገምና ለመፈረም ውል ይፈጠራል።",
+        contractAction: "ውሎችን ይመልከቱ",
+      },
     },
   },
   // Machine-translated strings — flagged for native Afaan Oromoo review
@@ -370,6 +457,36 @@ export const DASHBOARD_EXTRAS_COPY: Record<Language, DashboardExtrasCopy> = {
       gotItBtn: "Hubadhe",
       closeAria: "Cufi",
     },
+    firstWin: {
+      ariaLabel: "Galmee galma duraa ogeessa hojii",
+      progressLabel: (done, total) => `Galma duraa - ${done} keessaa ${total} xumurame`,
+      heading: "Waliigaltee keessan isa duraa Yekis irratti injifadhaa",
+      subtitle:
+        "Eenyummaa keessan mirkaneessaa, yaada ifa ergaa, yaadni keessan kan fudhatame waliigaltee mallattoo qabuutti jijjiiraa.",
+      hideGuideBtn: "Qajeelfama dhoksi",
+      showGuideBtn: "Galmee galma duraa agarsiisi",
+      browseJobsBtn: "Ibsa hojii banaa ilaalaa",
+      doneLabel: "Xumurame",
+      steps: {
+        kycTitle: "Eenyummaa mirkaneessi",
+        kycVerifiedHint: "Eenyummaan mirkanaa'e - yaada erguun banameera.",
+        kycReviewHint: "Mirkaneessi gamaaggamaaf dhiyaateera. Yeroo gamaaggamamu beeksifna.",
+        kycRejectedHint: "Dhiyeessii duraa haaromsa barbaachiseera. Odeeffannoo KYC keessan irra deebi'ii galchaa.",
+        kycDefaultHint: "Yaada keessan isa duraa erguun dura barbaachisa.",
+        kycActionStatus: "Haala KYC ilaali",
+        kycActionVerify: "Eenyummaa mirkaneessi",
+        proposalTitle: "Yaada keessan isa duraa ergaa",
+        proposalReadyHint:
+          "Ibsa hojii banaa, gatii ifa fi qoodinsa boqonnaa hojii qopheessaa, yaada keessan galchaa.",
+        proposalLockedHint: "Eenyummaan keessan yeroo mirkanaa'u banama.",
+        proposalUnlockLink: "Banuuf eenyummaa mirkaneessi",
+        proposalAction: "Ibsa hojii banaa ilaalaa",
+        contractTitle: "Waliigaltee keessan isa duraa injifadhaa",
+        contractHint:
+          "Maamilli yaada keessan yeroo fudhatu, waliigalteen gamaaggamaafi mallattoof isiniif uumama.",
+        contractAction: "Waliigalteewwan ilaalaa",
+      },
+    },
   },
   // Machine-translated strings — flagged for native Tigrigna review
   ti: {
@@ -462,6 +579,36 @@ export const DASHBOARD_EXTRAS_COPY: Record<Language, DashboardExtrasCopy> = {
       escrowBullet3Body: "ስራሕ ምስ ውዕል እንተዘይተሰማሚዑ ቅድሚ ምልቃቕ ክፍሊት ክትዕ ክፈት።",
       gotItBtn: "ተረዲኡኒ",
       closeAria: "ዕጸው",
+    },
+    firstWin: {
+      ariaLabel: "መመልከቲ ቀዳማይ ዓወት ፍሪላንሰር",
+      progressLabel: (done, total) => `ቀዳማይ ዓወት - ${done} ካብ ${total} ተዛዚሙ`,
+      heading: "ኣብ Yekis ቀዳማይ ውዕልካ ተዓወት",
+      subtitle:
+        "ማንነትካ ኣረጋግጽ፣ ንጹር ሓሳብ ስደድ፣ እቲ ቀዳማይ ተቐባልነት ዝረኸበ ጨረታ ናብ ዝተፈረመ ውዕል ቀይሮ።",
+      hideGuideBtn: "መምርሒ ሕብእ",
+      showGuideBtn: "መመልከቲ ቀዳማይ ዓወት ኣርኢ",
+      browseJobsBtn: "ክፉት ሕቶታት ርአ",
+      doneLabel: "ተዛዚሙ",
+      steps: {
+        kycTitle: "ማንነት ኣረጋግጽ",
+        kycVerifiedHint: "ማንነት ተረጋጊጹ - ሓሳብ ምስዳድ ተኸፊቱ።",
+        kycReviewHint: "ማረጋገጺ ንግምገማ ቐሪቡ። ምስተገመገመ ክንሕብረካ ኢና።",
+        kycRejectedHint: "ቀደም ዝቐረበ ምስቲካል የድለዮ ነይሩ። ሓበሬታ KYC ደጊምካ ኣእቱ።",
+        kycDefaultHint: "ቀዳማይ ሓሳብካ ቕድሚ ምስዳድካ የድሊ።",
+        kycActionStatus: "ኩነታት KYC ርአ",
+        kycActionVerify: "ማንነት ኣረጋግጽ",
+        proposalTitle: "ቀዳማይ ሓሳብካ ስደድ",
+        proposalReadyHint:
+          "ክፉት ሕቶ ክፈት፣ ንጹር ዋጋን ክፍፍል ደረጃ ስራን ኣዳሉ፣ ሓሳብካ ኣእቱ።",
+        proposalLockedHint: "ማንነትካ ምስተረጋገጸ ክኸፈት እዩ።",
+        proposalUnlockLink: "ንምኽፋት ማንነት ኣረጋግጽ",
+        proposalAction: "ክፉት ሕቶታት ርአ",
+        contractTitle: "ቀዳማይ ውዕልካ ተዓወት",
+        contractHint:
+          "ዓማሊ ሓሳብካ ምስተቐበለ፣ ንምግምጋምን ምፍራምን ውዕል ይፍጠረልካ።",
+        contractAction: "ውዕላት ርአ",
+      },
     },
   },
 };

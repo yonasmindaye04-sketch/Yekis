@@ -259,7 +259,7 @@ The 7-day cooling-off cancellation right may only be exercised by the client whi
 | `POST` | `/api/v1/escrow/fund` | Contract client, Tier 1 verified, fresh auth (5 min) | (Deprecated) Old external-provider funding path |
 | `POST` | `/api/v1/escrow/fund-from-wallet` | Contract client, Tier 1 verified, fresh auth (5 min) | Initiate milestone funding from client wallet |
 | `GET` | `/api/v1/escrow/fee-config` | Authenticated | Return active server fee rates (`clientPlatformFeeRate`, `freelancerPlatformFeeRate`, `paymentProviderFeeRate`) so clients/freelancers display live server truth without hardcoded rates |
-| `GET` | `/api/v1/escrow/milestones` | Authenticated party | List milestones across current user's contracts with contract title, `contract.fullyExecuted`, counterparty, payment rail, funding timestamp, and server-computed `platformFeeMinor`, `providerFeeMinor`, `clientFeeMinor`, `clientTotalChargeMinor`, `netPayoutMinor` |
+| `GET` | `/api/v1/escrow/milestones` | Authenticated party | List milestones across current user's contracts with contract title, `contract.fullyExecuted`, counterparty, payment rail, funding timestamp, server-computed fee fields, and member-scoped `ledgerEntries` |
 | `POST` | `/api/v1/escrow/milestones/:milestoneId/submit` | Contract freelancer, fresh auth (5 min) | Mark funded work delivered and schedule auto-release |
 | `POST` | `/api/v1/escrow/milestones/:milestoneId/accept` | Contract client, fresh auth (5 min) | Accept delivery and release funds |
 | `GET` | `/api/v1/escrow/wallet` | Authenticated | Return `balanceMinor` |
@@ -366,7 +366,20 @@ invent a counterparty, a contract name or a payment rail:
     "email": "hanna@example.et"
   },
   "paymentRail": "TELEBIRR",
-  "fundedAt": "2026-10-18T09:12:00.000Z"
+  "fundedAt": "2026-10-18T09:12:00.000Z",
+  "ledgerEntries": [
+    {
+      "journalId": "ljr...",
+      "kind": "ESCROW_FUND",
+      "postedAt": "2026-10-18T09:12:00.000Z",
+      "description": "Milestone escrow funding",
+      "escrowAmountMinor": 6500000,
+      "memberAmountMinor": 6500000,
+      "platformFeeMinor": 0,
+      "providerFeeMinor": null,
+      "withholdingMinor": null
+    }
+  ]
 }
 ```
 
@@ -378,9 +391,26 @@ invent a counterparty, a contract name or a payment rail:
   is an internal transfer, not a payment rail — and `null` while the milestone
   is still unfunded.
 - `fundedAt` is when the escrow was funded: the successful payment
-  transaction's timestamp for a rail payment, otherwise the escrow-funding
-  ledger journal's `postedAt` for a wallet-funded milestone. It is `null`
-  until the milestone is funded.
+  transaction's timestamp for a rail payment, otherwise the earliest
+  escrow-funding ledger journal's `postedAt` for a wallet-funded milestone. It
+  is `null` until the milestone is funded.
+- `ledgerEntries` is the milestone's journal history, projected to the caller.
+  It includes only `ESCROW_FUND`, `MILESTONE_RELEASE` and `DISPUTE_REFUND`
+  journals whose `referenceId` is this milestone, ordered by `postedAt` and then
+  `journalId`. An unfunded milestone returns an empty array.
+- `escrowAmountMinor` is the gross amount moved into or out of escrow by that
+  journal, not the milestone's current held balance. `memberAmountMinor` is the
+  client's funding charge, the freelancer's net release credit, or the client's
+  refund credit, depending on `kind` and the caller. It is `null` when that
+  journal does not move the caller's wallet.
+- `platformFeeMinor`, `providerFeeMinor` and `withholdingMinor` contain only the
+  caller's own deductions recorded on that journal. A field that does not apply
+  to the caller/event is `null`; clients must not reinterpret it as a zero fee.
+- The projection never returns raw internal ledger account codes, the
+  counterparty's charge/payout/fee split or platform-level revenue entries.
+  Exact personal amounts are available only because the caller is an
+  authenticated party to the contract; a non-party receives neither the
+  milestone nor its journals.
 
 Withdrawal response (`200 OK`):
 

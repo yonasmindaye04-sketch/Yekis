@@ -32,6 +32,7 @@ import {
   WithdrawalOtpRequiredError,
 } from "./withdrawalOtp.service.js";
 import {
+  CHART_OF_ACCOUNTS,
   recordEscrowFundingLedger,
   recordMilestoneReleaseLedger,
   recordDisputeRefundLedger,
@@ -1514,6 +1515,171 @@ export function getProviderClient(
  * brand-new account saw a populated ledger that belonged to nobody. The API
  * now returns the facts it actually holds, and the dashboard renders them.
  */
+export type MilestoneLedgerEntryKind =
+  | "ESCROW_FUND"
+  | "MILESTONE_RELEASE"
+  | "DISPUTE_REFUND";
+
+/**
+ * One ledger journal on a milestone, projected for the member reading it.
+ *
+ * The raw ledger stores internal account codes, the counterparty's fee split
+ * and platform revenue lines. None of that belongs in a member's workspace.
+ * This projection keeps only the viewer's own amounts plus the gross amount
+ * that moved through escrow for the milestone, plus the journal's server
+ * description and posting time.
+ *
+ * Amount fields that do not apply to the viewer are null so the UI never has
+ * to guess whether a zero means "free" or "not your money".
+ */
+export interface MilestoneLedgerEntryDto {
+  journalId: string;
+  kind: MilestoneLedgerEntryKind;
+  postedAt: string;
+  /** Server-recorded journal description. */
+  description: string;
+  /** Gross amount placed into, released from, or returned from escrow. */
+  escrowAmountMinor: number;
+  /**
+   * The viewer's own wallet amount for the event: total charged to the client
+   * for funding, net credited to the freelancer on release, or refund credited
+   * to the client. Null when the event does not move the viewer's wallet.
+   */
+  memberAmountMinor: number | null;
+  /** Platform fee charged to the viewer for this event, if any. */
+  platformFeeMinor: number | null;
+  /** Payment provider fee charged to the viewing freelancer at release. */
+  providerFeeMinor: number | null;
+  /** Tax withheld from the viewing freelancer's payout at release. */
+  withholdingMinor: number | null;
+}
+
+const MILESTONE_LEDGER_KINDS: MilestoneLedgerEntryKind[] = [
+  "ESCROW_FUND",
+  "MILESTONE_RELEASE",
+  "DISPUTE_REFUND",
+];
+
+function ledgerSideTotal(
+  entries: Array<{
+    debitMinor: number;
+    creditMinor: number;
+    account: { code: string };
+  }>,
+  accountCode: string,
+  side: "debit" | "credit",
+): number {
+  return entries
+    .filter((entry) => entry.account.code === accountCode)
+    .reduce(
+      (sum, entry) =>
+        sum + (side === "debit" ? entry.debitMinor : entry.creditMinor),
+      0,
+    );
+}
+
+function normalizeMilestoneLedgerEntry(
+  journal: {
+    id: string;
+    referenceType: string;
+    postedAt: Date;
+    description: string;
+    entries: Array<{
+      debitMinor: number;
+      creditMinor: number;
+      account: { code: string };
+    }>;
+  },
+  viewerId: string,
+  viewerIsClient: boolean,
+): MilestoneLedgerEntryDto {
+  const kind = journal.referenceType as MilestoneLedgerEntryKind;
+  const entries = journal.entries;
+  const escrowPool = CHART_OF_ACCOUNTS.LIABILITY_ESCROW_POOL.code;
+  const userAccount = getUserAccountCode(viewerId);
+  const base = {
+    journalId: journal.id,
+    kind,
+    postedAt: journal.postedAt.toISOString(),
+    description: journal.description,
+  };
+
+  if (kind === "ESCROW_FUND") {
+    const escrowAmountMinor = ledgerSideTotal(entries, escrowPool, "credit");
+    if (!viewerIsClient) {
+      return {
+        ...base,
+        escrowAmountMinor,
+        memberAmountMinor: null,
+        platformFeeMinor: null,
+        providerFeeMinor: null,
+        withholdingMinor: null,
+      };
+    }
+    // Total debited is what the client was charged, whether from wallet or rail.
+    const charged = entries.reduce((sum, entry) => sum + entry.debitMinor, 0);
+    return {
+      ...base,
+      escrowAmountMinor,
+      memberAmountMinor: charged,
+      platformFeeMinor: ledgerSideTotal(
+        entries,
+        CHART_OF_ACCOUNTS.REVENUE_PLATFORM_FEES.code,
+        "credit",
+      ),
+      providerFeeMinor: null,
+      withholdingMinor: null,
+    };
+  }
+
+  if (kind === "MILESTONE_RELEASE") {
+    const escrowAmountMinor = ledgerSideTotal(entries, escrowPool, "debit");
+    if (viewerIsClient) {
+      return {
+        ...base,
+        escrowAmountMinor,
+        memberAmountMinor: null,
+        platformFeeMinor: null,
+        providerFeeMinor: null,
+        withholdingMinor: null,
+      };
+    }
+    return {
+      ...base,
+      escrowAmountMinor,
+      memberAmountMinor: ledgerSideTotal(entries, userAccount, "credit"),
+      platformFeeMinor: ledgerSideTotal(
+        entries,
+        CHART_OF_ACCOUNTS.REVENUE_PLATFORM_FEES.code,
+        "credit",
+      ),
+      providerFeeMinor: ledgerSideTotal(
+        entries,
+        CHART_OF_ACCOUNTS.REVENUE_DISBURSEMENT_FEES.code,
+        "credit",
+      ),
+      withholdingMinor: ledgerSideTotal(
+        entries,
+        CHART_OF_ACCOUNTS.LIABILITY_WITHHOLDING_ERA.code,
+        "credit",
+      ),
+    };
+  }
+
+  // DISPUTE_REFUND
+  const escrowAmountMinor = ledgerSideTotal(entries, escrowPool, "debit");
+  return {
+    ...base,
+    escrowAmountMinor,
+    memberAmountMinor: viewerIsClient
+      ? ledgerSideTotal(entries, userAccount, "credit")
+      : null,
+    platformFeeMinor: null,
+    providerFeeMinor: null,
+    withholdingMinor: null,
+  };
+}
+
 export interface UserMilestoneDto {
   id: string;
   contractId: string;
@@ -1554,6 +1720,8 @@ export interface UserMilestoneDto {
   paymentRail: "TELEBIRR" | "CBE_BIRR" | "M_PESA" | "CHAPA" | null;
   /** When the escrow was funded. Null until the milestone is funded. */
   fundedAt: string | null;
+  /** This milestone's ledger journals, projected to the caller's own amounts. */
+  ledgerEntries: MilestoneLedgerEntryDto[];
 }
 
 function displayNameOf(user: {
@@ -1637,9 +1805,54 @@ export async function listMilestonesForUser(
         select: { referenceId: true, postedAt: true },
       })
     : [];
-  const fundedAtByMilestone = new Map(
-    fundJournals.map((j) => [j.referenceId as string, j.postedAt]),
+  const fundedAtByMilestone = new Map<string, Date>();
+  for (const journal of fundJournals) {
+    const key = journal.referenceId as string;
+    const existing = fundedAtByMilestone.get(key);
+    if (!existing || journal.postedAt < existing) {
+      fundedAtByMilestone.set(key, journal.postedAt);
+    }
+  }
+
+  // Full journal history for these milestones, batched in one query. Only the
+  // reference types that move milestone money are included; unrelated ledger
+  // activity (top-ups, withdrawals) never enters a milestone's timeline.
+  const milestoneJournals = rowIds.length
+    ? await prisma.ledgerJournal.findMany({
+        where: {
+          referenceType: { in: MILESTONE_LEDGER_KINDS },
+          referenceId: { in: rowIds },
+        },
+        select: {
+          id: true,
+          referenceType: true,
+          referenceId: true,
+          description: true,
+          postedAt: true,
+          entries: {
+            select: {
+              debitMinor: true,
+              creditMinor: true,
+              account: { select: { code: true } },
+            },
+          },
+        },
+        orderBy: [{ postedAt: "asc" }, { id: "asc" }],
+      })
+    : [];
+  const ledgerEntriesByMilestone = new Map<string, MilestoneLedgerEntryDto[]>();
+  const viewerIsClientByMilestone = new Map(
+    rows.map((m) => [m.id, m.contract.clientId === userId]),
   );
+  for (const journal of milestoneJournals) {
+    const milestoneId = journal.referenceId as string;
+    const viewerIsClient = viewerIsClientByMilestone.get(milestoneId);
+    if (viewerIsClient === undefined) continue;
+    const entry = normalizeMilestoneLedgerEntry(journal, userId, viewerIsClient);
+    const list = ledgerEntriesByMilestone.get(milestoneId) ?? [];
+    list.push(entry);
+    ledgerEntriesByMilestone.set(milestoneId, list);
+  }
 
   return rows.map((m) => {
     const callerIsClient = m.contract.clientId === userId;
@@ -1693,6 +1906,7 @@ export async function listMilestonesForUser(
       },
       paymentRail: payment ? payment.provider : null,
       fundedAt: fundedAt ? fundedAt.toISOString() : null,
+      ledgerEntries: ledgerEntriesByMilestone.get(m.id) ?? [],
     };
   });
 }
