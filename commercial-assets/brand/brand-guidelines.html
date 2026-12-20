@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>YekisJobs — Brand Guidelines</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Hanken+Grotesk:wght@600;700;800;900&family=Noto+Sans+Ethiopic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    @page { size: A4; margin: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "DM Sans", "Noto Sans Ethiopic", sans-serif;
+      color: #0f172a;
+      background: #ffffff;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .page {
+      width: 210mm;
+      height: 297mm;
+      padding: 18mm 18mm 16mm;
+      page-break-after: always;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .page:last-child { page-break-after: auto; }
+    .cover {
+      background: #06090d;
+      color: #f8fafc;
+      justify-content: space-between;
+    }
+    .cover-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: "DM Mono", monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #94a3b8;
+    }
+    .cover-center {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      margin-top: -24mm;
+    }
+    .cover-mark {
+      width: 112px;
+      height: 112px;
+    }
+    .cover h1 {
+      font-family: "Hanken Grotesk", sans-serif;
+      font-size: 56px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1.02;
+    }
+    .cover h1 span { color: #22c55e; }
+    .cover-tagline {
+      font-size: 20px;
+      color: #cbd5e1;
+      font-weight: 500;
+      max-width: 480px;
+    }
+    .cover-meta {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      border-top: 1px solid #1e293b;
+      padding-top: 16px;
+      font-size: 12px;
+    }
+    .cover-meta strong {
+      display: block;
+      font-family: "DM Mono", monospace;
+      font-size: 10px;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 4px;
+    }
+    .cover-meta span { color: #f8fafc; font-weight: 600; }
+    .accent-bar {
+      width: 48px;
+      height: 4px;
+      background: #16a34a;
+      border-radius: 99px;
+      margin-bottom: 8px;
+    }
+    h2 {
+      font-family: "Hanken Grotesk", sans-serif;
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #0f172a;
+    }
+    h3 {
+      font-family: "Hanken Grotesk", sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 6px;
+    }
+    p.lead {
+      font-size: 13px;
+      line-height: 1.55;
+      color: #475569;
+      max-width: 560px;
+    }
+    .eyebrow {
+      font-family: "DM Mono", monospace;
+      font-size: 10px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #16a34a;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .logo-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      min-height: 148px;
+    }
+    .logo-card.dark { background: #0b1116; border-color: #1e293b; color: #f8fafc; }
+    .logo-card.emerald { background: #14573b; border-color: #14573b; color: #ffffff; }
+    .logo-card.subtle { background: #f8fafc; }
+    .logo-card img.mark { width: 72px; height: 72px; object-fit: contain; }
+    .logo-card img.lockup { width: 100%; max-width: 240px; height: auto; object-fit: contain; }
+    .logo-caption {
+      font-family: "DM Mono", monospace;
+      font-size: 10px;
+      color: #64748b;
+      text-align: center;
+    }
+    .logo-card.dark .logo-caption, .logo-card.emerald .logo-caption { color: #cbd5e1; }
+    .swatch {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .swatch-color { height: 64px; }
+    .swatch-info { padding: 8px 10px; }
+    .swatch-name { font-weight: 700; font-size: 12px; color: #0f172a; }
+    .swatch-hex { font-family: "DM Mono", monospace; font-size: 11px; color: #475569; margin-top: 2px; }
+    .swatch-use { font-size: 10px; color: #64748b; margin-top: 2px; }
+    .type-row {
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .type-meta {
+      min-width: 140px;
+      font-family: "DM Mono", monospace;
+      font-size: 10px;
+      color: #64748b;
+      line-height: 1.5;
+    }
+    .type-meta strong { color: #0f172a; display: block; font-size: 11px; font-family: "DM Sans", sans-serif; }
+    .sample-head { font-family: "Hanken Grotesk", sans-serif; font-weight: 800; font-size: 28px; letter-spacing: -0.03em; }
+    .sample-body { font-family: "DM Sans", sans-serif; font-size: 14px; line-height: 1.5; color: #334155; }
+    .sample-am { font-family: "Noto Sans Ethiopic", sans-serif; font-size: 18px; font-weight: 600; color: #0f172a; }
+    .sample-mono { font-family: "DM Mono", monospace; font-size: 15px; font-weight: 500; color: #16a34a; }
+    .rules-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .rules-box ul { padding-left: 16px; font-size: 12px; line-height: 1.65; color: #334155; }
+    .fact-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .fact-table th, .fact-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+      vertical-align: top;
+    }
+    .fact-table th {
+      font-family: "DM Mono", monospace;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #64748b;
+      width: 34%;
+    }
+    .page-foot {
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      justify-content: space-between;
+      font-family: "DM Mono", monospace;
+      font-size: 10px;
+      color: #64748b;
+    }
+    .status-bold { font-weight: 800; }
+    .c-green { color: #15803d; }
+    .c-red { color: #b91c1c; }
+  </style>
+</head>
+<body>
+
+  <!-- PAGE 1: COVER -->
+  <section class="page cover">
+    <div class="cover-top">
+      <span>YekisJobs · Brand Guidelines</span>
+      <span>Commercial Kit v1.0 · December 2026</span>
+    </div>
+    <div class="cover-center">
+      <img src="yj-logo-white.svg" alt="YekisJobs mark" class="cover-mark" />
+      <h1>Yekis<span>Jobs</span></h1>
+      <p class="cover-tagline">Hire with trust. Work with confidence.</p>
+      <p style="font-size:13px;color:#94a3b8;max-width:460px;line-height:1.6;">
+        Official visual identity, colour palette, typography, logo usage rules, and verified platform facts extracted from the YekisJobs codebase for commercial and marketing production.
+      </p>
+    </div>
+    <div class="cover-meta">
+      <div><strong>Official Brand</strong><span>YekisJobs</span></div>
+      <div><strong>Website</strong><span>https://yekis.com/</span></div>
+      <div><strong>Country</strong><span>Ethiopia · Addis Ababa</span></div>
+    </div>
+  </section>
+
+  <!-- PAGE 2: LOGO SYSTEM -->
+  <section class="page">
+    <div>
+      <div class="accent-bar"></div>
+      <div class="eyebrow">01 · Identity Mark</div>
+      <h2>Logo &amp; Lockup System</h2>
+      <p class="lead">The YekisJobs monogram combines geometric <strong>Y</strong> and <strong>J</strong> strokes in deep emerald and mint. Never distort, stretch, skew, rotate, add drop shadows, or modify the underlying vector geometry.</p>
+    </div>
+
+    <div class="grid-3">
+      <div class="logo-card subtle">
+        <img src="yj-logo.svg" alt="Primary YJ mark" class="mark" />
+        <div class="logo-caption">yj-logo.svg<br/>Primary (Light Grounds)</div>
+      </div>
+      <div class="logo-card dark">
+        <img src="yj-logo-white.svg" alt="White YJ mark" class="mark" />
+        <div class="logo-caption">yj-logo-white.svg<br/>Negative (Dark Grounds)</div>
+      </div>
+      <div class="logo-card emerald">
+        <img src="yj-logo-white-flat.svg" alt="Flat white YJ mark" class="mark" />
+        <div class="logo-caption">yj-logo-white-flat.svg<br/>Single-Color / Brand Ground</div>
+      </div>
+    </div>
+
+    <div>
+      <h3>Horizontal &amp; Stacked Lockups</h3>
+      <div class="grid-2" style="margin-top:8px;">
+        <div class="logo-card subtle">
+          <img src="yekisjobs-lockup-light.svg" alt="Horizontal light lockup" class="lockup" />
+          <div class="logo-caption">yekisjobs-lockup-light.svg</div>
+        </div>
+        <div class="logo-card dark">
+          <img src="yekisjobs-lockup-dark.svg" alt="Horizontal dark lockup" class="lockup" />
+          <div class="logo-caption">yekisjobs-lockup-dark.svg</div>
+        </div>
+        <div class="logo-card emerald">
+          <img src="yekisjobs-lockup-white.svg" alt="Horizontal white lockup" class="lockup" />
+          <div class="logo-caption">yekisjobs-lockup-white.svg</div>
+        </div>
+        <div class="logo-card dark">
+          <img src="yekisjobs-stacked-dark.svg" alt="Stacked dark lockup" style="max-height:105px;width:auto;" />
+          <div class="logo-caption">yekisjobs-stacked-dark.svg</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="rules-box">
+        <h3 class="c-green">Do</h3>
+        <ul>
+          <li>Always preserve the exact <code>YekisJobs</code> spelling and capitalization.</li>
+          <li>Maintain clear space around the mark equal to at least the diameter of the J dot.</li>
+          <li>Use <code>yj-logo-white.svg</code> or <code>lockup-dark.svg</code> on dark surfaces.</li>
+          <li>Reveal via clean shape mask or opacity fade in motion graphics.</li>
+        </ul>
+      </div>
+      <div class="rules-box">
+        <h3 class="c-red">Don't</h3>
+        <ul>
+          <li>Do not stretch, skew, outline, or apply neon glow/bounce to the logo.</li>
+          <li>Do not place un-approved competitor marks or fake store badges near it.</li>
+          <li>Do not use low-opacity background pills for status indicators; use bold coloured text.</li>
+          <li>Do not change the tagline wording on official end cards.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="page-foot">
+      <span>YekisJobs Brand Guidelines</span>
+      <span>Page 2 / 4</span>
+    </div>
+  </section>
+
+  <!-- PAGE 3: COLOR & TYPOGRAPHY -->
+  <section class="page">
+    <div>
+      <div class="accent-bar"></div>
+      <div class="eyebrow">02 · Visual Tokens</div>
+      <h2>Colour Palette &amp; Typography</h2>
+      <p class="lead">Tokens match <code>apps/frontend/public/yj-logo.svg</code>, <code>apps/frontend/src/index.css</code>, <code>landing-v2.css</code>, and <code>shadcn-dashboard.css</code>.</p>
+    </div>
+
+    <div>
+      <h3>Brand Greens &amp; Teal Accents</h3>
+      <div class="grid-4" style="margin-top:8px;">
+        <div class="swatch"><div class="swatch-color" style="background:#14573b"></div><div class="swatch-info"><div class="swatch-name">Logo Deep Emerald</div><div class="swatch-hex">#14573B</div><div class="swatch-use">Primary YJ mark</div></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:#5db190"></div><div class="swatch-info"><div class="swatch-name">Logo Mint Accent</div><div class="swatch-hex">#5DB190</div><div class="swatch-use">Y right-arm stroke</div></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:#16a34a"></div><div class="swatch-info"><div class="swatch-name">UI Primary (Light)</div><div class="swatch-hex">#16A34A</div><div class="swatch-use">Buttons, links, ticks</div></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:#22c55e"></div><div class="swatch-info"><div class="swatch-name">UI Primary (Dark)</div><div class="swatch-hex">#22C55E</div><div class="swatch-use">Dark mode primary</div></div></div>
+      </div>
+    </div>
+
+    <div>
+      <h3>Supporting Surfaces &amp; Neutrals</h3>
+      <div class="grid-4" style="margin-top:8px;">
+        <div class="swatch"><div class="swatch-color" style="background:#0d9488"></div><div class="swatch-info"><div class="swatch-name">Teal Secondary</div><div class="swatch-hex">#0D9488 / #14B8A6</div><div class="swatch-use">Ambient / secondary</div></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:#06090d"></div><div class="swatch-info"><div class="swatch-name">Obsidian Canvas</div><div class="swatch-hex">#06090D / #0B1116</div><div class="swatch-use">Dark hero / app bg</div></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:#0f172a"></div><div class="swatch-info"><div class="swatch-name">Ink Slate</div><div class="swatch-hex">#0F172A</div><div class="swatch-use">Primary light text</div></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:#f8fafc;border-bottom:1px solid #e2e8f0"></div><div class="swatch-info"><div class="swatch-name">Paper Light</div><div class="swatch-hex">#F8FAFC / #FFFFFF</div><div class="swatch-use">Light bg / surfaces</div></div></div>
+      </div>
+    </div>
+
+    <div>
+      <h3>Typography System</h3>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px;">
+        <div class="type-row">
+          <div class="type-meta"><strong>Hanken Grotesk</strong>Display &amp; Headings<br/>Weights: 500–900</div>
+          <div class="sample-head">Hire with trust.</div>
+        </div>
+        <div class="type-row">
+          <div class="type-meta"><strong>DM Sans</strong>Body &amp; UI Copy<br/>Weights: 400–700</div>
+          <div class="sample-body">Ethiopia's escrow-backed freelance marketplace connecting verified clients and freelancers with milestone payments.</div>
+        </div>
+        <div class="type-row">
+          <div class="type-meta"><strong>Noto Sans Ethiopic</strong>Amharic &amp; Tigrinya<br/>Weights: 400–700</div>
+          <div class="sample-am">በእምነት ይቅጠሩ። በራስ መተማመን ይሥሩ።</div>
+        </div>
+        <div class="type-row">
+          <div class="type-meta"><strong>DM Mono / JetBrains Mono</strong>Numerals &amp; Refs<br/>tabular-nums</div>
+          <div class="sample-mono">0% CLIENT FEE · 7.5% FREELANCER · ETB 96,000.00</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rules-box">
+      <h3>Status &amp; Theme Parity Rules</h3>
+      <ul>
+        <li>Status indicators always use <span class="status-bold c-green">bold text in bold colour</span> (never low-opacity pill backgrounds).</li>
+        <li>Light and dark themes maintain identical layout geometry — only colour, background, border-colour, shadow, and opacity change.</li>
+      </ul>
+    </div>
+
+    <div class="page-foot">
+      <span>YekisJobs Brand Guidelines</span>
+      <span>Page 3 / 4</span>
+    </div>
+  </section>
+
+  <!-- PAGE 4: VERIFIED COMMERCIAL FACTS -->
+  <section class="page">
+    <div>
+      <div class="accent-bar"></div>
+      <div class="eyebrow">03 · Single Source of Truth</div>
+      <h2>Approved Copy &amp; Commercial Claims</h2>
+      <p class="lead">All claims below are verified directly against the YekisJobs repository. Do not fabricate metrics, testimonials, native apps, or unlaunched payment rails.</p>
+    </div>
+
+    <table class="fact-table">
+      <tr><th>Official Brand Name</th><td><strong>YekisJobs</strong> (legal entity referenced in docs: Yekis Technologies PLC)</td></tr>
+      <tr><th>Official Tagline</th><td><strong>Hire with trust. Work with confidence.</strong></td></tr>
+      <tr><th>Website &amp; Contact</th><td><code>https://yekis.com/</code> · Contact: <code>hello@yekis.et</code></td></tr>
+      <tr><th>Supported Languages</th><td>English (<code>en</code>), Amharic (<code>am</code>), Afaan Oromo (<code>om</code>), Tigrinya (<code>ti</code>)</td></tr>
+      <tr><th>Platform Type</th><td>Escrow-backed freelance marketplace &amp; gig platform (Web SPA / PWA + Telegram Bot &amp; Mini App). <em>No native Play Store / App Store apps.</em></td></tr>
+      <tr><th>Pricing Statement</th><td>Free to register, free to post jobs, free to apply. <strong>0% client fee.</strong> Freelancers pay <strong>7% platform commission + 0.5% payment fee (7.5% total)</strong> on released milestone amounts. Withholding tax is currently gated off at 0% (<code>TIN_FEATURE_ENABLED=false</code>).</td></tr>
+      <tr><th>Live Payment Rail</th><td><strong>Telebirr</strong> (automated collection &amp; B2C payouts with OTP). Manual receipt upload available for wallet top-ups. <em>Do not claim live automated CBE or M-Pesa APIs.</em></td></tr>
+      <tr><th>Identity &amp; Trust</th><td>Fayda KYC identity verification gate, 7-day review / auto-release window, evidence-based dispute mediation with full audit trail.</td></tr>
+      <tr><th>Stats Policy</th><td><strong>No verified public metrics</strong> — omit stats/counter scenes in commercials. Do not cite placeholder figures (e.g., 10k+ or 100M+ ETB).</td></tr>
+      <tr><th>Commercial Specs</th><td>30 sec (900 frames @ 30 fps) · 16:9 (3840×2160), 9:16 (2160×3840), 1:1 (2160×2160) · Separate EN &amp; AM versions · Hybrid 3D UI + kinetic type · Ethiopian-influenced instrumental · No VO / lyrics.</td></tr>
+    </table>
+
+    <div class="rules-box" style="margin-top:6px;">
+      <h3>Verified Availability Checklist</h3>
+      <ul>
+        <li><strong>Live:</strong> Job briefs &amp; proposals (with live net-payout preview &amp; attachments), tiered Gig packages, Contracts &amp; milestones (Overview / List / Kanban / Calendar with Ethiopian Fiscal Calendar), Wallet &amp; Telebirr payouts, Real-time chat, Fayda KYC, Dispute mediation, Dual-role Client/Freelancer switcher, YekisBot policy assistant, Telegram Bot &amp; Mini App.</li>
+        <li><strong>Not built (do not show/claim):</strong> Saved jobs / job alerts, native iOS/Android store apps, automated CBE/M-Pesa APIs, CV/resume builder.</li>
+      </ul>
+    </div>
+
+    <div class="page-foot">
+      <span>YekisJobs Brand Guidelines</span>
+      <span>Page 4 / 4</span>
+    </div>
+  </section>
+
+</body>
+</html>

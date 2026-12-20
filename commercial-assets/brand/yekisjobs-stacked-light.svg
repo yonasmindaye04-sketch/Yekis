@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 760" width="1024" height="760" fill="none">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@800&amp;family=DM+Sans:wght@500&amp;display=swap');
+    .wordmark {
+      font-family: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+      font-weight: 800;
+      font-size: 148px;
+      letter-spacing: -0.035em;
+    }
+    .tag {
+      font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+      font-weight: 500;
+      font-size: 32px;
+      letter-spacing: 0.01em;
+    }
+  </style>
+  <!-- Stacked Lockup — Light Background -->
+  <g transform="translate(272, 24) scale(0.468)">
+    <circle cx="737.39" cy="216.75" r="61.30" fill="#14573b" />
+    <path d="M 201.72 194.61 L 314.11 194.61 A 14.55 14.55 0 0 1 326.05 200.85 L 469.22 406.50 A 14.03 14.03 0 0 1 468.81 423.10 L 412.98 495.38 A 16.10 16.10 0 0 1 387.00 494.71 L 191.95 213.26 A 11.88 11.88 0 0 1 201.72 194.61 Z" fill="#14573b" />
+    <path d="M 393.18 544.20 L 546.85 344.24 A 81.17 81.17 0 0 1 611.20 312.53 L 642.28 312.52 A 9.51 9.51 0 0 1 651.79 322.03 L 651.80 410.67 A 9.97 9.97 0 0 1 641.83 420.64 L 637.46 420.64 A 32.48 32.48 0 0 0 611.98 432.98 L 512.14 559.36 A 15.50 15.50 0 0 1 499.97 565.25 L 403.54 565.23 A 13.07 13.07 0 0 1 393.18 544.20 Z" fill="#5db190" />
+    <path d="M 673.38 324.54 A 13.95 13.95 0 0 1 687.33 310.59 L 781.18 310.59 A 13.95 13.95 0 0 1 795.13 324.54 L 795.13 622.17 A 203.50 212.27 0 0 1 388.14 622.17 L 388.14 611.18 A 13.85 13.85 0 0 1 401.99 597.33 L 494.94 597.33 A 13.85 13.85 0 0 1 508.79 611.18 L 508.79 617.64 A 82.29 86.73 0 0 0 673.38 617.64 Z" fill="#14573b" />
+  </g>
+  <text x="512" y="618" text-anchor="middle" class="wordmark" fill="#0F172A">Yekis<tspan fill="#16a34a">Jobs</tspan></text>
+  <text x="512" y="684" text-anchor="middle" class="tag" fill="#475569">Hire with trust. Work with confidence.</text>
+</svg>
