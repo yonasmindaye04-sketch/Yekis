@@ -1,0 +1,39 @@
+meta {
+  name: Telebirr Payment Webhook
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/webhooks/telebirr
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "merch_order_id": "TEST-ORDER-001",
+    "trade_status": "Completed",
+    "total_amount": "100.00",
+    "trans_currency": "ETB",
+    "sign": "invalid-signature-placeholder"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,401]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/webhooks/telebirr`
+  Auth: `webhook`
+
+  Receives Telebirr payment callback (RSA-PSS body signature over raw bytes).
+}

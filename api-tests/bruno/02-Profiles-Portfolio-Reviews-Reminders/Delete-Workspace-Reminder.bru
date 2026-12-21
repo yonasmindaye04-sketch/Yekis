@@ -1,0 +1,37 @@
+meta {
+  name: Delete Workspace Reminder
+  type: http
+  seq: 22
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/reminders/:reminderId
+  body: none
+  auth: bearer
+}
+
+params:path {
+  reminderId: {{reminderId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `DELETE /api/v1/reminders/:reminderId`
+  Auth: `member`
+
+  Deletes an owned workspace reminder.
+}

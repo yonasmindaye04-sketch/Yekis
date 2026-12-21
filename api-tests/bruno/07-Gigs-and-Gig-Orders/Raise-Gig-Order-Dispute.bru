@@ -1,0 +1,48 @@
+meta {
+  name: Raise Gig Order Dispute
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/api/v1/gigs/orders/:orderId/dispute
+  body: json
+  auth: bearer
+}
+
+params:path {
+  orderId: {{gigOrderId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "category": "QUALITY_ISSUE",
+    "description": "The delivered artifacts do not match the agreed package requirements."
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201 && res.getBody()?.id) bru.setEnvVar("gigDisputeId", res.getBody().id);
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/gigs/orders/:orderId/dispute`
+  Auth: `member`
+
+  Raises a dispute on a funded gig order.
+}

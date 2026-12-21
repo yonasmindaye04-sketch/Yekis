@@ -1,0 +1,46 @@
+meta {
+  name: Suspend / Unsuspend Staff
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/admin/staff/:userId/status
+  body: json
+  auth: bearer
+}
+
+params:path {
+  userId: {{targetStaffId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "suspended": false,
+    "reason": "Automated verification check restoring active status."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/admin/staff/:userId/status`
+  Auth: `staff`
+  Permission: `admins.manage`
+  Step-up auth: `requireFreshAuth(300)`
+
+  Updates staff suspension status (step-up + last-admin guard).
+}

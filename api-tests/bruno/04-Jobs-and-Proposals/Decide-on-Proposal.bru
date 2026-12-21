@@ -1,0 +1,50 @@
+meta {
+  name: Decide on Proposal
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/api/v1/jobs/proposals/:proposalId/decision
+  body: json
+  auth: bearer
+}
+
+params:path {
+  proposalId: {{proposalId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "decision": "ACCEPTED"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 200 && res.getBody()?.contract?.id) {
+    bru.setEnvVar("contractId", res.getBody().contract.id);
+    if (res.getBody().contract.milestones?.[0]?.id) bru.setEnvVar("milestoneId", res.getBody().contract.milestones[0].id);
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/jobs/proposals/:proposalId/decision`
+  Auth: `member`
+
+  Client shortlists, accepts (creating Contract), or rejects a proposal.
+}

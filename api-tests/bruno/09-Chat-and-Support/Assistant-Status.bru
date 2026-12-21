@@ -1,0 +1,33 @@
+meta {
+  name: Assistant Status
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/api/v1/ai/status
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/ai/status`
+  Auth: `member`
+
+  Lets the launcher be honest about what it is: `mode` is "ai" when a provider is configured and "knowledge" otherwise, with the corpus size as the boundary of what the assistant actually knows.
+}

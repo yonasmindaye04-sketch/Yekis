@@ -1,0 +1,63 @@
+meta {
+  name: Submit Proposal
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/v1/jobs/:jobId/proposals
+  body: json
+  auth: bearer
+}
+
+params:path {
+  jobId: {{jobId}}
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+body:json {
+  {
+    "coverLetter": "I have extensive experience building Ethiopian marketplace platforms and can deliver on schedule.",
+    "quotedAmount": {
+      "amountMinor": 200000,
+      "currency": "ETB"
+    },
+    "estimatedDays": 14,
+    "milestoneBreakdown": [
+      {
+        "title": "Milestone 1 - Core Delivery",
+        "amount": {
+          "amountMinor": 200000,
+          "currency": "ETB"
+        },
+        "dueDate": "2026-12-30"
+      }
+    ]
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201 && res.getBody()?.id) bru.setEnvVar("proposalId", res.getBody().id);
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/jobs/:jobId/proposals`
+  Auth: `member`
+  KYC gate: `TIER_1`
+
+  Freelancer bids on an OPEN job (requires KYC TIER_1).
+}

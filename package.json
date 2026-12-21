@@ -17,7 +17,11 @@
     "lint:all": "pnpm -r lint",
     "test": "pnpm -r test",
     "test:unit": "pnpm --filter backend test:unit",
-    "check:doc-parity": "node scripts/check-doc-parity.mjs"
+    "check:doc-parity": "node scripts/check-doc-parity.mjs",
+    "api:generate": "node api-tests/generate-collections.mjs",
+    "api:parity": "node scripts/check-api-collection-parity.mjs",
+    "api:verify": "node api-tests/verify-routes.mjs",
+    "api:verify:ephemeral": "pnpm --filter backend exec tsx ../../api-tests/verify-routes.mjs --ephemeral"
   },
   "engines": {
     "node": ">=20.0.0"

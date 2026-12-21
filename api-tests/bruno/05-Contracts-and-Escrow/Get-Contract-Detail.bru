@@ -1,0 +1,37 @@
+meta {
+  name: Get Contract Detail
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/contracts/:contractId
+  body: none
+  auth: bearer
+}
+
+params:path {
+  contractId: {{contractId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,403,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/contracts/:contractId`
+  Auth: `member`
+
+  Fetches contract detail for a party.
+}

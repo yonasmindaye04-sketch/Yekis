@@ -1,0 +1,38 @@
+meta {
+  name: Credit Provider Top-Up (Staff)
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/api/v1/wallet/topups/:topUpId/provider-payment/credit
+  body: none
+  auth: bearer
+}
+
+params:path {
+  topUpId: {{topUpId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,403,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/wallet/topups/:topUpId/provider-payment/credit`
+  Auth: `staff`
+  Permission: `topups.review`
+
+  Credits a provider-initiated top-up after an officer confirms the payment. CREDIT vs DISMISS is decided by the URL, never the body, so `{decision:"DISMISS"}` posted here cannot change what was clicked.
+}

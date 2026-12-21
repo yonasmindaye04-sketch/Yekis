@@ -1,0 +1,43 @@
+meta {
+  name: Login (Admin)
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "identifier": "{{adminEmail}}",
+    "password": "{{demoPassword}}"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 200 && res.getBody()?.accessToken) {
+    bru.setEnvVar("adminToken", res.getBody().accessToken);
+    if (res.getBody().user?.id) bru.setEnvVar("adminId", res.getBody().user.id);
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/auth/login`
+  Auth: `public`
+
+  Helper request: authenticates as staff ADMIN and saves adminToken.
+}

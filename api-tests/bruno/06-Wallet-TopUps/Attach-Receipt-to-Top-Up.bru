@@ -1,0 +1,42 @@
+meta {
+  name: Attach Receipt to Top-Up
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/v1/wallet/topups/:topUpId/attach-receipt
+  body: multipartForm
+  auth: bearer
+}
+
+params:path {
+  topUpId: {{topUpId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:multipart-form {
+  receipt: @/path/to/receipt.png
+  referenceNumber: TXN-ATTACH-001
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/wallet/topups/:topUpId/attach-receipt`
+  Auth: `member`
+
+  Attaches receipt file to an existing top-up.
+}

@@ -1,0 +1,37 @@
+meta {
+  name: Remove Saved Talent
+  type: http
+  seq: 13
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/featured/saved/:talentId
+  body: none
+  auth: bearer
+}
+
+params:path {
+  talentId: {{freelancerId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `DELETE /api/v1/featured/saved/:talentId`
+  Auth: `member`
+
+  Removes a saved freelancer ID.
+}

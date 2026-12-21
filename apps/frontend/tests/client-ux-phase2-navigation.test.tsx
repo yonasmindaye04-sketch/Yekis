@@ -89,7 +89,10 @@ describe("Client UX Phase 2 navigation consolidation", () => {
     expect(getTabSelectionForView("cases").contractsTab).toBe("disputes");
   });
 
-  it("builds 6-item Client desktop sidebar, Option B mobile bar, and header-menu Account/Services reachability", () => {
+  it("builds the Client desktop sidebar, Option B mobile bar, and header-menu Account/Services reachability", () => {
+    // Orders sits beside Contracts: both sides of a gig order need one screen
+    // that lists them, and a client who has just paid has to be able to find
+    // it without going back through the marketplace.
     const clientDesktop = getSidebarVisibleViews({
       canWork: false,
       isStaff: false,
@@ -99,6 +102,7 @@ describe("Client UX Phase 2 navigation consolidation", () => {
       "overview",
       "jobs",
       "gigs",
+      "orders",
       "contracts",
       "wallet",
       "chat",

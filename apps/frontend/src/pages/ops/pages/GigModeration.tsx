@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Archive, Check, Pause, RefreshCw, Search, X } from "lucide-react";
+import { Archive, Check, FileText, Pause, RefreshCw, Search, X } from "lucide-react";
 import { dt, fmt, opsApi, opsListApi } from "../opsApi";
 import { useListPage } from "../opsList";
 import type { RawGigModeration } from "../opsBackend";
@@ -106,7 +106,11 @@ export default function GigModeration({ focusId }: { focusId?: string }) {
         <div className="queue-list">
           {list.rows.length === 0 ? (
             <Card className="card-pad" style={{ padding: 36, textAlign: "center" }}>
-              <Empty>No gigs in this queue.</Empty>
+              <Empty
+                icon={FileText}
+                title="No gigs in this queue"
+                description="Choose another status or clear the search to find listings awaiting moderation."
+              />
             </Card>
           ) : (
             list.rows.map((gig) => (
@@ -210,7 +214,11 @@ export default function GigModeration({ focusId }: { focusId?: string }) {
             </>
           ) : (
             <div className="empty-detail">
-              <Empty>Select a gig to review.</Empty>
+              <Empty
+                icon={FileText}
+                title="Select a gig to review"
+                description="Choose a submission from the queue to read its packages, media and seller history before approving or rejecting it."
+              />
             </div>
           )}
         </Card>

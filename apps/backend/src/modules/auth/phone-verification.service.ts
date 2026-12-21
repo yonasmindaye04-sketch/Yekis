@@ -14,6 +14,17 @@ export class PhoneCodeAttemptsExceededError extends Error {}
 export class PhoneCodeRateLimitedError extends Error {}
 export class PhoneCodeDeliveryFailedError extends Error {}
 export class PhoneCodeInvalidError extends Error {}
+/**
+ * The code was real, but it was issued for a different number than the one on
+ * the signed-in account. Nothing was stamped; saying "verified" here is how an
+ * account ended up advertising a number it had never proven.
+ */
+export class PhoneNumberMismatchError extends Error {}
+/**
+ * The code was issued to a signed-in account, but this request arrived without
+ * a session. It cannot mark anything, so it must not report success.
+ */
+export class PhoneSessionExpiredError extends Error {}
 
 /**
  * What a code proves. Each purpose has its own outstanding code, so the
@@ -269,7 +280,7 @@ export async function verifyPhoneCode(params: {
   code: string;
   userId?: string | null;
   purpose?: PhoneCodePurpose;
-}): Promise<{ verified: true }> {
+}): Promise<{ verified: true; accountUpdated: boolean }> {
   const phone = normalizePhone(params.phone);
   const submitted = params.code.trim();
   const purpose = params.purpose ?? "PHONE_VERIFICATION";
@@ -309,7 +320,21 @@ export async function verifyPhoneCode(params: {
     throw new PhoneCodeInvalidError("That code is not valid.");
   }
 
+  /**
+   * A code that was requested from inside a session only proves something about
+   * that session's account. If the session is gone by the time the code comes
+   * back, there is nothing to stamp -- and returning "verified" anyway is
+   * exactly the bug where Settings celebrated a verification that never
+   * happened. The user is asked to sign in again instead.
+   */
+  if (row.userId && !params.userId && purpose === "PHONE_VERIFICATION") {
+    throw new PhoneSessionExpiredError(
+      "Your session expired before the code was entered. Sign in again and retry.",
+    );
+  }
+
   const verifiedAt = new Date();
+  let accountUpdated = false;
   await prisma.$transaction(async (tx) => {
     await tx.phoneVerificationCode.update({
       where: { id: row.id },
@@ -336,19 +361,36 @@ export async function verifyPhoneCode(params: {
     // WITHDRAWAL code proves a different thing — that the account holder
     // approved one payout — and must not be able to set the account-wide
     // "this number is mine" flag by itself.
+    //
+    // The result of that update is the answer to "did the account actually
+    // record this?", so it is checked rather than discarded. A zero count means
+    // the account holds a different number (or no longer exists); the code was
+    // valid for a number this account does not have, and claiming otherwise
+    // leaves the settings screen showing "Verified" for an unproven number.
     if (params.userId && purpose === "PHONE_VERIFICATION") {
-      await tx.user.updateMany({
+      const stamped = await tx.user.updateMany({
         where: { id: params.userId, phone },
         data: { phoneVerifiedAt: verifiedAt },
       });
+      if (stamped.count !== 1) {
+        throw new PhoneNumberMismatchError(
+          "That code was issued for a different number than the one on your account. Request a new code for your current number.",
+        );
+      }
+      accountUpdated = true;
     }
   });
 
+  // Theirs adds the engagement event, ours adds `accountUpdated`. Keep both:
+  // `accountUpdated` is what SettingsWorkspace reads to tell "the code was
+  // right" apart from "the account now records this number as proven", which
+  // differ on the registration path, and deleting it here would silently
+  // reinstate the stale-UI bug that field exists to prevent.
   if (params.userId && purpose === "PHONE_VERIFICATION") {
     track({ userId: params.userId, eventName: "phone.verified" });
   }
 
-  return { verified: true };
+  return { verified: true, accountUpdated };
 }
 
 /**

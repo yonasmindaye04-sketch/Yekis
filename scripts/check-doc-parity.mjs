@@ -4,7 +4,7 @@ import path from "path";
 
 const rootDir = process.cwd();
 
-console.log("Checking Documentation & Codebase Parity...");
+console.log("Checking documentation and codebase parity...");
 
 let hasErrors = false;
 
@@ -19,7 +19,7 @@ if (fs.existsSync(schemaPath) && fs.existsSync(dbDocPath)) {
   const modelMatches = [...schemaContent.matchAll(/^model\s+([A-Za-z0-9_]+)\s*\{/gm)];
   const models = modelMatches.map(m => m[1]);
 
-  console.log(`\nChecking ${models.length} Prisma Models against docs/DATABASE.md...`);
+  console.log(`\nChecking ${models.length} Prisma models against docs/DATABASE.md...`);
   const missingModels = [];
 
   for (const model of models) {
@@ -30,10 +30,10 @@ if (fs.existsSync(schemaPath) && fs.existsSync(dbDocPath)) {
   }
 
   if (missingModels.length > 0) {
-    console.error(`FAIL: Missing models in docs/DATABASE.md: ${missingModels.join(", ")}`);
+    console.error(`MISSING models in docs/DATABASE.md: ${missingModels.join(", ")}`);
     hasErrors = true;
   } else {
-    console.log(`OK: All ${models.length} Prisma models are documented in docs/DATABASE.md.`);
+    console.log(`OK: all ${models.length} Prisma models are documented in docs/DATABASE.md.`);
   }
 }
 
@@ -47,7 +47,7 @@ if (fs.existsSync(modulesDir) && fs.existsSync(archDocPath)) {
   });
   const archDocContent = fs.readFileSync(archDocPath, "utf-8");
 
-  console.log(`\nChecking ${modules.length} Backend Modules against docs/ARCHITECTURE.md...`);
+  console.log(`\nChecking ${modules.length} backend modules against docs/ARCHITECTURE.md...`);
   const missingModules = [];
 
   for (const mod of modules) {
@@ -57,10 +57,10 @@ if (fs.existsSync(modulesDir) && fs.existsSync(archDocPath)) {
   }
 
   if (missingModules.length > 0) {
-    console.error(`FAIL: Missing modules in docs/ARCHITECTURE.md: ${missingModules.join(", ")}`);
+    console.error(`MISSING modules in docs/ARCHITECTURE.md: ${missingModules.join(", ")}`);
     hasErrors = true;
   } else {
-    console.log(`OK: All ${modules.length} backend modules are documented in docs/ARCHITECTURE.md.`);
+    console.log(`OK: all ${modules.length} backend modules are documented in docs/ARCHITECTURE.md.`);
   }
 }
 
@@ -75,7 +75,7 @@ if (fs.existsSync(appTsPath) && fs.existsSync(apiDocPath)) {
   const mountMatches = [...appContent.matchAll(/app\.use\(["'](\/api\/v1\/[a-zA-Z0-9_\/-]+)["']/g)];
   const mountedPaths = mountMatches.map(m => m[1]);
 
-  console.log(`\nChecking ${mountedPaths.length} Mounted API Paths against docs/API.md...`);
+  console.log(`\nChecking ${mountedPaths.length} mounted API paths against docs/API.md...`);
   const missingPaths = [];
 
   for (const p of mountedPaths) {
@@ -85,10 +85,10 @@ if (fs.existsSync(appTsPath) && fs.existsSync(apiDocPath)) {
   }
 
   if (missingPaths.length > 0) {
-    console.error(`FAIL: Missing API mount paths in docs/API.md: ${missingPaths.join(", ")}`);
+    console.error(`MISSING API mount paths in docs/API.md: ${missingPaths.join(", ")}`);
     hasErrors = true;
   } else {
-    console.log(`OK: All ${mountedPaths.length} mounted API routes are represented in docs/API.md.`);
+    console.log(`OK: all ${mountedPaths.length} mounted API routes are represented in docs/API.md.`);
   }
 }
 
@@ -105,7 +105,7 @@ if (fs.existsSync(sysDesignPath)) {
     "OpenSearch",
   ];
 
-  console.log(`\nChecking Canonical SYSTEM_DESIGN.md topic coverage...`);
+  console.log(`\nChecking canonical SYSTEM_DESIGN.md topic coverage...`);
   const missingKeywords = [];
   for (const kw of requiredKeywords) {
     if (!sysContent.includes(kw)) {
@@ -114,10 +114,10 @@ if (fs.existsSync(sysDesignPath)) {
   }
 
   if (missingKeywords.length > 0) {
-    console.error(`FAIL: Missing topics in docs/SYSTEM_DESIGN.md: ${missingKeywords.join(", ")}`);
+    console.error(`MISSING topics in docs/SYSTEM_DESIGN.md: ${missingKeywords.join(", ")}`);
     hasErrors = true;
   } else {
-    console.log(`OK: All critical architectural topics are covered in docs/SYSTEM_DESIGN.md.`);
+    console.log(`OK: all critical architectural topics are covered in docs/SYSTEM_DESIGN.md.`);
   }
 }
 
@@ -553,9 +553,9 @@ if (frameAncestorsLists.length > 1) {
 }
 
 if (hasErrors) {
-  console.error("\nFAIL: Documentation drift detected! Please update the corresponding documentation files.");
+  console.error("\nFAIL: documentation drift detected. Update the corresponding documentation files.");
   process.exit(1);
 } else {
-  console.log("\nComplete alignment! Documentation matches the codebase.");
+  console.log("\nOK: complete alignment. Documentation matches the codebase.");
   process.exit(0);
 }

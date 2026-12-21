@@ -1491,12 +1491,18 @@ export function ChatWorkspace({
                     <div>
                       <label>Suggested Budget</label>
                       <b className="deal-amount">
-                        ETB {dealData.suggestedBudgetETB.toLocaleString()}
+                        {dealData.suggestedBudgetETB === null
+                          ? "Not stated in this conversation"
+                          : `ETB ${dealData.suggestedBudgetETB.toLocaleString()}`}
                       </b>
                     </div>
                     <div>
                       <label>Estimated Duration</label>
-                      <b>{dealData.estimatedDays} Days</b>
+                      <b>
+                        {dealData.estimatedDays === null
+                          ? "Not stated in this conversation"
+                          : `${dealData.estimatedDays} Days`}
+                      </b>
                     </div>
                   </div>
 

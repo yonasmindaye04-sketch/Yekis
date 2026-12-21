@@ -1,0 +1,65 @@
+meta {
+  name: Create Job
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/jobs
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "title": "Build Ethiopian Marketplace Portal",
+    "category": "WEB_APP_DEVELOPMENT",
+    "description": "Develop a responsive web portal with TypeScript, React, and PostgreSQL integration.",
+    "budgetMin": {
+      "amountMinor": 150000,
+      "currency": "ETB"
+    },
+    "budgetMax": {
+      "amountMinor": 300000,
+      "currency": "ETB"
+    },
+    "proposedMilestones": [
+      {
+        "title": "Milestone 1 - Core Delivery",
+        "amount": {
+          "amountMinor": 200000,
+          "currency": "ETB"
+        },
+        "dueDate": "2026-12-30"
+      }
+    ],
+    "deadline": "2026-12-31"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201 && res.getBody()?.id) bru.setEnvVar("jobId", res.getBody().id);
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/jobs`
+  Auth: `member`
+  KYC gate: `TIER_1`
+
+  Client posts a new job (requires KYC TIER_1).
+}

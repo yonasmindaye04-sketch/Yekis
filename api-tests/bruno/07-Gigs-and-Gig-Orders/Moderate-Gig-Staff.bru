@@ -1,0 +1,45 @@
+meta {
+  name: Moderate Gig (Staff)
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/v1/gigs/:gigId/moderation
+  body: json
+  auth: bearer
+}
+
+params:path {
+  gigId: {{gigId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "status": "ACTIVE"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/gigs/:gigId/moderation`
+  Auth: `staff`
+  Permission: `gigs.moderate`
+  Step-up auth: `requireFreshAuth(300)`
+
+  Staff publishes (ACTIVE) or rejects a gig (requires step-up + gigs.moderate).
+}

@@ -1,0 +1,50 @@
+meta {
+  name: Review Completed Gig Order
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/api/v1/gigs/orders/:orderId/review
+  body: json
+  auth: bearer
+}
+
+params:path {
+  orderId: {{gigOrderId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "rating": 5,
+    "categoryRatings": {
+      "communication": 5,
+      "quality": 5,
+      "deadline": 5,
+      "valueForMoney": 5
+    },
+    "comment": "Fast and high quality delivery."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/gigs/orders/:orderId/review`
+  Auth: `member`
+
+  Submits 5-axis review on a completed gig order.
+}

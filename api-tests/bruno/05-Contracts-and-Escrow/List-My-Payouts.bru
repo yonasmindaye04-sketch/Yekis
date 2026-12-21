@@ -1,0 +1,38 @@
+meta {
+  name: List My Payouts
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/v1/escrow/payouts?page=1&limit=20
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/escrow/payouts`
+  Auth: `member`
+
+  Lists caller's payout transactions.
+}

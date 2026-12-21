@@ -1,0 +1,40 @@
+meta {
+  name: Verify Phone OTP
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/phone/verify
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "phone": "{{registerPhone}}",
+    "code": "{{phoneOtpCode}}"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,410]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/auth/phone/verify`
+  Auth: `optional`
+
+  Verifies a 6-digit phone OTP and stamps phoneVerifiedAt if signed in.
+}

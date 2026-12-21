@@ -1,0 +1,41 @@
+meta {
+  name: Upload Proposal Attachment
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/jobs/:jobId/proposals/upload
+  body: multipartForm
+  auth: bearer
+}
+
+params:path {
+  jobId: {{jobId}}
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+body:multipart-form {
+  file: @/path/to/proposal.pdf
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/jobs/:jobId/proposals/upload`
+  Auth: `member`
+
+  Uploads a proposal attachment (max 8MB) for an OPEN job.
+}

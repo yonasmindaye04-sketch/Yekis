@@ -1,0 +1,39 @@
+meta {
+  name: Telegram Bot Webhook
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/telegram/webhook
+  body: json
+  auth: none
+}
+
+headers {
+  x-telegram-bot-api-secret-token: {{telegramWebhookSecret}}
+}
+
+body:json {
+  {
+    "update_id": 1
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,401,503]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/telegram/webhook`
+  Auth: `webhook`
+
+  Receives Telegram Bot API updates authenticated by X-Telegram-Bot-Api-Secret-Token.
+}

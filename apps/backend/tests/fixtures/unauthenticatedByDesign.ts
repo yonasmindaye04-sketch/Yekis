@@ -35,8 +35,6 @@ export const UNAUTHENTICATED_BY_DESIGN: ReadonlySet<string> = new Set([
   "POST /api/v1/auth/telegram/miniapp",
   "POST /api/v1/auth/telegram/miniapp/register",
   "POST /api/v1/auth/telegram/widget",
-  "POST /api/v1/auth/telegram/web-login/start",
-  "POST /api/v1/auth/telegram/web-login/redeem",
 
   // ── Onboarding verification ──────────────────────────────────────────────
   // The OTP step of registration happens BEFORE the account exists, so these

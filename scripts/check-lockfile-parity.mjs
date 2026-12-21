@@ -188,7 +188,7 @@ if (drift > 0) {
 }
 
 console.log(
-  `OK: Every workspace manifest agrees with pnpm-lock.yaml ` +
+  `OK: every workspace manifest agrees with pnpm-lock.yaml ` +
     `(${WORKSPACES.length} importers checked). The image's ` +
     `\`pnpm install --frozen-lockfile\` will resolve.`,
 );

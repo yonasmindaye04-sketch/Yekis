@@ -1,0 +1,44 @@
+meta {
+  name: Dismiss Provider Top-Up (Staff)
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/api/v1/wallet/topups/:topUpId/provider-payment/dismiss
+  body: json
+  auth: bearer
+}
+
+params:path {
+  topUpId: {{topUpId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "reason": "No matching provider payment found for this reference."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,403,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/wallet/topups/:topUpId/provider-payment/dismiss`
+  Auth: `staff`
+  Permission: `topups.review`
+
+  Dismisses a provider-initiated top-up without crediting the wallet, recording the reason. The decision comes from the URL, not the body.
+}

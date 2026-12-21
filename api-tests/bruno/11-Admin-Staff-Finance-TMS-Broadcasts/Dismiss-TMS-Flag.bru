@@ -1,0 +1,44 @@
+meta {
+  name: Dismiss TMS Flag
+  type: http
+  seq: 45
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tms/:flagId/dismiss
+  body: json
+  auth: bearer
+}
+
+params:path {
+  flagId: {{tmsFlagId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "reviewNotes": "Verified legitimate milestone payout sequence."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/tms/:flagId/dismiss`
+  Auth: `staff`
+  Permission: `tms.review`
+
+  Dismisses a TMS transaction flag.
+}

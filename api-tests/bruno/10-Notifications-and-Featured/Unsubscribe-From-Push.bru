@@ -1,0 +1,39 @@
+meta {
+  name: Unsubscribe From Push
+  type: http
+  seq: 6
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/notifications/push/subscribe
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "endpoint": "{{pushEndpoint}}"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `DELETE /api/v1/notifications/push/subscribe`
+  Auth: `member`
+
+  Removes the caller's subscription for one endpoint and returns the remaining device count; 400 when no endpoint is supplied.
+}

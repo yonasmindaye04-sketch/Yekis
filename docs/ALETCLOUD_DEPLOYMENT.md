@@ -281,6 +281,8 @@ build to run again — which is what a redeploy does.
 | `SMSGATE_USERNAME` + `SMSGATE_PASSWORD` | *optional* | SMS Gate API token as Basic auth; `SMSGATE_BASE_URL` for a private server instead of `https://api.sms-gate.app/3rdparty/v1` |
 | `HTTPSMS_API_KEY` + `HTTPSMS_FROM` | *optional* | httpSMS; `HTTPSMS_FROM` is the sending phone's own number in E.164 form |
 
+With **no** transport configured, the phone OTP channel reports itself as unavailable (`GET /auth/verification/channels` carries `smsConfigured:false`) and onboarding falls back to email or Telegram.
+
 **The onboarding OTP on a testing deployment.** The signup flow proves control
 of the signup address with a 6-digit code before the account is created. With
 no mail transport at all the code is **not delivered and not disclosed**: the

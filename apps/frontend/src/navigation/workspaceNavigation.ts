@@ -7,6 +7,7 @@ export type WorkspaceView =
   | "gigs"
   | "gig-orders"
   | "my-gigs"
+  | "orders"
   | "contracts"
   | "escrow"
   | "wallet"
@@ -135,6 +136,9 @@ export function getSidebarVisibleViews(options: {
  "jobs",
  "gigs",
  ...(options.canWork ? (["my-gigs"] as const) : []),
+ // Orders sit beside the listings: it is the record of what a member bought
+ // or sold, and every gig notification deep-links into it.
+ "orders",
  "contracts",
  "wallet",
  "chat",

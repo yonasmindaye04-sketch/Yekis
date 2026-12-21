@@ -1,0 +1,37 @@
+meta {
+  name: Get Wallet Movement Receipt
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/api/v1/escrow/wallet/receipt?movementId=ledger-nonexistent
+  body: none
+  auth: bearer
+}
+
+params:query {
+  movementId: ledger-nonexistent
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/escrow/wallet/receipt`
+  Auth: `member`
+
+  Renders the document for one wallet movement named by the id GET /wallet/transactions returns. The receipt number is derived rather than stored, and ownership is checked against the caller's own movements.
+}

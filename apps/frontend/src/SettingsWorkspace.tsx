@@ -204,6 +204,14 @@ export function SettingsWorkspace({
     document.getElementById("settings-phone-action")?.focus();
   }, []);
 
+  /**
+   * The payout number and whether it exists, from the identities row.
+   *
+   * `user.phone` comes from `/auth/me` and is not guaranteed to be filled;
+   * `identities.phone` is the same row the verification bit is read from, so
+   * the number and its status can never describe different values. Before
+   * identities load, the profile value is the best available answer.
+   */
   // Preferences State
   const [selectedTimezone, setSelectedTimezone] = useState(
     Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Addis_Ababa",

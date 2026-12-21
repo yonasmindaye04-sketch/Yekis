@@ -453,7 +453,11 @@ export default function Reports() {
                 Live Queue Records ({selCohort.items.length})
               </div>
               {selCohort.items.length === 0 ? (
-                <Empty icon={BarChart3}>No pending items in this operational queue.</Empty>
+                <Empty
+                  icon={BarChart3}
+                  title="This queue is clear"
+                  description="There are no pending records in this operational queue. Open the workbench to review completed records."
+                />
               ) : (
                 <div className="tbl-wrap" tabIndex={0} role="region" aria-label="Live queue records">
                   <table className="tbl">

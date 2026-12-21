@@ -1,0 +1,35 @@
+meta {
+  name: Facebook OAuth Sign-in
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/oauth/facebook
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "accessToken": "placeholder-facebook-access-token"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,401,409,503]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/auth/oauth/facebook`
+  Auth: `public`
+
+  Verifies Facebook access token and authenticates.
+}

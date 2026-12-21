@@ -1,0 +1,47 @@
+meta {
+  name: Open Breach Incident
+  type: http
+  seq: 35
+}
+
+post {
+  url: {{baseUrl}}/api/v1/admin/incidents/breach
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "severity": "HIGH",
+    "description": "Test incident validation payload (do not run on live user base).",
+    "affectedSystems": [
+      "api-sandbox"
+    ],
+    "estimatedUsersImpacted": 0,
+    "affectedUserIds": []
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201,400]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/admin/incidents/breach`
+  Auth: `staff`
+  Permission: `incidents.manage`
+  Step-up auth: `requireFreshAuth(300)`
+
+  Opens a PDPP breach incident (revokes affected sessions + alerts).
+}

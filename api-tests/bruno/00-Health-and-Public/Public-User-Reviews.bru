@@ -1,0 +1,38 @@
+meta {
+  name: Public User Reviews
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/api/v1/reviews/users/:userId/reviews?page=1&limit=10
+  body: none
+  auth: none
+}
+
+params:query {
+  page: 1
+  limit: 10
+}
+
+params:path {
+  userId: {{freelancerId}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/reviews/users/:userId/reviews`
+  Auth: `public`
+
+  Public paginated reviews for a user.
+}

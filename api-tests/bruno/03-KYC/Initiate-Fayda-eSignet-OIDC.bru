@@ -1,0 +1,33 @@
+meta {
+  name: Initiate Fayda eSignet OIDC
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/kyc/fayda/initiate
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,409,500]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/kyc/fayda/initiate`
+  Auth: `member`
+
+  Initiates Fayda digital ID verification flow.
+}

@@ -1670,6 +1670,7 @@ one settlement can take effect even if both parties confirm at once.
 ### 3.9 Module: Notifications (`apps/backend/src/modules/notifications/`)
 
 * **Purpose:** Multi-channel notification fan-out engine. Dispatches in-app notifications, SMS alerts for critical financial/legal events, Telegram Bot messages, and browser Web Push for open and closed tabs.
+* **SMS transports (`sms.client.ts`).**
 
 #### SMS transport
 
@@ -1682,7 +1683,7 @@ one settlement can take effect even if both parties confirm at once.
 | SMS Gate | `SMSGATE_USERNAME`, `SMSGATE_PASSWORD`, optional `SMSGATE_BASE_URL` | `POST {base}/messages`, Basic auth, body `{textMessage:{text}, phoneNumbers, ttl, priority:100}` | a non-empty array in which every entry is an object with a non-empty `id` (string or finite number) and an explicit non-empty `state` that is not `failed`, `rejected` or `error` |
 | httpSMS | `HTTPSMS_API_KEY`, `HTTPSMS_FROM` | `POST https://api.httpsms.com/v1/messages/send`, `x-api-key`, body `{content, from, to}` | `status === "success"` |
 
-Order is SMSEthiopia, textbee, SMS Gate, httpSMS; `SMS_PROVIDER` overrides it. An explicit `SMS_PROVIDER` whose credentials are incomplete fails closed with no provider instead of falling through to a different gateway the operator did not choose. Every provider is treated as unconfirmed unless its response body carries the specific acknowledgement above; an HTTP 2xx alone is never acceptance. The three phone-backed gateways exist because SMSEthiopia needs a paid account, and without a provider the phone-verification channel had no delivery path for a member with no linked Telegram chat. Numbers are normalised to `+251[79]XXXXXXXX` before any send — a malformed number is refused locally rather than counted as delivered. Every request is bounded by a 10 s timeout, and no provider key or message body is ever logged or returned.
+Order is SMSEthiopia, textbee, SMS Gate, httpSMS; `SMS_PROVIDER` overrides it. An explicit `SMS_PROVIDER` whose credentials are incomplete fails closed with no provider instead of falling through to a different gateway the operator did not choose. Every provider is treated as unconfirmed unless its response body carries the specific acknowledgement above; an HTTP 2xx alone is never acceptance. The three phone-backed gateways exist because SMSEthiopia needs a paid account, and without a provider the phone-verification channel had no delivery path for a member with no linked Telegram chat. Numbers are normalised to `+251[79]XXXXXXXX` before any send — a malformed number is refused locally rather than counted as delivered. Every request is bounded by a 10 s timeout, and no provider key or message body is ever logged or returned. With no transport configured at all, `sendSms` returns `not_configured`, the start-up log names the missing variable, and phone verification answers `503` rather than claiming a code was sent.
 * **Owns Models:** `Notification`, `PushSubscription`.
 
 #### Critical Notification Types Matrix (Triggering SMS)
@@ -1844,6 +1845,8 @@ portfolio ownership writes remain behind `requireAuth`.
 
 * **Purpose:** Implements the official Yekis Telegram Bot via the Grammy framework. Handles `/start` deep linking, user account linking, interactive scene wizards (browse jobs, proposal bidding, wallet balance check, KYC guide), and bot webhooks.
 * **Owns:** Grammy bot instance, conversation scenes (`apps/backend/src/modules/bot/scenes/index.ts`).
+* **Conversation scenes write real state:** the scenes are thin shells over the same services the SPA calls, and every one of them is reachable only for a signed-in member (`ctx.session.userId`). `propose` collects a cover letter (20–3000 characters, the `CreateProposalInput` bounds), an amount and a day count, then calls `submitProposal()` with `quotedAmount` in integer minor units and a single `milestoneBreakdown` item; `SelfBidError`, `DuplicateProposalError`, `ForbiddenRoleError` and `InvalidJobStateError` each get their own reply. `topup` asks the member for the amount they sent and the reference printed on their receipt and then calls `submitTopUp()`, which owns the duplicate-reference lock — the bot never quotes a destination number or an amount of its own. `dispute_raise` resolves the contract, refuses a non-party before collecting anything, and calls `raiseDispute()`, which atomically claims the milestone out of its disputable state and opens the negotiation window; the evidence photo is attached afterwards so a failed upload cannot cost the member the dispute. `withdraw` reads the KYC record and applies `requireKycVerified`'s rule in chat, then follows the SPA's order — amount, provider, the verified number on the account, `requestWithdrawalOtp()`, the code, and `withdrawFromWallet()` — so the bot adds no rule of its own and prints success only after the service returned; `devCode` is relayed only where `config/env.ts` allows disclosure. The web's withdrawal sits behind `requireFreshAuth(300)`, which requires a recent credential **and** a strong factor; Telegram's `from.id` is not an ownership proof and `STRONG_AUTH_METHODS` excludes it, so the bot supplies those two halves separately. `BotSession.ownerVerifiedAt` is stamped when the member proves ownership through something Telegram cannot fake — a `/start lk_…` link from a signed-in web session, or a verified `WITHDRAWAL` SMS code — and `withdraw` refuses to start unless that stamp is under 15 minutes old, refreshing it on success. This is not `requireFreshAuth` and is strictly weaker: the freshness half is only as strong as the SMS code that follows it, whose verification and single-use consumption live in `withdrawFromWallet()`. KYC photos, top-up receipts and dispute photos are downloaded with `getFile` plus an authenticated fetch (the Bot API serves nothing above 20 MB) and written to the object store under the same key layout as the web upload, so a reviewer's signed URL works identically. `apps/backend/tests/bot-scenes-real-services.unit.test.ts` drives the exported scene functions with fakes and asserts the service calls; `apps/backend/tests/bot-scenes-wired.unit.test.ts` cross-checks every `startScene()` name against the registered conversations and asserts locale parity.
+* **Inline buttons either move the state or say why they could not:** `apps/backend/src/modules/bot/handlers/callbacks.ts` owns every `bot.callbackQuery(...)`. A handler that answers the callback query and then returns is indistinguishable, from the member's side, from one that succeeded: the spinner stops, the message stays, and nothing changed. `contract:mediate`, `dispute:escalate:evidence`, `dispute:escalate:arbitration`, `dispute:arbitrate:*` and `contract:dispute` all called `escalateToEvidence()` / `escalateToArbitration()` / `raiseDispute()` the way the SPA does, and `answerStageTransition()` maps `InvalidDisputeStageError`, `NotDisputePartyError` and `DisputeNotFoundError` to a reply the member can act on while rethrowing anything else, so a real fault is never disguised as a permissions problem. `contract:dispute` resolves the owning contract's first milestone by `createdAt` and replies `dispute_no_milestone` rather than throwing. `apps/backend/tests/bot-scenes-wired.unit.test.ts` enforces this: it parses each callback body, strips string literals, counts bracket depth in a single pool, and fails any handler with no outward effect (no service call, no `reply`, no `editMessageText`, no `startScene`) unless it matches a short allow-list, which a further test checks so it cannot outlive the handlers it excuses.
 * **Webhook ingestion:** `POST /api/v1/telegram/webhook` authenticates Telegram's `X-Telegram-Bot-Api-Secret-Token` header with a constant-time comparison and fails closed when the secret is unset. Telegram authenticates the **header**, not the body, so the route parses JSON locally before handing the update to grammY's Express adapter. This route-local parser is required because the Telegram router is mounted before the application's global `express.json()` middleware; without it, `req.body` was `undefined`, every delivery failed with HTTP 500, and Telegram retried the update indefinitely while the bot remained silent.
 
 #### Broadcast Center
@@ -2625,7 +2628,8 @@ The member workspace and the operations console both mount the same panel (`apps
 * **A nested ladder.** Each step requires every earlier step, so the counts can never run backwards: `Registered → Contact verified → Identity verified → First marketplace action → Contract signed → Milestone completed`. "Profile started" is deliberately **not** a step: a member may transact without completing a profile, so including it would report a requirement the marketplace does not have.
 * **One definition of value.** The "first marketplace action" step uses `hasMarketplaceValueFacts()` from `lifecycle.ts` — the same predicate the lifecycle scan uses to decide that a member is ACTIVE. The console cannot report a funnel the platform does not believe.
 * **Honest coverage.** A month that has not finished, a month the event log did not cover, and a month whose records have passed `ENGAGEMENT_EVENT_RETENTION_MONTHS` are reported as **not measurable**, never as zero. "Not measurable" and "nobody came back" are different facts.
-* **Verification:** `tests/retention-metrics.unit.test.ts` (26 tests: the catalogue, the threshold, the nested ladder, the cohort table, coverage gaps, cohort isolation, eligibility) and `apps/frontend/tests/retention-metrics-page.test.tsx` (6 tests: a withheld figure is explained, not filled in).
+* **The population survives suppression.** `RetentionJourney.eligible` is the eligible population and is returned even when the ladder is withheld, so `Member Retention` can render an eligibility card per journey with a progress meter toward `RETENTION_METRICS_MIN_BASE` ("N of MIN eligible members") instead of an empty panel. `members` and `steps` stay withheld exactly as before; no figure is published early.
+* **Verification:** `tests/retention-metrics.unit.test.ts` (26 tests: the catalogue, the threshold, the nested ladder, the cohort table, coverage gaps, cohort isolation, eligibility, `eligible` surviving suppression) and `apps/frontend/tests/retention-metrics-page.test.tsx` (7 tests: a withheld figure is explained, not filled in, and the eligibility progress is shown).
 
 **Not built yet:** referral tracking and A/B experiments. No member count, earning, testimonial or platform performance claim is sourced from this module.
 
@@ -3154,8 +3158,9 @@ FullPlatformApp.tsx
         ├── "jobs"            → Tabbed Jobs shell: My jobs / Find work + Proposals tab
         ├── "proposals"       → Alias -> resolves to "jobs" + Proposals tab
         ├── "gigs"            → Tabbed Services shell: Services catalog (`GigMarketplace`) + My orders (`GigOrdersPage`)
-        ├── "gig-orders"      → Tabbed Services shell (My orders active: buyer purchases & seller gig orders + actionable, printable order receipt)
+        ├── "gig-orders"      → Alias -> resolves to "gigs" + My orders tab (`GigOrdersPage`: buyer purchases & seller gig orders, actionable printable receipt)
         ├── "my-gigs"         → GigSellerDashboard (freelancer's own gig listings, live order KPIs & inline delivery book)
+        ├── "orders"          → OrdersWorkspace (gig orders bought and sold: receipt, escrow state, delivery trail, review; still reachable at `/app/orders` and from the sidebar)
         ├── "contracts"       → Tabbed Contracts shell: Overview (`ContractsWorkspace`) + Payments (`EscrowWorkspace`) + Disputes (`DisputesWorkspace`)
         ├── "escrow"          → Alias -> resolves to "contracts" + Payments tab (`EscrowWorkspace`)
         ├── "wallet"          → BrowserWallet (top-up, history, withdraw)
@@ -3275,6 +3280,31 @@ The **topbar** was already frozen the same way (`position: sticky; top: 0`),
 and the **ops console** sidebar was already `position: fixed`
 (`apps/frontend/src/styles/ops-console.css`). The browser-platform sidebar was
 the only one that scrolled.
+
+The ops console's visual layer is `apps/frontend/src/styles/ops-rebrand.css`,
+imported by `OpsConsole.tsx` **after** `shadcn-dashboard.css` and
+`ops-console.css`, so it is the last word on console presentation without
+rewriting the structural rules those files own. It holds the console's neutral
+token set (`--ops-bg`, `--ops-panel`, `--ops-text`, `--ops-border`, the brand
+green), the Inter face loaded from `apps/frontend/index.html`, the 256 px
+sidebar / 60 px header shell, table and KPI surfaces, and the shared empty
+state. Two invariants apply to every rule in it:
+
+* All geometry lives in un-themed base rules; the `:root[data-theme="dark"]`
+  blocks may only change `color`, `background`, `border-color`, `box-shadow`
+  and `opacity` (`docs/theme-parity/README.md`).
+* Status, severity and badge indicators are **bold coloured text only** — no
+  tinted pill, border, dot pseudo-element or icon tile (`docs/rule.md`). The
+  notification bell's unread marker is therefore the `.notif-count` numeral
+  rather than a coloured dot, and the Action Center has no blinking severity
+  chip.
+
+Touch ergonomics are declared in the same file: at `<= 1024px` the header,
+drawer, tab and bot controls are 44 px, range segments and document tiles keep
+a 44 px target, the 24 px profile switch grows a transparent `::after` hit area
+instead of a bigger track, and at `<= 768px` the YekisBot launcher/panel and
+toasts sit above the fixed bottom nav while the bottom-nav labels wrap to two
+lines instead of truncating.
 
 > Note: the Telegram Mini App (`App.tsx`) does **not** use this sidebar — it
 > uses the horizontal browser-tab navigation (`platform-tab-bar`, also
@@ -4244,7 +4274,7 @@ All asynchronous processing runs via **BullMQ** queues backed by **Redis**. Work
 | `autoRelease.handler.ts` / `autoRelease.worker.ts` | `queue/` | Listens on the `auto-release` queue. Fires a client warning notification 24 h before the deadline; auto-releases escrowed funds at day 7 if the client has not acted. Stale-checks the milestone state first, and skips the release while the contract is still inside its 7-day cooling-off window. |
 | `gigAutoRelease.handler.ts` / `gigAutoRelease.worker.ts` | `queue/` | The same pattern for gig orders, keyed on `gigOrderId`. |
 | `kycRefresh.worker.ts` | `queue/` | Runs daily at 03:00 UTC (cron). Sweeps all `VERIFIED` KYC records where `nextReviewDueAt <= now()`, marks them `periodicReviewPending = true` and notifies the user that re-verification is due. |
-| `notification.worker.ts` | `queue/` | Processes notification events from all domain modules. Persists the in-app `Notification` record **first**, then pushes over the socket, then fans out to Telegram and the configured SMS provider for critical event types. |
+| `notification.worker.ts` | `queue/` | Processes notification events from all domain modules. Persists the in-app `Notification` record **first**, then pushes over the socket, then fans out to Telegram and the configured SMS provider (§3.9) for critical event types. |
 | `reviewReveal.handler.ts` / `reviewReveal.worker.ts` | `queue/` | Recurring sweep. Sets `isBlind = false` on contract reviews (and legacy blind gig reviews) older than 14 days. Recalculates `ratingAverage`, `ratingCount`, and `ratingBayesianScore` via `recalculateUserRating()` (plus `recalculateGigRating()`), and invalidates `featured:carousel`. |
 | `featuredRefresh.worker.ts` | `queue/` | Recurring sweep. Recalculates featured freelancer carousel rankings using Bayesian score, verification recency, staff pins, and category balance algorithm. |
 | `paymentReconcile.worker.ts` | `queue/` | Runs every 10 minutes. Polls the provider's status API for transactions stuck in `PENDING` and replays them through the same idempotent webhook handler. |

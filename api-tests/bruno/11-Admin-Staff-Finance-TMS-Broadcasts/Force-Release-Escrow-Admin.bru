@@ -1,0 +1,45 @@
+meta {
+  name: Force Release Escrow (Admin)
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/api/v1/admin/escrows/:milestoneId/release
+  body: json
+  auth: bearer
+}
+
+params:path {
+  milestoneId: {{milestoneId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "reason": "Manual release after operations verification."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409,423]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/admin/escrows/:milestoneId/release`
+  Auth: `staff`
+  Permission: `escrow.release`
+  Step-up auth: `requireFreshAuth(300)`
+
+  Admin releases submitted/disputed milestone funds.
+}

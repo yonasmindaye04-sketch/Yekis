@@ -144,13 +144,18 @@ ${describeDealContext(context)}
 Return JSON:
 {
   "suggestedTitle": "a concise contract title",
-  "suggestedBudgetETB": 5000,
-  "estimatedDays": 7,
+  "suggestedBudgetETB": 12000,
+  "estimatedDays": 14,
   "confidence": "HIGH|MEDIUM|LOW",
   "readyForEscrow": true,
   "sources": ["only ids from the KNOWLEDGE BASE above"]
 }
-"readyForEscrow" is true only when the thread states both a budget and a scope. If no budget is stated, use a modest placeholder and set confidence to LOW.`;
+"suggestedBudgetETB" is the budget a participant actually stated, in ETB.
+"estimatedDays" is the timeline a participant actually stated, in days.
+Return null for either one if no participant stated it. Do NOT invent, estimate
+or default a budget or a timeline — null is the correct answer and the client
+will type their own. Set "readyForEscrow" true only when the thread states both
+a budget and a scope.`;
 }
 
 /**

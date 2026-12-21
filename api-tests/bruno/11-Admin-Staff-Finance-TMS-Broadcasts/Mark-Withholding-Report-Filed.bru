@@ -1,0 +1,44 @@
+meta {
+  name: Mark Withholding Report Filed
+  type: http
+  seq: 41
+}
+
+post {
+  url: {{baseUrl}}/api/v1/finance/withholding/:reportId/file
+  body: json
+  auth: bearer
+}
+
+params:path {
+  reportId: {{withholdingReportId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "eraReferenceNumber": "ERA-2026-0001"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,500]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/finance/withholding/:reportId/file`
+  Auth: `staff`
+  Permission: `reports.view`
+
+  Marks a withholding tax report as filed with ERA.
+}

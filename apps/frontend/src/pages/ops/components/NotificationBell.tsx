@@ -25,6 +25,7 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [initialLoading, setInitialLoading] = useState(true);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
@@ -51,6 +52,9 @@ export default function NotificationBell() {
       .catch((e: unknown) => {
         if (!alive) return;
         setError(e instanceof Error ? e.message : "Could not load notifications");
+      })
+      .finally(() => {
+        if (alive) setInitialLoading(false);
       });
     return () => {
       alive = false;
@@ -139,7 +143,11 @@ export default function NotificationBell() {
         title="Notifications"
       >
         <Bell size={17} />
-        {unread ? <span className="dot" /> : null}
+        {unread ? (
+          <span className="notif-count" aria-hidden="true">
+            {unread > 9 ? "9+" : unread}
+          </span>
+        ) : null}
       </button>
 
       {open ? (
@@ -163,6 +171,8 @@ export default function NotificationBell() {
                   Retry
                 </button>
               </div>
+            ) : initialLoading ? (
+              <div className="notif-empty" role="status">Loading notifications…</div>
             ) : items.length === 0 ? (
               <div className="notif-empty">Nothing here yet.</div>
             ) : (

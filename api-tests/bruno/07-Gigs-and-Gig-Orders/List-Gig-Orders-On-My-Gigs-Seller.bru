@@ -1,0 +1,37 @@
+meta {
+  name: List Gig Orders On My Gigs (Seller)
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/v1/gigs/mine/orders?limit=20
+  body: none
+  auth: bearer
+}
+
+params:query {
+  limit: 20
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/gigs/mine/orders`
+  Auth: `member`
+
+  Lists orders placed on the caller's own gigs — same query and response shape as the client list, scoped through `gig.freelancerId` so a seller never passes an owner id.
+}

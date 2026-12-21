@@ -1,0 +1,38 @@
+meta {
+  name: Get User Detail (Admin)
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/users/:userId
+  body: none
+  auth: bearer
+}
+
+params:path {
+  userId: {{clientId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/admin/users/:userId`
+  Auth: `staff`
+  Permission: `users.view`
+
+  Fetches detailed admin view for a user.
+}

@@ -252,7 +252,11 @@ export default function Payments({ focusId }: { focusId?: string }) {
 
       {rows.length === 0 ? (
         <Card>
-          <Empty icon={CreditCard}>No inbound payments match this filter.</Empty>
+          <Empty
+            icon={CreditCard}
+            title="No inbound payments found"
+            description="No transactions match the current search, status, or provider rail. Adjust the filters or refresh to check for new client funding records."
+          />
         </Card>
       ) : (
         <div className="queue-wrap">
@@ -267,7 +271,7 @@ export default function Payments({ focusId }: { focusId?: string }) {
                   onClick={() => setSelId(p.id)}
                 >
                   <div className="qi-top">
-                    <div>
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
                       <div className="qi-name mono">{p.txId}</div>
                       <div className="qi-sub">
                         {p.client} · {p.job}
@@ -275,7 +279,7 @@ export default function Payments({ focusId }: { focusId?: string }) {
                     </div>
                     <Pill s={p.status} />
                   </div>
-                  <div className="qi-foot">
+                  <div className="qi-foot [overflow-wrap:anywhere]">
                     <Rail p={p.provider} />
                     <span>·</span>
                     <span className="mono" style={{ fontWeight: 700 }}>
@@ -292,80 +296,81 @@ export default function Payments({ focusId }: { focusId?: string }) {
 
           {sel ? (
             <Card className="queue-detail">
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  gap: 12,
-                  flexWrap: "wrap",
-                }}
-              >
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <Rail p={sel.provider} />
-                    <Pill s={sel.status} />
-                    <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
-                      Internal ID: {sel.id}
-                    </span>
+              <div className="qd-head">
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "flex-start",
+                    gap: 12,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <Rail p={sel.provider} />
+                      <Pill s={sel.status} />
+                      <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
+                        Internal ID: {sel.id}
+                      </span>
+                    </div>
+                    <h3 className="mono">{sel.txId}</h3>
+                    <div className="qd-meta">
+                      {sel.job} · {sel.milestoneTitle ?? "Escrow Funding"} · Recorded {dts(sel.created)}
+                    </div>
                   </div>
-                  <h3
-                    className="mono"
-                    style={{
-                      fontSize: 19,
-                      fontWeight: 800,
-                      margin: "8px 0 2px",
-                      letterSpacing: "-.02em",
-                    }}
-                  >
-                    {sel.txId}
-                  </h3>
-                  <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
-                    {sel.job} · {sel.milestoneTitle ?? "Escrow Funding"} · Recorded {dts(sel.created)}
-                  </div>
-                </div>
 
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button
-                    className="btn btn-tone-info btn-subtle btn-sm"
-                    onClick={() => ui.navigate("reconciliation")}
-                  >
-                    <ExternalLink size={13} /> Open Reconciliation
-                  </button>
-                  <button className="btn btn-tone-info btn-subtle btn-sm" onClick={() => ui.navigate("contracts")}>
-                    <ExternalLink size={13} /> View Contract
-                  </button>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="btn btn-tone-info btn-subtle btn-sm"
+                      onClick={() => ui.navigate("reconciliation")}
+                    >
+                      <ExternalLink size={13} /> Open Reconciliation
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-tone-info btn-subtle btn-sm"
+                      onClick={() => ui.navigate("contracts")}
+                    >
+                      <ExternalLink size={13} /> View Contract
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              <div className="info-grid">
-                <div className="info-cell">
+              <div className="qd-body">
+                <div className="info-grid">
+                <div className="info-cell min-w-0">
                   <div className="k">Payer / Client</div>
                   <div className="v">{sel.client}</div>
-                  <div style={{ fontSize: 11.5, color: "var(--ops-text-2)", marginTop: 2 }}>
+                  <div
+                    className="[overflow-wrap:anywhere]"
+                    style={{ fontSize: 11.5, color: "var(--ops-text-2)", marginTop: 2 }}
+                  >
                     {sel.clientEmail ?? "Verified Client Account"}
                   </div>
                 </div>
-                <div className="info-cell">
+                <div className="info-cell min-w-0">
                   <div className="k">Beneficiary Freelancer</div>
                   <div className="v">{sel.freelancer ?? "—"}</div>
                   <div style={{ fontSize: 11.5, color: "var(--ops-text-2)", marginTop: 2 }}>
                     {sel.contractId ? `Contract ${sel.contractId}` : "Escrow contract linked"}
                   </div>
                 </div>
-                <div className="info-cell">
+                <div className="info-cell min-w-0">
                   <div className="k">Gross Inbound Amount</div>
                   <div className="v mono">{fmt(sel.amount)}</div>
                 </div>
-                <div className="info-cell">
+                <div className="info-cell min-w-0">
                   <div className="k">Linked Milestone</div>
                   <div className="v">{sel.milestoneTitle ?? sel.job}</div>
                 </div>
-                <div className="info-cell">
+                <div className="info-cell min-w-0">
                   <div className="k">Provider TX Reference</div>
                   <div className="v mono">{sel.txId}</div>
                 </div>
-                <div className="info-cell">
+                <div className="info-cell min-w-0">
                   <div className="k">Settlement Rail</div>
                   <div className="v">{formatRailText(sel.provider)}</div>
                 </div>
@@ -423,14 +428,10 @@ export default function Payments({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div
-                style={{
-                  marginTop: 18,
-                  paddingTop: 16,
-                  borderTop: "1px solid var(--ops-border-soft)",
-                }}
-              >
-                <div className="sec-title" style={{ marginBottom: 8 }}>
+              </div>
+
+              <div className="qd-actions">
+                <div className="sec-title" style={{ marginTop: 0, marginBottom: 8 }}>
                   Linked Finance &amp; Escrow Workbenches
                 </div>
                 <p style={{ fontSize: 12.5, color: "var(--ops-text-2)", margin: "0 0 12px" }}>

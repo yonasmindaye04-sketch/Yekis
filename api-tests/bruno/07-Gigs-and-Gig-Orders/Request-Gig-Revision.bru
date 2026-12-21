@@ -1,0 +1,43 @@
+meta {
+  name: Request Gig Revision
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/api/v1/gigs/orders/:orderId/revision
+  body: json
+  auth: bearer
+}
+
+params:path {
+  orderId: {{gigOrderId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "note": "Please adjust the hero typography spacing on mobile."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/gigs/orders/:orderId/revision`
+  Auth: `member`
+
+  Client requests a revision on a delivered gig order.
+}

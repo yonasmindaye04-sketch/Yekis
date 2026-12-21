@@ -1,0 +1,39 @@
+meta {
+  name: Rate An Assistant Answer
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/api/v1/ai/feedback
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "helpful": true
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/ai/feedback`
+  Auth: `member`
+
+  Records whether one assistant answer helped, so the corpus can be corrected from real questions.
+}

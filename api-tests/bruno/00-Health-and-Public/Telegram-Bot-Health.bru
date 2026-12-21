@@ -1,0 +1,29 @@
+meta {
+  name: Telegram Bot Health
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/telegram/health
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/telegram/health`
+  Auth: `public`
+
+  Public Telegram bot diagnostic probe (non-secret status).
+}

@@ -87,7 +87,11 @@ export default function AuditLogs() {
           {rows.length === 0 ? (
             <tr>
               <td colSpan={8}>
-                <Empty icon={FileText}>No audit entries match.</Empty>
+                <Empty
+                  icon={FileText}
+                  title="No audit entries match"
+                  description="Try a broader search or refresh the log to check for new privileged actions."
+                />
               </td>
             </tr>
           ) : (

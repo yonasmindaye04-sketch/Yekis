@@ -1,0 +1,41 @@
+meta {
+  name: Submit KYC Document
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/kyc/documents
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:multipart-form {
+  file: @/path/to/id-card.png
+  documentType: NATIONAL_ID
+  fullName: Hanna Bekele
+  dateOfBirth: 1990-02-20
+  documentNumber: ETH-ID-000123
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201,400]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/kyc/documents`
+  Auth: `member`
+
+  Uploads KYC identity document (field: file, max 10MB).
+}

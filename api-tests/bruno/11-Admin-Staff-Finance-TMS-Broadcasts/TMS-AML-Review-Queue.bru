@@ -1,0 +1,39 @@
+meta {
+  name: TMS AML Review Queue
+  type: http
+  seq: 42
+}
+
+get {
+  url: {{baseUrl}}/api/v1/tms/queue?page=1&pageSize=20
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  pageSize: 20
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/tms/queue`
+  Auth: `staff`
+  Permission: `tms.review`
+
+  Lists AML transaction monitoring flags.
+}

@@ -383,6 +383,7 @@ export const translations = {
       nav: {
         gigs: "Gigs",
         myGigs: "My Gigs",
+        orders: "Orders",
         chat: "Messages",
         profile: "My Profile",
         cases: "Disputes & Mediation",
@@ -1141,6 +1142,7 @@ export const translations = {
       nav: {
         gigs: "አገልግሎቶች (Gigs)",
         myGigs: "የእኔ አገልግሎቶች",
+        orders: "ትዕዛዞች",
         chat: "መልዕክቶች",
         profile: "ፕሮፋይሌ",
         cases: "ክርክሮች እና እርቅ",
@@ -1897,6 +1899,7 @@ export const translations = {
       nav: {
         gigs: "Tajaajiloota (Gigs)",
         myGigs: "Gigs Koo",
+        orders: "Ajajawwan",
         chat: "Ergaawwan",
         profile: "Piroofaayila Koo",
         cases: "Falmii fi Jaarsummaa",
@@ -2653,6 +2656,7 @@ export const translations = {
       nav: {
         gigs: "ኣገልግሎታት (Gigs)",
         myGigs: "ናተይ Gigs",
+        orders: "ትእዛዛት",
         chat: "መልእኽትታት",
         profile: "ፕሮፋይለይ",
         cases: "ክርክርን ዕርቅን",

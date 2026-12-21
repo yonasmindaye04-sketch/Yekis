@@ -1,0 +1,38 @@
+meta {
+  name: Request Withdrawal Approval OTP
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{baseUrl}}/api/v1/escrow/wallet/withdraw/otp
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+script:post-response {
+  if (res.getStatus() === 200 && res.getBody()?.devCode) bru.setEnvVar("withdrawalOtpCode", res.getBody().devCode);
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,409,429,503]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/escrow/wallet/withdraw/otp`
+  Auth: `member`
+  KYC gate: `TIER_2_OR_1`
+
+  Issues 6-digit SMS/Telegram approval OTP for payout.
+}

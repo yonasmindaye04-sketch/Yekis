@@ -1,0 +1,45 @@
+meta {
+  name: Suspend Member Account
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/v1/admin/users/:id/suspend
+  body: json
+  auth: bearer
+}
+
+params:path {
+  id: {{targetUserId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "reason": "Policy review suspension test."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,403,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/admin/users/:id/suspend`
+  Auth: `staff`
+  Permission: `users.suspend`
+  Step-up auth: `requireFreshAuth(300)`
+
+  Suspends a non-staff user account (step-up auth).
+}

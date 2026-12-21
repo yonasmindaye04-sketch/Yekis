@@ -1,0 +1,41 @@
+meta {
+  name: Upload Chat Attachment
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/chat/upload
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:multipart-form {
+  file: @/path/to/attachment.png
+}
+
+script:post-response {
+  if (res.getStatus() === 200 && res.getBody()?.key) bru.setEnvVar("chatAttachmentKey", res.getBody().key);
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/chat/upload`
+  Auth: `member`
+
+  Uploads a chat attachment (member session only, max 15MB).
+}

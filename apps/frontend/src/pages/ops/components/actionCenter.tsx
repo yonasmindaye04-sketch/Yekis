@@ -4,8 +4,9 @@
    Severity order: 3 = critical (red), 2 = high (amber), 1 = queue (blue).
    ──────────────────────────────────────────────────────────────────────── */
 
-import { ChevronRight, Target } from "lucide-react";
+import { CheckCircle2, ChevronRight, Target } from "lucide-react";
 import { dt, fmt } from "../opsApi";
+import { Empty } from "./ui";
 import type {
   DisputeItem,
   HealthState,
@@ -212,7 +213,14 @@ export function ActionCenter({
           {open} open · {crit} critical
         </span>
       </div>
-      <div className="ac-prog">
+      <div
+        className="ac-prog"
+        role="progressbar"
+        aria-label="Today's directives cleared"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+      >
         <div className="ac-prog-f" style={{ width: `${pct}%` }} />
       </div>
       <div className="ac-prog-l">
@@ -220,25 +228,21 @@ export function ActionCenter({
         {pct === 100 && items.length ? " — queue clean, nice work." : ""}
       </div>
       {items.length === 0 ? (
-        <div className="empty">Nothing requires attention right now.</div>
+        <Empty
+          icon={CheckCircle2}
+          title="Queue clear"
+          description="No live directive needs attention. New queue items appear here automatically."
+        />
       ) : (
         <div className="ac-grid">
           {items.map((it, i) => {
             const key = actionItemKey(it);
             const isDone = Boolean(done[key]);
-            const isUrgent = it.sev >= 2 && !isDone;
             return (
               <div
                 className={`ac-item ${isDone ? "done" : ""}`}
                 key={`${key}-${i}`}
               >
-                {isUrgent && (
-                  <span
-                    className="ac-sev urgent"
-                    style={{ background: SEV_C[it.sev], color: SEV_C[it.sev] }}
-                    aria-hidden="true"
-                  />
-                )}
                 <div className="ac-body">
                   <div className="ac-t">
                     {it.t}
@@ -249,7 +253,7 @@ export function ActionCenter({
                   <div className="ac-w">{it.why}</div>
                 </div>
                 <div className="ac-acts">
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => onToggle(key)}>
+                  <button type="button" className="btn btn-ghost btn-sm" aria-pressed={isDone} onClick={() => onToggle(key)}>
                     {isDone ? "Undo" : "Done"}
                   </button>
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpen(it)}>

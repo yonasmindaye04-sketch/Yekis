@@ -24,8 +24,6 @@ import {
 } from "../utils/deepLink.js";
 import { readCommandPayload } from "../utils/commandPayload.js";
 import {
-  approveWebLogin,
-  denyWebLogin,
   issueTelegramLoginCode,
   TELEGRAM_CODE_TTL_SECONDS,
   completeTelegramLink,
@@ -72,6 +70,11 @@ export function registerCommands(bot: Bot<BotContext>) {
         // the member actually linked, so the rest of this conversation runs
         // against the right member and the right role.
         ctx.session.userId = linked.userId;
+        // The `lk_` session id was minted from a signed-in web session, so the
+        // member proved they own this account. Record it: it is one of only two
+        // proofs a Telegram session can ever carry (see BotSession
+        // .ownerVerifiedAt), and the withdraw scene needs it to be recent.
+        ctx.session.ownerVerifiedAt = Date.now();
         const linkedUser = await prisma.user.findUnique({
           where: { id: linked.userId },
           select: { role: true, staffRole: true },

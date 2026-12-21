@@ -314,7 +314,11 @@ export default function Contracts({ focusId }: { focusId?: string }) {
 
       {rows.length === 0 ? (
         <Card>
-          <Empty icon={FileText}>No contracts match the current filters.</Empty>
+          <Empty
+            icon={FileText}
+            title="No contracts found"
+            description="Clear or broaden the current filters to see contracts and their payment schedules."
+          />
         </Card>
       ) : (
         <div className="queue-wrap">

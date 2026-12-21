@@ -68,3 +68,9 @@ scratch/
 docs/client-ux-phase3/
 # Binary QA screenshots (400+ PNGs, ~41 MB) stay local; QA_REPORT.md is tracked.
 test-evidence/**/*.png
+
+# Generated API verification reports
+api-tests/reports/
+
+# local git bundles
+*.bundle

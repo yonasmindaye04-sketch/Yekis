@@ -1,0 +1,44 @@
+meta {
+  name: Flag Suspicious Top-Up (Staff)
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/api/v1/wallet/topups/:topUpId/flag
+  body: json
+  auth: bearer
+}
+
+params:path {
+  topUpId: {{topUpId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "reason": "Suspected duplicate receipt image across accounts."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/wallet/topups/:topUpId/flag`
+  Auth: `staff`
+  Permission: `topups.review`
+
+  Flags manual top-up for AML/TMS inspection.
+}

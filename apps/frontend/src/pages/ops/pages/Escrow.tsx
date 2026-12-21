@@ -347,7 +347,11 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
 
       {rows.length === 0 ? (
         <Card>
-          <Empty icon={DollarSign}>No milestone escrows match.</Empty>
+          <Empty
+            icon={DollarSign}
+            title="No milestone escrows found"
+            description="Clear the search or choose another escrow state to inspect milestone custody."
+          />
         </Card>
       ) : (
         <div className="queue-wrap">

@@ -1,0 +1,45 @@
+meta {
+  name: Create Workspace Reminder
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{baseUrl}}/api/v1/reminders
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "title": "Review milestone submission",
+    "dueAt": "2026-12-31T10:00:00.000Z",
+    "note": "Check deliverables before acceptance."
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201 && res.getBody()?.id) bru.setEnvVar("reminderId", res.getBody().id);
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/reminders`
+  Auth: `member`
+
+  Creates a workspace reminder.
+}

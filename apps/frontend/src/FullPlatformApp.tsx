@@ -197,6 +197,7 @@ type View =
   | "gigs"
   | "gig-orders"
   | "my-gigs"
+  | "orders"
   | "contracts"
   | "escrow"
   | "wallet"
@@ -1142,6 +1143,7 @@ function FullPlatformAppInner() {
       proposals: "proposals",
       gigs: "gigs",
       "my-gigs": "my-gigs",
+      orders: "orders",
       contracts: "contracts",
       escrow: "escrow",
       wallet: "wallet",
@@ -1152,21 +1154,25 @@ function FullPlatformAppInner() {
       profile: "profile",
       "profile-edit": "profile-edit",
     };
-    const path = hashLocation.pathname.replace(/^\/+|\/+$/g, "");
+    // Both namespaces are accepted: notifications and older links use
+    // `#/chat`, while the canonical workspace URLs are `#/app/chat`.
+    const path = hashLocation.pathname
+      .replace(/^\/+|\/+$/g, "")
+      .replace(/^app\//, "");
     const nextView = workspaceViews[path];
     if (!nextView) return;
     setView(nextView);
     setShowLanding(false);
-    const conversationId = new URLSearchParams(hashLocation.search).get(
-      "conversationId",
-    );
+    const params = new URLSearchParams(hashLocation.search);
+    const conversationId = params.get("conversationId");
     if (conversationId) setFocusChatConversationId(conversationId);
+    // `?orderId=` is already restored by the `gigOrdersFocusId` initialiser
+    // above, which reads the same hash parameter; doing it here as well would
+    // be a second, disagreeing source for one piece of state.
     // A receipt link names the movement it documents. The wallet opens it, so
     // the member who clicked "view receipt" lands on the document rather than
     // on the full list.
-    setFocusWalletMovementId(
-      new URLSearchParams(hashLocation.search).get("walletMovementId"),
-    );
+    setFocusWalletMovementId(params.get("walletMovementId"));
   }, [hashLocation.key, hashLocation.pathname, hashLocation.search, user]);
 
   // Keep public marketing subpage in sync with hash routes (#/faq, #/fees, etc.)
@@ -2004,6 +2010,7 @@ const loadWorkspace = async () => {
       { view: "jobs", iconKey: jobsIconKey, label: jobsLabel, group: "HIRE" },
       { view: "gigs", iconKey: "gigs", label: servicesLabel, group: "HIRE" },
       { view: "my-gigs", iconKey: "gigs", label: t.workspace.nav.myGigs, group: "HIRE" },
+      { view: "orders", iconKey: "contracts", label: t.workspace.nav.orders, group: "HIRE" },
       { view: "contracts", iconKey: "contracts", label: t.nav.contracts, group: "HIRE" },
  { view: "wallet", iconKey: "wallet", label: walletLabel, shortLabel: copy.walletClientNavLabel, group: "MONEY" },
       { view: "chat", iconKey: "chat", label: t.workspace.nav.chat, group: "TALK" },

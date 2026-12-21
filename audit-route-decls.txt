@@ -1,0 +1,268 @@
+﻿modules\admin\admin.routes.ts:86: adminRouter.get(
+modules\admin\admin.routes.ts:106: const [total, items] = await Promise.all([
+modules\admin\admin.routes.ts:149: adminRouter.post(
+modules\admin\admin.routes.ts:179: adminRouter.post(
+modules\admin\admin.routes.ts:201: adminRouter.post(
+modules\admin\admin.routes.ts:224: adminRouter.post(
+modules\admin\admin.routes.ts:255: adminRouter.get(
+modules\admin\admin.routes.ts:306: const [total, items] = await Promise.all([
+modules\admin\admin.routes.ts:326: adminRouter.get(
+modules\admin\admin.routes.ts:354: const [total, items] = await Promise.all([
+modules\admin\admin.routes.ts:398: adminRouter.post(
+modules\admin\admin.routes.ts:449: adminRouter.post(
+modules\admin\admin.routes.ts:488: adminRouter.post(
+modules\admin\admin.routes.ts:539: adminRouter.get(
+modules\admin\admin.routes.ts:548: adminRouter.get(
+modules\admin\admin.routes.ts:555: const [total, items] = await Promise.all([
+modules\admin\admin.routes.ts:600: adminRouter.post(
+modules\admin\admin.routes.ts:677: adminRouter.post(
+modules\admin\admin.routes.ts:769: adminRouter.get(
+modules\admin\admin.routes.ts:788: adminRouter.get(
+modules\admin\admin.routes.ts:804: adminRouter.get(
+modules\admin\admin.routes.ts:823: adminRouter.get(
+modules\admin\admin.routes.ts:839: adminRouter.get(
+modules\admin\admin.routes.ts:861: adminRouter.get(
+modules\admin\admin.routes.ts:882: adminRouter.get(
+modules\admin\admin.routes.ts:903: adminRouter.post(
+modules\admin\admin.routes.ts:943: adminRouter.get(
+modules\admin\admin.routes.ts:956: adminRouter.get(
+modules\admin\admin.routes.ts:977: adminRouter.get(
+modules\admin\admin.routes.ts:999: adminRouter.post(
+modules\admin\admin.routes.ts:1040: adminRouter.get(
+modules\admin\admin.routes.ts:1058: adminRouter.get(
+modules\admin\admin.routes.ts:1072: adminRouter.get(
+modules\admin\admin.routes.ts:1088: adminRouter.get(
+modules\admin\admin.routes.ts:1114: adminRouter.post(
+modules\admin\admin.routes.ts:1154: adminRouter.get(
+modules\ai\ai.routes.ts:78: aiRouter.post("/ask", requireAuth, askLimiter, async (req: AuthedRequest, res) => {
+modules\ai\ai.routes.ts:111: aiRouter.post("/feedback", requireAuth, async (req: AuthedRequest, res) => {
+modules\ai\ai.routes.ts:161: aiRouter.get("/status", requireAuth, async (_req: AuthedRequest, res) => {
+modules\auth\auth.routes.ts:169: authRouter.post("/register", registrationLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:215: authRouter.post("/login", loginLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:256: authRouter.post("/telegram", telegramLoginLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:300: authRouter.post("/telegram/miniapp", telegramLoginLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:324: authRouter.post("/telegram/miniapp/register", telegramRegisterLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:343: authRouter.post("/telegram/widget", telegramLoginLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:360: authRouter.post("/telegram/link", requireAuth, requireFreshAuth(300), async (req: AuthedRequest, res) => {
+modules\auth\auth.routes.ts:384: authRouter.delete("/telegram/link", requireAuth, requireFreshAuth(300), async (req: AuthedRequest, res) => {
+modules\auth\auth.routes.ts:425: authRouter.post("/telegram/code", telegramCodeLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:444: authRouter.post("/telegram/web-login/start", telegramCodeLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:449: return res.json(await startWebLogin(parsed.data.challenge, req.ip || "0.0.0.0", req.get("User-Agent") || "Unknown"));
+modules\auth\auth.routes.ts:456: authRouter.get("/telegram/web-login/:sid/status", async (req, res) => {
+modules\auth\auth.routes.ts:467: authRouter.post("/telegram/web-login/redeem", telegramCodeLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:499: authRouter.post(
+modules\auth\auth.routes.ts:518: authRouter.get(
+modules\auth\auth.routes.ts:546: authRouter.get("/oauth/providers", (_req, res) => {
+modules\auth\auth.routes.ts:550: authRouter.post("/oauth/google", oauthLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:603: authRouter.post(
+modules\auth\auth.routes.ts:653: authRouter.delete(
+modules\auth\auth.routes.ts:672: authRouter.post("/oauth/apple", oauthLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:716: authRouter.post("/oauth/facebook", oauthLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:750: authRouter.post("/reset-password-request", passwordResetRequestLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:773: authRouter.post("/reset-password", passwordResetLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:803: authRouter.post("/refresh", refreshLimiter, async (req, res) => {
+modules\auth\auth.routes.ts:826: authRouter.post("/logout", requireAuth, async (req: AuthedRequest, res) => {
+modules\auth\auth.routes.ts:836: authRouter.post(
+modules\auth\auth.routes.ts:873: authRouter.get("/me", requireAuth, async (req: AuthedRequest, res) => {
+modules\auth\auth.routes.ts:908: authRouter.get("/identities", requireAuth, async (req: AuthedRequest, res) => {
+modules\auth\auth.routes.ts:972: authRouter.post(
+modules\auth\auth.routes.ts:1034: authRouter.post(
+modules\auth\auth.routes.ts:1080: authRouter.post(
+modules\auth\auth.routes.ts:1125: authRouter.post(
+modules\auth\email-verification.routes.ts:127: router.get(
+modules\auth\email-verification.routes.ts:169: router.post(
+modules\auth\email-verification.routes.ts:205: router.post(
+modules\auth\email-verification.routes.ts:255: router.post(
+modules\auth\email-verification.routes.ts:306: router.post(
+modules\auth\email-verification.routes.ts:374: router.post(
+modules\auth\email-verification.routes.ts:408: router.post(
+modules\auth\phone-verification.routes.ts:101: router.post(
+modules\auth\phone-verification.routes.ts:138: router.post(
+modules\bot\bot.routes.ts:103: router.post(
+modules\bot\bot.routes.ts:132: router.get("/health", async (_req: Request, res: Response) => {
+modules\bot\bot.routes.ts:152: router.get(
+modules\bot\bot.routes.ts:189: router.post(
+modules\bot\bot.routes.ts:319: router.post(
+modules\bot\bot.routes.ts:341: router.post(
+modules\bot\bot.routes.ts:368: router.post(
+modules\bot\broadcast.routes.ts:101: broadcastRouter.get(
+modules\bot\broadcast.routes.ts:114: broadcastRouter.get(
+modules\bot\broadcast.routes.ts:123: broadcastRouter.get(
+modules\bot\broadcast.routes.ts:132: broadcastRouter.get("/", requireAuth, requirePermission("bot.manage"), async (req, res) => {
+modules\bot\broadcast.routes.ts:142: broadcastRouter.post("/", requireAuth, requirePermission("bot.manage"), async (req: AuthedRequest, res) => {
+modules\bot\broadcast.routes.ts:152: broadcastRouter.get("/:id", requireAuth, requirePermission("bot.manage"), async (req, res) => {
+modules\bot\broadcast.routes.ts:160: broadcastRouter.patch("/:id", requireAuth, requirePermission("bot.manage"), async (req: AuthedRequest, res) => {
+modules\bot\broadcast.routes.ts:170: broadcastRouter.delete("/:id", requireAuth, requirePermission("bot.manage"), async (req: AuthedRequest, res) => {
+modules\bot\broadcast.routes.ts:178: broadcastRouter.post(
+modules\bot\broadcast.routes.ts:191: broadcastRouter.post(
+modules\bot\broadcast.routes.ts:204: broadcastRouter.post(
+modules\bot\broadcast.routes.ts:220: broadcastRouter.post(
+modules\chat\chat.routes.ts:106: chatRouter.post("/guest", guestIntakeLimiter, async (req, res) => {
+modules\chat\chat.routes.ts:132: chatRouter.get(
+modules\chat\chat.routes.ts:145: chatRouter.post(
+modules\chat\chat.routes.ts:169: chatRouter.get(
+modules\chat\chat.routes.ts:188: chatRouter.post(
+modules\chat\chat.routes.ts:215: chatRouter.post(
+modules\chat\chat.routes.ts:247: chatRouter.get("/attachments/:key(*)", requireMemberSession, async (req: AuthedRequest, res) => {
+modules\chat\chat.routes.ts:291: chatRouter.post(
+modules\chat\chat.routes.ts:310: chatRouter.post(
+modules\chat\chat.routes.ts:338: chatRouter.post(
+modules\chat\chat.routes.ts:364: chatRouter.post(
+modules\chat\chat.routes.ts:393: chatRouter.post(
+modules\chat\chat.routes.ts:411: chatRouter.post(
+modules\chat\chat.routes.ts:430: chatRouter.get(
+modules\chat\chat.routes.ts:475: chatRouter.patch(
+modules\chat\chat.routes.ts:510: chatRouter.patch(
+modules\chat\chat.routes.ts:536: chatRouter.post(
+modules\contracts\contracts.routes.ts:115: contractsRouter.get("/", requireAuth, async (req: AuthedRequest, res) => {
+modules\contracts\contracts.routes.ts:183: contractsRouter.get(
+modules\contracts\contracts.routes.ts:201: contractsRouter.get(
+modules\contracts\contracts.routes.ts:220: contractsRouter.post(
+modules\contracts\contracts.routes.ts:240: contractsRouter.post(
+modules\disputes\dispute.routes.ts:92: disputesRouter.get(
+modules\disputes\dispute.routes.ts:122: disputesRouter.get("/", requireAuth, async (req: AuthedRequest, res) => {
+modules\disputes\dispute.routes.ts:127: disputesRouter.post("/", requireAuth, async (req: AuthedRequest, res) => {
+modules\disputes\dispute.routes.ts:147: disputesRouter.get(
+modules\disputes\dispute.routes.ts:165: disputesRouter.post(
+modules\disputes\dispute.routes.ts:183: disputesRouter.post(
+modules\disputes\dispute.routes.ts:209: disputesRouter.post(
+modules\disputes\dispute.routes.ts:227: disputesRouter.post(
+modules\disputes\dispute.routes.ts:271: disputesRouter.post(
+modules\disputes\dispute.routes.ts:299: disputesRouter.post(
+modules\disputes\dispute.routes.ts:334: disputesRouter.post(
+modules\disputes\disputes.routes.ts:9: disputesRouter.post("/raise", async (req: Request, res: Response) => {
+modules\disputes\disputes.routes.ts:40: disputesRouter.get(
+modules\disputes\disputes.routes.ts:55: disputesRouter.get("/mediator/queue", async (_req: Request, res: Response) => {
+modules\disputes\disputes.routes.ts:65: disputesRouter.post(
+modules\email\email.routes.ts:32: emailRouter.post(
+modules\escrow\escrow.routes.ts:48: escrowRouter.get("/wallet", requireAuth, async (req: AuthedRequest, res) => {
+modules\escrow\escrow.routes.ts:55: const [pendingTopUps, pendingPayouts] = await Promise.all([
+modules\escrow\escrow.routes.ts:181: escrowRouter.post(
+modules\escrow\escrow.routes.ts:216: escrowRouter.post(
+modules\escrow\escrow.routes.ts:244: escrowRouter.post(
+modules\escrow\escrow.routes.ts:264: escrowRouter.post(
+modules\escrow\escrow.routes.ts:283: escrowRouter.get(
+modules\escrow\escrow.routes.ts:297: escrowRouter.get(
+modules\escrow\escrow.routes.ts:321: escrowRouter.get(
+modules\escrow\escrow.routes.ts:328: const [total, items] = await Promise.all([
+modules\escrow\escrow.routes.ts:360: escrowRouter.get(
+modules\escrow\escrow.routes.ts:374: escrowRouter.get(
+modules\escrow\escrow.routes.ts:388: escrowRouter.post(
+modules\escrow\escrow.routes.ts:442: escrowRouter.post(
+modules\escrow\webhooks.routes.ts:219: webhooksRouter.post(
+modules\escrow\webhooks.routes.ts:230: webhooksRouter.post(
+modules\featured\featured.routes.ts:20: featuredRouter.get("/", async (req, res) => {
+modules\featured\featured.routes.ts:30: featuredRouter.get("/saved", requireAuth, async (req: AuthedRequest, res) => {
+modules\featured\featured.routes.ts:45: featuredRouter.post("/saved", requireAuth, async (req: AuthedRequest, res) => {
+modules\featured\featured.routes.ts:63: featuredRouter.delete(
+modules\featured\featured.routes.ts:99: featuredRouter.post(
+modules\featured\featured.routes.ts:121: featuredRouter.post(
+modules\finance\finance.routes.ts:23: financeRouter.get(
+modules\finance\finance.routes.ts:40: financeRouter.get(
+modules\finance\finance.routes.ts:62: financeRouter.get(
+modules\finance\finance.routes.ts:88: financeRouter.post(
+modules\gigs\gig.routes.ts:94: gigsRouter.get("/search", async (req, res) => {
+modules\gigs\gig.routes.ts:108: gigsRouter.get("/mine", requireAuth, async (req: AuthedRequest, res) => {
+modules\gigs\gig.routes.ts:123: gigsRouter.get("/orders", requireAuth, async (req: AuthedRequest, res) => {
+modules\gigs\gig.routes.ts:151: gigsRouter.get(
+modules\gigs\gig.routes.ts:171: gigsRouter.get("/:gigId", optionalAuth, async (req: AuthedRequest, res) => {
+modules\gigs\gig.routes.ts:187: gigsRouter.post(
+modules\gigs\gig.routes.ts:213: gigsRouter.patch(
+modules\gigs\gig.routes.ts:241: gigsRouter.post(
+modules\gigs\gig.routes.ts:270: gigsRouter.post(
+modules\gigs\gig.routes.ts:320: gigsRouter.get(
+modules\gigs\gig.routes.ts:338: gigsRouter.post(
+modules\gigs\gig.routes.ts:362: gigsRouter.post(
+modules\gigs\gig.routes.ts:387: gigsRouter.post(
+modules\gigs\gig.routes.ts:411: gigsRouter.post(
+modules\gigs\gig.routes.ts:435: gigsRouter.post(
+modules\gigs\gig.routes.ts:457: gigsRouter.post(
+modules\gigs\gig.routes.ts:489: gigsRouter.delete(
+modules\gigs\gig.routes.ts:508: gigsRouter.post(
+modules\gigs\gig.routes.ts:540: gigsRouter.post(
+modules\gigs\gig.routes.ts:574: gigsRouter.post(
+modules\gigs\gig.routes.ts:609: gigsRouter.post(
+modules\jobs\jobs.routes.ts:92: jobsRouter.post(
+modules\jobs\jobs.routes.ts:119: jobsRouter.get("/", requireAuth, async (req: AuthedRequest, res) => {
+modules\jobs\jobs.routes.ts:130: jobsRouter.get("/mine", requireAuth, async (req: AuthedRequest, res) => {
+modules\jobs\jobs.routes.ts:142: jobsRouter.get("/feed", requireAuth, async (req: AuthedRequest, res) => {
+modules\jobs\jobs.routes.ts:157: jobsRouter.get("/:jobId", requireAuth, async (req, res) => {
+modules\jobs\jobs.routes.ts:167: jobsRouter.post(
+modules\jobs\jobs.routes.ts:187: jobsRouter.get(
+modules\jobs\jobs.routes.ts:212: jobsRouter.post(
+modules\jobs\jobs.routes.ts:289: jobsRouter.get(
+modules\jobs\jobs.routes.ts:331: jobsRouter.post(
+modules\jobs\jobs.routes.ts:361: jobsRouter.get(
+modules\jobs\jobs.routes.ts:379: jobsRouter.post(
+modules\jobs\jobs.routes.ts:404: jobsRouter.post(
+modules\kyc\kyc.routes.ts:41: kycRouter.post(
+modules\kyc\kyc.routes.ts:61: kycRouter.post(
+modules\kyc\kyc.routes.ts:89: kycRouter.post(
+modules\kyc\kyc.routes.ts:153: kycRouter.post(
+modules\kyc\kyc.routes.ts:201: kycRouter.get("/status", requireAuth, async (req: AuthedRequest, res) => {
+modules\kyc\kyc.routes.ts:221: kycRouter.get(
+modules\kyc\kyc.routes.ts:242: kycRouter.get(
+modules\kyc\kyc.routes.ts:288: kycRouter.get(
+modules\kyc\kyc.routes.ts:305: kycRouter.post(
+modules\notifications\notification.routes.ts:45: notificationsRouter.get("/push/config", requireAuth, async (req: AuthedRequest, res) => {
+modules\notifications\notification.routes.ts:55: notificationsRouter.post(
+modules\notifications\notification.routes.ts:74: userAgent: req.get("user-agent")?.slice(0, 300) ?? null,
+modules\notifications\notification.routes.ts:81: notificationsRouter.delete(
+modules\notifications\notification.routes.ts:99: notificationsRouter.post(
+modules\notifications\notification.routes.ts:113: notificationsRouter.get("/", requireAuth, async (req: AuthedRequest, res) => {
+modules\notifications\notification.routes.ts:119: notificationsRouter.post(
+modules\notifications\notification.routes.ts:140: notificationsRouter.post(
+modules\portfolio\portfolio.routes.ts:24: portfolioRouter.get(
+modules\portfolio\portfolio.routes.ts:45: portfolioRouter.post("/me", requireAuth, async (req: AuthedRequest, res) => {
+modules\portfolio\portfolio.routes.ts:65: portfolioRouter.patch(
+modules\portfolio\portfolio.routes.ts:93: portfolioRouter.delete(
+modules\profiles\profile.routes.ts:85: profileRouter.post(
+modules\profiles\profile.routes.ts:122: profileRouter.get(
+modules\profiles\profile.routes.ts:144: profileRouter.get(
+modules\profiles\profile.routes.ts:163: profileRouter.patch(
+modules\profiles\profile.routes.ts:194: profileRouter.delete(
+modules\profiles\profile.routes.ts:212: profileRouter.get(
+modules\profiles\profile.routes.ts:244: profileRouter.patch(
+modules\profiles\profile.routes.ts:274: profileRouter.get(
+modules\profiles\profile.routes.ts:297: profileRouter.get(
+modules\profiles\profile.routes.ts:329: profileRouter.get(
+modules\profiles\profile.routes.ts:359: profileRouter.post(
+modules\profiles\profile.routes.ts:400: profileRouter.post(
+modules\profiles\profile.routes.ts:430: profileRouter.get(
+modules\profiles\staff-profile.routes.ts:13: staffProfileRouter.get(
+modules\profiles\staff-profile.routes.ts:44: const [reports, total] = await Promise.all([
+modules\profiles\staff-profile.routes.ts:71: const [reporters, priorCounts, activeMilestones] = await Promise.all([
+modules\profiles\staff-profile.routes.ts:106: const entry = escrowByUser.get(uid) ?? { contracts: new Set<string>(), exposureMinor: 0 };
+modules\profiles\staff-profile.routes.ts:114: const rep = reporterById.get(r.reporterId);
+modules\profiles\staff-profile.routes.ts:115: const escrow = escrowByUser.get(r.reportedUserId);
+modules\profiles\staff-profile.routes.ts:116: const priorReportsCount = priorByUser.get(r.reportedUserId) ?? 1;
+modules\profiles\staff-profile.routes.ts:173: staffProfileRouter.patch(
+modules\reminders\reminders.routes.ts:27: remindersRouter.get("/", requireAuth, async (req: AuthedRequest, res) => {
+modules\reminders\reminders.routes.ts:40: remindersRouter.post("/", requireAuth, async (req: AuthedRequest, res) => {
+modules\reminders\reminders.routes.ts:66: remindersRouter.patch(
+modules\reminders\reminders.routes.ts:114: remindersRouter.delete(
+modules\reviews\review.routes.ts:22: reviewRouter.post(
+modules\reviews\review.routes.ts:47: reviewRouter.get("/users/:userId/reviews", async (req, res) => {
+modules\reviews\review.routes.ts:65: reviewRouter.post(
+modules\reviews\review.routes.ts:94: reviewRouter.post(
+modules\skills\skills.routes.ts:10: skillsRouter.get("/", async (req, res) => {
+modules\skills\skills.routes.ts:21: skillsRouter.get("/categories", async (_req, res) => {
+modules\tms\tms.routes.ts:44: tmsRouter.get("/queue", async (req: AuthedRequest, res) => {
+modules\tms\tms.routes.ts:63: tmsRouter.get("/activity", async (_req, res) => {
+modules\tms\tms.routes.ts:68: tmsRouter.post("/:flagId/file-str", async (req: AuthedRequest, res) => {
+modules\tms\tms.routes.ts:91: tmsRouter.post("/:flagId/dismiss", async (req: AuthedRequest, res) => {
+modules\tms\tms.routes.ts:112: tmsRouter.post(
+modules\topups\topup.routes.ts:142: topupsRouter.get("/", requireAuth, async (req: AuthedRequest, res) => {
+modules\topups\topup.routes.ts:152: topupsRouter.get("/methods", requireAuth, (_req: AuthedRequest, res) => {
+modules\topups\topup.routes.ts:156: topupsRouter.post(
+modules\topups\topup.routes.ts:226: topupsRouter.post("/checkout", requireAuth, async (req: AuthedRequest, res) => {
+modules\topups\topup.routes.ts:271: topupsRouter.post(
+modules\topups\topup.routes.ts:312: topupsRouter.post(
+modules\topups\topup.routes.ts:367: topupsRouter.get(
+modules\topups\topup.routes.ts:386: topupsRouter.get(
+modules\topups\topup.routes.ts:415: topupsRouter.get(
+modules\topups\topup.routes.ts:431: topupsRouter.post(
+modules\topups\topup.routes.ts:450: topupsRouter.post(
+modules\topups\topup.routes.ts:481: topupsRouter.post(
+modules\topups\topup.routes.ts:507: topupsRouter.post(
+modules\topups\topup.routes.ts:537: topupsRouter.post(

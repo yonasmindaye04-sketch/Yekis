@@ -1,0 +1,41 @@
+meta {
+  name: Set Telegram Webhook (Staff)
+  type: http
+  seq: 60
+}
+
+post {
+  url: {{baseUrl}}/api/v1/telegram/set-webhook
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "url": "{{telegramWebhookUrl}}"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,503]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/telegram/set-webhook`
+  Auth: `staff`
+  Permission: `bot.manage`
+  Step-up auth: `requireFreshAuth(300)`
+
+  Sets Telegram webhook URL pinned to API_PUBLIC_URL.
+}

@@ -1,0 +1,45 @@
+meta {
+  name: Resolve Profile Report
+  type: http
+  seq: 37
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/staff/reports/:reportId
+  body: json
+  auth: bearer
+}
+
+params:path {
+  reportId: {{profileReportId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "status": "RESOLVED_NO_ACTION",
+    "staffNotes": "Reviewed and cleared."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `PATCH /api/v1/staff/reports/:reportId`
+  Auth: `staff`
+  Permission: `profiles.moderate`
+
+  Resolves a user profile moderation report.
+}

@@ -23,6 +23,11 @@ const ROUTE_MAP: Record<string, WorkspaceRouteState> = {
   "/app/gigs": { view: "gigs" },
   "/app/gigs/orders": { view: "gig-orders" },
   "/app/my-gigs": { view: "my-gigs" },
+  // `/app/orders` is the deep link every `gig-*` order notification and the
+  // sidebar's Orders entry produce. The Services shell's My-orders tab is the
+  // screen that now shows them, so the path resolves to `gig-orders` instead of
+  // to a view the shell no longer renders.
+  "/app/orders": { view: "gig-orders" },
   "/app/contracts": { view: "contracts", contractsTab: "overview" },
   "/app/contracts/payments": { view: "contracts", contractsTab: "payments" },
   "/app/contracts/disputes": { view: "contracts", contractsTab: "disputes" },
@@ -53,6 +58,11 @@ export function workspacePathForRoute(
         ? "/app/contracts/disputes"
         : "/app/contracts";
   }
+  // `orders` reads back as `gig-orders` (see ROUTE_MAP), so the writer must
+  // emit the same path the reader resolves; falling through would produce
+  // `/app/orders` → `gig-orders`, and a reload would then disagree with the
+  // URL the navigation just wrote.
+  if (view === "orders") return "/app/gigs/orders";
   // `profile-edit` must not fall through to `/app/profile-edit`: the reader
   // below only knows `/app/profile/edit`, so the writer and the reader would
   // disagree and a reload would land on an unknown path.

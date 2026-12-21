@@ -1,0 +1,47 @@
+meta {
+  name: Apply Arbitration Award (Staff)
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/v1/disputes/:disputeId/arbitration-award
+  body: json
+  auth: bearer
+}
+
+params:path {
+  disputeId: {{disputeId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "awardReferenceNumber": "AACCSA-2026-0001",
+    "outcome": "REFUND_TO_CLIENT",
+    "recommendation": "Per AACCSA binding arbitration award."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/disputes/:disputeId/arbitration-award`
+  Auth: `staff`
+  Permission: `disputes.resolve`
+  Step-up auth: `requireFreshAuth(300)`
+
+  Applies external arbitration award and settles escrow.
+}

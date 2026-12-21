@@ -1,0 +1,44 @@
+meta {
+  name: Assign Support Conversation (Admin)
+  type: http
+  seq: 19
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/chat/admin/conversations/:conversationId/assign
+  body: json
+  auth: bearer
+}
+
+params:path {
+  conversationId: {{conversationId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "staffId": "{{adminId}}"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `PATCH /api/v1/chat/admin/conversations/:conversationId/assign`
+  Auth: `staff`
+  Permission: `admins.manage`
+
+  Assigns support conversation to a specific staff user.
+}

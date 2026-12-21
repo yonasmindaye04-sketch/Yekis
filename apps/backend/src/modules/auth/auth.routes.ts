@@ -246,7 +246,7 @@ import {
  * LEGACY compatibility entry point. Retained because the frontend's
  * `loginWithTelegram()` still posts here from both the Mini App shell
  * (`initData` string) and the Login Widget (flat object). New work goes to
- * /telegram/miniapp, /telegram/widget or /telegram/web-login.
+ * /telegram/miniapp or /telegram/widget.
  *
  * The verifier is chosen by payload SHAPE â€” a URL-encoded string is Mini App
  * initData, a flat object is a Login Widget payload. Never try one and fall
@@ -419,8 +419,9 @@ const telegramCodeLimiter = rateLimit({
 });
 
 /**
- * Redeems the one-time code the bot mints via /login. Legacy path, kept alive
- * until the PKCE web-login flow is proven; see telegram-code.service.ts.
+ * Redeems the one-time code the bot mints via /login. This is the supported
+ * bot-initiated sign-in: it is the replacement for the removed PKCE web-login
+ * flow; see telegram-code.service.ts.
  */
 authRouter.post("/telegram/code", telegramCodeLimiter, async (req, res) => {
   const parsed = z.object({ code: z.string().min(1).max(64) }).safeParse(req.body);
@@ -439,53 +440,15 @@ authRouter.post("/telegram/code", telegramCodeLimiter, async (req, res) => {
   }
 });
 
-import { startWebLogin, getWebLoginStatus, redeemWebLogin } from "./telegram-code.service.js";
-
-authRouter.post("/telegram/web-login/start", telegramCodeLimiter, async (req, res) => {
-  const parsed = z.object({ challenge: z.string().min(20).max(100) }).safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: "VALIDATION_ERROR" });
-
-  try {
-    return res.json(await startWebLogin(parsed.data.challenge, req.ip || "0.0.0.0", req.get("User-Agent") || "Unknown"));
-  } catch (err) {
-    logger.error({ err }, "Error starting web login");
-    return res.status(500).json({ error: "INTERNAL_ERROR" });
-  }
-});
-
-authRouter.get("/telegram/web-login/:sid/status", async (req, res) => {
-  const sid = req.params.sid;
-  if (!sid) return res.status(400).json({ error: "MISSING_SID" });
-  try {
-    return res.json(await getWebLoginStatus(sid));
-  } catch (err) {
-    logger.error({ err }, "Error getting web login status");
-    return res.status(500).json({ error: "INTERNAL_ERROR" });
-  }
-});
-
-authRouter.post("/telegram/web-login/redeem", telegramCodeLimiter, async (req, res) => {
-  const parsed = z.object({ sid: z.string().min(10), verifier: z.string().min(20).max(200) }).safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: "VALIDATION_ERROR" });
-
-  try {
-    return res.json(await redeemWebLogin(parsed.data.sid, parsed.data.verifier));
-  } catch (err: any) {
-    if (err.name === "AuthError") return res.status(401).json({ error: "AUTH_FAILED", message: err.message });
-    logger.error({ err }, "Error redeeming web login");
-    return res.status(500).json({ error: "INTERNAL_ERROR" });
-  }
-});
-
 // ---------------------------------------------------------------------------
 // Settings → "Connect Telegram" deep-link flow.
 //
-// Shape mirrors `/telegram/web-login/*`: the authed web member gets a fresh
-// session id; the bot, when it sees `/start lk_{sid}`, calls
-// `completeTelegramLink` to bind the Telegram chat to the account; the
-// dashboard polls `/telegram/link/:sid/status` until the status flips.
+// (A `/telegram/web-login/*` PKCE flow used to sit just above this block. It
+// was removed — see docs/CHANGELOG.md. It had no UI caller and no bot handler
+// to approve a pending session, so no member could ever complete it, while the
+// three endpoints stayed live and unauthenticated.)
 //
-// The endpoints here are guarded by requireAuth (the member IS already
+// The endpoints below are guarded by requireAuth (the member IS already
 // signed in to the dashboard) plus requireRecentAuth on the START call.
 //
 // requireRecentAuth, not requireFreshAuth: the action only ADDS a way in to an
@@ -922,6 +885,15 @@ authRouter.get("/identities", requireAuth, async (req: AuthedRequest, res) => {
   });
   if (!user) return res.status(404).json({ error: "USER_NOT_FOUND" });
 
+  /**
+   * The number the screen prints and the bit the screen colours have to come
+   * from the same row, or they disagree: `phone` used to be read from `/auth/me`
+   * while `phoneVerified` came from here, so a changed number could be shown
+   * next to a tick that belonged to the previous one.
+   */
+  const phone = (user.phone ?? "").trim();
+  const phoneSet = phone.length > 0;
+
   return res.json({
     email: user.email,
     emailVerified: user.emailVerified,
@@ -946,6 +918,7 @@ authRouter.get("/identities", requireAuth, async (req: AuthedRequest, res) => {
     phone: user.phone,
     phoneUsable: !isPlaceholderPhone(user.phone),
     phoneVerified: user.phoneVerifiedAt !== null,
+    phoneVerifiedAt: user.phoneVerifiedAt?.toISOString() ?? null,
   });
 });
 

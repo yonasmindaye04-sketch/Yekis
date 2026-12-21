@@ -1,0 +1,33 @@
+meta {
+  name: Get Proof Stats
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/api/v1/proof/stats
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/proof/stats`
+  Auth: `member`
+
+  Published platform proof statistics with their `asOf` date, so a quoted number can never be separated from when it was true.
+}

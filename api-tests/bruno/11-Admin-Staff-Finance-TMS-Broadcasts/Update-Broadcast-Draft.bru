@@ -1,0 +1,48 @@
+meta {
+  name: Update Broadcast Draft
+  type: http
+  seq: 53
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/broadcasts/:id
+  body: json
+  auth: bearer
+}
+
+params:path {
+  id: {{broadcastId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "name": "API Test Broadcast Draft Updated",
+    "heading": "Updated Notice",
+    "body": "Updated draft body content.",
+    "audience": "ALL",
+    "sendToUsers": true
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `PATCH /api/v1/broadcasts/:id`
+  Auth: `staff`
+  Permission: `bot.manage`
+
+  Updates an editable broadcast draft.
+}

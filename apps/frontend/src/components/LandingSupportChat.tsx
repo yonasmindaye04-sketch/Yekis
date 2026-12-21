@@ -1,8 +1,8 @@
 // === LANDING SUPPORT CHAT ===
 //
 // Floating "Need help?" launcher plus its chat popover for public marketing
-// pages. Lives in components/ so any landing variant (LandingPage, LandingPageV2)
-// can mount the same guest-support flow.
+// pages. Lives in components/ so the landing page can mount the guest-support
+// flow without pulling the rest of the view in with it.
 //
 // Guest flow: greeting -> create a scoped support ticket with the first message
 // -> stay connected to that thread without requiring an account or email.

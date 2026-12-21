@@ -1,0 +1,34 @@
+meta {
+  name: Unlink Telegram Account
+  type: http
+  seq: 40
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/auth/telegram/link
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `DELETE /api/v1/auth/telegram/link`
+  Auth: `member`
+  Step-up auth: `requireFreshAuth(300)`
+
+  Unlinks Telegram credential (refused if last credential).
+}

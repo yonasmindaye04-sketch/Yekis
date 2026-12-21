@@ -2,7 +2,7 @@
 import type { Response, Router } from "express";
 import { z } from "zod";
 import { rateLimit } from "../../lib/rateLimit.js";
-import { requireAuth, requireRecentAuth, type AuthedRequest } from "../../middleware/auth.js";
+import { requireAuth, requireRecentAuth, optionalAuth, type AuthedRequest } from "../../middleware/auth.js";
 import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
@@ -124,37 +124,55 @@ export function registerEmailVerificationRoutes(router: Router): void {
    * booleans derived from the configuration is the same shape as
    * `GET /auth/oauth/providers` and reveals nothing about any account.
    */
-  router.get("/verification/channels", (_req: AuthedRequest, res: Response) => {
-    return res.json({
-      email: {
-        available: isEmailDeliveryConfigured(),
-        label: "Email",
-      },
-      phone: {
-        // Available when SMS is configured, OR when the Telegram bot is
-        // configured (Telegram fallback delivery), OR on a developer machine /
-        // in the test suite where the code is handed back to the caller that
-        // asked for it. This matches the same pattern that
-        // isEmailDeliveryConfigured() uses for email.
-        //
-        // It used to include every non-production environment, which made a
-        // publicly reachable staging host claim a phone channel it could not
-        // deliver to anyone without a linked Telegram chat.
-        available:
-          Boolean(getSmsConfig().provider) ||
-          Boolean(env.TELEGRAM_BOT_TOKEN) ||
-          isDevCodeDisclosureAllowed(),
-        // Name the provider that would actually carry the SMS rather than a
-        // fixed "SMS", so an operator can tell from one request which gateway
-        // the host is using (SMSEthiopia, textbee, SMSGate, httpSMS).
-        label: getSmsConfig().provider
-          ? `SMS via ${getSmsConfig().label}`
-          : env.TELEGRAM_BOT_TOKEN
-            ? "Telegram"
-            : "Phone",
-      },
-    });
-  });
+  router.get(
+    "/verification/channels",
+    optionalAuth,
+    async (req: AuthedRequest, res: Response) => {
+      /**
+       * Telegram is a fallback *for a specific account*: the bot can only reach
+       * a chat that is linked to the number being verified. A configured bot
+       * token therefore proves nothing about a new registrant -- the old check
+       * reported the phone channel as available on every production host just
+       * because TELEGRAM_BOT_TOKEN is mandatory there, and the onboarding step
+       * then failed with a 503. The caller's own chat link is what counts, and
+       * only when there is a caller.
+       */
+      const telegramReachable = req.user
+        ? (await prisma.user.findUnique({
+            where: { id: req.user.id },
+            select: { telegramChatId: true },
+          }))?.telegramChatId != null
+        : false;
+
+      const sms = getSmsConfig();
+      const smsConfigured = Boolean(sms.provider);
+      const devDelivery = isDevCodeDisclosureAllowed();
+
+      return res.json({
+        email: {
+          available: isEmailDeliveryConfigured(),
+          label: "Email",
+        },
+        phone: {
+          // A code can arrive only if one of these can actually carry it.
+          available: smsConfigured || telegramReachable || devDelivery,
+          // Name the provider that would carry the SMS rather than a fixed
+          // "SMS", so an operator can tell from one request which gateway the
+          // host is using (SMSEthiopia, textbee, SMSGate, httpSMS).
+          label: smsConfigured
+            ? `SMS via ${sms.label}`
+            : telegramReachable
+              ? "Telegram"
+              : "Phone",
+          // Kept separate so the UI can explain *why* the step is unavailable
+          // instead of only disabling it.
+          smsConfigured,
+          telegramReachable,
+          devDelivery,
+        },
+      });
+    },
+  );
 
   router.post(
     "/email/code",

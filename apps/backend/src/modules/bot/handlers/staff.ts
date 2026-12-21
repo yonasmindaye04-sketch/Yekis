@@ -2,7 +2,6 @@ import { Bot, CallbackQueryContext, InlineKeyboard } from "grammy";
 import { BotContext } from "../types.js";
 import { prisma } from "../../../lib/prisma.js";
 import { env } from "../../../config/env.js";
-import { startScene } from "../middleware/sceneTimeout.middleware.js";
 import { hasPermission } from "../../admin/permissions.js";
 
 // Ensures we do not rely on cached sessions for staff privileges (C4)
@@ -39,7 +38,50 @@ function broadcastConsoleKeyboard(): InlineKeyboard {
   return kb;
 }
 
+/**
+ * Resolve a member by UCID, Telegram id, or account id, for staff support.
+ *
+ * Returns only what a support agent needs to open the right ticket: who the
+ * account is and which roles it holds. Deliberately no password, no KYC
+ * document and no wallet balance — those belong to the console, which gates
+ * every read behind a permission and now writes an audit row.
+ */
+async function lookupMember(term: string) {
+  const trimmed = term.trim();
+  if (!trimmed) return null;
+
+  const telegramId = /^\d+$/.test(trimmed) ? BigInt(trimmed) : null;
+
+  return prisma.user.findFirst({
+    where: {
+      OR: [
+        { ucid: { equals: trimmed, mode: "insensitive" } },
+        ...(telegramId !== null ? [{ telegramUserId: telegramId }] : []),
+        { id: trimmed },
+      ],
+    },
+    select: {
+      id: true,
+      ucid: true,
+      displayName: true,
+      role: true,
+      staffRole: true,
+      isSuspended: true,
+      createdAt: true,
+      telegramChatId: true,
+      kyc: { select: { tier: true, status: true } },
+    },
+  });
+}
+
 export function registerStaffHandlers(bot: Bot<BotContext>) {
+  // The lookup prompt has no scene and no command; it answers the next plain
+  // text message. Registered before the command handlers so an armed lookup
+  // consumes the message, and it returns false for anything else.
+  bot.on("message:text", async (ctx) => {
+    await handleStaffLookupText(ctx);
+  });
+
   bot.callbackQuery("menu:staff", async (ctx) => {
     if (!(await verifyStaffAccess(ctx))) return;
     await showStaffDashboard(ctx);
@@ -53,8 +95,13 @@ export function registerStaffHandlers(bot: Bot<BotContext>) {
 
   bot.callbackQuery("staff:user_lookup", async (ctx) => {
     if (!(await verifyStaffAccess(ctx))) return;
-    startScene(ctx, "staff_user_lookup");
-    await ctx.editMessageText("Enter UCID or Telegram ID to lookup:");
+    // This used to call startScene(ctx, "staff_user_lookup"), a scene that was
+    // never registered, so the button printed a prompt and then discarded the
+    // reply. The lookup is a single message, so it is handled as one below.
+    ctx.session.awaitingStaffLookup = true;
+    await ctx.editMessageText(
+      "Enter a UCID, Telegram ID or account ID to look up.",
+    );
     await ctx.answerCallbackQuery();
   });
 
@@ -157,4 +204,60 @@ async function showStaffDashboard(ctx: CallbackQueryContext<BotContext> | BotCon
   } else {
     await ctx.reply(message, { reply_markup: kb, parse_mode: "HTML" });
   }
+}
+
+/**
+ * The reply to "Enter a UCID, Telegram ID or account ID to look up."
+ *
+ * Registered as a bot-level text handler that no-ops unless the staff button
+ * armed it, so ordinary conversation is untouched. Authority is re-read from
+ * the database on every message, never taken from the session.
+ */
+export async function handleStaffLookupText(ctx: BotContext): Promise<boolean> {
+  if (!ctx.session.awaitingStaffLookup) return false;
+
+  const text = ctx.message?.text?.trim();
+  if (!text || text.startsWith("/")) {
+    // A command cancels the lookup rather than being swallowed as a search
+    // term.
+    ctx.session.awaitingStaffLookup = false;
+    return false;
+  }
+
+  ctx.session.awaitingStaffLookup = false;
+  if (!(await verifyStaffAccess(ctx))) return true;
+
+  const member = await lookupMember(text);
+  if (!member) {
+    await ctx.reply(
+      `No account matches "${text.slice(0, 60)}". Check the UCID, the Telegram ` +
+        `ID, or the account ID and try again.`,
+    );
+    return true;
+  }
+
+  const lines = [
+    `<b>Account</b>`,
+    `UCID: <code>${member.ucid}</code>`,
+    `Name: ${member.displayName ?? "—"}`,
+    `Role: ${member.role}${member.staffRole ? ` (staff: ${member.staffRole})` : ""}`,
+    `KYC: ${member.kyc ? `${member.kyc.tier} / ${member.kyc.status}` : "no record"}`,
+    `Suspended: ${member.isSuspended ? "yes" : "no"}`,
+    `Telegram linked: ${member.telegramChatId ? "yes" : "no"}`,
+    `Joined: ${member.createdAt.toISOString().slice(0, 10)}`,
+  ];
+
+  const webConsoleUrl = (env.STAFF_CONSOLE_URL ?? "").replace(/\/+$/, "");
+  const kb = new InlineKeyboard();
+  if (webConsoleUrl) {
+    // The one place the ticket itself is read is the Support Desk, which gates
+    // it on a permission and now audits the read.
+    kb.url("Open Support Desk", `${webConsoleUrl}/support`);
+  }
+
+  await ctx.reply(lines.join("\n"), {
+    parse_mode: "HTML",
+    ...(webConsoleUrl ? { reply_markup: kb } : {}),
+  });
+  return true;
 }

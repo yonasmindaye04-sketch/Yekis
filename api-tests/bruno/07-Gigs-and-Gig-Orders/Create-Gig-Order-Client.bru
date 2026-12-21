@@ -1,0 +1,47 @@
+meta {
+  name: Create Gig Order (Client)
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/v1/gigs/orders
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "packageId": "{{gigPackageId}}",
+    "requirementsAnswer": {
+      "Project brief": "Need an MVP landing page and API."
+    }
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201 && res.getBody()?.id) bru.setEnvVar("gigOrderId", res.getBody().id);
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/gigs/orders`
+  Auth: `member`
+  KYC gate: `TIER_1`
+
+  Client orders a gig package.
+}

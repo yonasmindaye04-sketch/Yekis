@@ -133,6 +133,38 @@ describe("assistant configuration", () => {
     expect(config?.timeoutMs).toBe(60_000);
   });
 
+  it("prefers NVIDIA_TIMEOUT_SECONDS over the AI_TIMEOUT_MS schema default", () => {
+    // Regression: `AI_TIMEOUT_MS` carries a schema default (env.ts), so it was
+    // always truthy and the NVIDIA branch could never be reached. A deployment
+    // that set only NVIDIA_TIMEOUT_SECONDS silently got 20 s.
+    const config = resolveAiConfigFrom({
+      AI_PROVIDER: "nvidia",
+      NVIDIA_API_KEY: "nvapi-alias",
+      NVIDIA_MODEL: "nvidia/nemotron-3-ultra-550b-a55b",
+      AI_TIMEOUT_MS: 20_000,
+      NVIDIA_TIMEOUT_SECONDS: 90,
+    });
+    expect(config?.timeoutMs).toBe(90_000);
+  });
+
+  it("still honours an explicit AI_TIMEOUT_MS when NVIDIA_TIMEOUT_SECONDS is unset", () => {
+    const config = resolveAiConfigFrom({
+      AI_PROVIDER: "nvidia",
+      NVIDIA_API_KEY: "nvapi-alias",
+      AI_TIMEOUT_MS: 45_000,
+    });
+    expect(config?.timeoutMs).toBe(45_000);
+  });
+
+  it("ignores a non-positive AI_TIMEOUT_MS instead of disabling the call", () => {
+    const config = resolveAiConfigFrom({
+      AI_PROVIDER: "nvidia",
+      NVIDIA_API_KEY: "nvapi-alias",
+      AI_TIMEOUT_MS: 0,
+    });
+    expect(config?.timeoutMs).toBe(20_000);
+  });
+
   it("does not switch itself on just because an NVIDIA key exists", () => {
     // The default-off contract must survive a credential appearing in .env.
     expect(resolveAiConfigFrom({ NVIDIA_API_KEY: "nvapi-alias" })).toBeNull();

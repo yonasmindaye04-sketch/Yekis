@@ -17,8 +17,8 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
    - A single `Workspace Mode` **dropdown** (`WorkspaceModeSelect`, a native `<select>` behind a `30px` pill) remembers the user's last selection in `localStorage["yekis_dual_role_mode"]`, defaults to `CLIENT`, and automatically migrates any legacy stored `"BOTH"` value to `"CLIENT"`. It sits in the topbar with a visible `Workspace Mode` label above `640px`, and on a phone it is the first pill of the home sub-header's second row (label visually hidden, `Client ▾` / `Freelancer ▾`). The control is **not** in the drawer and is **not** rendered at all for `CLIENT`-only or `FREELANCER`-only accounts.
    - Switching mode immediately recalculates `canHire` and `canWork`, showing either the Client workspace or the full Freelancer workspace cleanly.
 4. **Grouped Primary Navigation (`navItems`)**:
-   - **Desktop (`>= 1024px`)**: Consolidated Client sidebar holds **6 core items** (`Home`, `Jobs` [with `My jobs` & `Proposals` tabs], `Services`, `Contracts` [with `Overview`, `Payments` (`EscrowWorkspace`), and `Disputes` (`DisputesWorkspace`) tabs], `Wallet` [shown as `Wallet & Payouts` when `canWork` is true], and `Messages`). Freelancer / `BOTH` adds `My Gigs`. Account routes (`My Profile`, `Identity verification`, `Settings`) live in the topbar **Avatar menu** (plus `user-chip`).
-   - **Mobile Header Menu Drawer (`#workspace-mobile-drawer` at `<= 1023px`, opened from the visible topbar Menu button at `360px`)**: Renders **exactly the same items as the desktop sidebar** — `getSidebarVisibleViews()` ignores the viewport, so the drawer carries `Home`, `Jobs`, `Services`, `Contracts`, `Wallet`, `Messages` (plus `My Gigs` for freelancers) and nothing else. There is no `Account` group here: `My Profile`, `Identity verification` and `Settings` are reached from the topbar **Avatar menu**, which is visible at every width, and the footer user chip still opens the profile.
+   - **Desktop (`>= 1024px`)**: Consolidated Client sidebar holds **7 core items** (`Home`, `Jobs` [with `My jobs` & `Proposals` tabs], `Services`, `Orders` (gig orders bought and sold), `Contracts` [with `Overview`, `Payments` (`EscrowWorkspace`), and `Disputes` (`DisputesWorkspace`) tabs], `Wallet` [shown as `Wallet & Payouts` when `canWork` is true], and `Messages`). Freelancer / `BOTH` adds `My Gigs`. Account routes (`My Profile`, `Identity verification`, `Settings`) live in the topbar **Avatar menu** (plus `user-chip`).
+   - **Mobile Header Menu Drawer (`#workspace-mobile-drawer` at `<= 1023px`, opened from the visible topbar Menu button at `360px`)**: Renders **exactly the same items as the desktop sidebar** — `getSidebarVisibleViews()` ignores the viewport, so the drawer carries `Home`, `Jobs`, `Services`, `Orders`, `Contracts`, `Wallet`, `Messages` (plus `My Gigs` for freelancers) and nothing else. There is no `Account` group here: `My Profile`, `Identity verification` and `Settings` are reached from the topbar **Avatar menu**, which is visible at every width, and the footer user chip still opens the profile.
    - **Unread Activity Badges (`navActivityCount`)**: Aggregated across merged sections (`Jobs` combines `jobs` + `proposals` + new briefs; `Contracts` combines `contracts` + `escrow` + `cases`). Opening a host tab clears the matching unread notifications via `markViewNotificationsRead()`.
 5. **Account Avatar Menu & Topbar KYC Status**: Topbar Avatar opens `#workspace-avatar-menu` (`Profile`, `Identity verification`, `Settings`, `Sign out`); `KYC: Verified` / `KYC: Required` renders as bold plain text+icon (`docs/rule.md` §2 — no pills, no clickable duplicate). Top-level views hide the universal back arrow and workspace breadcrumb prefix, keeping them on detail sub-views (`profile-edit`, another member's `profile`).
 6. **Mobile Bottom Navigation (`<= 1023px`, Option B)**: Pins **5** thumb-zone tabs across roles: **Home** (`overview`), **Jobs** (`jobs`), **Contracts** (`contracts`), **Wallet** (`wallet`, or `Wallet & Payouts` when `canWork`), and **Messages** (`chat`, with unread `.nav-dot`). The header menu button remains visible at `360px` for the drawer (same items as the desktop sidebar), while **Profile**, **Identity verification** and **Settings** come from the topbar avatar menu.
@@ -27,7 +27,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 
 ## 2. Role Visibility & Route Map
 
-*(All 14 `View` keys remain valid deep-link aliases across notifications, `CommandPalette`, `FirstRunChecklist`, and the 12 Yekis Guide module tours via `resolveViewAlias()`.)*
+*(All 15 `View` keys remain valid deep-link aliases across notifications, `CommandPalette`, `FirstRunChecklist`, and the 12 Yekis Guide module tours via `resolveViewAlias()`.)*
 
 | # | View Key | Client (`CLIENT`) Surface | Freelancer (`FREELANCER`) Surface | Dual-Role (`BOTH`) Surface | Source Component(s) |
 |---|---|---|---|---|---|
@@ -36,14 +36,15 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 | 3 | `proposals` | *Alias -> `Jobs` -> `Proposals` tab* | *Alias -> `Jobs` -> `Proposals` tab* | *Alias -> `Jobs` -> `Proposals` tab* | `JobsWorkspace.tsx` |
 | 4 | `gigs` | **Services** (Sidebar + Mobile Drawer) | **Gigs** | **Gigs / Services** | `GigMarketplace.tsx` |
 | 5 | `my-gigs` | *Hidden* | **My Gigs** (Sidebar) | **My Gigs** | `GigSellerDashboard.tsx` |
-| 6 | `contracts` | **Contracts** -> `Overview` tab (Sidebar + Mobile Bar) | **Contracts** | **Contracts** | `WorkflowWorkspace.tsx` (`ContractsWorkspace`) |
-| 7 | `escrow` | *Alias -> `Contracts` -> `Payments` tab* | *Alias -> `Contracts` -> `Payments` tab* | *Alias -> `Contracts` -> `Payments` tab* | `WorkflowWorkspace.tsx` (`EscrowWorkspace`) |
-| 8 | `wallet` | **Wallet** (Sidebar + Mobile Bar) | **Wallet & Payouts** | **Wallet** / **Wallet & Payouts** | `BrowserWallet.tsx` |
-| 9 | `chat` | **Messages** (Sidebar + Mobile Bar) | **Messages** | **Messages** | `ChatWorkspace.tsx` |
-| 10 | `profile` | **Avatar Menu** (`My Profile`) + footer chip | **Avatar Menu** + footer chip | **Avatar Menu** + footer chip | `ProfilePage.tsx` (+ `ProfileEditPage.tsx`) |
-| 11 | `cases` | *Alias -> `Contracts` -> `Disputes` tab* | *Alias -> `Contracts` -> `Disputes` tab* | *Alias -> `Contracts` -> `Disputes` tab* | `WorkflowWorkspace.tsx` (`DisputesWorkspace`) |
-| 12 | `verification` | **Avatar Menu** (`Identity verification`) | **Avatar Menu** | **Avatar Menu** | `BrowserVerification.tsx` |
-| 13 | `settings` | **Avatar Menu** (`Settings`) | **Avatar Menu** | **Avatar Menu** | `SettingsWorkspace.tsx` |
+| 6 | `orders` | **Orders** (Sidebar + Mobile Drawer) | **Orders** | **Orders** | `OrdersWorkspace.tsx` |
+| 7 | `contracts` | **Contracts** -> `Overview` tab (Sidebar + Mobile Bar) | **Contracts** | **Contracts** | `WorkflowWorkspace.tsx` (`ContractsWorkspace`) |
+| 8 | `escrow` | *Alias -> `Contracts` -> `Payments` tab* | *Alias -> `Contracts` -> `Payments` tab* | *Alias -> `Contracts` -> `Payments` tab* | `WorkflowWorkspace.tsx` (`EscrowWorkspace`) |
+| 9 | `wallet` | **Wallet** (Sidebar + Mobile Bar) | **Wallet & Payouts** | **Wallet** / **Wallet & Payouts** | `BrowserWallet.tsx` |
+| 10 | `chat` | **Messages** (Sidebar + Mobile Bar) | **Messages** | **Messages** | `ChatWorkspace.tsx` |
+| 11 | `profile` | **Avatar Menu** (`My Profile`) + footer chip | **Avatar Menu** + footer chip | **Avatar Menu** + footer chip | `ProfilePage.tsx` (+ `ProfileEditPage.tsx`) |
+| 12 | `cases` | *Alias -> `Contracts` -> `Disputes` tab* | *Alias -> `Contracts` -> `Disputes` tab* | *Alias -> `Contracts` -> `Disputes` tab* | `WorkflowWorkspace.tsx` (`DisputesWorkspace`) |
+| 13 | `verification` | **Avatar Menu** (`Identity verification`) | **Avatar Menu** | **Avatar Menu** | `BrowserVerification.tsx` |
+| 14 | `settings` | **Avatar Menu** (`Settings`) | **Avatar Menu** | **Avatar Menu** | `SettingsWorkspace.tsx` |
 
 > **Workspace-wide Topbar & Help Controls**: Outside the sidebar items themselves, the persistent topbar provides **Mobile Header Menu Button** (`<= 1023px`, including `360px`), **Universal Back** (on detail sub-views), **Command Palette** (`Cmd/Ctrl+K`, including `Proposals`, `Escrow / Payments`, `Disputes`, `Identity Verification`, `Profile`, and `Settings`), **Language Selector** (`en`/`am`/`om`/`ti`, synced via `PATCH /api/v1/users/me/profile`), **Theme Toggle** (single topbar theme switch for light/dark; Sound toggle lives in **Settings**), **Notification Center** (deep-linking into host tabs and clearing alias unread counts), **Global Help Menu** (`?` / `Shift+?` — interactive 12-module product tours synced via `getActiveGuideModule()`), and **Avatar Menu** (`Profile`, `Identity verification`, `Settings`, `Sign out`).
 
@@ -117,7 +118,9 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
   - **Gig Detail View** (when a gig is clicked): Breadcrumb trail (`Services > Category > Title`), rating/turnaround/escrow metadata, **Freelancer Profile Spotlight**, showcase visual, **Service Overview** prose, **Buyer Requirements** checklist (if configured), **FAQ** list (if configured), **Escrow Guarantee Callout**, and **Package Selector & Checkout Card** on the right with package tier tabs (`BASIC`, `STANDARD`, `PREMIUM`), price, delivery days, included revisions, and **Order & Fund Escrow** CTA.
 - **What It Executes**:
   - Search/filter calls `GET /api/v1/gigs` (`api.searchGigs({ category, q, page: 1, pageSize: 36 })`).
-  - Clicking **Order & Fund Escrow** executes a two-step backend flow: `POST /api/v1/gigs/packages/:packageId/orders` (`api.createGigOrder()`) followed immediately by `POST /api/v1/gig-orders/:orderId/fund` (`api.fundGigOrder()`), debiting the buyer's wallet into `ESCROW_HELD` (requiring fresh authentication if enforced), firing `events.escrowFunded("gig_order")`, and displaying an inline confirmation or error banner (such as insufficient wallet balance).
+  - Clicking **Order** opens `OrderConfirmDialog`, which first fetches `GET /api/v1/gigs/packages/:packageId/quote` and shows the package price, the client fee and the total that will leave the wallet. The **Confirm and pay** button stays disabled until the acknowledgement checkbox is ticked.
+  - Confirming runs `POST /api/v1/gigs/orders` (`api.createGigOrder()`) and then `POST /api/v1/gigs/orders/:orderId/fund` (`api.fundGigOrder()`), which debits the wallet into `ESCROW_HELD` (step-up auth applies; `ReauthGate` replays the request after the password prompt) and fires `events.escrowFunded("gig_order")`. Success navigates to `/app/orders?orderId=…`; a funding failure keeps the order id and offers **Open the order**, because the order exists and only the payment failed.
+  - Cards show "No reviews yet" when `ratingCount` is zero rather than a fabricated score.
 
 ---
 
@@ -125,7 +128,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 - **Component**: `apps/frontend/src/GigSellerDashboard.tsx`.
 - **Visibility**: Shown **only** when `canWork` is true (`FREELANCER` or `BOTH`). Hidden for `CLIENT`-only accounts.
 - **What It Shows**:
-  - **Header & KPI Strip**: Shows `Live Gigs` and `Total Gigs` live counts from `GET /api/v1/gigs/mine`, plus `Create Gig` button. (*Honesty note*: the `Active Orders` and `Total Earnings` KPI tiles currently render `—` and `ETB —` placeholders.)
+  - **Header & KPI Strip**: Shows `Live Gigs` and `Total Gigs` live counts from `GET /api/v1/gigs/mine`, plus `Create Gig` button. The two order tiles are exact counts from `GET /api/v1/gigs/orders?role=FREELANCER` — **Open Orders** (funded, working or submitted) and **Completed Orders** (delivered and accepted). Neither is a money figure: there is no stored net payout per order, and recomputing fees in the browser would drift from the rate that applied when the order was funded.
   - **Gig Cards List**: Each seller gig displays title, category, cheapest package starting price (`From ETB ...`), status pill (`DRAFT`, `ACTIVE`, `PAUSED`, `ARCHIVED`) with status guidance text, ratings count, view count, package count, and action buttons (**Edit**, **Pause** when `ACTIVE`, **Archive** when not `ARCHIVED`).
   - **Create / Edit Gig Editor View**: Replaces the list when creating or editing:
     - Fields: Title (max 120 chars), Category select, Description (max 5000 chars), Comma-separated Tags, Max Revisions (`0–20`).
@@ -138,7 +141,26 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 
 ---
 
-### 3.6 Contracts (`contracts`)
+### 3.6 Orders (`orders`)
+- **Component**: `apps/frontend/src/OrdersWorkspace.tsx`, fed by `GET /api/v1/gigs/orders` and `GET /api/v1/gigs/orders/:orderId`; the purchase entry point is `apps/frontend/src/components/gigs/OrderConfirmDialog.tsx` inside `GigMarketplace.tsx`.
+- **Visibility**: Every signed-in member. A client sees the orders they bought, a freelancer the ones they sold; an order is only ever listed, opened or acted on by one of its two parties (the API answers `404` otherwise).
+- **What It Shows**:
+  - **Filter row**: **All**, **I bought**, **I sold**, each with a count, plus a **Refresh** button.
+  - **Order cards**: derived reference (`YK-G-YYMMDD-XXXXXX`), gig title, counterparty name, the state as bold text, the total charged and the order date. Empty states name the next step ("Browse services" for a buyer, "publish a gig" for a seller).
+  - **Order detail**: the package, the itemised **receipt** (package price, client fee, total charged, whether the money came from the wallet, escrow state and the release date), the delivery URL when one was submitted, and **History** — the audit trail read from the `AuditLog` rows every transition writes (created, funded, acknowledged, delivered, revision requested, accepted, cancelled, dispute opened).
+  - **Ordering contract**: an order created but not funded is `PENDING_PAYMENT` and can be cancelled; a funded order is `ESCROW_HELD` until the seller acknowledges it (`WORK_IN_PROGRESS`), submits the delivery (`SUBMITTED`, which starts the auto-release clock) or the client accepts it (`COMPLETED`, funds released to the seller net of the platform fee and withholding).
+- **What It Executes**:
+  - **Pay** (`PENDING_PAYMENT`): `POST /api/v1/gigs/orders/:orderId/fund` — the same step-up-gated funding the marketplace uses.
+  - **Cancel** (`PENDING_PAYMENT`): `DELETE /api/v1/gigs/orders/:orderId`, a conditional `PENDING_PAYMENT → CANCELLED` update, so it cannot cancel an order that was funded a moment earlier.
+  - **Acknowledge** (`ESCROW_HELD`, seller): `POST /api/v1/gigs/orders/:orderId/acknowledge`, which notifies the client.
+  - **Deliver** (`WORK_IN_PROGRESS`, seller): `POST /api/v1/gigs/orders/:orderId/submit` with a delivery URL.
+  - **Accept** (`SUBMITTED`, buyer): `POST /api/v1/gigs/orders/:orderId/accept`; **Request revision** (`SUBMITTED`, buyer): `POST /api/v1/gigs/orders/:orderId/revision` with a required note.
+  - **Review** (`COMPLETED`, buyer, once): `POST /api/v1/gigs/orders/:orderId/review` with an overall rating and four category ratings; the server recomputes the gig's stored rating.
+  - Notification and push targets for every `gig-*` order event land on `/#/orders?orderId=…`; the bell passes the order id through `onNavigate`, so a click opens that order rather than the top of the list.
+
+---
+
+### 3.7 Contracts (`contracts`)
 - **Component**: `apps/frontend/src/WorkflowWorkspace.tsx` (`ContractsWorkspace`).
 - **What It Shows**:
   - **4 KPI Cards**: Total Contracts, Awaiting Signatures, Active & Executed, Cancelled / Closed.
@@ -160,7 +182,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 
 ---
 
-### 3.7 Escrow Center (`escrow`)
+### 3.8 Escrow Center (`escrow`)
 - **Component**: `apps/frontend/src/WorkflowWorkspace.tsx` (`EscrowWorkspace`).
 - **What It Shows**:
   - **4 Financial Summary Cards**: Total Held (`ESCROW_HELD` + `WORK_IN_PROGRESS` + `SUBMITTED_FOR_REVIEW` + `ACCEPTED`), Payment Pending (`PAYMENT_PENDING`), Total Released (`RELEASED`), and Frozen in Dispute (`DISPUTED`).
@@ -179,7 +201,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 
 ---
 
-### 3.8 Wallet & Payouts (`wallet`)
+### 3.9 Wallet & Payouts (`wallet`)
 - **Component**: `apps/frontend/src/BrowserWallet.tsx`.
 - **What It Shows**:
   - **Wallet Hero Card**: Available balance (`ETB`) and role-specific balance explanation. It does not generate an invoice, voucher, or tax document.
@@ -204,7 +226,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 
 ---
 
-### 3.9 Messages (`chat`)
+### 3.10 Messages (`chat`)
 - **Component**: `apps/frontend/src/ChatWorkspace.tsx`.
 - **Role Differences**:
   - Subtitle, empty-thread prompts, composer wording, **New Chat** modal placeholders (Client enters Freelancer Email/User ID; Freelancer enters Client Email/User ID), and AI smart-reply framing adapt to `role`.
@@ -226,7 +248,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 
 ---
 
-### 3.10 My Profile (`profile`) & Edit Profile (`profile-edit`)
+### 3.11 My Profile (`profile`) & Edit Profile (`profile-edit`)
 - **Components**: `apps/frontend/src/ProfilePage.tsx` and `apps/frontend/src/ProfileEditPage.tsx` (orchestrated by `FullPlatformApp.tsx` via `openMyProfile()` and `openProfileOf(userId)`).
 - **Important Behavioral Rule**:
   - Clicking **My Profile** in the topbar avatar menu, the **Account Chip** in the sidebar footer, or the **Topbar Avatar** always calls `openMyProfile()` (`viewUserId = null`) so it shows the signed-in user's own profile even if they previously inspected someone else's profile.
@@ -247,7 +269,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 
 ---
 
-### 3.11 Disputes & Mediation (`cases`)
+### 3.12 Disputes & Mediation (`cases`)
 - **Component**: `apps/frontend/src/WorkflowWorkspace.tsx` (`DisputesWorkspace`).
 - **What It Shows**:
   - Lists all active and historical disputes (`GET /api/v1/disputes`) involving the signed-in Client or Freelancer.
@@ -259,7 +281,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 
 ---
 
-### 3.12 KYC Verification (`verification`)
+### 3.13 KYC Verification (`verification`)
 - **Component**: `apps/frontend/src/BrowserVerification.tsx`.
 - **Visibility**: Shown to all non-staff accounts (`CLIENT`, `FREELANCER`, `BOTH`).
 - **What It Shows**:
@@ -274,7 +296,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 
 ---
 
-### 3.13 Settings (`settings`)
+### 3.14 Settings (`settings`)
 - **Component**: `apps/frontend/src/SettingsWorkspace.tsx`.
 - **What It Shows & Executes (5 Keyboard-Accessible Tabs)**:
   1. **Security & Credentials (`security`, default tab)**:

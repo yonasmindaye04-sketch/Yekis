@@ -1,0 +1,43 @@
+meta {
+  name: Update Workspace Reminder
+  type: http
+  seq: 21
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/reminders/:reminderId
+  body: json
+  auth: bearer
+}
+
+params:path {
+  reminderId: {{reminderId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "completed": true
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `PATCH /api/v1/reminders/:reminderId`
+  Auth: `member`
+
+  Updates reminder fields or completion status.
+}

@@ -57,6 +57,7 @@ import { scheduleTmsScanJob } from "./queue/tmsScan.worker.js";
 import { scheduleAuditPurgeJob } from "./queue/auditPurge.worker.js";
 import { schedulePushRemindersJob } from "./queue/pushReminders.worker.js";
 import { scheduleChatReminderJob } from "./queue/chatReminder.worker.js";
+import { getSmsConfig } from "./modules/notifications/sms.client.js";
 import { scheduleLifecycleJob } from "./queue/lifecycle.worker.js";
 import { scheduleEngagementRetentionJob } from "./queue/engagementRetention.worker.js";
 import { scheduleProofStatsJob } from "./queue/proofStats.worker.js";
@@ -106,6 +107,18 @@ const app = buildApp();
 // several systems, so a local `fetch` would start failing with ECONNREFUSED.
 const server = app.listen(env.PORT, async () => {
   logger.info(`API listening on port ${env.PORT} (${env.NODE_ENV})`);
+  // Which SMS transport phone verification will use, or that there is none.
+  // A deployment with no transport is not "broken" -- dev and test hosts rely
+  // on the disclosed dev code -- but it must be visible here rather than
+  // discovered by a member who never receives a code.
+  {
+    const sms = getSmsConfig();
+    logger.info(
+      sms.provider
+        ? `SMS transport for phone verification: ${sms.label}`
+        : "No SMS transport is configured - phone verification will report the channel as unavailable.",
+    );
+  }
 
   // Initialize Real-Time WebSocket Server
   try {
@@ -123,7 +136,7 @@ const server = app.listen(env.PORT, async () => {
     .catch((err) => {
       logger.error(
         { err },
-        "PostgreSQL is unreachable at localhost:5433! Make sure Docker is running ('docker compose up -d').",
+        "PostgreSQL is unreachable at localhost:5433. Make sure Docker is running ('docker compose up -d').",
       );
     });
 

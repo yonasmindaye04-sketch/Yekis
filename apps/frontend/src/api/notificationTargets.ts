@@ -38,6 +38,7 @@ type AppView =
   | "gigs"
   | "gig-orders"
   | "my-gigs"
+  | "orders"
   | "contracts"
   | "escrow"
   | "wallet"

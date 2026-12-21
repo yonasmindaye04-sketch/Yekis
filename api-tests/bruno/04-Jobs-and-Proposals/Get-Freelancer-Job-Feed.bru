@@ -1,0 +1,38 @@
+meta {
+  name: Get Freelancer Job Feed
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/v1/jobs/feed?page=1&pageSize=20
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  pageSize: 20
+}
+
+auth:bearer {
+  token: {{freelancerToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/jobs/feed`
+  Auth: `member`
+
+  Personalized open job feed for freelancer.
+}

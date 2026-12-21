@@ -1,0 +1,39 @@
+meta {
+  name: Fund Milestone from Wallet
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/api/v1/escrow/fund-from-wallet
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "milestoneId": "{{milestoneId}}"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409,422]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/escrow/fund-from-wallet`
+  Auth: `member`
+
+  Debits client wallet and moves milestone to ESCROW_HELD.
+}

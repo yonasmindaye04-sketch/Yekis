@@ -1,0 +1,44 @@
+meta {
+  name: Initiate Checkout Top-Up
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/wallet/topups/checkout
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "provider": "TELEBIRR",
+    "amountMinor": 250000
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 200 && res.getBody()?.topUpId) bru.setEnvVar("topUpId", res.getBody().topUpId);
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,503]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/wallet/topups/checkout`
+  Auth: `member`
+
+  Initiates hosted checkout wallet top-up.
+}

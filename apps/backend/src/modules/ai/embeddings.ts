@@ -63,6 +63,13 @@ function isProvider(value: string | undefined): value is EmbeddingProviderName {
   return value === "gemini" || value === "openai" || value === "nvidia";
 }
 
+/** Mirrors `positive()` in provider.ts, so both resolvers rank inputs alike. */
+function positive(value: number | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : fallback;
+}
+
 /**
  * Pure resolver, so the configuration rules are unit-testable.
  *
@@ -124,12 +131,14 @@ export function resolveEmbeddingConfigFrom(
     baseUrl,
     dimensions,
     batchSize,
+    // Same precedence as the generation resolver in provider.ts:
+    // `NVIDIA_TIMEOUT_SECONDS` is deliberate when set, `AI_TIMEOUT_MS` carries
+    // a schema default and therefore cannot be distinguished from a real
+    // value here.
     timeoutMs:
-      source.AI_TIMEOUT_MS && source.AI_TIMEOUT_MS > 0
-        ? source.AI_TIMEOUT_MS
-        : nvidiaTimeoutMs && nvidiaTimeoutMs > 0
-          ? nvidiaTimeoutMs
-          : 20_000,
+      nvidiaTimeoutMs && nvidiaTimeoutMs > 0
+        ? nvidiaTimeoutMs
+        : positive(source.AI_TIMEOUT_MS, 20_000),
   };
 }
 

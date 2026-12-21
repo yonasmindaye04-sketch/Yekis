@@ -1,4 +1,3 @@
-import { approveWebLogin, denyWebLogin } from "../../auth/telegram-code.service.js";
 import { Bot, CallbackQueryContext, InlineKeyboard } from "grammy";
 import { BotContext } from "../types.js";
 import { env } from "../../../config/env.js";
@@ -34,6 +33,13 @@ import {
   isEmptyKeyboard,
 } from "../utils/deepLink.js";
 import { registerStaffHandlers } from "./staff.js";
+import {
+  DisputeNotFoundError,
+  InvalidDisputeStageError,
+  NotDisputePartyError,
+  escalateToArbitration,
+  escalateToEvidence,
+} from "../../disputes/dispute.service.js";
 import { toIntlLocale } from "../utils/markdown.js";
 import { muteLifecycleMessages } from "../../../lib/engagement/lifecycle.preferences.js";
 import { lifecycleMuteConfirmation } from "../../../lib/engagement/lifecycle.copy.js";
@@ -107,6 +113,47 @@ async function showWalletActivity(ctx: BotContext, mode: "recent" | "all") {
       : ctx.t("wallet_activity_empty"),
     { reply_markup: walletActionsKeyboard(ctx) },
   );
+}
+
+/**
+ * Run a dispute stage transition and report the outcome in the chat.
+ *
+ * The service owns every legality rule (stage, negotiation window, F-04's
+ * resolved-dispute refusal), so this deliberately does not re-check them: it
+ * maps the service's typed refusals onto a message and rethrows anything it
+ * does not recognise, so a genuine fault still reaches the error handler
+ * instead of being reported to the member as a tidy refusal.
+ */
+async function answerStageTransition(
+  ctx: BotContext,
+  run: () => Promise<void>,
+): Promise<void> {
+  try {
+    await run();
+  } catch (err) {
+    if (err instanceof InvalidDisputeStageError) {
+      await ctx.answerCallbackQuery({
+        text: ctx.t("dispute_stage_transition_refused"),
+        show_alert: true,
+      });
+      return;
+    }
+    if (err instanceof NotDisputePartyError) {
+      await ctx.answerCallbackQuery({
+        text: ctx.t("dispute_party_only"),
+        show_alert: true,
+      });
+      return;
+    }
+    if (err instanceof DisputeNotFoundError) {
+      await ctx.answerCallbackQuery({
+        text: ctx.t("dispute_not_found"),
+        show_alert: true,
+      });
+      return;
+    }
+    throw err;
+  }
 }
 
 async function openMiniAppRoute(
@@ -578,37 +625,87 @@ export function registerCallbacks(bot: Bot<BotContext>) {
   });
 
   bot.callbackQuery(/^contract:deliver:(\w+)$/, async (ctx) => {
-    const contractId = ctx.match[1];
-    startScene(ctx, "deliver", { contractId });
-    await ctx.answerCallbackQuery();
+    const contractId = ctx.match[1]!;
+    // There is no `deliver` scene — this used to call startScene(ctx,
+    // "deliver") and the button did nothing at all. Delivery is submitted with
+    // a URL or a file, which the contract screen already accepts, and the
+    // service requires fresh auth that a chat scene cannot vouch for.
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_contract_deliver"),
+      webAppRoutes.contract(contractId),
+    );
   });
 
   bot.callbackQuery(/^contract:dispute:(\w+)$/, async (ctx) => {
-    const contractId = ctx.match[1];
-    startScene(ctx, "dispute_raise", { contractId });
+    const contractId = ctx.match[1]!;
+    // `dispute_raise` reads `sceneData.milestoneId` and nothing else, so
+    // passing `contractId` dropped the caller straight into "no milestone
+    // selected". A dispute is raised against a milestone, and the contract
+    // screen only offers this button once the contract has milestones, so
+    // resolve the one the member is most likely disputing.
+    const milestone = await prisma.milestone
+      .findFirst({
+        where: { contractId },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      })
+      .catch(() => null);
+    if (!milestone) {
+      await ctx.answerCallbackQuery({
+        text: ctx.t("dispute_no_milestone"),
+        show_alert: true,
+      });
+      return;
+    }
+    await startScene(ctx, "dispute_raise", { milestoneId: milestone.id });
     await ctx.answerCallbackQuery();
   });
 
   bot.callbackQuery(/^contract:mediate:(\w+)$/, async (ctx) => {
-    const contractId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const contractId = ctx.match[1]!;
+    // Used to answer the tap and stop. A contract in DISPUTED state offers
+    // "Mediate" as one of only two buttons, so this was the whole feature.
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_contract_mediate"),
+      webAppRoutes.contract(contractId),
+    );
   });
 
   // Milestone callbacks
   bot.callbackQuery(/^milestone:fund:(\w+)$/, async (ctx) => {
-    const milestoneId = ctx.match[1];
+    const milestoneId = ctx.match[1]!;
     await openMiniAppRoute(ctx, ctx.t("miniapp_milestone_fund"), webAppRoutes.contract(""));
   });
 
   bot.callbackQuery(/^milestone:deliver:(\w+)$/, async (ctx) => {
-    const milestoneId = ctx.match[1];
-    startScene(ctx, "deliver", { milestoneId });
-    await ctx.answerCallbackQuery();
+    const milestoneId = ctx.match[1]!;
+    // Same missing scene as `contract:deliver` above. A milestone carries its
+    // contract, so resolve it and open the screen the freelancer delivers from
+    // instead of a bare route.
+    const milestone = await prisma.milestone
+      .findUnique({ where: { id: milestoneId }, select: { contractId: true } })
+      .catch(() => null);
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_milestone_deliver"),
+      webAppRoutes.contract(milestone?.contractId ?? ""),
+    );
   });
 
   bot.callbackQuery(/^milestone:accept:(\w+)$/, async (ctx) => {
-    const milestoneId = ctx.match[1];
-    await openMiniAppRoute(ctx, ctx.t("miniapp_milestone_accept"), webAppRoutes.contract(""));
+    const milestoneId = ctx.match[1]!;
+    // The id used to be read and thrown away, so every acceptance opened
+    // `/contracts/` with no contract selected. Resolve the contract first.
+    const milestone = await prisma.milestone
+      .findUnique({ where: { id: milestoneId }, select: { contractId: true } })
+      .catch(() => null);
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_milestone_accept"),
+      webAppRoutes.contract(milestone?.contractId ?? ""),
+    );
   });
 
   bot.callbackQuery(/^milestone:dispute:(\w+)$/, async (ctx) => {
@@ -618,13 +715,29 @@ export function registerCallbacks(bot: Bot<BotContext>) {
   });
 
   bot.callbackQuery(/^milestone:dispute:view:(\w+)$/, async (ctx) => {
-    const milestoneId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const milestoneId = ctx.match[1]!;
+    // Same rule as `milestone:deliver`: a milestone knows its contract, so
+    // resolve it instead of opening a screen with no milestone selected.
+    const milestone = await prisma.milestone
+      .findUnique({ where: { id: milestoneId }, select: { contractId: true } })
+      .catch(() => null);
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_milestone_dispute_view"),
+      webAppRoutes.contract(milestone?.contractId ?? ""),
+    );
   });
 
   bot.callbackQuery(/^milestone:view:(\w+)$/, async (ctx) => {
-    const milestoneId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const milestoneId = ctx.match[1]!;
+    const milestone = await prisma.milestone
+      .findUnique({ where: { id: milestoneId }, select: { contractId: true } })
+      .catch(() => null);
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_milestone_view"),
+      webAppRoutes.contract(milestone?.contractId ?? ""),
+    );
   });
 
   // Dispute callbacks
@@ -635,18 +748,37 @@ export function registerCallbacks(bot: Bot<BotContext>) {
   });
 
   bot.callbackQuery(/^dispute:negotiate:(\w+)$/, async (ctx) => {
-    const disputeId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const disputeId = ctx.match[1]!;
+    // Negotiation happens in the support thread, so there is no separate
+    // screen to open — but the tap used to do literally nothing.
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_dispute_open_thread"),
+      webAppRoutes.disputes(),
+    );
   });
 
   bot.callbackQuery(/^dispute:escalate:(\w+)$/, async (ctx) => {
-    const disputeId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const disputeId = ctx.match[1]!;
+    // STAGE_2_EVIDENCE offers exactly two buttons and this was one of them.
+    // `escalateToEvidence` itself enforces the stage AND, for a party, that the
+    // 7-day negotiation window has actually elapsed — so the service, not this
+    // handler, decides whether the escalation is legal.
+    await answerStageTransition(ctx, async () => {
+      await escalateToEvidence({ userId: ctx.session.userId!, disputeId });
+      await ctx.answerCallbackQuery({ text: ctx.t("dispute_escalated_evidence") });
+    });
   });
 
   bot.callbackQuery(/^dispute:evidence:view:(\w+)$/, async (ctx) => {
-    const disputeId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const disputeId = ctx.match[1]!;
+    // Evidence belongs to the dispute, and `webAppRoutes` has no per-dispute
+    // route — so open the list rather than invent one.
+    await openMiniAppRoute(
+      ctx,
+      ctx.t("miniapp_dispute_view_evidence"),
+      webAppRoutes.disputes(),
+    );
   });
 
   bot.callbackQuery(/^dispute:accept:(\w+)$/, async (ctx) => {
@@ -655,8 +787,14 @@ export function registerCallbacks(bot: Bot<BotContext>) {
   });
 
   bot.callbackQuery(/^dispute:arbitrate:(\w+)$/, async (ctx) => {
-    const disputeId = ctx.match[1];
-    await ctx.answerCallbackQuery();
+    const disputeId = ctx.match[1]!;
+    // The stage gate is `escalateToArbitration`'s, not ours: it refuses a
+    // RESOLVED dispute (F-04) and anything not in STAGE_3_MEDIATION, and it
+    // logs that a human must still file with AACCSA. We only report the result.
+    await answerStageTransition(ctx, async () => {
+      await escalateToArbitration({ userId: ctx.session.userId!, disputeId });
+      await ctx.answerCallbackQuery({ text: ctx.t("dispute_escalated_arbitration") });
+    });
   });
 
   bot.callbackQuery(/^dispute:cat:(\w+)$/, async (ctx) => {

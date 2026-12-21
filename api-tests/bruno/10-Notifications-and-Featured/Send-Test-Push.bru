@@ -1,0 +1,33 @@
+meta {
+  name: Send Test Push
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/v1/notifications/push/test
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,409,503]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/notifications/push/test`
+  Auth: `member`
+
+  Sends a test push to the caller's own devices; 409 NO_ACTIVE_SUBSCRIPTION when none accepted it, 503 PUSH_NOT_CONFIGURED without VAPID keys.
+}

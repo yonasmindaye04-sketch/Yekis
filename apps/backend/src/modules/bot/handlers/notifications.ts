@@ -5,6 +5,8 @@ import { logger } from "../../../lib/logger.js";
 import { formatNotification } from "../formatters/index.js";
 import { webAppRoutes } from "../utils/deepLink.js";
 import { getBotTranslation } from "../middleware/i18n.middleware.js";
+import { STAFF_ALERT_PERMISSIONS } from "../../../lib/staffAlerts.js";
+import { hasPermission } from "../../admin/permissions.js";
 
 interface NotificationPayload {
   userId: string;
@@ -211,25 +213,74 @@ export async function sendBroadcast(
 }
 
 /**
+ * Resolve the staff who should hear about `event`, from the shared
+ * permission map. Returns the ids only — delivery is the caller's choice, so
+ * the in-app queue and a Telegram broadcast select the same people.
+ */
+export async function staffRecipientsForEvent(
+  event: string,
+): Promise<string[]> {
+  const required = STAFF_ALERT_PERMISSIONS[event];
+  if (!required) return [];
+
+  const staff = await prisma.user.findMany({
+    where: { staffRole: { not: null } },
+    select: { id: true, staffRole: true },
+  });
+
+  return staff
+    .filter((s) => required.some((perm) => hasPermission(s.staffRole, perm)))
+    .map((s) => s.id);
+}
+
+/**
+ * Send an event to every staff member who holds a permission for it, over
+ * Telegram.
+ *
+ * The recipient set comes from `notifyStaffOfEvent`'s permission map
+ * (`lib/staffAlerts.ts`), deliberately NOT from a hardcoded role list. A
+ * literal `["COMPLIANCE_OFFICER", "ADMIN"]` here meant SUPPORT never heard
+ * about a support ticket, OPERATIONS_ADMIN never heard about a payout and
+ * SUPER_ADMIN heard about nothing — while the in-app inbox, driven by the
+ * permission map, reached all of them.
+ */
+export async function notifyStaffForEvent(
+  bot: Bot<BotContext>,
+  event: string,
+  data: Record<string, any>,
+): Promise<{ sent: number; failed: number }> {
+  const recipients = await prisma.user.findMany({
+    where: {
+      id: { in: await staffRecipientsForEvent(event) },
+      telegramChatId: { not: null },
+    },
+    select: { id: true },
+  });
+
+  return sendBroadcast(bot, recipients.map((s) => s.id), event, data);
+}
+
+/**
  * Send notification to all staff members
+ *
+ * @deprecated Hardcoded-role recipient selection, superseded by
+ * `notifyStaffForEvent` (permission-driven) and by `notifyStaffOfEvent`
+ * (in-app + every channel). It has no callers. `event` now resolves through
+ * the permission map too, so the only remaining difference is Telegram-only
+ * delivery.
  */
 export async function notifyStaff(
   bot: Bot<BotContext>,
   event: string,
   data: Record<string, any>,
 ): Promise<{ sent: number; failed: number }> {
-  const staff = await prisma.user.findMany({
+  const recipients = await prisma.user.findMany({
     where: {
-      staffRole: { in: ["COMPLIANCE_OFFICER", "ADMIN"] },
+      id: { in: await staffRecipientsForEvent(event) },
       telegramChatId: { not: null },
     },
     select: { id: true },
   });
 
-  return sendBroadcast(
-    bot,
-    staff.map((s) => s.id),
-    event,
-    data,
-  );
+  return sendBroadcast(bot, recipients.map((s) => s.id), event, data);
 }

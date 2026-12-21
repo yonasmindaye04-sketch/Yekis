@@ -1,0 +1,37 @@
+meta {
+  name: Cancel Contract (7-Day Cooling-Off)
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/contracts/:contractId/cancel-cooling-off
+  body: none
+  auth: bearer
+}
+
+params:path {
+  contractId: {{contractId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,403,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/contracts/:contractId/cancel-cooling-off`
+  Auth: `member`
+
+  Client cancels before funding within ECA 7-day cooling-off window.
+}

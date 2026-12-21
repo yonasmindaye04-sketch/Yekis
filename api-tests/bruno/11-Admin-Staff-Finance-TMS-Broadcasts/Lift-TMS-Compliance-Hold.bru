@@ -1,0 +1,44 @@
+meta {
+  name: Lift TMS Compliance Hold
+  type: http
+  seq: 46
+}
+
+post {
+  url: {{baseUrl}}/api/v1/tms/users/:userId/lift-hold
+  body: json
+  auth: bearer
+}
+
+params:path {
+  userId: {{clientId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "reason": "Verified source of funds documentation."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,500]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/tms/users/:userId/lift-hold`
+  Auth: `staff`
+  Permission: `tms.review`
+
+  Lifts compliance hold on a user.
+}

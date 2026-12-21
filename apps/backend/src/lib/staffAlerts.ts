@@ -64,6 +64,9 @@ export async function notifyStaffOfEvent(params: {
   for (const s of recipients) {
     await notificationQueue.add(params.eventType, {
       userId: s.id,
+      // Explicit so the persisted row, the socket event and the email title
+      // are all keyed on the alert event rather than on a generic default.
+      type: params.eventType,
       message: params.message,
       ...params.metadata,
     });

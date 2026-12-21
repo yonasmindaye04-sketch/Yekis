@@ -55,6 +55,7 @@ export function CaseMessagePanel({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -67,10 +68,10 @@ export function CaseMessagePanel({
   useEffect(() => {
     let active = true;
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     refresh()
       .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : "Could not load the conversation");
+        if (active) setLoadError(e instanceof Error ? e.message : "Could not load the conversation");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -128,6 +129,16 @@ export function CaseMessagePanel({
     }
   };
 
+  const retryLoad = () => {
+    setLoading(true);
+    setLoadError(null);
+    refresh()
+      .catch((e) => {
+        setLoadError(e instanceof Error ? e.message : "Could not load the conversation");
+      })
+      .finally(() => setLoading(false));
+  };
+
   return (
     <section className="case-message" aria-labelledby={`case-message-title-${userId}`}>
       <div className="case-message-head">
@@ -139,7 +150,14 @@ export function CaseMessagePanel({
         {thread ? <span className={`pill ${thread.status === "OPEN" ? "p-amber" : "p-gray"}`}>{thread.status}</span> : null}
       </div>
 
-      {loading ? (
+      {loadError ? (
+        <div className="case-message-error" role="alert">
+          <p>{loadError}</p>
+          <button type="button" className="btn btn-outline btn-sm" onClick={retryLoad}>
+            Retry
+          </button>
+        </div>
+      ) : loading ? (
         <p className="case-message-state" role="status">Loading conversation…</p>
       ) : messages.length > 0 ? (
         <div className="case-thread" role="log" aria-live="polite" aria-label="Conversation with the member">
@@ -174,9 +192,7 @@ export function CaseMessagePanel({
       )}
 
       {error ? (
-        <p className="case-message-error" role="alert">
-          {error}
-        </p>
+        <p className="case-message-error" role="alert">{error}</p>
       ) : null}
 
       <form
@@ -219,7 +235,7 @@ export function CaseMessagePanel({
           <button
             type="submit"
             className="btn btn-primary btn-sm"
-            disabled={!body.trim() || busy}
+            disabled={!body.trim() || busy || loading || Boolean(loadError)}
           >
             <Send size={13} /> {busy ? "Sending…" : thread ? "Send message" : "Start conversation"}
           </button>

@@ -1,0 +1,33 @@
+meta {
+  name: Get Push Config
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/v1/notifications/push/config
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/notifications/push/config`
+  Auth: `member`
+
+  Reports whether Web Push is configured, the VAPID public key and the caller's device count. `requireAuth`; answers 200 with `enabled:false` rather than 503 when the host has no VAPID keys.
+}

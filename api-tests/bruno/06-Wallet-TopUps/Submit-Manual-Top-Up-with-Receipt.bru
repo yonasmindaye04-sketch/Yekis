@@ -1,0 +1,44 @@
+meta {
+  name: Submit Manual Top-Up with Receipt
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/wallet/topups
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:multipart-form {
+  receipt: @/path/to/receipt.png
+  provider: TELEBIRR
+  amountMinor: 50000
+  referenceNumber: TXN-TEST-001
+}
+
+script:post-response {
+  if (res.getStatus() === 201 && res.getBody()?.id) bru.setEnvVar("topUpId", res.getBody().id);
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201,400]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/wallet/topups`
+  Auth: `member`
+
+  Multipart manual top-up submission with receipt upload.
+}
