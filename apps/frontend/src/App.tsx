@@ -3026,22 +3026,12 @@ export function App() {
                         </>
                       ) : (
                         <>
-                          <p
-                            style={{
-                              marginBottom: 14,
-                              color: "var(--text-secondary)",
-                              fontSize: "0.85rem",
-                            }}
-                          >
-                            Send money to one of the accounts below, then upload
-                            your receipt for approval.
-                          </p>
                           {/* The same "Add money" pattern as the browser wallet: the rail choice, one
                               selected-account card, then the amount and the reference, then the
                               receipt. The fields come first because they are what the payer has
                               to type; a stacked card per rail buried them. */}
                           <p className="mini-pay-intro">
-                            Choose where you sent the money, then enter the payment details
+                            Send money to the account you chose, then enter the payment details
                             from your receipt.
                           </p>
                           <div className="mini-pay-rails" role="group" aria-label="Payment account">
@@ -3119,7 +3109,7 @@ export function App() {
                                 <Copy size={14} /> Copy
                               </button>
                             </div>
-                            <div>
+                            <div className="mini-pay-acct-meta">
                               <span className="mini-pay-acct-kicker">Account details</span>
                               <strong className="mini-pay-acct-detail">
                                 {paymentAccounts[topUpRail].accountName}
@@ -3182,55 +3172,6 @@ export function App() {
                               </span>
                             </label>
                           </fieldset>
-                          <div className="payment-grid">
-                            {Object.entries(paymentAccounts).map(
-                              ([key, account]) => (
-                                <button
-                                  className={
-                                    topUpRail === key
-                                      ? "payment-account selected"
-                                      : "payment-account"
-                                  }
-                                  key={key}
-                                  onClick={() =>
-                                    setTopUpRail(key as "TELEBIRR" | "CBE_BIRR" | "M_PESA")
-                                  }
-                                >
-                                  <img
-                                    src={account.image}
-                                    alt={account.label}
-                                    style={account.imgStyle}
-                                  />
-                                  <div className="payment-account-text">
-                                    <strong>{account.label}</strong>
-                                    <span>{account.accountName}</span>
-                                    <code>{account.accountNumber}</code>
-                                  </div>
-                                </button>
-                              ),
-                            )}
-                          </div>
-                          <label>
-                            Amount sent (ETB)
-                            <input
-                              value={topUpAmount}
-                              onChange={(event) =>
-                                setTopUpAmount(event.target.value)
-                              }
-                              inputMode="decimal"
-                              placeholder="e.g. 5000"
-                            />
-                          </label>
-                          <label>
-                            Transaction/reference number
-                            <input
-                              value={topUpReference}
-                              onChange={(event) =>
-                                setTopUpReference(event.target.value)
-                              }
-                              placeholder="e.g. TB-12345"
-                            />
-                          </label>
                           <div className="flex flex-col gap-1.5">
                             <FileUploader
                               compact

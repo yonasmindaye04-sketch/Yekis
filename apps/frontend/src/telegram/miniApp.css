@@ -330,6 +330,318 @@
   color: #991b1b !important;
 }
 
+/* ── Telegram Mini App: every area separates from the page ─────────────────
+   Panels used to sit on the page colour with a 1px #26343d edge, and light
+   mode painted inputs #f7faf9 on white, so cards, fields and the dropzone
+   merged into whatever surface held them. Every area now carries a distinct
+   surface, a stronger edge and a soft lift in both themes. Theme-conditional
+   rules change colour, background, border-color, box-shadow and opacity only;
+   geometry stays theme-invariant. ────────────────────────────────────────── */
+
+/* Dark planes: page #0b1116 → panel #1a252d → inset box #111a21 → field #0c1419. */
+:root[data-theme="dark"] .mini-platform-shell {
+  --mini-panel-surface: #1a252d;
+  --mini-panel-edge: #4d636f;
+  --mini-panel-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset,
+                       0 8px 20px rgba(0, 0, 0, 0.45);
+  --mini-inset-surface: #111a21;
+  --mini-inset-edge: #5a6f7d;
+  --mini-field-surface: #0c1419;
+  --mini-field-edge: #64798a;
+  --mini-hero-surface: linear-gradient(180deg, #22323e 0%, #17232b 100%);
+  --mini-chrome-surface: #121b22;
+  --mini-chrome-edge: #4d636f;
+}
+
+/* Light planes: page #f8fafc → panel #ffffff → inset box #f1f5f9 → field #ffffff. */
+:root[data-theme="light"] .mini-platform-shell {
+  --mini-panel-surface: #ffffff;
+  --mini-panel-edge: #7f92a5;
+  --mini-panel-shadow: 0 1px 2px rgba(15, 23, 42, 0.08),
+                       0 8px 20px rgba(15, 23, 42, 0.08);
+  --mini-inset-surface: #f1f5f9;
+  --mini-inset-edge: #8296a9;
+  --mini-field-surface: #ffffff;
+  --mini-field-edge: #64748b;
+  --mini-hero-surface: linear-gradient(180deg, #ffffff 0%, #edf2f7 100%);
+  --mini-chrome-surface: #ffffff;
+  --mini-chrome-edge: #64748b;
+}
+
+/* Outer cards: a surface above the page, a readable edge and a soft lift. */
+:root[data-theme="dark"] .mini-platform-shell .panel,
+:root[data-theme="dark"] .mini-platform-shell .job-platform-card,
+:root[data-theme="dark"] .mini-platform-shell .overview-hero,
+:root[data-theme="dark"] .mini-platform-shell .wallet-hero,
+:root[data-theme="dark"] .mini-platform-shell .contract-table,
+:root[data-theme="dark"] .mini-platform-shell .platform-metrics .metric-card {
+  background: var(--mini-panel-surface) !important;
+  border-color: var(--mini-panel-edge) !important;
+  box-shadow: var(--mini-panel-shadow) !important;
+}
+:root[data-theme="light"] .mini-platform-shell .panel,
+:root[data-theme="light"] .mini-platform-shell .job-platform-card,
+:root[data-theme="light"] .mini-platform-shell .overview-hero,
+:root[data-theme="light"] .mini-platform-shell .wallet-hero,
+:root[data-theme="light"] .mini-platform-shell .contract-table,
+:root[data-theme="light"] .mini-platform-shell .platform-metrics .metric-card {
+  background: var(--mini-panel-surface) !important;
+  border-color: var(--mini-panel-edge) !important;
+  box-shadow: var(--mini-panel-shadow) !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .overview-hero {
+  background: var(--mini-hero-surface) !important;
+}
+:root[data-theme="light"] .mini-platform-shell .overview-hero {
+  background: var(--mini-hero-surface) !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .panel:hover,
+:root[data-theme="dark"] .mini-platform-shell .job-platform-card:hover,
+:root[data-theme="dark"] .mini-platform-shell .platform-metrics .metric-card:hover {
+  border-color: #6a8394 !important;
+}
+:root[data-theme="light"] .mini-platform-shell .panel:hover,
+:root[data-theme="light"] .mini-platform-shell .job-platform-card:hover,
+:root[data-theme="light"] .mini-platform-shell .platform-metrics .metric-card:hover {
+  border-color: #64748b !important;
+}
+
+/* Nested boxes inside a panel: quick actions, list cards, payment rails and
+   the selected-account card sit on the inset plane, not on the panel itself. */
+:root[data-theme="dark"] .mini-platform-shell .list-card,
+:root[data-theme="dark"] .mini-platform-shell .quick-grid button,
+:root[data-theme="dark"] .mini-platform-shell .payment-account,
+:root[data-theme="dark"] .mini-platform-shell .mini-pay-rail,
+:root[data-theme="dark"] .mini-platform-shell .mini-pay-account {
+  background: var(--mini-inset-surface) !important;
+  border-color: var(--mini-inset-edge) !important;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset !important;
+}
+:root[data-theme="light"] .mini-platform-shell .list-card,
+:root[data-theme="light"] .mini-platform-shell .quick-grid button,
+:root[data-theme="light"] .mini-platform-shell .payment-account,
+:root[data-theme="light"] .mini-platform-shell .mini-pay-rail,
+:root[data-theme="light"] .mini-platform-shell .mini-pay-account {
+  background: var(--mini-inset-surface) !important;
+  border-color: var(--mini-inset-edge) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+}
+/* Row dividers inside a list card stay visible on the inset plane. */
+:root[data-theme="dark"] .mini-platform-shell .list-card button,
+:root[data-theme="dark"] .mini-platform-shell .list-row,
+:root[data-theme="dark"] .mini-platform-shell .table-row {
+  border-bottom-color: #3d5260 !important;
+}
+:root[data-theme="light"] .mini-platform-shell .list-card button,
+:root[data-theme="light"] .mini-platform-shell .list-row,
+:root[data-theme="light"] .mini-platform-shell .table-row {
+  border-bottom-color: #cbd5e1 !important;
+}
+/* Chosen rail / account keep their green edge over the inset rule. */
+:root[data-theme="dark"] .mini-platform-shell .payment-account.selected,
+:root[data-theme="dark"] .mini-platform-shell .mini-pay-rail.is-selected {
+  background: #12241b !important;
+  border-color: #22c55e !important;
+  box-shadow: 0 0 0 1px #22c55e !important;
+}
+:root[data-theme="light"] .mini-platform-shell .payment-account.selected,
+:root[data-theme="light"] .mini-platform-shell .mini-pay-rail.is-selected {
+  background: #f0fdf4 !important;
+  border-color: #16a34a !important;
+  box-shadow: 0 0 0 1px #16a34a !important;
+}
+
+/* Fields: a sunken surface with a visible edge, so an empty input is a box the
+   person can see, and a typed value sits on its own plane. */
+:root[data-theme="dark"] .mini-platform-shell input,
+:root[data-theme="dark"] .mini-platform-shell textarea,
+:root[data-theme="dark"] .mini-platform-shell select {
+  background: var(--mini-field-surface) !important;
+  border-color: var(--mini-field-edge) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45) !important;
+}
+:root[data-theme="light"] .mini-platform-shell input,
+:root[data-theme="light"] .mini-platform-shell textarea,
+:root[data-theme="light"] .mini-platform-shell select {
+  background: var(--mini-field-surface) !important;
+  border-color: var(--mini-field-edge) !important;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+}
+:root[data-theme="dark"] .mini-platform-shell input:focus,
+:root[data-theme="dark"] .mini-platform-shell textarea:focus,
+:root[data-theme="dark"] .mini-platform-shell select:focus,
+:root[data-theme="dark"] .mini-platform-shell input:focus-visible,
+:root[data-theme="dark"] .mini-platform-shell textarea:focus-visible,
+:root[data-theme="dark"] .mini-platform-shell select:focus-visible {
+  border-color: #22c55e !important;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25) !important;
+}
+:root[data-theme="light"] .mini-platform-shell input:focus,
+:root[data-theme="light"] .mini-platform-shell textarea:focus,
+:root[data-theme="light"] .mini-platform-shell select:focus,
+:root[data-theme="light"] .mini-platform-shell input:focus-visible,
+:root[data-theme="light"] .mini-platform-shell textarea:focus-visible,
+:root[data-theme="light"] .mini-platform-shell select:focus-visible {
+  border-color: #16a34a !important;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.22) !important;
+}
+/* Placeholders were painted #0f172a on a #0b1116 field — invisible. */
+:root[data-theme="dark"] .mini-platform-shell input::placeholder,
+:root[data-theme="dark"] .mini-platform-shell textarea::placeholder {
+  color: #94a3b8 !important;
+  opacity: 1;
+}
+:root[data-theme="light"] .mini-platform-shell input::placeholder,
+:root[data-theme="light"] .mini-platform-shell textarea::placeholder {
+  color: #64748b !important;
+  opacity: 1;
+}
+
+/* Secondary buttons read as buttons on both planes. */
+:root[data-theme="dark"] .mini-platform-shell .btn-secondary {
+  background: var(--mini-inset-surface) !important;
+  border-color: var(--mini-inset-edge) !important;
+  color: #e8edf2 !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .btn-secondary:hover {
+  border-color: #22c55e !important;
+  color: #22c55e !important;
+}
+:root[data-theme="light"] .mini-platform-shell .btn-secondary {
+  background: var(--mini-inset-surface) !important;
+  border-color: var(--mini-inset-edge) !important;
+  color: #0f172a !important;
+}
+:root[data-theme="light"] .mini-platform-shell .btn-secondary:hover {
+  border-color: #16a34a !important;
+  color: #16a34a !important;
+}
+
+/* The dropzone and its label row are an area of their own inside a panel. */
+:root[data-theme="dark"] .mini-platform-shell .yk-upload .yk-label,
+:root[data-theme="dark"] .mini-platform-shell .yk-upload .yk-drop-title,
+:root[data-theme="dark"] .mini-platform-shell .yk-upload .yk-file-name {
+  color: #e8edf2 !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .yk-upload .yk-label-hint,
+:root[data-theme="dark"] .mini-platform-shell .yk-upload .yk-drop-sub,
+:root[data-theme="dark"] .mini-platform-shell .yk-upload .yk-file-status {
+  color: #97a4b2 !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .yk-upload .yk-drop {
+  background: #0f1a21 !important;
+  border-color: #64798a !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .yk-upload .yk-drop:hover:not(:disabled):not(.has-file),
+:root[data-theme="dark"] .mini-platform-shell .yk-upload .yk-drop.dragover {
+  border-color: #22c55e !important;
+  background: #12241b !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .yk-upload .yk-drop-icon {
+  background: #1c2a34 !important;
+  border-color: #4d636f !important;
+  color: #d5dde4 !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .yk-upload .yk-file-card {
+  background: #0f1a21 !important;
+  border-color: #4d636f !important;
+}
+:root[data-theme="light"] .mini-platform-shell .yk-upload .yk-label,
+:root[data-theme="light"] .mini-platform-shell .yk-upload .yk-drop-title,
+:root[data-theme="light"] .mini-platform-shell .yk-upload .yk-file-name {
+  color: #0f172a !important;
+}
+:root[data-theme="light"] .mini-platform-shell .yk-upload .yk-label-hint,
+:root[data-theme="light"] .mini-platform-shell .yk-upload .yk-drop-sub,
+:root[data-theme="light"] .mini-platform-shell .yk-upload .yk-file-status {
+  color: #475569 !important;
+}
+:root[data-theme="light"] .mini-platform-shell .yk-upload .yk-drop {
+  background: #f1f5f9 !important;
+  border-color: #7f92a5 !important;
+}
+:root[data-theme="light"] .mini-platform-shell .yk-upload .yk-drop:hover:not(:disabled):not(.has-file),
+:root[data-theme="light"] .mini-platform-shell .yk-upload .yk-drop.dragover {
+  border-color: #16a34a !important;
+  background: #f0fdf4 !important;
+}
+:root[data-theme="light"] .mini-platform-shell .yk-upload .yk-drop-icon {
+  background: #ffffff !important;
+  border-color: #7f92a5 !important;
+  color: #475569 !important;
+}
+:root[data-theme="light"] .mini-platform-shell .yk-upload .yk-file-card {
+  background: #ffffff !important;
+  border-color: #8296a9 !important;
+}
+
+/* Captions and meta lines read as secondary on the card, not as headings. */
+:root[data-theme="dark"] .mini-platform-shell .platform-metrics .metric-card span,
+:root[data-theme="dark"] .mini-platform-shell .empty-state,
+:root[data-theme="dark"] .mini-platform-shell .table-row span,
+:root[data-theme="dark"] .mini-platform-shell .job-card-meta,
+:root[data-theme="dark"] .mini-platform-shell .job-card-description {
+  color: #a9b5c0 !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .platform-metrics .metric-card small,
+:root[data-theme="dark"] .mini-platform-shell .job-category-label {
+  color: #c4cdd6 !important;
+}
+
+/* Chrome: the tab bar, top bar and bottom nav are the shell's frame. */
+:root[data-theme="dark"] .mini-platform-shell .platform-topbar,
+:root[data-theme="dark"] .mini-platform-shell .platform-tab-bar {
+  background: var(--mini-chrome-surface) !important;
+  border-bottom-color: var(--mini-chrome-edge) !important;
+}
+:root[data-theme="light"] .mini-platform-shell .platform-topbar,
+:root[data-theme="light"] .mini-platform-shell .platform-tab-bar {
+  background: var(--mini-chrome-surface) !important;
+  border-bottom-color: var(--mini-chrome-edge) !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .tab-bar-brand {
+  border-right-color: var(--mini-chrome-edge) !important;
+}
+:root[data-theme="light"] .mini-platform-shell .tab-bar-brand {
+  border-right-color: var(--mini-chrome-edge) !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .tab-bar-actions {
+  border-left-color: var(--mini-chrome-edge) !important;
+}
+:root[data-theme="light"] .mini-platform-shell .tab-bar-actions {
+  border-left-color: var(--mini-chrome-edge) !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .tab-bar-tab:not(.active) {
+  color: #cbd2d9 !important;
+}
+:root[data-theme="light"] .mini-platform-shell .tab-bar-tab:not(.active) {
+  color: #475569 !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .tab-bar-tab.active {
+  background: var(--mini-panel-surface) !important;
+  color: #f8fafc !important;
+}
+:root[data-theme="light"] .mini-platform-shell .tab-bar-tab.active {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .platform-mobile-nav {
+  background: #121b22 !important;
+  border-top-color: var(--mini-chrome-edge) !important;
+  box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.4) !important;
+}
+:root[data-theme="light"] .mini-platform-shell .platform-mobile-nav {
+  background: #ffffff !important;
+  border-top-color: var(--mini-chrome-edge) !important;
+  box-shadow: 0 -8px 20px rgba(15, 23, 42, 0.12) !important;
+}
+:root[data-theme="dark"] .mini-platform-shell .platform-mobile-nav button:not(.active) {
+  color: #cbd2d9 !important;
+}
+:root[data-theme="light"] .mini-platform-shell .platform-mobile-nav button:not(.active) {
+  color: #475569 !important;
+}
+
 /* ==========================================================================
    3. UNIVERSAL CONTROLS & UTILITIES
    ========================================================================== */
@@ -517,6 +829,7 @@
   font-weight: 700;
   line-height: 1.15;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .mini-pay-account {
@@ -573,6 +886,11 @@
   word-break: break-all;
 }
 
+.mini-pay-acct-meta {
+  display: grid;
+  gap: 2px;
+}
+
 .mini-pay-acct-detail {
   font-size: 0.86rem;
   font-weight: 600;
@@ -594,6 +912,13 @@
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* The shell declares its own input colours; the payment fields restate them
+   so the placeholder cannot inherit a light-theme ink inside a dark card. */
+.mini-pay-field-control input {
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
 }
 
 .mini-pay-fields {
@@ -645,6 +970,27 @@
   border: 1px solid var(--color-border-strong);
   border-radius: 9px;
   font-size: 1rem;
+}
+
+
+/* The shell paints placeholders #0f172a in dark mode, which is invisible on its
+   own #0b1116 input surface. These fields keep a readable hint in each theme;
+   only the colour changes, never the size or position. */
+:root[data-theme="dark"] .mini-pay-field-control input::placeholder {
+  color: #94a3b8 !important;
+}
+
+:root[data-theme="light"] .mini-pay-field-control input::placeholder {
+  color: #64748b !important;
+}
+
+.mini-pay-field-control input::placeholder {
+  color: var(--color-text-secondary);
+}
+
+.mini-pay-field-control input:focus {
+  border-color: var(--color-primary);
+  outline: 2px solid var(--color-primary-light);
 }
 
 .mini-pay-field-control.has-prefix input {
