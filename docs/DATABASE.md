@@ -42,6 +42,9 @@ erDiagram
   Contract ||--o{ Review : contains
   User ||--o{ PortfolioItem : showcases
   User ||--o{ UserAvatar : uploads
+  User ||--o| ProfileStudio : designs
+  User ||--o{ ProfileStudioRevision : publishes
+  User ||--o{ ProfileStudioMedia : uploads
   User ||--o{ FeaturedLog : featured_in
   User ||--o{ ProfileReport : reported_in
   User ||--o{ ProfileView : viewed_in
@@ -88,6 +91,9 @@ erDiagram
 | `Review` | Double-blind contract feedback (author, target, contract, rating, comment, optional `response`). **One row per party per contract** — `@@unique([contractId, authorId])`, not a unique `contractId` — because the client reviews the freelancer and the freelancer reviews the client. Visible once both parties submit or the 14-day window expires |
 | `PortfolioItem` | Freelancer work samples (title, description, URL, attachments) |
 | `UserAvatar` | Uploaded profile photo bytes (`BYTEA`, JPEG/PNG/WebP, ≤2 MB) with `contentType` and `sizeBytes`. `User.avatarUrl` stores the short public URL `/api/v1/users/avatars/<id>`, never the image itself — that column is `VARCHAR(500)` and is selected by chat, contract, gig and featured queries. Each upload creates a new id (so the URL is immutable and can be cached forever); the previous row for that user is deleted in the same transaction. PDPP erasure deletes the rows explicitly because erasure retains the `User` row |
+| `ProfileStudio` | One editable profile design per member: the bounded `draft` JSON, an optimistic-concurrency `revision` token, the nullable `publishedRevision` pointer, `publishedAt`, and moderation fields (`hiddenAt`, `hiddenByStaffId`, `hiddenReason`). Public profile reads resolve only the published revision snapshot; drafts and moderation metadata stay owner/staff-only. Cascades on user delete and is explicitly erased/exported under PDPP |
+| `ProfileStudioRevision` | Immutable published snapshots of a member's profile design (`revision`, `draft`, optional `note`, `publishedAt`, `createdByUserId`). Unique on `(studioId, revision)` and indexed by `userId`; bounded to the newest 20 snapshots per studio. Restoring a revision moves the public pointer and working draft together inside a transaction. Never edited in place |
+| `ProfileStudioMedia` | Same-origin uploaded studio image bytes (`BYTEA`, JPEG/PNG/WebP, ≤10 MB, quota 40 images / 60 MB per user) with `contentType`, `sizeBytes`, optional `width`/`height` and `originalName`. Served at `/api/v1/users/studio/media/<id>` with immutable cache and `nosniff`; ownership is verified before a draft can reference it, referenced media cannot be deleted, and PDPP erasure removes the bytes explicitly |
 | `FeaturedLog` | History of users featured in the talent carousel |
 | `ProfileReport` | Moderation flags against inappropriate profile content |
 | `ProfileView` | Analytical tracking of profile views |
@@ -256,6 +262,7 @@ All monetary values are integers in minor units. For ETB, `100` represents ETB 1
 | `20261212130000_lifecycle_preferences_and_message_sends` | Adds the `LifecycleChannel`, `LifecycleSendStatus` and `LifecycleMessageCategory` enums, the `NotificationPreference` table (one row per member: the lifecycle mute, the chosen channel, no locale or timezone columns) and the `MessageSend` table (one row per delivery attempt, unique `dedupeKey`, indexed on `(userId, status, sentAt)`, `(userId, role, createdAt)` and `(status, createdAt)`). Both cascade from `User`. Phase B of the engagement system: it delivers, and it changes nothing about transactional notifications |
 | `20261212140000_proof_stat_snapshots` | Adds the `ProofStatSnapshot` table (one dated, aggregate-only row per publishable statistic, unique `(statKey, snapshotDate)` so there is at most one snapshot per statistic per day, indexed on `(statKey, asOf)`). It has no foreign key to `User`: a published platform figure must never be able to identify anybody. Phase C of the engagement system: it records what the ledger was true |
 | `20261214120000_broadcast_sms_delivery` | Adds SMS as an independent broadcast destination: `User.smsBroadcastOptOutAt`; `TelegramBroadcast.sendToSms`, `smsRecipientCount`, `smsDeliveredCount`, `smsFailedCount`, `smsError` and `smsSentAt`; and `BroadcastSmsDelivery` (phone snapshot, `SENT`/`FAILED`, nullable provider id/error/sentAt, and `createdAt`), unique on `(broadcastId, userId)` and indexed on `(broadcastId, status)`, with cascade deletes from the broadcast and user |
+| `20261220100000_profile_studio` | Adds `ProfileStudio` (unique `userId`, draft JSON, optimistic `revision`, nullable `publishedRevision` pointer, `publishedAt`, and moderation fields `hiddenAt`/`hiddenByStaffId`/`hiddenReason`), immutable `ProfileStudioRevision` snapshots (unique `(studioId, revision)`, indexed on `userId`) and `ProfileStudioMedia` byte storage (indexed on `userId`/`studioId`). Enables curated profile customization, revision history, same-origin media and moderation hold without widening CSP or exposing drafts publicly |
 
 ### Re-runnable migrations
 

@@ -3307,6 +3307,120 @@ export class ApiClient {
 
     return { avatarUrl: body.avatarUrl };
   }
+
+  // --- Profile Studio ---
+  /** Loads the signed-in member's private working draft and media list. */
+  async getProfileStudio(): Promise<unknown> {
+    return this.request(
+      "/api/v1/users/me/profile-studio",
+      {},
+      { strictHttpErrors: true },
+    );
+  }
+
+  async saveProfileStudioDraft(
+    draft: unknown,
+    baseRevision: number | null,
+  ): Promise<unknown> {
+    return this.request(
+      "/api/v1/users/me/profile-studio/draft",
+      {
+        method: "PUT",
+        headers:
+          baseRevision !== null
+            ? { "x-yekis-revision": String(baseRevision) }
+            : {},
+        body: JSON.stringify({
+          draft,
+          ...(baseRevision !== null ? { baseRevision } : {}),
+        }),
+      },
+      { strictHttpErrors: true },
+    );
+  }
+
+  async publishProfileStudio(
+    revision: number,
+    note?: string,
+  ): Promise<unknown> {
+    return this.request(
+      "/api/v1/users/me/profile-studio/publish",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          revision,
+          ...(note?.trim() ? { note: note.trim() } : {}),
+        }),
+      },
+      { strictHttpErrors: true },
+    );
+  }
+
+  async getProfileStudioRevisions(): Promise<unknown> {
+    return this.request(
+      "/api/v1/users/me/profile-studio/revisions",
+      {},
+      { strictHttpErrors: true },
+    );
+  }
+
+  async restoreProfileStudioRevision(revisionId: string): Promise<unknown> {
+    return this.request(
+      `/api/v1/users/me/profile-studio/revisions/${encodeURIComponent(revisionId)}/restore`,
+      { method: "POST" },
+      { strictHttpErrors: true },
+    );
+  }
+
+  /**
+   * Uploads a Profile Studio image and returns the immutable same-origin URL.
+   * Multipart uploads cannot go through the JSON `request()` helper, so this
+   * mirrors its bearer header handling and never enables an offline fallback.
+   */
+  async uploadProfileStudioMedia(file: File): Promise<unknown> {
+    const formData = new FormData();
+    formData.append("file", file, file.name || "studio-image");
+
+    const headers: Record<string, string> = {};
+    if (this.accessToken) {
+      headers.Authorization = `Bearer ${this.accessToken}`;
+    }
+
+    const res = await fetch(`${API_BASE_URL}/api/v1/users/me/profile-studio/media`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+
+    let body: { id?: string; url?: string; alt?: string; error?: string; message?: string } = {};
+    try {
+      body = await res.json();
+    } catch {
+      // Non-JSON proxy errors surface as an HTTP status below.
+    }
+
+    if (!res.ok || !body.url || !body.id) {
+      throw new Error(
+        body.message ||
+          body.error ||
+          `Could not upload the studio image (HTTP ${res.status}).`,
+      );
+    }
+
+    return {
+      id: body.id,
+      url: body.url,
+      alt: body.alt ?? "",
+    };
+  }
+
+  async deleteProfileStudioMedia(mediaId: string): Promise<unknown> {
+    return this.request(
+      `/api/v1/users/me/profile-studio/media/${encodeURIComponent(mediaId)}`,
+      { method: "DELETE" },
+      { strictHttpErrors: true },
+    );
+  }
   async getProfileCompleteness(): Promise<{ profileCompleteness: number }> {
     return this.request(`/api/v1/users/me/profile/completeness`);
   }

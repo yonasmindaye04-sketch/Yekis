@@ -95,7 +95,7 @@ Yekis does not sell personal data. Yekis shares information only for the purpose
 - **Service providers:** hosting, database, object storage, Redis, email, SMS, monitoring, and support providers that process data on Yekis's instructions.
 - **Payment providers:** Telebirr and other providers configured for a transaction, to verify payment, hold or release milestone funds, disburse withdrawals, and reconcile records.
 - **Identity and authentication providers:** eSignet or Fayda for verification, Google or another configured identity provider for sign-in, and Telegram for Mini App authentication and messages.
-- **Analytics and service providers you permit:** Google Analytics is loaded only in a production configuration after you accept analytics cookies.
+- **Analytics and service providers you permit:** Google Analytics (measurement) and Microsoft Clarity (session replay and heatmaps) are loaded only in a production configuration after you accept analytics cookies. Clarity recordings mask typed input in every mode.
 - **Professional advisers and authorities:** auditors, lawyers, regulators, courts, law-enforcement bodies, or financial-intelligence authorities when disclosure is required or necessary to protect the platform and its users.
 - **A business transaction:** a merger, financing, restructuring, or sale, subject to confidentiality safeguards and continued notice to affected users.
 
@@ -136,7 +136,7 @@ Records that law requires Yekis to retain, including identity evidence, KYC reco
 
 Yekis uses browser storage for functions that cannot work without it, including authentication tokens, theme and language preferences, consent choices, and temporary payment-return state. Essential storage is not switched off because it is required for account security and the service to function.
 
-Optional analytics uses Google Analytics in production only when a measurement identifier is configured and you have accepted analytics cookies. Yekis's analytics events are designed not to include email addresses, phone numbers, names, account identifiers, or user-specific payment amounts. You can reject analytics and marketing choices in the consent banner and change your mind later.
+Optional analytics uses Google Analytics and Microsoft Clarity in production only when their identifiers are configured and you have accepted analytics cookies. Google Analytics records page views and funnel events; Clarity records anonymised session replays and heatmaps of how pages are used. Yekis's analytics events are designed not to include email addresses, phone numbers, names, account identifiers, or user-specific payment amounts, and Clarity treats page text, typed input and KYC documents as masked content. You can reject analytics and marketing choices in the consent banner and change your mind later; the banner passes that choice to Clarity so it stops recording.
 
 ## 11. Your privacy rights
 

@@ -243,7 +243,7 @@ export default function Reports() {
         title="Financial & Marketplace Reports"
         sub={`Authoritative ${bucketMonths}-month platform volume, rail throughput, ledger totals & live operational queues`}
         right={
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <div className="ops-row">
             <Button variant="outline" size="sm" onClick={reload}>
               <RefreshCw size={14} /> Refresh
             </Button>
@@ -287,7 +287,7 @@ export default function Reports() {
       />
 
       <SecTitle icon={CreditCard}>Financial Totals (All-Time Verified)</SecTitle>
-      <div className="grid g3" style={{ marginBottom: 18 }}>
+      <div className="grid g3 ops-mb-18">
         <Kv k="Provider Escrow Payment Volume" v={fmt(fin.vol)} title="Inspect inbound payments" onClick={() => ui.navigate("payments")} />
         <Kv k="Approved Client Wallet Top-Ups" v={fmt(fin.walletTopUps ?? 0)} title="Review approved client wallet top-ups" onClick={() => ui.navigate("receipts")} />
         <Kv k="Escrow Released" v={fmt(fin.released)} title="Open escrow oversight" onClick={() => ui.navigate("escrow")} />
@@ -305,7 +305,7 @@ export default function Reports() {
         <Kv k="Failed Outbound Payouts" v={String(fin.failPo)} warn={fin.failPo > 0} onClick={() => ui.navigate("payouts")} />
       </div>
 
-      <div className="grid g2" style={{ marginBottom: 22 }}>
+      <div className="grid g2 ops-mb-22">
         <Card className="card-pad">
           <div className="ch-head">
             <div>
@@ -368,7 +368,7 @@ export default function Reports() {
 
       <SecTitle icon={BarChart3}>Live Operational Queues &amp; Workbench Routing</SecTitle>
       {selCohort ? (
-        <div className="queue-wrap" style={{ marginBottom: 24 }}>
+        <div className="queue-wrap ops-mb-24">
           <div className="queue-list">
             {cohorts.map((c) => {
               const active = selCohort.id === c.id;
@@ -387,7 +387,7 @@ export default function Reports() {
                     <Pill s={c.status} />
                   </div>
                   <div className="qi-foot">
-                    <span className="mono" style={{ fontWeight: 700 }}>
+                    <span className="mono ops-bold">
                       {fmt(c.exposureMinor)}
                     </span>
                     <span>·</span>
@@ -399,33 +399,18 @@ export default function Reports() {
           </div>
 
           <Card className="queue-detail">
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "flex-start",
-                gap: 12,
-                flexWrap: "wrap",
-              }}
-            >
+            <div className="ops-detail-head">
               <div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <div className="ops-detail-meta-row">
                   <Pill s={selCohort.status} />
-                  <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
+                  <span className="mono ops-cell-xs ops-tone-muted">
                     {selCohort.count} live records
                   </span>
                 </div>
-                <h3
-                  style={{
-                    fontSize: 18,
-                    fontWeight: 800,
-                    margin: "8px 0 2px",
-                    letterSpacing: "-.02em",
-                  }}
-                >
+                <h3 className="ops-detail-title">
                   {selCohort.title}
                 </h3>
-                <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>{selCohort.sub}</div>
+                <div className="ops-detail-sub">{selCohort.sub}</div>
               </div>
 
               <button
@@ -448,8 +433,8 @@ export default function Reports() {
               </div>
             </div>
 
-            <div style={{ marginTop: 14 }}>
-              <div className="sec-title" style={{ marginBottom: 8 }}>
+            <div className="ops-detail-block">
+              <div className="sec-title ops-mb-8">
                 Live Queue Records ({selCohort.items.length})
               </div>
               {selCohort.items.length === 0 ? (
@@ -475,7 +460,7 @@ export default function Reports() {
                         <tr
                           key={item.id}
                           tabIndex={0}
-                          style={{ cursor: "pointer" }}
+                          className="clickable"
                           onClick={() => ui.navigate(selCohort.targetTab, item.id)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter" || e.key === " ") {
@@ -484,7 +469,7 @@ export default function Reports() {
                             }
                           }}
                         >
-                          <td className="mono" style={{ fontWeight: 700 }}>
+                          <td className="mono ops-bold">
                             {item.id}
                           </td>
                           <td className="cell-main">{item.party}</td>
@@ -507,14 +492,14 @@ export default function Reports() {
       ) : null}
 
       <SecTitle icon={Briefcase}>Marketplace Breakdown</SecTitle>
-      <div className="grid g3" style={{ marginBottom: 16 }}>
+      <div className="grid g3 ops-mb-16">
         <Card className="card-pad">
           <div className="ch-head">
             <div>
               <div className="ch-title">Users by Role</div>
               <div className="ch-sub">Registered accounts</div>
             </div>
-            <Users size={15} style={{ color: "var(--ops-text-3)" }} />
+            <Users size={15} className="ops-tone-muted" />
           </div>
           <Donut
             centerSub="Total"
@@ -531,7 +516,7 @@ export default function Reports() {
               <h2 className="ch-title">Contracts by Status</h2>
               <div className="ch-sub">{mk.totalContracts} total contracts</div>
             </div>
-            <Briefcase size={15} style={{ color: "var(--ops-text-3)" }} />
+            <Briefcase size={15} className="ops-tone-muted" />
           </div>
           <Donut centerSub="Contracts" unit="count" segs={statusSegs} />
         </Card>
@@ -541,7 +526,7 @@ export default function Reports() {
               <div className="ch-title">Completed by Category</div>
               <div className="ch-sub">Top marketplace categories</div>
             </div>
-            <CreditCard size={15} style={{ color: "var(--ops-text-3)" }} />
+            <CreditCard size={15} className="ops-tone-muted" />
           </div>
           {rep.series.categoryDone.length ? (
             <HBars rows={rep.series.categoryDone} />

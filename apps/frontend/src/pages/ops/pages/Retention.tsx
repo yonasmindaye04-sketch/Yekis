@@ -239,7 +239,7 @@ export default function Retention() {
                 {cohort.months.map((month) => (
                   <td key={month.offset} className="mono">
                     {month.active === null ? (
-                      <span style={{ color: "var(--ops-text-3)" }} title={month.reason ?? undefined}>
+                      <span className="ops-tone-muted" title={month.reason ?? undefined}>
                         —
                       </span>
                     ) : (

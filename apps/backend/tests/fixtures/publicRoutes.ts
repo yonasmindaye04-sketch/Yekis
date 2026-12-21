@@ -43,4 +43,9 @@ export const BASELINE_PUBLIC_ROUTES: ReadonlySet<string> = new Set([
   "GET /api/v1/skills/categories",
   "GET /api/v1/portfolio/users/:userId/portfolio",
   "GET /api/v1/reviews/users/:userId/reviews",
+
+  // Published profile-studio media. A signed-out visitor opening a public
+  // profile must be able to load the images in the published snapshot; ids
+  // are immutable and the route has no mutation.
+  "GET /api/v1/users/studio/media/:mediaId",
 ]);

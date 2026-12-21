@@ -43,7 +43,7 @@ export default function Monitoring() {
           </button>
         }
       />
-      <div className="grid g6" style={{ marginBottom: 16 }}>
+      <div className="grid g6 ops-mb-16">
         {Object.entries(data.checks).map(([n, c]) => (
           <Card className={`health-card ${c.ok ? "h-ok" : "h-bad"}`} key={n}>
             <div className="h-name">{formatCheckName(n)}</div>
@@ -70,8 +70,8 @@ export default function Monitoring() {
           rest={`— debits ${fmt(data.ledger.dr)} · credits ${fmt(data.ledger.cr)} · discrepancy ${fmt(Math.abs(data.ledger.dr - data.ledger.cr))}`}
         />
       )}
-      <div style={{ fontSize: 12, color: "var(--ops-text-3)", marginTop: 4, fontWeight: 600 }}>
-        <Activity size={12} style={{ display: "inline", verticalAlign: -2 }} /> Last checked{" "}
+      <div className="ops-meta-line ops-mt-4">
+        <Activity size={12} className="ops-inline-ico" /> Last checked{" "}
         {dts(data.checkedAt)}
       </div>
     </div>

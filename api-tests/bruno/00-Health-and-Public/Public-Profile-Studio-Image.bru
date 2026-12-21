@@ -1,0 +1,33 @@
+meta {
+  name: Public Profile Studio Image
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/api/v1/users/studio/media/:mediaId
+  body: none
+  auth: none
+}
+
+params:path {
+  mediaId: {{studioMediaId}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/users/studio/media/:mediaId`
+  Auth: `public`
+
+  Serves immutable Profile Studio image bytes or 404 for unknown/malformed ids.
+}

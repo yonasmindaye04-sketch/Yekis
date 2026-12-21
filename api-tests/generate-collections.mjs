@@ -62,6 +62,8 @@ const DEFAULT_ENV_VARS = [
   { key: "tmsFlagId", value: "cm0000000000000000000001a", enabled: true, secret: false },
   { key: "broadcastId", value: "cm0000000000000000000001b", enabled: true, secret: false },
   { key: "broadcastDuplicateId", value: "cm0000000000000000000001c", enabled: true, secret: false },
+  { key: "studioRevisionId", value: "cm0000000000000000000001d", enabled: true, secret: false },
+  { key: "studioMediaId", value: "cm0000000000000000000001e", enabled: true, secret: false },
   { key: "webLoginSid", value: "wl_sample0000000000000000", enabled: true, secret: false },
   { key: "telegramLinkSid", value: "tg_link_sample000000000000", enabled: true, secret: false },
   { key: "telegramWebhookUrl", value: "https://staging.yekis.et/api/v1/telegram/webhook", enabled: true, secret: false },

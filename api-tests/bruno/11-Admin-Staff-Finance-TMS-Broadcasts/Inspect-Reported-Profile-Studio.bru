@@ -1,0 +1,38 @@
+meta {
+  name: Inspect Reported Profile Studio
+  type: http
+  seq: 64
+}
+
+get {
+  url: {{baseUrl}}/api/v1/staff/reports/:reportId/studio
+  body: none
+  auth: bearer
+}
+
+params:path {
+  reportId: {{profileReportId}}
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/staff/reports/:reportId/studio`
+  Auth: `staff`
+  Permission: `profiles.moderate`
+
+  Staff-only inspection of the reported member's published Profile Studio snapshot and moderation flags.
+}

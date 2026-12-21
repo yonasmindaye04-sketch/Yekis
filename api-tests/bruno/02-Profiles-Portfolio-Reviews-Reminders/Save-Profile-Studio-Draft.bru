@@ -1,0 +1,106 @@
+meta {
+  name: Save Profile Studio Draft
+  type: http
+  seq: 24
+}
+
+put {
+  url: {{baseUrl}}/api/v1/users/me/profile-studio/draft
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "baseRevision": 1,
+    "draft": {
+      "version": 1,
+      "template": "classic",
+      "accent": "green",
+      "density": "balanced",
+      "typography": "modern",
+      "avatarShape": "circle",
+      "mediaShape": "soft",
+      "portfolioLayout": "grid",
+      "headline": "Product designer building accessible fintech experiences.",
+      "cover": {
+        "preset": "aurora",
+        "height": "medium",
+        "position": 50
+      },
+      "content": {
+        "about": "Product designer building accessible fintech experiences across Ethiopia.",
+        "services": "Product design, design systems and frontend implementation.",
+        "experience": "Six years designing marketplace and payments products.",
+        "education": "BSc in Software Engineering.",
+        "certifications": "Google UX Design Certificate",
+        "languages": "Amharic, English"
+      },
+      "sections": [
+        {
+          "id": "about",
+          "visible": true
+        },
+        {
+          "id": "featured",
+          "visible": false
+        },
+        {
+          "id": "portfolio",
+          "visible": true
+        },
+        {
+          "id": "skills",
+          "visible": true
+        },
+        {
+          "id": "services",
+          "visible": true
+        },
+        {
+          "id": "experience",
+          "visible": true
+        },
+        {
+          "id": "education",
+          "visible": true
+        },
+        {
+          "id": "certifications",
+          "visible": false
+        },
+        {
+          "id": "languages",
+          "visible": true
+        },
+        {
+          "id": "reviews",
+          "visible": true
+        }
+      ],
+      "projects": []
+    }
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `PUT /api/v1/users/me/profile-studio/draft`
+  Auth: `member`
+
+  Saves a validated Profile Studio draft with optimistic concurrency (stale writes return 409).
+}

@@ -146,7 +146,7 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
             : "Monthly Ethiopian Revenues & Customs Authority remittances — withholding currently deferred (0%)"
         }
         right={
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div className="ops-row">
             <Button
               variant="outline"
               size="sm"
@@ -184,7 +184,7 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
         }
       />
 
-      <div className="grid g4" style={{ marginBottom: 14 }}>
+      <div className="grid g4 ops-mb-14">
         <Kv
           k="Total WHT Liability"
           v={fmt(totalLiability)}
@@ -246,7 +246,7 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
                     <Pill s={r.filedAt ? "CONFIRMED" : "PENDING"} />
                   </div>
                   <div className="qi-foot">
-                    <span className="mono" style={{ fontWeight: 700 }}>
+                    <span className="mono ops-bold">
                       {fmt(r.totalWithholdingMinor)}
                     </span>
                     <span>·</span>
@@ -260,43 +260,28 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
 
           {sel ? (
             <Card className="queue-detail">
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  gap: 12,
-                  flexWrap: "wrap",
-                }}
-              >
+              <div className="ops-detail-head">
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ops-text-2)" }}>
+                  <div className="ops-detail-meta-row">
+                    <span className="ops-detail-kicker">
                       ERCA Form WHT-03
                     </span>
                     <Pill s={sel.filedAt ? "CONFIRMED" : "PENDING"} />
-                    <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
+                    <span className="mono ops-cell-xs ops-tone-muted">
                       {sel.id}
                     </span>
                   </div>
-                  <h3
-                    style={{
-                      fontSize: 19,
-                      fontWeight: 800,
-                      margin: "8px 0 2px",
-                      letterSpacing: "-.02em",
-                    }}
-                  >
+                  <h3 className="ops-detail-title">
                     Withholding Return — {sel.periodMonth}
                   </h3>
-                  <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
+                  <div className="ops-detail-sub">
                     {sel.filedAt
                       ? `Filed on ${dt(sel.filedAt)} · ERA Reference: ${sel.eraReferenceNumber}`
                       : "Due by the 30th of the following month per Ethiopian Federal Income Tax Proclamation"}
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <div className="ops-detail-actions">
                   <button
                     type="button"
                     className="btn btn-tone-info btn-subtle btn-sm"
@@ -339,7 +324,7 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="sec-title ops-mb-8">
                 Period Audit &amp; Filing Status
               </div>
               <div className="checks-row">
@@ -354,19 +339,13 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
                 </span>
               </div>
 
-              <div
-                style={{
-                  marginTop: 18,
-                  paddingTop: 16,
-                  borderTop: "1px solid var(--ops-border-soft)",
-                }}
-              >
-                <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="ops-detail-foot">
+                <div className="sec-title ops-mb-8">
                   Record ERA Filing Receipt &amp; Export Return
                 </div>
 
                 {!sel.filedAt ? (
-                  <div className="fld" style={{ marginBottom: 12 }}>
+                  <div className="fld ops-mb-12">
                     <label className="lbl" htmlFor="era-ref-input">
                       ERA / MOR Official Filing Reference Number
                     </label>
@@ -380,7 +359,7 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
                   </div>
                 ) : null}
 
-                <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
+                <div className="action-bar ops-row">
                   {!sel.filedAt ? (
                     <button
                       type="button"

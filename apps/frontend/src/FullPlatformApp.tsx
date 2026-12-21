@@ -77,6 +77,7 @@ import {
   Eye,
   EyeOff,
   Package,
+  Palette,
   X,
   Menu,
   Camera,
@@ -85,6 +86,7 @@ import {
 } from "lucide-react";
 import { ProfilePage } from "./ProfilePage";
 import { ProfileEditPage } from "./ProfileEditPage";
+import { ProfileStudioPage } from "./profile/ProfileStudioPage";
 import { SettingsWorkspace } from "./SettingsWorkspace";
 import {
   YekisAvatar,
@@ -206,7 +208,8 @@ type View =
   | "cases"
   | "settings"
   | "profile"
-  | "profile-edit";
+  | "profile-edit"
+  | "profile-studio";
 type AuthMode = "login" | "register" | "forgot-password" | "reset-password";
 type MarketingPage =
   | "home"
@@ -1153,6 +1156,7 @@ function FullPlatformAppInner() {
       settings: "settings",
       profile: "profile",
       "profile-edit": "profile-edit",
+      "profile-studio": "profile-studio",
     };
     // Both namespaces are accepted: notifications and older links use
     // `#/chat`, while the canonical workspace URLs are `#/app/chat`.
@@ -3269,7 +3273,8 @@ const loadWorkspace = async () => {
             )}
             {/* Show back button and breadcrumb only on detail sub-views */}
             {((view === "profile" && !viewingOwnProfile) ||
-              view === "profile-edit") && (
+              view === "profile-edit" ||
+              view === "profile-studio") && (
               <button
                 type="button"
                 className="sh-icon-only-btn sh-topbar-back-btn"
@@ -3282,7 +3287,8 @@ const loadWorkspace = async () => {
             )}
             <div className="sh-breadcrumb">
               {((view === "profile" && !viewingOwnProfile) ||
-                view === "profile-edit") && (
+                view === "profile-edit" ||
+                view === "profile-studio") && (
                 <>
                   <span className="sh-breadcrumb-muted">
                     {roleLabel(platformRole, language)} {t.workspace.nav.workspaceLabel}
@@ -3307,7 +3313,9 @@ const loadWorkspace = async () => {
                               : viewedProfileName || t.workspace.profile.memberProfileLabel
                             : view === "profile-edit"
                               ? t.workspace.profile.editHeading
-                              : view === "gig-orders"
+                              : view === "profile-studio"
+                                ? t.workspace.profile.studioHeading
+                                : view === "gig-orders"
                                 ? GIG_MARKETPLACE_COPY[language].viewOrdersBtn
                                 : navItems.find((item) => item.view === view)?.label ||
                                 t.nav.settings}
@@ -3486,6 +3494,7 @@ const loadWorkspace = async () => {
         */}
         {view !== "profile-edit" &&
           view !== "profile" &&
+          view !== "profile-studio" &&
           profileNudgeArmed &&
           !profileNudgeDismissed &&
           (!effectiveUserAvatarUrl ||
@@ -4470,6 +4479,22 @@ const loadWorkspace = async () => {
               onEditProfile={
                 viewingOwnProfile ? () => setView("profile-edit") : undefined
               }
+              onOpenProfileStudio={
+                viewingOwnProfile
+                  ? () => setView("profile-studio")
+                  : undefined
+              }
+            />
+          </section>
+        )}
+
+        {view === "profile-studio" && (
+          <section className="sh-dashboard-wrap">
+            <ProfileStudioPage
+              onBack={openMyProfile}
+              onPublished={() => {
+                void loadWorkspace();
+              }}
             />
           </section>
         )}
@@ -4485,12 +4510,22 @@ const loadWorkspace = async () => {
                   {t.workspace.profile.editDesc}
                 </p>
               </div>
-              <button
-                className="sh-btn sh-btn-secondary"
-                onClick={openMyProfile}
-              >
-                <ArrowLeft size={14} /> {t.workspace.profile.backToProfileBtn}
-              </button>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="sh-btn sh-btn-primary"
+                  onClick={() => setView("profile-studio")}
+                >
+                  <Palette size={14} /> {t.workspace.profile.studioOpenBtn}
+                </button>
+                <button
+                  type="button"
+                  className="sh-btn sh-btn-secondary"
+                  onClick={openMyProfile}
+                >
+                  <ArrowLeft size={14} /> {t.workspace.profile.backToProfileBtn}
+                </button>
+              </div>
             </div>
             <ProfileEditPage
               role={platformRole}

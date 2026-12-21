@@ -217,7 +217,7 @@ export default function Contracts({ focusId }: { focusId?: string }) {
         title="Contracts Workbench"
         sub="Full contract inspection, milestone escrow schedules, tax breakdowns & multi-task intervention"
         right={
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div className="ops-row">
             <Button
               variant="outline"
               size="sm"
@@ -260,7 +260,7 @@ export default function Contracts({ focusId }: { focusId?: string }) {
         }
       />
 
-      <div className="grid g4" style={{ marginBottom: 12 }}>
+      <div className="grid g4 ops-mb-12">
         <Kv
           k="Matching contracts"
           v={total.toLocaleString()}
@@ -356,45 +356,30 @@ export default function Contracts({ focusId }: { focusId?: string }) {
 
           {sel ? (
             <Card className="queue-detail">
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  gap: 12,
-                  flexWrap: "wrap",
-                }}
-              >
+              <div className="ops-detail-head">
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ops-text-2)" }}>
+                  <div className="ops-detail-meta-row">
+                    <span className="ops-detail-kicker">
                       {sel.cat.replace(/_/g, " ")}
                     </span>
                     <Pill s={sel.status} />
-                    <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--ops-green)" }}>
+                    <span className="mono ops-detail-kicker ops-tone-success">
                       Escrow Held: {fmt(sel.escrowHeld)}
                     </span>
-                    <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
+                    <span className="mono ops-muted-sm">
                       {sel.id}
                     </span>
                   </div>
-                  <h3
-                    style={{
-                      fontSize: 19,
-                      fontWeight: 800,
-                      margin: "8px 0 2px",
-                      letterSpacing: "-.02em",
-                    }}
-                  >
+                  <h3 className="ops-detail-title">
                     {sel.title}
                   </h3>
-                  <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
+                  <div className="ops-detail-sub">
                     Created {dt(sel.created)} · {sel.ms} Milestone(s) · {feePctLabel} Platform &amp; Rail Fee ·{" "}
                     {whtEnabled ? "ERCA WHT Active" : "WHT Deferred (0%)"}
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <div className="ops-detail-actions">
                   {ui.can("escrow") ? (
                     <button
                       type="button"
@@ -422,14 +407,14 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                 <div className="info-cell">
                   <div className="k">Client Counterparty</div>
                   <div className="v">{sel.client}</div>
-                  <div style={{ fontSize: 11.5, color: "var(--ops-text-2)", marginTop: 2 }}>
+                  <div className="ops-kv-sub">
                     {sel.clientEmail}
                   </div>
                 </div>
                 <div className="info-cell">
                   <div className="k">Freelancer Counterparty</div>
                   <div className="v">{sel.fl}</div>
-                  <div style={{ fontSize: 11.5, color: "var(--ops-text-2)", marginTop: 2 }}>
+                  <div className="ops-kv-sub">
                     {sel.flEmail}
                   </div>
                 </div>
@@ -440,8 +425,7 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                 <div className="info-cell">
                   <div className="k">Currently Locked in Escrow</div>
                   <div
-                    className="v mono"
-                    style={{ color: sel.escrowHeld > 0 ? "var(--ops-blue)" : "var(--ops-text)" }}
+                    className={`v mono${sel.escrowHeld > 0 ? " ops-tone-info" : ""}`}
                   >
                     {fmt(sel.escrowHeld)}
                   </div>
@@ -456,7 +440,7 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="sec-title">
                 Contract &amp; Escrow Status Checks
               </div>
               <div className="checks-row">
@@ -490,25 +474,24 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                 </span>
               </div>
 
-              <div style={{ marginTop: 14 }}>
-                <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="ops-detail-block">
+                <div className="sec-title">
                   Milestone Schedule ({sel.milestones.length || sel.ms})
                 </div>
                 {detailBusy && sel.milestones.length === 0 ? (
-                  <div style={{ fontSize: 12.5, color: "var(--ops-text-3)", padding: "8px 0" }}>
+                  <div className="ops-detail-empty">
                     Loading milestone schedule…
                   </div>
                 ) : sel.milestones.length === 0 ? (
-                  <div style={{ fontSize: 12.5, color: "var(--ops-text-3)", padding: "8px 0" }}>
+                  <div className="ops-detail-empty">
                     No milestones recorded on this contract yet.
                   </div>
                 ) : (
                   <div
-                    className="tbl-wrap"
+                    className="tbl-wrap ops-tbl-frame"
                     tabIndex={0}
                     role="region"
                     aria-label="Contract milestone schedule"
-                    style={{ border: "1px solid var(--ops-border-soft)", borderRadius: 10 }}
                   >
                     <table className="tbl">
                       <thead>
@@ -525,10 +508,7 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                             <td className="cell-main">
                               {ms.t}
                               {ms.id ? (
-                                <span
-                                  className="mono"
-                                  style={{ marginLeft: 6, fontSize: 11, color: "var(--ops-text-3)" }}
-                                >
+                                <span className="mono ops-ml-8 ops-muted-sm">
                                   ({ms.id})
                                 </span>
                               ) : null}
@@ -537,7 +517,7 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                               <Pill s={ms.s} />
                             </td>
                             <td className="amount">{fmt(ms.a)}</td>
-                            <td className="amount" style={{ color: "var(--ops-text-2)" }}>
+                            <td className="amount ops-tone-secondary">
                               {fmt(ms.a - Math.round(ms.a * feeRate))}
                             </td>
                           </tr>
@@ -548,21 +528,20 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                 )}
               </div>
 
-              <div style={{ marginTop: 14 }}>
-                <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="ops-detail-block">
+                <div className="sec-title">
                   Inbound Rail Funding Transactions ({sel.pays.length})
                 </div>
                 {sel.pays.length === 0 ? (
-                  <div style={{ fontSize: 12.5, color: "var(--ops-text-3)" }}>
+                  <div className="ops-detail-empty">
                     No funding transactions recorded yet.
                   </div>
                 ) : (
                   <div
-                    className="tbl-wrap"
+                    className="tbl-wrap ops-tbl-frame"
                     tabIndex={0}
                     role="region"
                     aria-label="Inbound rail funding transactions"
-                    style={{ border: "1px solid var(--ops-border-soft)", borderRadius: 10 }}
                   >
                     <table className="tbl">
                       <thead>
@@ -581,13 +560,13 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                             <td>
                               <Rail p={p.p} />
                             </td>
-                            <td className="mono" style={{ fontSize: 11.5 }}>{p.txId ?? "—"}</td>
+                            <td className="mono cell-sub">{p.txId ?? "—"}</td>
                             <td>{p.milestoneTitle ?? "—"}</td>
                             <td>
                               <Pill s={p.s} />
                             </td>
                             <td className="amount">{fmt(p.a)}</td>
-                            <td style={{ color: "var(--ops-text-2)", fontSize: 12 }}>{dt(p.c)}</td>
+                            <td className="ops-muted-sm ops-tone-secondary">{dt(p.c)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -596,9 +575,9 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                 )}
               </div>
 
-              <div style={{ marginTop: 14 }}>
-                <div className="sec-title" style={{ marginBottom: 8 }}>
-                  Contract Documents & Tax Schedules (Click to Inspect)
+              <div className="ops-detail-block">
+                <div className="sec-title">
+                  Contract Documents &amp; Tax Schedules (Click to Inspect)
                 </div>
                 <div className="doc-tiles">
                   <button type="button" className="doc-tile" onClick={() => openContractDoc(0)}>
@@ -622,21 +601,15 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div
-                style={{
-                  marginTop: 18,
-                  paddingTop: 16,
-                  borderTop: "1px solid var(--ops-border-soft)",
-                }}
-              >
-                <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="ops-detail-foot">
+                <div className="sec-title">
                   Authoritative Intervention Workbenches
                 </div>
-                <p style={{ fontSize: 12.5, color: "var(--ops-text-2)", margin: "0 0 12px" }}>
+                <p className="ops-detail-p">
                   Milestone releases/holds are executed inside Escrow Oversight, and contract terminations or split settlements are decided inside Dispute Mediation.
                 </p>
 
-                <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
+                <div className="action-bar ops-detail-actions">
                   {ui.can("escrow") ? (
                     <button
                       type="button"

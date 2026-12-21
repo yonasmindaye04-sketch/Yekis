@@ -185,7 +185,7 @@ export default function Risk({ focusId }: { focusId?: string }) {
           </button>
         }
       />
-      <div className="grid g4" style={{ marginBottom: 12 }}>
+      <div className="grid g4 ops-mb-12">
         <Kv
           k="Matching flags"
           v={total.toLocaleString()}
@@ -243,7 +243,7 @@ export default function Risk({ focusId }: { focusId?: string }) {
         />
       ) : null}
 
-      <div className="filters" style={{ marginTop: 12 }}>
+      <div className="filters ops-mt-12">
         <div className="f-search">
           <Search size={15} />
           <input
@@ -306,18 +306,18 @@ export default function Risk({ focusId }: { focusId?: string }) {
                     <Pill s={f.status} />
                   </td>
                   <td>
-                    <div className="cell-main" style={{ fontWeight: 600 }}>
+                    <div className="cell-main ops-strong">
                       {f.user.email}
                     </div>
                     <div className="cell-sub mono">{f.user.ucid}</div>
                   </td>
-                  <td style={{ fontSize: 12.5 }}>
+                  <td className="ops-cell-sm">
                     {f.user.kycTier ? `${f.user.kycTier.replace("_", " ")} · ${f.user.kycStatus}` : "—"}
                   </td>
                   <td className="amount">
                     {f.user.walletMinor != null ? fmt(f.user.walletMinor) : "—"}
                   </td>
-                  <td style={{ color: "var(--ops-text-2)", fontSize: 12.5 }}>
+                  <td className="ops-tone-secondary ops-cell-sm">
                     {dts(f.created)}
                   </td>
                   <td>
@@ -336,14 +336,11 @@ export default function Risk({ focusId }: { focusId?: string }) {
                 {openId === f.id ? (
                   <tr className="expand-row">
                     <td colSpan={8}>
-                      <Card className="card-pad" style={{ margin: 0 }}>
+                      <Card className="card-pad ops-m-0">
                         <div className="sec-title">Rule detail</div>
-                        <div className="kv" style={{ marginTop: 10 }}>
+                        <div className="kv ops-mt-10">
                           <div className="kv-k">Trigger payload</div>
-                          <div
-                            className="kv-v mono"
-                            style={{ fontSize: 11.5, whiteSpace: "pre-wrap" }}
-                          >
+                          <div className="kv-v mono ops-pre-wrap">
                             {JSON.stringify(f.details, null, 2)}
                           </div>
                         </div>
@@ -356,12 +353,12 @@ export default function Risk({ focusId }: { focusId?: string }) {
                               <Kv k="Phone / KYC" v={f.user.phone ? `${f.user.phone} · ${f.user.kycStatus ?? "—"}` : f.user.kycStatus ?? "—"} />
                             </div>
                             {f.reviewNotes ? (
-                              <div className="kv" style={{ marginTop: 10 }}>
+                              <div className="kv ops-mt-10">
                                 <div className="kv-k">Compliance Review Notes</div>
-                                <div className="kv-v" style={{ fontSize: 12.5 }}>{f.reviewNotes}</div>
+                                <div className="kv-v ops-cell-sm">{f.reviewNotes}</div>
                               </div>
                             ) : null}
-                            <div className="action-bar" style={{ marginTop: 14 }}>
+                            <div className="action-bar ops-mt-14">
                               {latePaymentTopUpId(f) && f.status === "OPEN" ? (
                                 <button
                                   type="button"

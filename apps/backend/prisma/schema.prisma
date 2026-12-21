@@ -327,6 +327,9 @@ circumventionAlertCount Int        @default(0)
   skills               UserSkill[]
   portfolioItems       PortfolioItem[]
   avatars              UserAvatar[]
+  profileStudio        ProfileStudio?
+  profileStudioRevisions ProfileStudioRevision[]
+  profileStudioMedia   ProfileStudioMedia[]
   reviewsReceived      Review[]             @relation("ReviewTarget")
   reviewsGiven         Review[]             @relation("ReviewAuthor")
   featuredLogs         FeaturedLog[]
@@ -1039,6 +1042,75 @@ model UserAvatar {
   createdAt   DateTime @default(now())
 
   @@index([userId])
+}
+
+// ---------- Profile Studio ----------
+//
+// A profile is split into a working draft and immutable published snapshots.
+// `ProfileStudio` is the single row per member that the editor reads and
+// saves against; `revision` is a monotonically increasing optimistic-lock
+// token. `ProfileStudioRevision` stores published snapshots and is what public
+// profile reads resolve (falling back to a synthesized default when a member
+// has never published). Media bytes live in `ProfileStudioMedia` and are served
+// from an immutable short URL so arbitrary external image hosts never need to
+// be added to CSP. Every table has `onDelete: Cascade` for explicit account
+// deletion; PDPP erasure also deletes these rows explicitly because it retains
+// the User row.
+
+model ProfileStudio {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  draft            Json
+  revision         Int      @default(1)
+  publishedRevision Int?
+  publishedAt      DateTime?
+  hiddenAt         DateTime?
+  hiddenByStaffId  String?
+  hiddenReason     String?  @db.VarChar(300)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  revisions ProfileStudioRevision[]
+  media     ProfileStudioMedia[]
+
+  @@index([publishedAt])
+}
+
+model ProfileStudioRevision {
+  id           String   @id @default(cuid())
+  studioId     String
+  studio       ProfileStudio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  revision     Int
+  draft        Json
+  note         String?  @db.VarChar(200)
+  publishedAt  DateTime @default(now())
+  createdByUserId String?
+
+  @@unique([studioId, revision])
+  @@index([userId, publishedAt])
+}
+
+model ProfileStudioMedia {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studioId    String?
+  studio      ProfileStudio? @relation(fields: [studioId], references: [id], onDelete: Cascade)
+
+  contentType String   @db.VarChar(64)
+  data        Bytes
+  sizeBytes   Int
+  width       Int?
+  height      Int?
+  originalName String? @db.VarChar(180)
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 // ---------- Featured Selection Log ----------

@@ -113,11 +113,11 @@ export default function FeaturedTalent() {
           </button>
         }
       />
-      <Card className="card-pad" style={{ maxWidth: 720 }}>
-        <div className="sec-title" style={{ marginBottom: 4 }}>
+      <Card className="card-pad ops-card-md">
+        <div className="sec-title ops-mb-4">
           Pin a freelancer
         </div>
-        <p className="muted" style={{ marginBottom: 12 }}>
+        <p className="muted ops-mb-12">
           Enter either the user ID or UCID from the Users directory. Pinning is recorded in the audit log.
         </p>
         <div className="field">
@@ -133,7 +133,7 @@ export default function FeaturedTalent() {
             onChange={(e) => setUserId(e.target.value)}
           />
         </div>
-        <div className="grid g2" style={{ gap: 10, marginTop: 10 }}>
+        <div className="grid g2 ops-gap-10 ops-mt-10">
           <div className="field">
             <label className="field-l" htmlFor="ft-category">
               <span>Skill Category</span>
@@ -168,7 +168,7 @@ export default function FeaturedTalent() {
             />
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+        <div className="ops-row ops-mt-14">
           <button
             type="button"
             className="btn btn-tone-success"
@@ -188,8 +188,8 @@ export default function FeaturedTalent() {
         </div>
       </Card>
 
-      <div style={{ marginTop: 20 }}>
-        <div className="sec-title" style={{ marginBottom: 10 }}>
+      <div className="ops-mt-20">
+        <div className="sec-title ops-mb-10">
           <Sparkles size={16} /> Current Featured Carousel ({featured.length})
         </div>
         {listError ? (

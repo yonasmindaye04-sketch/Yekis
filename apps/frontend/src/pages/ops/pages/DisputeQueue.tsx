@@ -287,7 +287,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
           </Button>
         }
       />
-      <div className="grid g4" style={{ marginBottom: 12 }}>
+      <div className="grid g4 ops-mb-12">
         <Kv
           k="Matching disputes"
           v={total.toLocaleString()}
@@ -335,7 +335,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
         <Banner tone="b-red" icon={Clock} strong="SLA breach detected." rest="At least one dispute exceeded its mediation deadline — resolve it first." />
       ) : null}
 
-      <div className="filters" style={{ marginBottom: 14 }}>
+      <div className="filters ops-mb-14">
         <div className="f-search">
           <Search size={15} />
           <input
@@ -384,7 +384,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                   <span className="subject">{d.job}</span>
                   <Pill s={d.stage} />
                 </div>
-                <div style={{ marginTop: 7 }}>
+                <div className="ops-mt-7">
                   <SlaBadge h={d.slaH} sla={d.sla} />
                 </div>
               </button>
@@ -396,17 +396,17 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
         {sel ? (
           <Card className="queue-detail">
             <div className="qd-head">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <div className="ops-row-between">
                 <h3>{sel.job}</h3>
                 <SlaBadge h={sel.slaH} sla={sel.sla} />
               </div>
               <div className="qd-meta">
-                Dispute category: <b style={{ color: "var(--ops-text)" }}>{sel.cat.replace(/_/g, " ")}</b> ·{" "}
+                Dispute category: <b className="ops-ink">{sel.cat.replace(/_/g, " ")}</b> ·{" "}
                 <Pill s={sel.stage} /> · opened {dt(sel.created)}
                 {sel.clientEmail || sel.freelancerEmail ? (
                   <>
                     <br />
-                    <span className="mono" style={{ fontSize: 12 }}>
+                    <span className="mono ops-cell-xs">
                       Client: {sel.clientEmail ?? "—"} · Freelancer: {sel.freelancerEmail ?? "—"}
                     </span>
                   </>
@@ -414,9 +414,9 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
               </div>
             </div>
             <div className="qd-body">
-              <div className="grid g2" style={{ alignItems: "start" }}>
+              <div className="grid g2 ops-items-start">
                 <div>
-                  <div className="sec-title" style={{ marginTop: 0 }}>Original Scope &amp; Terms</div>
+                  <div className="sec-title ops-mt-0">Original Scope &amp; Terms</div>
                   <div className="scope-box">
                     {sel.scope}
                     <div className="milestone-box">
@@ -425,7 +425,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                       <span className="amt">{fmt2(sel.amt)}</span>
                     </div>
                   </div>
-                  <div className="sec-title" style={{ marginTop: 18 }}>Submitted Deliverable</div>
+                  <div className="sec-title ops-mt-18">Submitted Deliverable</div>
                   {sel.hasDel ? (
                     <div className="doc-tiles">
                       <button
@@ -483,12 +483,12 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                   )}
                 </div>
                 <div>
-                  <div className="sec-title" style={{ marginTop: 0 }}>
+                  <div className="sec-title ops-mt-0">
                     Stage 2 — Evidence Statements ({sel.ev.length})
                   </div>
                   <div className="ev-chat">
                     {sel.ev.length === 0 ? (
-                      <p className="empty" style={{ padding: 20 }}>No evidence submitted by either party.</p>
+                      <p className="empty ops-empty-tight">No evidence submitted by either party.</p>
                     ) : (
                       sel.ev.map((ev, i) => (
                         <div className={`ev-bubble ${ev.side}`} key={i}>
@@ -512,7 +512,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div className="sec-title" style={{ marginTop: 22 }}>Mediation Resolution</div>
+              <div className="sec-title ops-mt-22">Mediation Resolution</div>
               <div className="outcome-row">
                 {OUTCOMES.map((o) => {
                   const disabled = o.id === "PARTIAL_SPLIT" && !partialSplitEnabled;
@@ -535,10 +535,10 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                 })}
               </div>
               {outcome === "PARTIAL_SPLIT" && partialSplitEnabled ? (
-                <div style={{ marginBottom: 4 }}>
+                <div className="ops-mb-4">
                   <div className="split-lbl">
                     <label htmlFor="dispute-partial-split-range">
-                      Freelancer share: <b style={{ color: "var(--ops-primary)" }}>{split}%</b>
+                      Freelancer share: <b className="ops-ink-primary">{split}%</b>
                     </label>
                     <span>{splitPreview ? fmt2(fGross) : "…"}</span>
                   </div>
@@ -559,7 +559,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                   {previewLoading ? (
                     <div className="kbd-hint">Calculating authoritative split on server…</div>
                   ) : previewError ? (
-                    <div className="kbd-hint" style={{ color: "var(--ops-red)" }}>
+                    <div className="kbd-hint ops-tone-danger">
                       {previewError}
                     </div>
                   ) : splitPreview ? (
@@ -568,12 +568,12 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                       <div className="calc-row"><span>Freelancer gross allocation</span><b>{fmt2(fGross)}</b></div>
                       <div className="calc-row sub"><span>− Platform &amp; rail fee ({feePctLabel}%)</span><span>{fmt2(fee)}</span></div>
                       <div className="calc-row sub"><span>− Withholding tax ({wh > 0 ? "WHT applied" : "deferred / 0%"})</span><span>{fmt2(wh)}</span></div>
-                      <div className="calc-row total"><span>Freelancer net receivable</span><b style={{ color: "var(--ops-green)" }}>{fmt2(net)}</b></div>
+                      <div className="calc-row total"><span>Freelancer net receivable</span><b className="ops-tone-success">{fmt2(net)}</b></div>
                     </>
                   ) : null}
                 </div>
               ) : null}
-              <label htmlFor="dispute-recommendation" className="lbl" style={{ marginTop: 10 }}>
+              <label htmlFor="dispute-recommendation" className="lbl ops-mt-10">
                 Mediator recommendation &amp; rationale
               </label>
               <textarea
@@ -583,7 +583,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                 value={rec}
                 onChange={(e) => setRec(e.target.value)}
               />
-              <div style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <div className="ops-row ops-mt-14 ops-gap-12">
                 {sel.stage === "STAGE_4_ARBITRATION" ? (
                   <Button
                     disabled={!outcome || !rec.trim() || busy || !canResolve || previewLoading}
@@ -620,13 +620,13 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                 </span>
               </div>
 
-              <div className="sec-title" style={{ marginTop: 22 }}>Case workflow</div>
-              <div className="kbd-hint" style={{ marginBottom: 8 }}>
+              <div className="sec-title ops-mt-22">Case workflow</div>
+              <div className="kbd-hint ops-mb-8">
                 {canMediate
                   ? "Claiming and arbitration apply in Stage 3 (Mediation); Escalate stage applies in Stage 1 (Negotiation). Mediator evidence notes can be attached in Stages 1–3."
                   : "View-only role (disputes.view). Mediation workflow actions require DISPUTE_MEDIATOR, COMPLIANCE_ADMIN, or SUPER_ADMIN."}
               </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <div className="ops-row">
                 <button
                   type="button"
                   className="btn btn-tone-accent btn-subtle btn-sm"

@@ -1,0 +1,27 @@
+/**
+ * Node-side config for `scripts/render-ops-preview.tsx`.
+ *
+ * The harness imports the shipped console modules, and those import the
+ * shadcn primitives as `@/components/ui/*`. `tsc` resolves that through
+ * `tsconfig.app.json`; at runtime tsx needs the same mapping, and it reads it
+ * from the nearest `tsconfig.json`. The app's own `tsconfig.json` is a
+ * solution file with no compiler options, so the harness passes this one with
+ * `--tsconfig`.
+ *
+ * Only the paths matter here — the preview is never type-checked.
+ */
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "baseUrl": "./",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  }
+}

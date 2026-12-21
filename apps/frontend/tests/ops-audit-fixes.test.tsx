@@ -96,7 +96,7 @@ describe("Ops Console comprehensive UI, structure, and wiring guards", () => {
     expect(opsApiSrc).toContain('status === "" ? "ALL" : status');
     expect(opsApiSrc).toContain("q: q.trim() || undefined");
     expect(opsApiSrc).toContain("HELD_ESCROW_STATES");
-    expect(opsApiSrc).toContain('ASSET: "var(--ops-blue)"');
+    expect(opsApiSrc).toContain('ASSET: "var(--tone-info-ink)"');
   });
 
   it("enforces Stage 4 arbitration UI, Escrow GL/permission/state gates, and Ledger 4000/4010 ordering", () => {

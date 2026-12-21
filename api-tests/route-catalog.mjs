@@ -106,6 +106,12 @@ export const ROUTE_CATALOG = [
     expectedStatuses: [200, 404],
     description: "Serves immutable uploaded avatar bytes or 404 for unknown IDs.",
   }),
+  r("00-Health-and-Public", "GET", "/api/v1/users/studio/media/:mediaId", "Public Profile Studio Image", {
+    auth: "public",
+    pathParams: { mediaId: "{{studioMediaId}}" },
+    expectedStatuses: [200, 404],
+    description: "Serves immutable Profile Studio image bytes or 404 for unknown/malformed ids.",
+  }),
 
   // ── 01 - Auth & Verification ──────────────────────────────────────────────
   r("01-Auth-and-Verification", "POST", "/api/v1/auth/register", "Register Account", {
@@ -522,6 +528,80 @@ if (res.status === 200 && res.body?.accessToken) {
     pathParams: { reminderId: "{{reminderId}}" },
     expectedStatuses: [200, 404],
     description: "Deletes an owned workspace reminder.",
+  }),
+  r("02-Profiles-Portfolio-Reviews-Reminders", "GET", "/api/v1/users/me/profile-studio", "Get Profile Studio Workspace", {
+    auth: "member",
+    description: "Loads the member's Profile Studio working draft, revision, published pointer and studio media metadata.",
+  }),
+  r("02-Profiles-Portfolio-Reviews-Reminders", "PUT", "/api/v1/users/me/profile-studio/draft", "Save Profile Studio Draft", {
+    auth: "member",
+    body: {
+      baseRevision: 1,
+      draft: {
+        version: 1,
+        template: "classic",
+        accent: "green",
+        density: "balanced",
+        typography: "modern",
+        avatarShape: "circle",
+        mediaShape: "soft",
+        portfolioLayout: "grid",
+        headline: "Product designer building accessible fintech experiences.",
+        cover: { preset: "aurora", height: "medium", position: 50 },
+        content: {
+          about: "Product designer building accessible fintech experiences across Ethiopia.",
+          services: "Product design, design systems and frontend implementation.",
+          experience: "Six years designing marketplace and payments products.",
+          education: "BSc in Software Engineering.",
+          certifications: "Google UX Design Certificate",
+          languages: "Amharic, English",
+        },
+        sections: [
+          { id: "about", visible: true },
+          { id: "featured", visible: false },
+          { id: "portfolio", visible: true },
+          { id: "skills", visible: true },
+          { id: "services", visible: true },
+          { id: "experience", visible: true },
+          { id: "education", visible: true },
+          { id: "certifications", visible: false },
+          { id: "languages", visible: true },
+          { id: "reviews", visible: true },
+        ],
+        projects: [],
+      },
+    },
+    expectedStatuses: [200, 400, 409],
+    description: "Saves a validated Profile Studio draft with optimistic concurrency (stale writes return 409).",
+  }),
+  r("02-Profiles-Portfolio-Reviews-Reminders", "POST", "/api/v1/users/me/profile-studio/publish", "Publish Profile Studio Draft", {
+    auth: "member",
+    body: { revision: 2, note: "Initial profile studio publish." },
+    expectedStatuses: [200, 400, 409],
+    description: "Freezes the current draft into an immutable published snapshot and clears any moderation hold.",
+  }),
+  r("02-Profiles-Portfolio-Reviews-Reminders", "GET", "/api/v1/users/me/profile-studio/revisions", "List Profile Studio Revisions", {
+    auth: "member",
+    description: "Lists up to the newest 20 immutable published Profile Studio revisions.",
+  }),
+  r("02-Profiles-Portfolio-Reviews-Reminders", "POST", "/api/v1/users/me/profile-studio/revisions/:revisionId/restore", "Restore Profile Studio Revision", {
+    auth: "member",
+    pathParams: { revisionId: "{{studioRevisionId}}" },
+    expectedStatuses: [200, 404, 409],
+    description: "Restores a published revision as the working draft and live public snapshot.",
+  }),
+  r("02-Profiles-Portfolio-Reviews-Reminders", "POST", "/api/v1/users/me/profile-studio/media", "Upload Profile Studio Image", {
+    auth: "member",
+    bodyType: "multipart",
+    form: { file: "@/path/to/studio-image.png" },
+    expectedStatuses: [201, 400, 413],
+    description: "Multipart image upload (field: file, JPEG/PNG/WebP, max 10 MB, per-user quota).",
+  }),
+  r("02-Profiles-Portfolio-Reviews-Reminders", "DELETE", "/api/v1/users/me/profile-studio/media/:mediaId", "Delete Profile Studio Image", {
+    auth: "member",
+    pathParams: { mediaId: "{{studioMediaId}}" },
+    expectedStatuses: [200, 404, 409],
+    description: "Deletes an owned unreferenced studio image (409 MEDIA_IN_USE when the draft references it).",
   }),
 
   // ── 03 - KYC ──────────────────────────────────────────────────────────────
@@ -1867,6 +1947,13 @@ if (res.status === 201 && res.body?.id) {
     auth: "staff",
     permission: "bot.manage",
     description: "Stops running Telegram bot.",
+  }),
+  r("11-Admin-Staff-Finance-TMS-Broadcasts", "GET", "/api/v1/staff/reports/:reportId/studio", "Inspect Reported Profile Studio", {
+    auth: "staff",
+    permission: "profiles.moderate",
+    pathParams: { reportId: "{{profileReportId}}" },
+    expectedStatuses: [200, 404],
+    description: "Staff-only inspection of the reported member's published Profile Studio snapshot and moderation flags.",
   }),
 
   // ── 12 - Webhooks ─────────────────────────────────────────────────────────

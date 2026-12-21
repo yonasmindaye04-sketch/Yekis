@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Shield, X } from "lucide-react";
-import { initAnalytics } from "./analytics";
+import { initAnalytics, setClarityConsent } from "./analytics";
 import { type Language, useI18n } from "./i18n";
 import "./CookieBanner.css";
 
@@ -97,6 +97,11 @@ export function CookieBanner() {
     localStorage.setItem("yekis_consent", JSON.stringify(consent));
     setVisible(false);
     if (analyticsVal) initAnalytics();
+    // Re-sending consent is what lets a visitor who already had analytics
+    // switched on grant marketing consent to Clarity without a reload; a
+    // denied choice makes Clarity delete its cookies. Harmless before Clarity
+    // is loaded (no window.clarity yet) or after it has been.
+    setClarityConsent({ analytics: analyticsVal, ads: marketingVal });
   };
 
   if (!visible) return null;

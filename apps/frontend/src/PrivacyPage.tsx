@@ -159,7 +159,7 @@ function getPrivacyCopy(language: Language): LocalizedPrivacyCopy {
                 <li><strong>የአገልግሎት ሰጪዎች፡</strong> በYeKis መመሪያ መረጃ የሚያስኬዱ የሆስቲንግ፣ የዳታቤዝ፣ የፋይል ማከማቻ፣ የRedis፣ የኢሜይል፣ የSMS፣ የክትትል እና የድጋፍ አገልግሎት ሰጪዎች።</li>
                 <li><strong>የክፍያ አገልግሎት ሰጪዎች፡</strong> ክፍያን ለማረጋገጥ፣ የምዕራፍ ገንዘብ ለመያዝ ወይም ለመልቀቅ፣ ገንዘብ ለማውጣት እና መዝገቦችን ለማስታረቅ ቴሌብር እና ሌሎች የተዋቀሩ አገልግሎት ሰጪዎች።</li>
                 <li><strong>የማንነት እና የመግቢያ አገልግሎት ሰጪዎች፡</strong> ለማረጋገጫ eSignet ወይም ፋይዳ፣ ለመግቢያ Google ወይም ሌላ የተዋቀረ አገልግሎት ሰጪ፣ እንዲሁም ለMini App ማረጋገጫ እና መልዕክቶች ቴሌግራም።</li>
-                <li><strong>እርስዎ የፈቀዷቸው የትንታኔ አገልግሎት ሰጪዎች፡</strong> Google Analytics የሚጫነው የትንታኔ ኩኪዎችን ከተቀበሉ በኋላ በፕሮዳክሽን ውቅር ውስጥ ብቻ ነው።</li>
+                <li><strong>እርስዎ የፈቀዷቸው የትንታኔ አገልግሎት ሰጪዎች፡</strong> Google Analytics (መለኪያ) እና Microsoft Clarity (የክፍለ-ጊዜ ቅጂ እና ሙቀት ካርታ) የሚጫኑት የትንታኔ ኩኪዎችን ከተቀበሉ በኋላ በፕሮዳክሽን ውቅር ውስጥ ብቻ ነው። የClarity ቅጂዎች የተተየበውን ጽሑፍ በሁሉም ሁነታ ይሸፍናሉ።</li>
                 <li><strong>ሙያዊ አማካሪዎች እና ባለሥልጣናት፡</strong> ሕጉ ሲጠይቅ ወይም መድረኩን እና ተጠቃሚዎቹን ለመጠበቅ አስፈላጊ ሲሆን ኦዲተሮች፣ ጠበቆች፣ ተቆጣጣሪዎች፣ ፍርድ ቤቶች፣ የሕግ አስከባሪ አካላት ወይም የፋይናንስ ደህንነት ባለሥልጣናት።</li>
                 <li><strong>የንግድ ግብይት፡</strong> ውህደት፣ ፋይናንሲንግ፣ መዋቅራዊ ለውጥ ወይም ሽያጭ ሲኖር በሚስጥር ጥበቃ እና ለተጠቃሚዎች ማሳወቅ።</li>
               </ul>
@@ -245,10 +245,14 @@ function getPrivacyCopy(language: Language): LocalizedPrivacyCopy {
                 ስለሆነ አይጠፋም።
               </p>
               <p>
-                አማራጭ ትንታኔ በፕሮዳክሽን ውስጥ Google Analyticsን የሚጠቀመው የመለኪያ መለያ ሲዋቀር እና
-                እርስዎ የትንታኔ ኩኪዎችን ሲቀበሉ ብቻ ነው። የYeKis የትንታኔ ክስተቶች ኢሜይል፣ ስልክ ቁጥር፣ ስም፣
-                የመለያ መለያ ወይም የተጠቃሚ ልዩ የክፍያ መጠኖችን እንዳይይዙ ተደርገው የተነደፉ ናቸው። በስምምነት
-                ባነር ውስጥ ትንታኔን መቃወም እና በኋላም ምርጫዎን መቀየር ይችላሉ።
+                አማራጭ ትንታኔ በፕሮዳክሽን ውስጥ Google Analyticsን እና Microsoft Clarityን የሚጠቀመው
+                መለያዎቻቸው ሲዋቀሩ እና እርስዎ የትንታኔ ኩኪዎችን ሲቀበሉ ብቻ ነው። Google Analytics
+                የገጽ እይታዎችን እና የመንገድ ክስተቶችን ይመዘግባል፤ Clarity ገጾች እንዴት እንደሚጠቀሙ
+                የሚያሳዩ ስም-አልባ የክፍለ-ጊዜ ቅጂዎችን እና ሙቀት ካርታዎችን ይመዘግባል። የYeKis የትንታኔ ክስተቶች
+                ኢሜይል፣ ስልክ ቁጥር፣ ስም፣ የመለያ መለያ ወይም የተጠቃሚ ልዩ የክፍያ መጠኖችን እንዳይይዙ
+                ተደርገው የተነደፉ ናቸው፤ Clarity የገጽ ጽሑፍን፣ የተተየበውን ጽሑፍ እና የKYC ሰነዶችን
+                እንደ የተሸፈነ ይይዛል። በስምምነት ባነር ውስጥ ትንታኔን መቃወም እና በኋላም ምርጫዎን
+                መቀየር ይችላሉ፤ ባነር ምርጫዎን ለClarity ያስተላልፋል፣ ስለዚህ ቀረጻውን ያቆማል።
               </p>
             </>
           ),
@@ -505,7 +509,7 @@ function getPrivacyCopy(language: Language): LocalizedPrivacyCopy {
                 <li><strong>Dhiyeessitoota tajaajilaa:</strong> tajaajiloota hoostingii, kuusaa daataa, Redis, imeelii, SMS, hordoffii fi deeggarsaa kanneen ajaja YeKis jalatti hojjetan.</li>
                 <li><strong>Dhiyeessitoota kaffaltii:</strong> Telebirr fi baankota kaffaltii mirkaneessuu, maallaqa iskuuroo qabuu ykn gadhiisuu fi baasii raawwachiisuuf qophaa'an.</li>
                 <li><strong>Dhiyeessitoota eenyummaa:</strong> mirkaneessaaf eSignet ykn Fayda, seenumsaaf Google, fi Telegram Mini App.</li>
-                <li><strong>Dhiyeessitoota xiinxalaa hayyamtan:</strong> Google Analytics kan fe'amu erga kuukii xiinxalaa hayyamtanii qofadha.</li>
+                <li><strong>Dhiyeessitoota xiinxalaa hayyamtan:</strong> Google Analytics (safartuu) fi Microsoft Clarity (waraabbii yeroo fi kaartaa ho&apos;aa) kan fe&apos;aman erga kuukii xiinxalaa hayyamtanii qofadha. Waraabbiin Clarity barreeffama galchu hunda haala kamiinuu dhoksa.</li>
                 <li><strong>Gorsitoota ogummaa fi abbootii aangoo:</strong> yeroo seeraan gaafatamu ykn waltajjii fi fayyadamtoota eeguuf barbaachisu oodiitaroota, abukaatota, manneen murtii fi qaamolee seeraa.</li>
                 <li><strong>Jijjiirama daldalaa:</strong> yeroo walitti makamuu ykn gurgurtaa dhaabbataa eegumsa icciitii cimaa waliin.</li>
               </ul>
@@ -588,9 +592,15 @@ function getPrivacyCopy(language: Language): LocalizedPrivacyCopy {
                 kaffaltii yeroodhaa. Kuusaan bu'uuraa kun nageenyaaf waan barbaachisuuf hin cufamu.
               </p>
               <p>
-                Xiinxalli filannoo (Google Analytics) kan hojjetu oomisha keessatti yeroo hayyama
-                kuukii xiinxalaa fudhattan qofadha. Imeelii, bilbila, maqaa ykn hanga kaffaltii
-                dhuunfaa hin hammatu. Baanaricha irratti diduu ykn booda jijjiiruu dandeessu.
+                Xiinxalli filannoo (Google Analytics fi Microsoft Clarity) kan hojjetu oomisha
+                keessatti yeroo eenyummaa isaanii qindeeffamee fi hayyama kuukii xiinxalaa
+                fudhattan qofadha. Google Analytics ilaalamuu fuulaa fi taateewwan hordoffii
+                galmeessa; Clarity waraabbii yeroo maqaa hin qabneefi kaartaa ho&apos;aa fuulotni
+                akkamitti akka itti fayyadamaman agarsiisu galmeessa. Taateewwan xiinxalaa
+                YeKis imeelii, bilbila, maqaa, eenyummaa ykn hanga kaffaltii dhuunfaa hin
+                hammatan; Clarity barreeffama fuulaa, barreeffama galchuufi sanadoota KYC
+                dhoksa. Baanaricha irratti diduu ykn booda jijjiiruu dandeessu; baanarichi
+                filannoo keessan Claritytti dabarsa, kanaaf waraabuu dhaaba.
               </p>
             </>
           ),
@@ -832,7 +842,7 @@ function getPrivacyCopy(language: Language): LocalizedPrivacyCopy {
                 <li><strong>ወሃብቲ ኣገልግሎት፡</strong> ብመምርሒ YeKis ዝሰርሑ ሆስቲንግ፣ ዳታቤዝ፣ Redis፣ ኢሜይል፣ SMS፣ ክትትልን ደገፍን ወሃብቲ።</li>
                 <li><strong>ወሃብቲ ክፍሊት፡</strong> ቴሌብርን ካልኦት ክፍሊት ንምርግጋጽ፣ ኤስክሮ ንምሓዝ ወይ ንምፍናውን ገንዘብ ንምውጻእን ዝተሰርዑ ባንክታትን።</li>
                 <li><strong>ወሃብቲ መንነት፡</strong> ንመረጋገጺ eSignet ወይ ፋይዳ፣ ንመእተዊ Google፣ ከምኡውን ንMini App ቴሌግራም።</li>
-                <li><strong>ዝፈቐድኩምዎም ትንተና ወሃብቲ፡</strong> Google Analytics ዝጽዓን ኩኪ ትንተና ምስ ተቐበልኩም ጥራይ እዩ።</li>
+                <li><strong>ዝፈቐድኩምዎም ትንተና ወሃብቲ፡</strong> Google Analytics (ምልካዕ) ከምኡውን Microsoft Clarity (ናይ ክፍለ-ግዜ ቅዳሕን ናይ ውዑይ ካርታን) ዝጽዓኑ ኩኪ ትንተና ምስ ተቐበልኩም ጥራይ እዮም። ቅዳሓት Clarity ኣብ ኩሉ ሁነታ ዝተተየበ ጽሑፍ ይሽፍኑ።</li>
                 <li><strong>ሞያውያን ኣማኸርትን ሰበ-ስልጣንን፡</strong> ሕጊ ምስ ዝሓትት ወይ መድረኽን ተጠቀምትን ንምሕላው ኦዲተራት፣ ጠበቓታት፣ ኣብያተ ፍርድን ኣካላት ሕግን።</li>
                 <li><strong>ግብይት ንግዲ፡</strong> ውህደት፣ ፋይናንሲንግ ወይ መሸጣ ምስ ብምስጢር ምሕላውን መፍለጥን።</li>
               </ul>
@@ -911,8 +921,14 @@ function getPrivacyCopy(language: Language): LocalizedPrivacyCopy {
                 መኽዘን ብራውዘር ይጥቀም። ኣድላዪ መኽዘን ንደሕንነት ስለ ዘድሊ ኣይዕጾን።
               </p>
               <p>
-                ኣማራጺ ትንተና (Google Analytics) ዝሰርሕ ኣብ ፕሮዳክሽን ኩኪ ትንተና ምስ ፈቐድኩም
-                ጥራይ እዩ። ኢሜይል፣ ስልኪ፣ ስም ወይ ውልቃዊ መጠን ክፍሊት ኣይሕዝን።
+                ኣማራጺ ትንተና (Google Analytics ከምኡውን Microsoft Clarity) ዝሰርሕ ኣብ ፕሮዳክሽን
+                መለለይቶም ምስ ተዋቕረን ኩኪ ትንተና ምስ ፈቐድኩምን ጥራይ እዩ። Google Analytics
+                ምርኢት ገጻትን ናይ መንገዲ ፍጻሜታትን ይመዝግብ፤ Clarity ገጻት ከመይ ከም ዝተጠቀሙ
+                ዘርእዩ ስም-ዘይብሎም ናይ ክፍለ-ግዜ ቅዳሓትን ናይ ውዑይ ካርታታትን ይመዝግብ። ናይ YeKis
+                ትንተና ፍጻሜታት ኢሜይል፣ ስልኪ፣ ስም፣ መለለዪ ሕሳብ ወይ ውልቃዊ መጠን ክፍሊት
+                ከይሕዙ ተነዲፎም እዮም፤ Clarity ጽሑፍ ገጽ፣ ዝተተየበ ጽሑፍን ናይ KYC ሰነዳትን ከም
+                ዝተሸፈነ ይሕዝ። ኣብ ባነር ስምምነት ትንተና ክትነጽጉን ድሒርኩም ምርጫኹም ክትቅይሩን
+                ትኽእሉ፤ እቲ ባነር ምርጫኹም ናብ Clarity ይመሓላልፍ፣ ስለዚ ቅዳሕ ይድውል።
               </p>
             </>
           ),
@@ -1170,7 +1186,7 @@ function getPrivacyCopy(language: Language): LocalizedPrivacyCopy {
               <li><strong>Service providers:</strong> hosting, database, object storage, Redis, email, SMS, monitoring, and support providers that process data on Yekis&apos;s instructions.</li>
               <li><strong>Payment providers:</strong> Telebirr and other providers configured for a transaction, to verify payment, hold or release milestone funds, disburse withdrawals, and reconcile records.</li>
               <li><strong>Identity and authentication providers:</strong> eSignet or Fayda for verification, Google or another configured identity provider for sign-in, and Telegram for Mini App authentication and messages.</li>
-              <li><strong>Analytics and service providers you permit:</strong> Google Analytics is loaded only in a production configuration after you accept analytics cookies.</li>
+              <li><strong>Analytics and service providers you permit:</strong> Google Analytics (measurement) and Microsoft Clarity (session replay and heatmaps) are loaded only in a production configuration after you accept analytics cookies. Clarity recordings mask typed input in every mode.</li>
               <li><strong>Professional advisers and authorities:</strong> auditors, lawyers, regulators, courts, law-enforcement bodies, or financial-intelligence authorities when disclosure is required or necessary to protect the platform and its users.</li>
               <li><strong>A business transaction:</strong> a merger, financing, restructuring, or sale, subject to confidentiality safeguards and continued notice to affected users.</li>
             </ul>
@@ -1264,12 +1280,16 @@ function getPrivacyCopy(language: Language): LocalizedPrivacyCopy {
               to function.
             </p>
             <p>
-              Optional analytics uses Google Analytics in production only when a
-              measurement identifier is configured and you have accepted analytics
-              cookies. Yekis&apos;s analytics events are designed not to include email
-              addresses, phone numbers, names, account identifiers, or user-specific
-              payment amounts. You can reject analytics and marketing choices in the
-              consent banner and change your mind later.
+              Optional analytics uses Google Analytics and Microsoft Clarity in
+              production only when their identifiers are configured and you have
+              accepted analytics cookies. Google Analytics records page views and
+              funnel events; Clarity records anonymised session replays and heatmaps
+              of how pages are used. Yekis&apos;s analytics events are designed not to
+              include email addresses, phone numbers, names, account identifiers, or
+              user-specific payment amounts, and Clarity treats page text, typed input
+              and KYC documents as masked content. You can reject analytics and
+              marketing choices in the consent banner and change your mind later; the
+              banner passes that choice to Clarity so it stops recording.
             </p>
           </>
         ),

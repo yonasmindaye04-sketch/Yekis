@@ -140,7 +140,7 @@ export default function Receipts({ focusId }: { focusId?: string }) {
           </button>
         }
       />
-      <div className="grid g4" style={{ marginBottom: 12 }}>
+      <div className="grid g4 ops-mb-12">
         <Kv
           k="Matching transfers"
           v={total.toLocaleString()}
@@ -224,22 +224,22 @@ export default function Receipts({ focusId }: { focusId?: string }) {
                 <td>
                   <Rail p={r.provider} />
                 </td>
-                <td className="mono" style={{ fontSize: 12.5 }}>
+                <td className="mono ops-cell-sm">
                   {r.referenceNumber || "—"}
                 </td>
-                <td style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
+                <td className="ops-cell-sm ops-tone-secondary">
                   {r.userHistory.approvedCount} approved ·{" "}
                   {fmt(r.userHistory.approvedTotalMinor)}
                   {r.userHistory.rejectedCount ? ` · ${r.userHistory.rejectedCount} rejected` : ""}
                 </td>
-                <td style={{ color: "var(--ops-text-2)", fontSize: 12.5 }}>
+                <td className="ops-tone-secondary ops-cell-sm">
                   {dt(r.createdAt)}
                 </td>
                 <td>
                   <Pill s={r.status} />
                 </td>
                 <td>
-                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <div className="ops-row-tight">
                     {r.receiptImagePath ? (
                       <button
                         type="button"
@@ -272,17 +272,17 @@ export default function Receipts({ focusId }: { focusId?: string }) {
                 <tr className="expand-row">
                   <td colSpan={8}>
                     <div className="settle-grid">
-                      <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
+                      <div className="ops-cell-sm ops-tone-secondary">
                         {r.receiptImagePath
                           ? "A receipt image is attached — open it to verify before deciding."
                           : "No receipt image was attached. This is normal for automatic checkout top-ups, which the provider confirms directly."}
                         {r.rejectionReason ? (
-                          <div style={{ marginTop: 6, color: "var(--ops-red)", fontWeight: 600 }}>
+                          <div className="ops-tone-danger ops-mt-6 ops-strong">
                             Rejection / flag note: {r.rejectionReason}
                           </div>
                         ) : null}
                       </div>
-                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <div className="ops-row">
                         <button
                           type="button"
                           className="btn btn-tone-warning btn-sm"

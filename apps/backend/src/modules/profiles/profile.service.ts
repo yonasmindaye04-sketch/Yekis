@@ -8,6 +8,7 @@ import {
   resolveUserDisplayName,
 } from "../../lib/userDisplayName.js";
 import * as avatarService from "./avatar.service.js";
+import * as studioService from "./studio.service.js";
 import { sendToUser } from "../../lib/socket.js";
 import { track } from "../../lib/engagement/events.js";
 import { invalidateFeaturedCarouselCache } from "../featured/featured.service.js";
@@ -91,6 +92,9 @@ export async function getPublicProfile(
         avatarUrl: user.avatarUrl,
         primarySkillId: user.primarySkillId,
         skills: user.skills.map((s: any) => s.skill),
+        // Restricted viewers see the default frame, never the member's
+        // published or draft customization.
+        profileStudio: null,
         isOwnProfile: false,
         canViewFullProfile: false,
       };
@@ -104,6 +108,9 @@ export async function getPublicProfile(
       avatarUrl: user.avatarUrl,
       primarySkillId: user.primarySkillId,
       skills: user.skills.map((s: any) => s.skill),
+      // Restricted viewers see the default frame, never the member's
+      // published or draft customization.
+      profileStudio: null,
       isOwnProfile: false,
       canViewFullProfile: false,
     };
@@ -124,6 +131,8 @@ export async function getPublicProfile(
     ratingCount > 0 ? Number((totalRating / ratingCount).toFixed(1)) : null;
   const earnedRange = await computeEarnedRange(targetUserId);
 
+  const studio = await studioService.getPublicStudioDraft(user.id, user.bio);
+
   return {
     id: user.id,
     displayName: resolveUserDisplayName(user) ?? "",
@@ -139,6 +148,14 @@ export async function getPublicProfile(
     primarySkillId: user.primarySkillId,
     skills: user.skills.map((s: any) => s.skill),
     portfolio: user.portfolioItems,
+    // The published snapshot only. Drafts and revisions are never exposed to
+    // visitors; `isDefault` tells the renderer this member has not published.
+    profileStudio: {
+      draft: studio.draft,
+      revision: studio.revision,
+      publishedAt: studio.publishedAt,
+      isDefault: studio.isDefault,
+    },
     kyc: user.kyc
       ? {
           tier: user.kyc.tier,
@@ -248,6 +265,36 @@ export async function updateProfile(userId: string, data: UpdateProfileInput) {
       where: { id: userId },
       data: userUpdateData,
     });
+
+    if (data.bio !== undefined) {
+      // If the member has never customized their profile, the default studio
+      // About section mirrors the basic bio so the two editors don't diverge.
+      const studio = await tx.profileStudio.findUnique({
+        where: { userId },
+        select: { draft: true, publishedRevision: true },
+      });
+      if (studio) {
+        const current =
+          studio.draft && typeof studio.draft === "object"
+            ? (studio.draft as { content?: { about?: unknown } })
+            : null;
+        const about = current?.content?.about;
+        if (about === undefined || about === "") {
+          await tx.profileStudio.update({
+            where: { userId },
+            data: {
+              draft: {
+                ...(studio.draft as object),
+                content: {
+                  ...(current?.content ?? {}),
+                  about: data.bio,
+                },
+              },
+            },
+          });
+        }
+      }
+    }
 
     if (data.skillIds) {
       await tx.userSkill.deleteMany({

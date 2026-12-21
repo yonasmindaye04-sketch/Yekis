@@ -1,0 +1,40 @@
+meta {
+  name: Publish Profile Studio Draft
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{baseUrl}}/api/v1/users/me/profile-studio/publish
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "revision": 2,
+    "note": "Initial profile studio publish."
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/users/me/profile-studio/publish`
+  Auth: `member`
+
+  Freezes the current draft into an immutable published snapshot and clears any moderation hold.
+}

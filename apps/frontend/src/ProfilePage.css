@@ -2192,3 +2192,11 @@ dialog.pv-report-dialog::backdrop {
     min-inline-size: 44px;
   }
 }
+
+.profile-view-page--studio {
+  padding-block: 8px 32px;
+}
+
+.studio-reviews {
+  min-width: 0;
+}

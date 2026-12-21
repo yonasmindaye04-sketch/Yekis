@@ -183,7 +183,7 @@ export default function Reconciliation({ focusId }: { focusId?: string }) {
         }
       />
 
-      <div className="grid g4" style={{ marginBottom: 12 }}>
+      <div className="grid g4 ops-mb-12">
         <Kv
           k="Exceptions"
           v={String(exceptionCount)}
@@ -227,7 +227,7 @@ export default function Reconciliation({ focusId }: { focusId?: string }) {
         />
       ) : null}
 
-      <div className="filters" style={{ marginTop: 16 }}>
+      <div className="filters ops-mt-16">
         <div className="f-search">
           <Search size={15} />
           <input
@@ -290,16 +290,16 @@ export default function Reconciliation({ focusId }: { focusId?: string }) {
                     <Rail p={r.provider} />
                     <span>·</span>
                     {r.diff == null ? (
-                      <span style={{ color: "var(--ops-text-3)", fontWeight: 600 }}>Awaiting verification</span>
+                      <span className="ops-tone-muted ops-strong">Awaiting verification</span>
                     ) : r.diff !== 0 ? (
-                      <span className="mono" style={{ color: "var(--ops-red)", fontWeight: 700 }}>
+                      <span className="mono ops-tone-danger ops-bold">
                         Diff: {r.diff > 0 ? `+${fmt(r.diff)}` : fmt(r.diff)}
                       </span>
                     ) : (
-                      <span style={{ color: "var(--ops-green)", fontWeight: 600 }}>Zero variance</span>
+                      <span className="ops-tone-success ops-strong">Zero variance</span>
                     )}
                     {(r.reasons ?? []).map((reason) => (
-                      <span key={reason} style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                      <span key={reason} className="ops-inline-tag">
                         <span>·</span>
                         <Pill s={reason} />
                       </span>
@@ -313,45 +313,29 @@ export default function Reconciliation({ focusId }: { focusId?: string }) {
 
           {sel ? (
             <Card className="queue-detail">
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  gap: 12,
-                  flexWrap: "wrap",
-                }}
-              >
+              <div className="ops-detail-head">
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <div className="ops-detail-meta-row">
                     <Rail p={sel.provider} />
                     <Pill s={sel.rec} />
                     {(sel.reasons ?? []).map((reason) => (
                       <Pill key={reason} s={reason} />
                     ))}
                     <Pill s={sel.esc} />
-                    <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
+                    <span className="mono ops-cell-xs ops-tone-muted">
                       {sel.id}
                     </span>
                   </div>
-                  <h3
-                    className="mono"
-                    style={{
-                      fontSize: 19,
-                      fontWeight: 800,
-                      margin: "8px 0 2px",
-                      letterSpacing: "-.02em",
-                    }}
-                  >
+                  <h3 className="mono ops-detail-title">
                     {sel.txId}
                   </h3>
-                  <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
+                  <div className="ops-detail-sub">
                     {formatRailText(sel.provider)}{" "}
                     · {sel.created ? `Recorded ${dts(sel.created)}` : "Automated ledger check"}
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <div className="ops-detail-actions">
                   {ui.can("ledger") ? (
                     <button type="button" className="btn btn-tone-info btn-subtle btn-sm" onClick={() => ui.navigate("ledger")}>
                       <ExternalLink size={13} /> Double-Entry Ledger
@@ -379,10 +363,7 @@ export default function Reconciliation({ focusId }: { focusId?: string }) {
                 <div className="info-cell">
                   <div className="k">Net Discrepancy (Variance)</div>
                   <div
-                    className="v mono"
-                    style={{
-                      color: sel.diff ? "var(--ops-red)" : "var(--ops-green)",
-                    }}
+                    className={`v mono ${sel.diff ? "ops-tone-danger" : "ops-tone-success"}`}
                   >
                     {sel.diff == null
                       ? "Awaiting Verification"
@@ -409,7 +390,7 @@ export default function Reconciliation({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="sec-title ops-mb-8">
                 Reconciliation Diagnostics
               </div>
               <div className="checks-row">
@@ -445,8 +426,8 @@ export default function Reconciliation({ focusId }: { focusId?: string }) {
                 </span>
               </div>
 
-              <div style={{ marginTop: 14 }}>
-                <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="ops-detail-block">
+                <div className="sec-title ops-mb-8">
                   Settlement Manifest & Ledger Proof (Click to Inspect)
                 </div>
                 <div className="doc-tiles">
@@ -471,21 +452,15 @@ export default function Reconciliation({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div
-                style={{
-                  marginTop: 18,
-                  paddingTop: 16,
-                  borderTop: "1px solid var(--ops-border-soft)",
-                }}
-              >
-                <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="ops-detail-foot">
+                <div className="sec-title ops-mb-8">
                   Settlement Investigation &amp; Export
                 </div>
-                <p style={{ fontSize: 12.5, color: "var(--ops-text-2)", margin: "0 0 12px" }}>
+                <p className="ops-detail-p">
                   Automated reconciliation compares Telebirr/CBE/M-Pesa manifests against internal custody ledger postings. Export the exception record or inspect the linked escrow and ledger entries below:
                 </p>
 
-                <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
+                <div className="action-bar ops-row">
                   <button
                     type="button"
                     className="btn btn-outline"

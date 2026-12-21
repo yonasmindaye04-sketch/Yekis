@@ -301,78 +301,60 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
           <ChevronLeft size={15} /> Back to users
         </button>
         <Card className="card-pad">
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
-            <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-              <div className="avatar" style={{ width: 52, height: 52, fontSize: 16 }}>
+          <div className="ops-profile-head">
+            <div className="ops-profile-id">
+              <div className="avatar avatar-lg" aria-hidden>
                 {(detail.name.trim() || detail.email).slice(0, 2).toUpperCase()}
               </div>
-              <div>
-                <div style={{ fontSize: 10.5, fontWeight: 800, color: "var(--ops-text-3)", textTransform: "uppercase", letterSpacing: ".08em" }}>User Profile</div>
-                <h2 style={{ fontSize: 20, margin: "3px 0 2px", letterSpacing: "-.02em", fontWeight: 800 }}>{detail.name.trim() || detail.email}</h2>
-                <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
+              <div className="ops-min-0">
+                <div className="ops-eyebrow">User Profile</div>
+                <h2 className="ops-profile-name">{detail.name.trim() || detail.email}</h2>
+                <div className="ops-profile-meta">
                   {detail.email} · {detail.phone} · UCID <span className="mono">{detail.ucid}</span> · ID <span className="mono">{detail.id}</span>
                 </div>
               </div>
             </div>
-            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <div className="ops-profile-tags">
               <Pill s={detail.role} />
               {detail.staffRole ? <Pill s={detail.staffRole} /> : null}
               {isErased ? <Pill s="ERASED" /> : detail.suspended ? <Pill s="SUSPENDED" /> : null}
             </div>
           </div>
 
-          <div className="grid g4" style={{ marginTop: 20 }}>
+          <div className="grid g4 ops-mt-20">
             <div className="kv"><div className="kv-k">Wallet Balance</div><div className="kv-v">{fmt(detail.wallet)}</div></div>
-            <div className="kv"><div className="kv-k">KYC Status</div><div className="kv-v" style={{ fontSize: 14, paddingTop: 4 }}><Pill s={detail.kyc} /></div></div>
+            <div className="kv"><div className="kv-k">KYC Status</div><div className="kv-v kv-v-sm ops-pt-4"><Pill s={detail.kyc} /></div></div>
             <div className="kv"><div className="kv-k">Profile Completeness</div><div className="kv-v">{detail.completeness}%</div></div>
             <div className="kv"><div className="kv-k">Joined</div><div className="kv-v">{dt(detail.created)}</div></div>
           </div>
 
-          <div className="kv" style={{ marginTop: 14 }}>
-            <div className="kv-k" style={{ marginBottom: 10 }}>Activity</div>
-            <div style={{ display: "flex", gap: 26, flexWrap: "wrap", fontSize: 13, color: "var(--ops-text-2)" }}>
-              <span>Jobs posted: <b style={{ color: "var(--ops-text)" }}>{detail.act.jobs}</b></span>
-              <span>Proposals: <b style={{ color: "var(--ops-text)" }}>{detail.act.props}</b></span>
-              <span>Contracts (client): <b style={{ color: "var(--ops-text)" }}>{detail.act.cClient}</b></span>
-              <span>Contracts (freelancer): <b style={{ color: "var(--ops-text)" }}>{detail.act.cFree}</b></span>
-              <span>Gigs: <b style={{ color: "var(--ops-text)" }}>{detail.act.gigs}</b></span>
-              <span>Orders: <b style={{ color: "var(--ops-text)" }}>{detail.act.orders}</b></span>
+          <div className="kv ops-mt-14">
+            <div className="kv-k ops-mb-10">Activity</div>
+            <div className="ops-activity">
+              <span>Jobs posted: <strong>{detail.act.jobs}</strong></span>
+              <span>Proposals: <strong>{detail.act.props}</strong></span>
+              <span>Contracts (client): <strong>{detail.act.cClient}</strong></span>
+              <span>Contracts (freelancer): <strong>{detail.act.cFree}</strong></span>
+              <span>Gigs: <strong>{detail.act.gigs}</strong></span>
+              <span>Orders: <strong>{detail.act.orders}</strong></span>
             </div>
           </div>
 
           {userActionNotice ? (
-            <div
-              role="status"
-              aria-live="polite"
-              style={{
-                marginTop: 18,
-                padding: "10px 12px",
-                border: "1px solid var(--ops-border)",
-                color: "var(--ops-text)",
-                background: "var(--ops-panel)",
-              }}
-            >
+            <div role="status" aria-live="polite" className="ops-note">
               {userActionNotice}
             </div>
           ) : null}
 
           {isErased ? (
-            <div
-              style={{
-                marginTop: 18,
-                padding: "10px 12px",
-                border: "1px solid var(--ops-border)",
-                color: "var(--ops-text-2)",
-                background: "var(--ops-panel)",
-              }}
-            >
+            <div className="ops-note muted">
               This account is closed. Personal data and credentials were erased;
               financial and AML records required by law remain available for audit.
             </div>
           ) : null}
 
-          <div className="sec-title" style={{ marginTop: 22 }}>Account communication</div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <div className="sec-title ops-section-gap">Account communication</div>
+          <div className="ops-row">
             <Button
               variant="outline"
               size="sm"
@@ -393,8 +375,8 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
             </Button>
           </div>
 
-          <div className="sec-title" style={{ marginTop: 22 }}>Moderation</div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <div className="sec-title ops-section-gap">Moderation</div>
+          <div className="ops-row">
             {detail.suspended ? (
               <Button
                 variant="success"
@@ -459,14 +441,13 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
             </Button>
           </div>
           {suspendPromptOpen && !detail.suspended && !isStaffAccount ? (
-            <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", maxWidth: 560 }}>
+            <div className="ops-inline-form">
               <label htmlFor="user-suspend-reason" className="sr-only">
                 Suspension reason
               </label>
               <input
                 id="user-suspend-reason"
                 className="inp"
-                style={{ flex: 1, minWidth: 240 }}
                 maxLength={500}
                 disabled={modBusy}
                 placeholder={`Suspension reason for ${detail.email} (min 5 chars)…`}
@@ -492,9 +473,9 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
             </div>
           ) : null}
           {detailRaw ? <>
-            <div className="sec-title" style={{ marginTop: 22 }}>Recent support conversations</div>
-            {recentConversations.length ? recentConversations.map((c) => <div className="q-sub" key={c.id} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0" }}><span>{c.subject} · {c.status}</span><span>{dt(c.updatedAt)}</span></div>) : <div className="muted">No support conversations.</div>}
-            <div className="sec-title" style={{ marginTop: 22 }}>Recent account activity</div>
+            <div className="sec-title ops-section-gap">Recent support conversations</div>
+            {recentConversations.length ? recentConversations.map((c) => <div className="ops-list-row" key={c.id}><span>{c.subject} · {c.status}</span><span>{dt(c.updatedAt)}</span></div>) : <div className="muted">No support conversations.</div>}
+            <div className="sec-title ops-section-gap">Recent account activity</div>
             {recentAudit.length ? recentAudit.map((a) => {
               const isDeletionEvidence =
                 a.eventType === "ADMIN_USER_DELETION_REQUESTED" ||
@@ -508,26 +489,17 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
                   ? a.metadata.reason
                   : null;
               return (
-                <div
-                  className="q-sub"
-                  key={a.id}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    padding: "7px 0",
-                  }}
-                >
+                <div className="ops-list-row" key={a.id}>
                   <span>
                     {a.eventType} · {a.entityType}
-                    {reason ? <span style={{ display: "block", color: "var(--ops-text)" }}>Reason: {reason}</span> : null}
+                    {reason ? <span className="ops-reason">Reason: {reason}</span> : null}
                   </span>
                   <span>{dt(a.createdAt)}</span>
                 </div>
               );
             }) : <div className="muted">No audit activity recorded for this user.</div>}
           </> : null}
-          <div className="kbd-hint" style={{ marginTop: 8 }}>
+          <div className="kbd-hint ops-mt-8">
             Messaging requires <span className="mono">users.message</span>; suspension requires{" "}
             <span className="mono">users.suspend</span>; forcing re-review requires{" "}
             <span className="mono">kyc.review</span>; deletion requires{" "}
@@ -606,7 +578,7 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
   return (
     <div className="fade">
       <PageHead title="Users" sub="Browse platform accounts, KYC state and activity" />
-      <div className="grid g4" style={{ marginBottom: 16 }}>
+      <div className="grid g4 ops-mb-16">
         <Kv k="Matching accounts" v={total.toLocaleString()} />
         <Kv k="On this page" v={String(rows.length)} />
         <Kv k="Closed accounts" v={String(rows.filter((u) => u.erased).length)} warn />
@@ -661,8 +633,8 @@ export default function UsersPage({ focusId }: { focusId?: string }) {
                 <td><Pill s={u.role} /></td>
                 <td><Pill s={u.kyc} /></td>
                 <td><Pill s={u.erased ? "ERASED" : u.suspended ? "SUSPENDED" : "ACTIVE"} /></td>
-                <td style={{ color: "var(--ops-text-2)" }}>{dt(u.created)}</td>
-                <td style={{ color: "var(--ops-text-3)" }}><ChevronRight size={15} /></td>
+                <td className="ops-muted-sm">{dt(u.created)}</td>
+                <td className="ops-empty-ico"><ChevronRight size={15} /></td>
               </tr>
             ))
           )}

@@ -251,7 +251,7 @@ export default function SupportDesk({ focusId }: { focusId?: string }) {
         }
       />
 
-      <div className="grid g4" style={{ marginBottom: 12 }}>
+      <div className="grid g4 ops-mb-12">
         <Kv
           k="Matching tickets"
           v={total.toLocaleString()}

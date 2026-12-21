@@ -286,6 +286,23 @@ export function validateProductionEnv(env) {
     warn("VITE_TELEGRAM_BOT_USERNAME and TELEGRAM_BOT_USERNAME differ.");
   }
 
+  // Analytics is optional, but a wrong identifier is silent in production:
+  // analytics.ts rejects anything that does not match these shapes and the
+  // site simply collects nothing. Catch that here instead of in the dashboard.
+  if (!has("VITE_GA_MEASUREMENT_ID")) {
+    warn("VITE_GA_MEASUREMENT_ID is unset; the built SPA sends no Google Analytics.");
+  } else if (
+    !/^G-[A-Z0-9]{4,}$/.test(get("VITE_GA_MEASUREMENT_ID")) ||
+    get("VITE_GA_MEASUREMENT_ID") === "G-XXXXXXXXXX"
+  ) {
+    fail('VITE_GA_MEASUREMENT_ID must be a real GA4 web stream id ("G-" then 10 characters).');
+  }
+  if (!has("VITE_CLARITY_PROJECT_ID")) {
+    warn("VITE_CLARITY_PROJECT_ID is unset; Microsoft Clarity stays off.");
+  } else if (!/^[a-z]{10}$/.test(get("VITE_CLARITY_PROJECT_ID"))) {
+    fail("VITE_CLARITY_PROJECT_ID must be 10 lowercase letters (Clarity project id, not the GA id).");
+  }
+
   // --- Object storage ------------------------------------------------------
   for (const key of [
     "OBJECT_STORE_ENDPOINT",
@@ -607,6 +624,15 @@ function runSelfTest() {
     API_PUBLIC_URL: "https://yekis.app.aletcloud.com",
     STAFF_CONSOLE_URL: "https://yekis.app.aletcloud.com",
     HSTS_INCLUDE_SUBDOMAINS: "true",
+  });
+  assertNoErrors("valid analytics identifiers pass", {
+    ...baselineEnv(),
+    VITE_GA_MEASUREMENT_ID: "G-ABCDE12345",
+    VITE_CLARITY_PROJECT_ID: "abcdefghij",
+  });
+  assertError("the GA placeholder is rejected", { VITE_GA_MEASUREMENT_ID: "G-XXXXXXXXXX" });
+  assertError("a Clarity id of the wrong shape is rejected", {
+    VITE_CLARITY_PROJECT_ID: "G-ABCDE12345",
   });
 
   const failed = cases.filter((entry) => !entry.ok);

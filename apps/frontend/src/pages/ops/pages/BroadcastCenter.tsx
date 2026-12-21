@@ -1205,9 +1205,9 @@ export default function BroadcastCenter() {
                 void handleSave();
               }}
             >
-              <h2 className="sec-title" id="bc-compose-title" style={{ marginTop: 0 }}>
+              <h2 className="sec-title ops-mt-0" id="bc-compose-title">
                 <Megaphone size={16} />
-                <span style={{ flex: 1 }}>
+                <span className="ops-flex-1">
                   {editingId ? "Edit broadcast" : "New broadcast"}
                 </span>
                 {dirty ? <span className="hint">Unsaved changes</span> : null}
@@ -1817,7 +1817,7 @@ export default function BroadcastCenter() {
                 <Smartphone size={16} /> SMS preview
               </h2>
               <div className="bc-phone">
-                <div className="bc-bubble" style={{ whiteSpace: "pre-wrap" }}>
+                <div className="bc-bubble ops-ws-pre">
                   <p>
                     {smsComposedText(form) ||
                       "Your announcement appears here as members will receive it by SMS."}
@@ -1911,7 +1911,7 @@ export default function BroadcastCenter() {
       </div>
 
       {selected ? (
-        <Card className="card-pad" style={{ marginTop: 16 }}>
+        <Card className="card-pad ops-mt-16">
           <h2 className="sec-title">
             <History size={16} /> Delivery log
           </h2>
@@ -1953,7 +1953,7 @@ export default function BroadcastCenter() {
 
            {selected.sendToEmail ? (
             <>
-              <h2 className="sec-title" style={{ marginTop: 16 }}>
+              <h2 className="sec-title ops-mt-16">
                 <Mail size={15} /> Email delivery
               </h2>
               <div className="bc-stats">
@@ -2008,7 +2008,7 @@ export default function BroadcastCenter() {
 
           {selected.sendToSms ? (
             <>
-              <h2 className="sec-title" style={{ marginTop: 16 }}>
+              <h2 className="sec-title ops-mt-16">
                 <Smartphone size={15} /> SMS delivery
               </h2>
               <div className="bc-stats" aria-label="SMS delivery counters">
@@ -2100,7 +2100,7 @@ export default function BroadcastCenter() {
 
           {selected.sendToUsers && failures.length > 0 ? (
             <>
-              <h2 className="sec-title" style={{ marginTop: 16 }}>
+              <h2 className="sec-title ops-mt-16">
                 <AlertTriangle size={15} /> Failed deliveries
               </h2>
               <ul className="bc-fail">
@@ -2125,7 +2125,7 @@ export default function BroadcastCenter() {
 
           {selected.sendToSms && smsFailures.length > 0 ? (
             <>
-              <h2 className="sec-title" style={{ marginTop: 16 }}>
+              <h2 className="sec-title ops-mt-16">
                 <Smartphone size={15} /> Failed SMS messages
               </h2>
               <ul className="bc-fail">
@@ -2155,7 +2155,7 @@ export default function BroadcastCenter() {
 
           {selected.sendToEmail && emailFailures.length > 0 ? (
             <>
-              <h2 className="sec-title" style={{ marginTop: 16 }}>
+              <h2 className="sec-title ops-mt-16">
                 <AlertTriangle size={15} /> Failed emails
               </h2>
               <ul className="bc-fail">
@@ -2179,7 +2179,7 @@ export default function BroadcastCenter() {
             </>
           ) : null}
 
-          <div className="bc-actions" style={{ marginTop: 16 }}>
+          <div className="bc-actions ops-mt-16">
             {selected.status === "SENDING" ? (
               <button
                 type="button"
@@ -2212,9 +2212,9 @@ export default function BroadcastCenter() {
         </Card>
       ) : null}
 
-      <Card className="card-pad" style={{ marginTop: 16 }}>
+      <Card className="card-pad ops-mt-16">
         <div className="bc-library-head">
-          <h2 className="sec-title" style={{ margin: 0 }}>
+          <h2 className="sec-title ops-m-0">
             <Megaphone size={16} /> Content library
           </h2>
           <div className="bc-filters">
@@ -2280,7 +2280,7 @@ export default function BroadcastCenter() {
           </form>
         </search>
 
-        <div style={{ marginTop: 14 }}>
+        <div className="ops-mt-14">
           {listLoading && !list ? (
             <LoadingBox />
           ) : listError ? (
@@ -2309,21 +2309,13 @@ export default function BroadcastCenter() {
                   <td className="cell-main">
                     <button
                       type="button"
-                      className="btn btn-tone-info btn-subtle btn-sm"
-                      style={{
-                        maxWidth: 240,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                        justifyContent: "flex-start",
-                        display: "inline-block",
-                      }}
+                      className="btn btn-tone-info btn-subtle btn-sm ops-bc-name-btn"
                       title={broadcast.name}
                       onClick={() => void openBroadcast(broadcast.id)}
                     >
                       {broadcast.name}
                     </button>
-                    <p className="hint" style={{ margin: 0 }}>
+                    <p className="hint ops-m-0">
                       {broadcast.heading ?? broadcast.body.slice(0, 70)}
                     </p>
                   </td>

@@ -270,6 +270,8 @@ build to run again — which is what a redeploy does.
 | `VITE_TELEGRAM_BOT_USERNAME` | `ye_kis_bot` | Build-time; the frontend shows the right bot handle |
 | `VITE_OBJECT_STORE_ORIGIN` | `https://s3.aletcloud.com` | Build-time; see §5.2 |
 | `VITE_GOOGLE_CLIENT_ID` | *optional* | Build-time; the sign-in button is hidden when it is absent |
+| `VITE_GA_MEASUREMENT_ID` | *optional*, `G-…` | Build-time; GA4. Loads only after cookie-banner analytics consent |
+| `VITE_CLARITY_PROJECT_ID` | *optional*, 10 lowercase letters | Build-time; Microsoft Clarity. Same consent gate; requires **Strict** masking in the Clarity dashboard |
 | `RUN_MIGRATIONS` | `true` | The container applies `prisma migrate deploy` before the API starts |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_SECURE` | *optional* | The SMTP transport. It carries the onboarding OTP (the 6-digit code sent before an account is created) and the password-reset mail |
 | `BREVO_API_KEY` | *optional* | The Brevo HTTPS API transport. The API key is the only credential; the sender address is configured through `EMAIL_FROM` and must be a **verified sender** in the Brevo account |

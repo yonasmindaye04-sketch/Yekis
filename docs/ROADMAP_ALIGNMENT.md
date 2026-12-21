@@ -191,7 +191,7 @@ The Phase 1 rule is "build only what is necessary for the trust loop": Register 
 | Escrow dashboard — per-milestone status indicator, countdown, Accept/Release + Raise Dispute | **Implemented** | — |
 | Milestone submission — files, links, text | **Implemented** | 15 MB attachment cap (`chat.routes.ts:69`); the Playbook's 50 MB is stale |
 | Dispute flow — structured form, evidence thread, mediator recommendation | **Implemented** | — |
-| User profile — verified badge, rating, portfolio, on-time rate, double-blind reviews | **Implemented** | Bayesian rating averages; blind reviews reveal after 14 days via the `review-reveal` queue |
+| User profile — verified badge, rating, portfolio, on-time rate, double-blind reviews | **Implemented** | Bayesian rating averages; blind reviews reveal after 14 days via the `review-reveal` queue. Profile Studio (curated template/accent/section builder, draft/publish and revision history, same-origin media, moderation and PDPP coverage) is implemented on top of the published profile snapshot; see `docs/SYSTEM_DESIGN.md` §9.12 |
 | Wallet & withdrawal — balance, destination, transparent withholding before confirm | **Implemented** | The ops console fee breakdown shows the 7% commission and the 0.5% provider fee separately, totalling the **92.5%** net; `FeesPage.tsx` shows the same, and the stale "2% WITHHOLDING" copy is gone (withholding is deferred, 0%) |
 | Notifications centre — in-app list, SMS for critical events | Partial | In-app notifications ship; the SMS worker client exists but no production credentials |
 | Mobile-first, bandwidth-first — Lighthouse ≥80 on simulated 3G; no image >200 KB | **Not Started** | No Lighthouse gate in CI and no measured score |

@@ -1,0 +1,33 @@
+meta {
+  name: Get Profile Studio Workspace
+  type: http
+  seq: 23
+}
+
+get {
+  url: {{baseUrl}}/api/v1/users/me/profile-studio
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/users/me/profile-studio`
+  Auth: `member`
+
+  Loads the member's Profile Studio working draft, revision, published pointer and studio media metadata.
+}

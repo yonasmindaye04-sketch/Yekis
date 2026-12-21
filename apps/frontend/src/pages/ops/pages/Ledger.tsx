@@ -132,7 +132,7 @@ export default function Ledger({ focusId }: { focusId?: string }) {
 
       {bundle ? (
         <>
-          <div className="grid g6" style={{ marginBottom: 16 }}>
+          <div className="grid g6 ops-mb-16">
             {sortedAccounts.map((a) => (
               <Card className="acct-card" key={a.code}>
                 <div className="acct-type" style={{ color: a.c }}>
@@ -159,7 +159,7 @@ export default function Ledger({ focusId }: { focusId?: string }) {
               rest={`— debits ${fmt(bundle.integrity.dr)} · credits ${fmt(bundle.integrity.cr)} · discrepancy is a real accounting fault, investigate immediately.`}
             />
           )}
-          <div className="grid g4" style={{ marginTop: 16, marginBottom: 16 }}>
+          <div className="grid g4 ops-mt-16 ops-mb-16">
             <Kv k="Active accounts" v={String(bundle.accounts.length)} />
             <Kv k="Journals (all time)" v={bundle.integrity.journals.toLocaleString()} />
             <Kv k="Ledger entries" v={bundle.integrity.entries.toLocaleString()} />
@@ -231,7 +231,7 @@ export default function Ledger({ focusId }: { focusId?: string }) {
                     <Pill s={j.ref} />
                   </div>
                   <div className="qi-foot">
-                    <span className="mono" style={{ fontWeight: 700 }}>
+                    <span className="mono ops-strong">
                       DR {fmt(j.dr)} / CR {fmt(j.cr)}
                     </span>
                     <span>·</span>
@@ -245,40 +245,25 @@ export default function Ledger({ focusId }: { focusId?: string }) {
 
           {sel ? (
             <Card className="queue-detail">
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  gap: 12,
-                  flexWrap: "wrap",
-                }}
-              >
+              <div className="ops-detail-head">
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <div className="ops-detail-meta-row">
                     <Pill s={sel.ref} />
                     <Pill s={discrepancyMinor === 0 ? "BALANCED" : "UNBALANCED"} />
-                    <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
+                    <span className="mono ops-muted-sm">
                       {sel.id}
                     </span>
                   </div>
-                  <h3
-                    style={{
-                      fontSize: 18,
-                      fontWeight: 800,
-                      margin: "8px 0 2px",
-                      letterSpacing: "-.02em",
-                    }}
-                  >
+                  <h3 className="ops-detail-title">
                     {sel.desc}
                   </h3>
-                  <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
+                  <div className="ops-detail-sub">
                     Posted {dts(sel.posted)} · Source Reference:{" "}
                     <span className="mono">{sel.refId ?? sel.id}</span>
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <div className="ops-detail-actions">
                   <button type="button" className="btn btn-tone-info btn-subtle btn-sm" onClick={openVoucher}>
                     <Eye size={13} /> Inspect Voucher
                   </button>
@@ -314,10 +299,7 @@ export default function Ledger({ focusId }: { focusId?: string }) {
                 <div className="info-cell">
                   <div className="k">Discrepancy</div>
                   <div
-                    className="v mono"
-                    style={{
-                      color: discrepancyMinor === 0 ? "var(--ops-green)" : "var(--ops-red)",
-                    }}
+                    className={`v mono ${discrepancyMinor === 0 ? "ops-tone-success" : "ops-tone-danger"}`}
                   >
                     {fmt(discrepancyMinor)}
                   </div>
@@ -328,7 +310,7 @@ export default function Ledger({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="sec-title">
                 Double-Entry Invariant Checks
               </div>
               <div className="checks-row">
@@ -348,29 +330,20 @@ export default function Ledger({ focusId }: { focusId?: string }) {
                 </span>
               </div>
 
-              <div style={{ marginTop: 14 }}>
-                <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="ops-detail-block">
+                <div className="sec-title ops-mb-8">
                   Itemized Double-Entry Journal Legs ({legs.length})
                 </div>
                 {legs.length === 0 ? (
-                  <div
-                    style={{
-                      padding: "12px 14px",
-                      border: "1px solid var(--ops-border-soft)",
-                      borderRadius: 10,
-                      fontSize: 12.5,
-                      color: "var(--ops-text-2)",
-                    }}
-                  >
+                  <div className="ops-tbl-empty ops-tbl-frame">
                     No itemized leg rows returned for this journal summary.
                   </div>
                 ) : (
                   <div
-                    className="tbl-wrap"
+                    className="tbl-wrap ops-tbl-frame"
                     tabIndex={0}
                     role="region"
                     aria-label="Double-entry journal legs"
-                    style={{ border: "1px solid var(--ops-border-soft)", borderRadius: 10 }}
                   >
                     <table className="tbl">
                       <thead>
@@ -385,7 +358,7 @@ export default function Ledger({ focusId }: { focusId?: string }) {
                       <tbody>
                         {legs.map((leg, idx) => (
                           <tr key={idx}>
-                            <td className="mono" style={{ fontWeight: 700 }}>
+                            <td className="mono ops-bold">
                               {leg.code}
                             </td>
                             <td className="cell-main">{leg.name}</td>
@@ -402,8 +375,8 @@ export default function Ledger({ focusId }: { focusId?: string }) {
                 )}
               </div>
 
-              <div style={{ marginTop: 14 }}>
-                <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="ops-detail-block">
+                <div className="sec-title ops-mb-8">
                   Journal Voucher Document
                 </div>
                 <div className="doc-tiles">
@@ -419,21 +392,15 @@ export default function Ledger({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div
-                style={{
-                  marginTop: 18,
-                  paddingTop: 16,
-                  borderTop: "1px solid var(--ops-border-soft)",
-                }}
-              >
-                <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="ops-detail-foot">
+                <div className="sec-title ops-mb-8">
                   Voucher Verification &amp; Audit Export
                 </div>
-                <p style={{ fontSize: 12.5, color: "var(--ops-text-2)", margin: "0 0 12px" }}>
+                <p className="ops-detail-p">
                   General ledger entries are immutable, append-only double-entry records (DR = CR). Inspect the voucher breakdown or export the journal lines for external audit.
                 </p>
 
-                <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
+                <div className="action-bar ops-row">
                   <Button variant="info" subtle onClick={openVoucher}>
                     <Eye size={14} /> Inspect Accounting Voucher
                   </Button>

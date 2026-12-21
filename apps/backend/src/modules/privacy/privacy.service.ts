@@ -44,8 +44,9 @@ import { notificationQueue } from "../../queue/queues.js";
  *     logs, behavioural events and lifecycle state
  *   - Support chat and direct-message content the user wrote, and the
  *     attachments they uploaded (bytes included)
- *   - Portfolio items, skill claims, and the copy on their gigs, jobs,
- *     proposals, reviews and counter-offers
+ *   - Portfolio items, profile studio drafts, published snapshots and
+ *     uploaded studio images, skill claims, and the copy on their gigs,
+ *     jobs, proposals, reviews and counter-offers
  *
  * WHAT IS RETAINED, AND WHY
  *   - UCID, Fayda biometric id, date of birth, phone, KYC record and
@@ -186,6 +187,9 @@ export interface ErasureResult {
     personalRecordsDeleted: number;
     smsBroadcastDeliveriesDeleted: number;
     avatarsDeleted: number;
+    profileStudioDeleted: number;
+    profileStudioRevisionsDeleted: number;
+    profileStudioMediaDeleted: number;
   };
   retained: readonly string[];
   accountClosed: boolean;
@@ -260,6 +264,23 @@ export async function buildUserDataExport(userId: string) {
       conversationParticipants: { include: { conversation: true } },
       conversationsCreated: { include: { messages: true } },
       portfolioItems: true,
+      profileStudio: true,
+      profileStudioRevisions: {
+        orderBy: { publishedAt: "desc" },
+        select: { id: true, revision: true, note: true, publishedAt: true, draft: true },
+      },
+      profileStudioMedia: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          contentType: true,
+          sizeBytes: true,
+          width: true,
+          height: true,
+          originalName: true,
+          createdAt: true,
+        },
+      },
       skills: true,
       gigsOwned: { include: { packages: true, orders: true } },
       gigOrders: { include: { gig: { select: { id: true, title: true } } } },
@@ -336,6 +357,9 @@ export async function buildUserDataExport(userId: string) {
       guideProgress: user.guideProgress,
       skills: user.skills,
       portfolioItems: user.portfolioItems,
+      profileStudio: user.profileStudio,
+      profileStudioRevisions: user.profileStudioRevisions,
+      profileStudioMedia: user.profileStudioMedia,
     },
 
     verification: {
@@ -414,6 +438,8 @@ export async function buildUserDataExport(userId: string) {
       supportMessagesSent: user.chatMessages.length,
       directMessagesSent: user.sentDirectMessages.length,
       portfolioItems: user.portfolioItems.length,
+      profileStudioMedia: user.profileStudioMedia.length,
+      profileStudioRevisions: user.profileStudioRevisions.length,
       gigsOwned: user.gigsOwned.length,
     },
   };
@@ -607,6 +633,9 @@ export async function eraseUserData(
     personalRecordsDeleted: 0,
     smsBroadcastDeliveriesDeleted: 0,
     avatarsDeleted: 0,
+    profileStudioDeleted: 0,
+    profileStudioRevisionsDeleted: 0,
+    profileStudioMediaDeleted: 0,
   };
 
   // --- 1. Chat content and the bytes behind it ---------------------------
@@ -842,6 +871,22 @@ export async function eraseUserData(
     where: { userId },
   });
   counts.portfolioItemsDeleted += portfolioDeleted.count;
+
+  // Profile Studio: drafts, published snapshots and uploaded media bytes are
+  // all personal content. Delete them explicitly even though `onDelete:
+  // Cascade` would only fire if the User row itself were removed.
+  const studioMediaDeleted = await prisma.profileStudioMedia.deleteMany({
+    where: { userId },
+  });
+  counts.profileStudioMediaDeleted += studioMediaDeleted.count;
+  const studioRevisionsDeleted = await prisma.profileStudioRevision.deleteMany({
+    where: { userId },
+  });
+  counts.profileStudioRevisionsDeleted += studioRevisionsDeleted.count;
+  const studioDeleted = await prisma.profileStudio.deleteMany({
+    where: { userId },
+  });
+  counts.profileStudioDeleted += studioDeleted.count;
 
   const skillsDeleted = await prisma.userSkill.deleteMany({ where: { userId } });
   counts.skillsDeleted += skillsDeleted.count;

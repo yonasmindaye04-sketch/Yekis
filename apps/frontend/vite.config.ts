@@ -181,10 +181,12 @@ const PRODUCTION_CSP = [
   // external module scripts (Vite emits `src="/assets/..."`), and every
   // third-party integration is loaded by src as well (Telegram's SDK is a
   // static tag; Google Analytics injects a `<script src=…>` and gtag.js itself
-  // is external). Allowing inline script would neuter the policy's main job:
-  // turning any HTML-injection bug into script execution. `style-src` still
-  // allows inline because React/Google Identity use inline `style` attributes.
-  "script-src 'self' https://telegram.org https://www.googletagmanager.com https://*.gstatic.com https://*.google.com",
+  // is external; Microsoft Clarity injects `clarity.ms/tag/<id>`, whose loader
+  // pulls more scripts from `_clarity._clarity.ms`). Allowing inline script
+  // would neuter the policy's main job: turning any HTML-injection bug into
+  // script execution. `style-src` still allows inline because React/Google
+  // Identity use inline `style` attributes.
+  "script-src 'self' https://telegram.org https://www.googletagmanager.com https://*.gstatic.com https://*.google.com https://www.clarity.ms https://_clarity._clarity.ms https://_clarity.clarity.ms",
   // Google Identity Services loads the button's own stylesheet from
   // `https://accounts.google.com/gsi/style`. Without this entry the browser
   // blocks it ("Loading the stylesheet 'https://accounts.google.com/gsi/style'
@@ -193,7 +195,11 @@ const PRODUCTION_CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   `img-src ${IMG_SRC}`,
-  "connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://api.telegram.org https://*.google.com https://*.run.app",
+  // Clarity's telemetry POSTs go to `[a-z].clarity.ms` and (for the ID it shares
+  // with Microsoft Advertising) `c.bing.com`; both come from Microsoft's own
+  // "Clarity Content Security Policy" guidance. Without them the tag loads but
+  // every beacon is refused, so the dashboard stays empty.
+  "connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://*.clarity.ms https://c.bing.com https://api.telegram.org https://*.google.com https://*.run.app",
   // Google's own sign-in button is an IFRAME (accounts.google.com/gsi/button),
   // and so is the One Tap prompt. Without this entry the browser refuses the
   // frame, the credential never arrives, and the button silently does nothing.

@@ -1,0 +1,37 @@
+meta {
+  name: Restore Profile Studio Revision
+  type: http
+  seq: 27
+}
+
+post {
+  url: {{baseUrl}}/api/v1/users/me/profile-studio/revisions/:revisionId/restore
+  body: none
+  auth: bearer
+}
+
+params:path {
+  revisionId: {{studioRevisionId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/users/me/profile-studio/revisions/:revisionId/restore`
+  Auth: `member`
+
+  Restores a published revision as the working draft and live public snapshot.
+}

@@ -111,7 +111,7 @@ Copy-Item apps/frontend/.env.example apps/frontend/.env
 Configurable groups in `apps/frontend/.env`:
 
 - Google OAuth: `VITE_GOOGLE_CLIENT_ID` (must match the backend `GOOGLE_CLIENT_ID`)
-- Analytics: `VITE_GA_MEASUREMENT_ID` (GA4 `G-…` ID; leave empty to disable — analytics only loads in production builds and only after cookie consent, so keeping it empty locally is the norm). See the "Analytics (GA4)" section of the frontend README.
+- Analytics, both optional and both disabled when empty: `VITE_GA_MEASUREMENT_ID` (GA4 `G-…` ID) and `VITE_CLARITY_PROJECT_ID` (Microsoft Clarity project ID, 10 lowercase letters). They only load in production builds and only after cookie consent, so keeping them empty locally is the norm. See the "Analytics (GA4 + Microsoft Clarity)" section of the frontend README.
 - Object store: `VITE_OBJECT_STORE_ORIGIN` (the store's origin, added to the production Content-Security-Policy's `img-src` so the staff console can render a KYC document from its presigned URL; unset locally, because the local MinIO is same-origin)
 
 ### Browser push (optional)

@@ -262,7 +262,7 @@ export default function Payouts({ focusId }: { focusId?: string }) {
         }
       />
 
-      <div className="grid g4" style={{ marginBottom: 12 }}>
+      <div className="grid g4 ops-mb-12">
         <Kv
           k="Awaiting settlement"
           v={String(awaitingCount)}
@@ -305,7 +305,7 @@ export default function Payouts({ focusId }: { focusId?: string }) {
         />
       ) : null}
 
-      <div className="filters" style={{ marginTop: 14 }}>
+      <div className="filters ops-mt-14">
         <div className="f-search">
           <Search size={15} />
           <input
@@ -365,7 +365,7 @@ export default function Payouts({ focusId }: { focusId?: string }) {
                   <div className="qi-foot">
                     <Rail p={p.provider} />
                     <span>·</span>
-                    <span className="mono" style={{ fontWeight: 700 }}>
+                    <span className="mono ops-strong">
                       {fmt(p.net)}
                     </span>
                     {p.ref ? (
@@ -383,40 +383,25 @@ export default function Payouts({ focusId }: { focusId?: string }) {
 
           {sel ? (
             <Card className="queue-detail">
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  gap: 12,
-                  flexWrap: "wrap",
-                }}
-              >
+              <div className="ops-detail-head">
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <div className="ops-detail-meta-row">
                     <Rail p={sel.provider} />
                     <Pill s={sel.status} />
-                    <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
+                    <span className="mono ops-muted-sm">
                       {sel.id}
                     </span>
                   </div>
-                  <h3
-                    style={{
-                      fontSize: 19,
-                      fontWeight: 800,
-                      margin: "8px 0 2px",
-                      letterSpacing: "-.02em",
-                    }}
-                  >
+                  <h3 className="ops-detail-title">
                     {sel.user.displayName} — {fmt(sel.net)}
                   </h3>
-                  <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
+                  <div className="ops-detail-sub">
                     Destination: <span className="mono">{sel.acct}</span> · {sel.user.email}
                     {sel.created ? ` · Requested ${dts(sel.created)}` : ""}
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <div className="ops-detail-actions">
                   <button className="btn btn-tone-info btn-subtle btn-sm" onClick={() => ui.navigate("users")}>
                     <ExternalLink size={13} /> Beneficiary Profile
                   </button>
@@ -427,18 +412,7 @@ export default function Payouts({ focusId }: { focusId?: string }) {
               </div>
 
               {sel.err ? (
-                <div
-                  style={{
-                    marginTop: 12,
-                    padding: "10px 12px",
-                    borderRadius: 8,
-                    background: "var(--ops-panel)",
-                    border: "1px solid var(--ops-border)",
-                    color: "var(--ops-red)",
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                  }}
-                >
+                <div className="ops-note-panel ops-tone-danger">
                   Rail Notice / Error: {sel.err}
                 </div>
               ) : null}
@@ -458,7 +432,7 @@ export default function Payouts({ focusId }: { focusId?: string }) {
                 </div>
                 <div className="info-cell">
                   <div className="k">Net Rail Disbursement</div>
-                  <div className="v mono" style={{ color: "var(--ops-green)" }}>
+                  <div className="v mono ops-tone-success">
                     {fmt(sel.net)}
                   </div>
                 </div>
@@ -472,7 +446,7 @@ export default function Payouts({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="sec-title">
                 Disbursement &amp; Identity Verification Status
               </div>
               <div className="checks-row">
@@ -515,9 +489,9 @@ export default function Payouts({ focusId }: { focusId?: string }) {
                 </span>
               </div>
 
-              <div style={{ marginTop: 14 }}>
-                <div className="sec-title" style={{ marginBottom: 8 }}>
-                  Disbursement Voucher & Tax Receipt (Click to Inspect)
+              <div className="ops-detail-block">
+                <div className="sec-title">
+                  Disbursement Voucher &amp; Tax Receipt (Click to Inspect)
                 </div>
                 <div className="doc-tiles">
                   <button type="button" className="doc-tile" onClick={() => openDisbursementDocs(0)}>
@@ -541,14 +515,8 @@ export default function Payouts({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div
-                style={{
-                  marginTop: 18,
-                  paddingTop: 16,
-                  borderTop: "1px solid var(--ops-border-soft)",
-                }}
-              >
-                <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="ops-detail-foot">
+                <div className="sec-title">
                   Rail Settlement Decision
                 </div>
 
@@ -560,7 +528,7 @@ export default function Payouts({ focusId }: { focusId?: string }) {
                   const lockInputs = busy || isTerminal || !canSettlePayout;
                   return (
                     <>
-                      <div className="grid g2" style={{ gap: 10, marginBottom: 10 }}>
+                      <div className="grid g2 ops-mb-10 ops-gap-10">
                         <div className="fld">
                           <label htmlFor="payout-ref-input" className="lbl">
                             Provider Reference / Bank Slip ID (min 4 chars)
@@ -589,7 +557,7 @@ export default function Payouts({ focusId }: { focusId?: string }) {
                         </div>
                       </div>
 
-                      <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
+                      <div className="action-bar ops-detail-actions">
                         <button
                           type="button"
                           className="btn btn-tone-success"

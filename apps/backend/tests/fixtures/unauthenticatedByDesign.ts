@@ -64,6 +64,11 @@ export const UNAUTHENTICATED_BY_DESIGN: ReadonlySet<string> = new Set([
   // route cannot be used to probe for accounts either.
   "GET /api/v1/users/avatars/:avatarId",
 
+  // ── Public profile studio media ──────────────────────────────────────────
+  // Uploaded portfolio and cover images rendered by a published profile.
+  // Immutable random ids, public content only, unknown ids answer 404.
+  "GET /api/v1/users/studio/media/:mediaId",
+
   // ── Health probes ────────────────────────────────────────────────────────
   "GET /health",
   "GET /api/v1/telegram/health",

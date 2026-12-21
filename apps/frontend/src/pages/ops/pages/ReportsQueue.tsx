@@ -237,7 +237,7 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
         }
       />
 
-      <div className="grid g4" style={{ marginBottom: 12 }}>
+      <div className="grid g4 ops-mb-12">
         <Kv
           k="Matching reports"
           v={total.toLocaleString()}
@@ -369,39 +369,30 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
                   <strong>{r.reported}</strong>
                   <span className="q-date">{dt(r.created)}</span>
                 </div>
-                <div className="q-sub" style={{ marginTop: 4 }}>
+                <div className="q-sub ops-mt-4">
                   <span className="subject">{r.reason.replace(/_/g, " ")}</span>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <div className="ops-row">
                     <Pill s={r.severity} />
                     <Pill s={r.status} />
                   </div>
                 </div>
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: "var(--ops-text-2)",
-                    marginTop: 6,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
+                <div className="ops-q-preview">
                   {r.details}
                 </div>
                 {r.checks.regexFlagged || r.checks.repeatOffender || r.checks.escrowAtRisk ? (
-                  <div style={{ marginTop: 7, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <div className="ops-checks-line">
                     {r.checks.repeatOffender ? (
-                      <span className="check fail" style={{ fontSize: 11 }}>
+                      <span className="check fail ops-check-sm">
                         <TriangleAlert size={11} aria-hidden="true" /> {r.priorWarningsCount} prior strike(s)
                       </span>
                     ) : null}
                     {r.checks.regexFlagged ? (
-                      <span className="check warn" style={{ fontSize: 11 }}>
+                      <span className="check warn ops-check-sm">
                         <TriangleAlert size={11} aria-hidden="true" /> Regex match
                       </span>
                     ) : null}
                     {r.checks.escrowAtRisk ? (
-                      <span className="check warn" style={{ fontSize: 11 }}>
+                      <span className="check warn ops-check-sm">
                         <TriangleAlert size={11} aria-hidden="true" /> Escrow {fmt(r.escrowExposureMinor)}
                       </span>
                     ) : null}
@@ -422,35 +413,17 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
         {sel ? (
           <Card className="queue-detail">
             <div className="qd-head">
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 10,
-                  flexWrap: "wrap",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                  <h3>Profile Abuse & Trust Review</h3>
+              <div className="ops-row-between">
+                <div className="ops-row">
+                  <h3>Profile Abuse &amp; Trust Review</h3>
                   <Pill s={sel.reason} />
                 </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <div className="ops-row">
                   <Pill s={sel.severity} />
                   <Pill s={sel.status} />
                 </div>
               </div>
-              <div
-                className="qd-meta"
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: 8,
-                  marginTop: 6,
-                }}
-              >
+              <div className="qd-meta ops-row-between ops-mt-6">
                 <span>
                   Reported: <b>{sel.reported}</b> ({sel.reportedEmail} ·{" "}
                   <span className="mono">{sel.reportedUcid}</span>) · Reporter:{" "}
@@ -470,48 +443,48 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
             </div>
 
             <div className="qd-body">
-              <div className="sec-title" style={{ marginTop: 0 }}>
-                Extracted Account & Incident Information
+              <div className="sec-title ops-mt-0">
+                Extracted Account &amp; Incident Information
               </div>
               <div className="info-grid">
                 <div className="kv">
                   <div className="kv-k">Reported Account</div>
-                  <div className="kv-v" style={{ fontSize: 14 }}>
+                  <div className="kv-v kv-v-sm">
                     {sel.reported} · <span className="mono">{sel.reportedUcid}</span>
                   </div>
-                  <div style={{ fontSize: 11.5, color: "var(--ops-text-2)", marginTop: 2 }}>
+                  <div className="ops-kv-sub">
                     {sel.reportedEmail} · {sel.reportedRole}
                   </div>
                 </div>
                 <div className="kv">
-                  <div className="kv-k">KYC & Verification</div>
-                  <div className="kv-v" style={{ fontSize: 14 }}>
+                  <div className="kv-k">KYC &amp; Verification</div>
+                  <div className="kv-v kv-v-sm">
                     {sel.reportedKycTier.replace("_", " ")} · {sel.reportedKycStatus}
                   </div>
-                  <div style={{ fontSize: 11.5, color: "var(--ops-text-2)", marginTop: 2 }}>
+                  <div className="ops-kv-sub">
                     Reporter: {sel.reporter} ({sel.reporterRole})
                   </div>
                 </div>
                 <div className="kv">
                   <div className="kv-k">Source Context</div>
-                  <div className="kv-v mono" style={{ fontSize: 13 }}>
+                  <div className="kv-v kv-v-sm mono">
                     {sel.sourceContext}
                   </div>
                 </div>
                 <div className="kv">
-                  <div className="kv-k">Prior Offense & Escrow Exposure</div>
-                  <div className="kv-v" style={{ fontSize: 13.5 }}>
+                  <div className="kv-k">Prior Offense &amp; Escrow Exposure</div>
+                  <div className="kv-v kv-v-sm">
                     {sel.priorWarningsCount} warning(s) · {sel.priorReportsCount} report(s)
                   </div>
-                  <div style={{ fontSize: 11.5, color: "var(--ops-text-2)", marginTop: 2 }}>
+                  <div className="ops-kv-sub">
                     Active Escrow: {fmt(sel.escrowExposureMinor)} ({sel.activeContractsCount} contract
                     {sel.activeContractsCount === 1 ? "" : "s"})
                   </div>
                 </div>
               </div>
 
-              <div className="sec-title" style={{ marginTop: 20 }}>
-                Automated Trust & Safety Checks
+              <div className="sec-title ops-mt-20">
+                Automated Trust &amp; Safety Checks
               </div>
               <div className="checks-row">
                 <span className={`check ${sel.checks.faydaVerified ? "ok" : "fail"}`}>
@@ -536,32 +509,23 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
                 </span>
               </div>
 
-              <div className="sec-title" style={{ marginTop: 20 }}>
-                Incident Report & Flagged Content Excerpt
+              <div className="sec-title ops-mt-20">
+                Incident Report &amp; Flagged Content Excerpt
               </div>
-              <div className="kv" style={{ marginBottom: 10 }}>
+              <div className="kv ops-mb-10">
                 <div className="kv-k">Reporter Statement</div>
-                <div style={{ fontSize: 13.5, color: "var(--ops-text)", marginTop: 4, lineHeight: 1.5 }}>
+                <div className="ops-body-text">
                   {sel.details}
                 </div>
               </div>
               <div className="kv">
                 <div className="kv-k">Captured Flagged Excerpt ({sel.sourceContext})</div>
-                <div
-                  className="mono"
-                  style={{
-                    fontSize: 12.5,
-                    color: "var(--ops-text)",
-                    marginTop: 5,
-                    lineHeight: 1.55,
-                    whiteSpace: "pre-wrap",
-                  }}
-                >
+                <div className="mono ops-excerpt">
                   “{sel.flaggedExcerpt}”
                 </div>
               </div>
 
-              <div className="sec-title" style={{ marginTop: 20 }}>
+              <div className="sec-title ops-mt-20">
                 Submitted Evidence
               </div>
               <div className="doc-tiles">
@@ -572,8 +536,8 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
                 ))}
               </div>
 
-              <div className="sec-title" style={{ marginTop: 20 }}>
-                Moderation & Enforcement History
+              <div className="sec-title ops-mt-20">
+                Moderation &amp; Enforcement History
               </div>
               {sel.history.length ? (
                 sel.history.map((h, i) => (
@@ -583,19 +547,18 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
                   </div>
                 ))
               ) : (
-                <div className="muted" style={{ fontSize: 12.5 }}>
+                <div className="ops-muted-sm">
                   No prior moderation actions recorded on this user profile.
                 </div>
               )}
             </div>
 
             <div className="qd-actions">
-              <div style={{ marginBottom: 10 }}>
+              <div className="ops-mb-10">
                 <select
-                  className="sel"
+                  className="sel ops-w-full"
                   id="report-enforcement-note"
                   aria-label="Enforcement note template"
-                  style={{ width: "100%" }}
                   value={templateNote}
                   onChange={(e) => setTemplateNote(e.target.value)}
                 >
@@ -610,7 +573,7 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
                   <option value="custom">Write custom staff enforcement note…</option>
                 </select>
                 {templateNote === "custom" ? (
-                  <div style={{ marginTop: 8 }}>
+                  <div className="ops-mt-8">
                     <input
                       className="inp"
                       placeholder="Type custom audit & enforcement note (min 5 characters)…"
@@ -621,7 +584,7 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
                 ) : null}
               </div>
 
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <div className="ops-row">
                 <Button
                   variant="outline"
                   size="sm"
@@ -650,20 +613,13 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
                   onClick={() => setConfirmAction("RESOLVED_PROFILE_BANNED")}
                 >
                   <Ban size={14} /> Ban &amp; Suspend{" "}
-                  <span
-                    className="kbd"
-                    style={{
-                      background: "rgba(255,255,255,.25)",
-                      borderColor: "rgba(255,255,255,.4)",
-                      color: "#fff",
-                    }}
-                  >
+                  <span className="kbd ops-kbd-solid">
                     B
                   </span>
                 </Button>
               </div>
 
-              <div className="kbd-hint" style={{ marginTop: 10 }}>
+              <div className="kbd-hint ops-mt-10">
                 <span className="kbd">↑</span> <span className="kbd">↓</span> navigate queue ·{" "}
                 <span className="kbd">H</span> hide profile · <span className="kbd">B</span> ban
                 &amp; suspend · <span className="kbd">D</span> dismiss ·{" "}

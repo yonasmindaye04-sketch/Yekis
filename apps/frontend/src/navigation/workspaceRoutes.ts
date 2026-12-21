@@ -37,6 +37,7 @@ const ROUTE_MAP: Record<string, WorkspaceRouteState> = {
   "/app/settings": { view: "settings" },
   "/app/profile": { view: "profile" },
   "/app/profile/edit": { view: "profile-edit" },
+  "/app/profile/studio": { view: "profile-studio" },
 };
 
 export function workspacePathForRoute(
@@ -67,6 +68,7 @@ export function workspacePathForRoute(
   // below only knows `/app/profile/edit`, so the writer and the reader would
   // disagree and a reload would land on an unknown path.
   if (view === "profile-edit") return "/app/profile/edit";
+  if (view === "profile-studio") return "/app/profile/studio";
   return `/app/${view}`;
 }
 

@@ -135,7 +135,7 @@ export default function GigModeration({ focusId }: { focusId?: string }) {
                     {dt(gig.updatedAt)}
                   </span>
                 </div>
-                <div className="q-sub" style={{ marginTop: 5 }}>
+                <div className="q-sub ops-mt-5">
                   {gig.category.replaceAll("_", " ")}
                 </div>
               </button>
@@ -153,7 +153,7 @@ export default function GigModeration({ focusId }: { focusId?: string }) {
           {active ? (
             <>
               <div className="qd-head">
-                <h3 style={{ margin: 0 }}>{active.title}</h3>
+                <h3 className="ops-m-0">{active.title}</h3>
                 <div className="qd-meta">
                   {active.freelancer.email} · <Pill s={active.status} />
                 </div>
@@ -180,7 +180,7 @@ export default function GigModeration({ focusId }: { focusId?: string }) {
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                 />
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+                <div className="ops-row ops-mt-12">
                   <Button
                     variant="success"
                     disabled={busy || active.status === "ACTIVE"}

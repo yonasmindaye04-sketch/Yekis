@@ -202,11 +202,11 @@ const paymentStatus = (s: string): Payment["status"] =>
   s === "SUCCESS" || s === "FAILED" ? s : "PENDING";
 
 const ACCOUNT_COLOR: Record<PrismaLedgerAccountType, string> = {
-  ASSET: "var(--ops-blue)",
-  LIABILITY: "var(--ops-amber)",
+  ASSET: "var(--tone-info-ink)",
+  LIABILITY: "var(--tone-warning-ink)",
   EQUITY: "var(--ops-violet)",
-  REVENUE: "var(--ops-green)",
-  EXPENSE: "var(--ops-red)",
+  REVENUE: "var(--tone-success-ink)",
+  EXPENSE: "var(--tone-danger-ink)",
 };
 
 /** TMS flag status → the console's OPEN / REVIEWING / RESOLVED vocabulary. */

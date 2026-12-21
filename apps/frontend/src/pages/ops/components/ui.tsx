@@ -372,7 +372,7 @@ export function SecTitle({
   return (
     <div className="sec-title">
       {Icon ? <Icon size={16} /> : null}
-      <span style={{ flex: 1 }}>{children}</span>
+      <span className="ops-flex-1">{children}</span>
       {right}
     </div>
   );
@@ -706,7 +706,7 @@ export function Kv({
         </span>
         {onClick ? <ArrowUpRight size={11} className="kv-go" aria-hidden="true" /> : null}
       </div>
-      <div className="kv-v" style={warn ? { color: "var(--ops-red)" } : undefined}>
+      <div className={`kv-v${warn ? " ops-tone-danger" : ""}`}>
         {v ?? children}
       </div>
       {hint ? <div className="kv-hint">{hint}</div> : null}
@@ -773,21 +773,20 @@ export function ErrorBox({ error, reload }: { error: string; reload: () => void 
 export function LoadingBox({ label = "Loading…" }: { label?: string }) {
   return (
     <Card
-      className="card"
-      style={{ padding: 24 }}
+      className="card ops-loading-card"
       role="status"
       aria-live="polite"
       aria-busy="true"
     >
       <div className="ops-skeleton" aria-hidden="true">
-        <div className="ops-skeleton-bar" style={{ width: "38%", height: 14 }} />
+        <div className="ops-skeleton-bar ops-sk-headline" />
         <div className="ops-skeleton-grid">
           {Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="ops-skeleton-tile" />
           ))}
         </div>
-        <div className="ops-skeleton-bar" style={{ width: "72%", height: 10 }} />
-        <div className="ops-skeleton-bar" style={{ width: "54%", height: 10 }} />
+        <div className="ops-skeleton-bar ops-sk-row" />
+        <div className="ops-skeleton-bar ops-sk-row-mid" />
       </div>
       <span className="flex items-center gap-2 mt-3 text-xs text-muted-foreground">
         <Clock size={13} className="mr-2" aria-hidden="true" />
@@ -1055,7 +1054,7 @@ export function EscrowFeeBreakdown({
               <strong>{labels?.clientTotalLabel ?? "Total Client Charge"}</strong>
               <strong className="sh-mono yk-fee-net">{formatEtbMajor(safeGross)}</strong>
             </div>
-            <p className="sh-cell-meta" style={{ margin: "6px 0 0" }}>
+            <p className="sh-cell-meta ops-mt-6 ops-mb-0">
               {labels?.clientFeeNote ??
                 "Platform fees are paid by the freelancer. You pay ETB 0 in fees."}
             </p>
@@ -1373,24 +1372,17 @@ export function OpsActionModal({
             })}
 
             {checkbox ? (
-              <label
-                className="chat-internal-toggle"
-                style={{ alignItems: "flex-start", gap: 10 }}
-              >
+              <label className="chat-internal-toggle ops-check-top">
                 <input
                   type="checkbox"
                   checked={checked}
                   onChange={(e) => setChecked(e.target.checked)}
-                  style={{ marginTop: 3 }}
+                  className="ops-check-input"
                 />
                 <span>
-                  <strong style={{ display: "block", color: "var(--ops-text)" }}>
-                    {checkbox.label}
-                  </strong>
+                  <strong className="ops-check-title">{checkbox.label}</strong>
                   {checkbox.hint ? (
-                    <span className="hint" style={{ display: "block" }}>
-                      {checkbox.hint}
-                    </span>
+                    <span className="hint ops-block">{checkbox.hint}</span>
                   ) : null}
                 </span>
               </label>

@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "yekis-api-route-suite-v1",
     "name": "Yekis API & Route Suite",
-    "description": "Complete API and route verification collection for Yekis (258 canonical routes across 13 modules).",
+    "description": "Complete API and route verification collection for Yekis (267 canonical routes across 13 modules).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -473,6 +473,55 @@
               ]
             },
             "description": "Route: `GET /api/v1/users/avatars/:avatarId`\nAuth: `public`\n\nServes immutable uploaded avatar bytes or 404 for unknown IDs.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,404]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Public Profile Studio Image",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/studio/media/:mediaId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "studio",
+                "media",
+                ":mediaId"
+              ],
+              "variable": [
+                {
+                  "key": "mediaId",
+                  "value": "{{studioMediaId}}"
+                }
+              ]
+            },
+            "description": "Route: `GET /api/v1/users/studio/media/:mediaId`\nAuth: `public`\n\nServes immutable Profile Studio image bytes or 404 for unknown/malformed ids.",
             "auth": {
               "type": "noauth"
             }
@@ -4099,6 +4148,408 @@
                 "exec": [
                   "pm.test(\"Status is within expected contract\", function () {",
                   "  pm.expect([200,404]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Get Profile Studio Workspace",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/profile-studio",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "profile-studio"
+              ]
+            },
+            "description": "Route: `GET /api/v1/users/me/profile-studio`\nAuth: `member`\n\nLoads the member's Profile Studio working draft, revision, published pointer and studio media metadata.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Save Profile Studio Draft",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/profile-studio/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "profile-studio",
+                "draft"
+              ]
+            },
+            "description": "Route: `PUT /api/v1/users/me/profile-studio/draft`\nAuth: `member`\n\nSaves a validated Profile Studio draft with optimistic concurrency (stale writes return 409).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"baseRevision\": 1,\n  \"draft\": {\n    \"version\": 1,\n    \"template\": \"classic\",\n    \"accent\": \"green\",\n    \"density\": \"balanced\",\n    \"typography\": \"modern\",\n    \"avatarShape\": \"circle\",\n    \"mediaShape\": \"soft\",\n    \"portfolioLayout\": \"grid\",\n    \"headline\": \"Product designer building accessible fintech experiences.\",\n    \"cover\": {\n      \"preset\": \"aurora\",\n      \"height\": \"medium\",\n      \"position\": 50\n    },\n    \"content\": {\n      \"about\": \"Product designer building accessible fintech experiences across Ethiopia.\",\n      \"services\": \"Product design, design systems and frontend implementation.\",\n      \"experience\": \"Six years designing marketplace and payments products.\",\n      \"education\": \"BSc in Software Engineering.\",\n      \"certifications\": \"Google UX Design Certificate\",\n      \"languages\": \"Amharic, English\"\n    },\n    \"sections\": [\n      {\n        \"id\": \"about\",\n        \"visible\": true\n      },\n      {\n        \"id\": \"featured\",\n        \"visible\": false\n      },\n      {\n        \"id\": \"portfolio\",\n        \"visible\": true\n      },\n      {\n        \"id\": \"skills\",\n        \"visible\": true\n      },\n      {\n        \"id\": \"services\",\n        \"visible\": true\n      },\n      {\n        \"id\": \"experience\",\n        \"visible\": true\n      },\n      {\n        \"id\": \"education\",\n        \"visible\": true\n      },\n      {\n        \"id\": \"certifications\",\n        \"visible\": false\n      },\n      {\n        \"id\": \"languages\",\n        \"visible\": true\n      },\n      {\n        \"id\": \"reviews\",\n        \"visible\": true\n      }\n    ],\n    \"projects\": []\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Publish Profile Studio Draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/profile-studio/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "profile-studio",
+                "publish"
+              ]
+            },
+            "description": "Route: `POST /api/v1/users/me/profile-studio/publish`\nAuth: `member`\n\nFreezes the current draft into an immutable published snapshot and clears any moderation hold.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 2,\n  \"note\": \"Initial profile studio publish.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "List Profile Studio Revisions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/profile-studio/revisions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "profile-studio",
+                "revisions"
+              ]
+            },
+            "description": "Route: `GET /api/v1/users/me/profile-studio/revisions`\nAuth: `member`\n\nLists up to the newest 20 immutable published Profile Studio revisions.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Restore Profile Studio Revision",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/profile-studio/revisions/:revisionId/restore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "profile-studio",
+                "revisions",
+                ":revisionId",
+                "restore"
+              ],
+              "variable": [
+                {
+                  "key": "revisionId",
+                  "value": "{{studioRevisionId}}"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/users/me/profile-studio/revisions/:revisionId/restore`\nAuth: `member`\n\nRestores a published revision as the working draft and live public snapshot.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Upload Profile Studio Image",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/profile-studio/media",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "profile-studio",
+                "media"
+              ]
+            },
+            "description": "Route: `POST /api/v1/users/me/profile-studio/media`\nAuth: `member`\n\nMultipart image upload (field: file, JPEG/PNG/WebP, max 10 MB, per-user quota).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "/path/to/studio-image.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([201,400,413]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Delete Profile Studio Image",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/profile-studio/media/:mediaId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "profile-studio",
+                "media",
+                ":mediaId"
+              ],
+              "variable": [
+                {
+                  "key": "mediaId",
+                  "value": "{{studioMediaId}}"
+                }
+              ]
+            },
+            "description": "Route: `DELETE /api/v1/users/me/profile-studio/media/:mediaId`\nAuth: `member`\n\nDeletes an owned unreferenced studio image (409 MEDIA_IN_USE when the draft references it).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,404,409]).to.include(pm.response.code);",
                   "});",
                   "pm.test(\"API response sets Cache-Control: no-store\", function () {",
                   "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
@@ -15027,6 +15478,62 @@
                 "exec": [
                   "pm.test(\"Status is within expected contract\", function () {",
                   "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Inspect Reported Profile Studio",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/staff/reports/:reportId/studio",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "staff",
+                "reports",
+                ":reportId",
+                "studio"
+              ],
+              "variable": [
+                {
+                  "key": "reportId",
+                  "value": "{{profileReportId}}"
+                }
+              ]
+            },
+            "description": "Route: `GET /api/v1/staff/reports/:reportId/studio`\nAuth: `staff`\nPermission: `profiles.moderate`\n\nStaff-only inspection of the reported member's published Profile Studio snapshot and moderation flags.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,404]).to.include(pm.response.code);",
                   "});",
                   "pm.test(\"API response sets Cache-Control: no-store\", function () {",
                   "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",

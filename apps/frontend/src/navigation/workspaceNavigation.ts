@@ -16,7 +16,8 @@ export type WorkspaceView =
   | "cases"
   | "settings"
   | "profile"
-  | "profile-edit";
+  | "profile-edit"
+  | "profile-studio";
 
 export type JobsTabKey = "jobs" | "proposals";
 
@@ -112,6 +113,7 @@ export function getActiveGuideModule(state: {
   if (state.view === "my-gigs") return "gigs";
   if (state.view === "gig-orders") return "gigs";
   if (state.view === "profile-edit") return "profile";
+  if (state.view === "profile-studio") return "profile";
   if (state.view === "jobs" && state.jobsTab === "proposals") return "proposals";
   if (state.view === "contracts" && state.contractsTab === "payments") return "escrow";
   if (state.view === "contracts" && state.contractsTab === "disputes") return "cases";

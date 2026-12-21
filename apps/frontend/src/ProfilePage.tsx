@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   Briefcase,
   Calendar,
@@ -8,6 +8,7 @@ import {
   Flag,
   Lock,
   MessageSquare,
+  Palette,
   ShieldCheck,
   Star,
   X,
@@ -15,9 +16,15 @@ import {
 import { api } from "./api/client";
 import { YekisAvatar } from "./components/YekisAvatar";
 import { type Language, useI18n } from "./i18n";
-import { loadLocalPortfolio } from "./ProfileEditPage";
 import { localizeSkillName } from "./lib/skillLabels";
+import { ProfileRenderer } from "./profile/ProfileStudio";
+import { useStudioCopy } from "./profile/studioCopy";
+import type {
+  StudioDraft,
+  StudioProfile,
+} from "./profile/studioTypes";
 import "./ProfilePage.css";
+import "./profile/ProfileStudio.css";
 
 type ProfilePageCopy = {
   kycTier3: string;
@@ -281,6 +288,13 @@ interface ReviewItem {
   response?: string | null;
 }
 
+interface PublicProfileStudio {
+  draft?: StudioDraft;
+  revision?: number;
+  publishedAt?: string | null;
+  isDefault?: boolean;
+}
+
 interface PublicProfileData {
   id: string;
   displayName: string;
@@ -297,6 +311,7 @@ interface PublicProfileData {
     earnedRange: string;
     memberSince: string;
   };
+  profileStudio?: PublicProfileStudio | null;
   isOwnProfile: boolean;
   canViewFullProfile: boolean;
 }
@@ -359,6 +374,7 @@ export const ProfilePage = ({
   onProfileLoaded,
   onOpenChat,
   onEditProfile,
+  onOpenProfileStudio,
 }: {
   userId?: string;
   /**
@@ -371,10 +387,12 @@ export const ProfilePage = ({
   onProfileLoaded?: (profile: { id: string; displayName: string }) => void;
   onOpenChat?: (userId: string, userName?: string) => void;
   onEditProfile?: () => void;
+  onOpenProfileStudio?: () => void;
 }) => {
   const { t, language: lang } = useI18n();
   const pr = t.workspace.profile;
   const copy = PROFILE_PAGE_COPY[lang] ?? PROFILE_PAGE_COPY.en;
+  const { copy: studioCopy } = useStudioCopy();
   const uid = useId();
 
   const [profile, setProfile] = useState<PublicProfileData | null>(null);
@@ -388,7 +406,16 @@ export const ProfilePage = ({
   const [reportDone, setReportDone] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
 
-  const reportDialogRef = useRef<HTMLDialogElement | null>(null);
+  const reportDialogNode = useRef<HTMLDialogElement | null>(null);
+  const [reportDialogElement, setReportDialogElement] =
+    useState<HTMLDialogElement | null>(null);
+  const setReportDialogRef = useCallback(
+    (node: HTMLDialogElement | null) => {
+      reportDialogNode.current = node;
+      setReportDialogElement(node);
+    },
+    [],
+  );
 
   /**
    * The callback in a ref, so a new function identity on every render does
@@ -435,9 +462,11 @@ export const ProfilePage = ({
     };
   }, [copy.loadErrorGeneric, copy.privateProfileError, lang, userId]);
 
-  // Native <dialog> modal lifecycle + Safari light-dismiss fallback (when closedBy is missing)
+  // Native <dialog> modal lifecycle + Safari light-dismiss fallback (when closedBy is missing).
+  // The dialog is rendered in two branches, so its lifecycle is attached on
+  // every render instead of only when the profile object identity changes.
   useEffect(() => {
-    const dialog = reportDialogRef.current;
+    const dialog = reportDialogElement;
     if (!dialog) return;
 
     if (reportModalOpen && !dialog.open) {
@@ -445,10 +474,10 @@ export const ProfilePage = ({
     } else if (!reportModalOpen && dialog.open) {
       dialog.close();
     }
-  }, [reportModalOpen]);
+  }, [reportDialogElement, reportModalOpen]);
 
   useEffect(() => {
-    const dialog = reportDialogRef.current;
+    const dialog = reportDialogElement;
     if (!dialog) return;
 
     const handleClose = () => {
@@ -490,7 +519,7 @@ export const ProfilePage = ({
         dialog.removeEventListener("pointerup", handlePointerUp);
       }
     };
-  }, [profile]);
+  }, [reportDialogElement]);
 
   if (loading) {
     return (
@@ -546,16 +575,8 @@ export const ProfilePage = ({
     ? new Date(profile.stats.memberSince).getFullYear()
     : null;
 
-  const localPortfolio = loadLocalPortfolio(profile.id);
-  const fallbackPortfolio =
-    localPortfolio.length > 0 ? localPortfolio : loadLocalPortfolio("me");
   const serverPortfolio = profile.portfolio ?? [];
-  const effectivePortfolio: PortfolioItem[] =
-    serverPortfolio.length > 0
-      ? serverPortfolio
-      : profile.isOwnProfile || userId === "me"
-        ? fallbackPortfolio
-        : [];
+  const effectivePortfolio: PortfolioItem[] = serverPortfolio;
 
   const isKycVerified = profile.kyc?.status === "VERIFIED";
   const isHighTierKyc =
@@ -592,6 +613,265 @@ export const ProfilePage = ({
 
   const ratingAverage = profile.stats?.rating?.average ?? null;
   const ratingCount = profile.stats?.rating?.count ?? 0;
+
+  const studioDraft = profile.profileStudio?.draft;
+  const canShowStudio =
+    Boolean(studioDraft) &&
+    profile.canViewFullProfile &&
+    profile.profileStudio?.isDefault === false;
+
+  const studioProfile: StudioProfile = {
+    id: profile.id,
+    displayName: profile.displayName,
+    avatarUrl: profile.avatarUrl,
+    primarySkill: primarySkill ? skillName(primarySkill) : undefined,
+    verified: isKycVerified,
+    verificationLabel:
+      isKycVerified && profile.kyc
+        ? formatKycTierLabel(profile.kyc.tier, lang)
+        : undefined,
+    available: Boolean(profile.isAvailableForWork),
+    skills: orderedSkills.map((skill) => ({
+      id: skill.id,
+      name: skillName(skill),
+      primary: skill.id === profile.primarySkillId,
+    })),
+    stats: profile.stats
+      ? {
+          rating: profile.stats.rating.average,
+          reviewCount: profile.stats.rating.count,
+          jobsCompleted: profile.stats.jobsCompleted,
+          earnedRange: profile.stats.earnedRange,
+          memberSince: profile.stats.memberSince,
+        }
+      : undefined,
+  };
+
+  const renderReportDialog = () => (
+    <dialog
+      ref={setReportDialogRef}
+      className="pv-report-dialog"
+      aria-labelledby={`${uid}-report-title`}
+      {...({ closedby: "any" } as Record<string, string>)}
+    >
+      <div className="pv-dialog-header">
+        <h2 id={`${uid}-report-title`}>{copy.reportModalTitle}</h2>
+        <button
+          type="button"
+          onClick={() => reportDialogNode.current?.close()}
+          className="close-btn"
+          aria-label={copy.closeDialogAria}
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+
+      {reportDone ? (
+        <div className="pv-dialog-body">
+          <p className="modal-desc" role="status">
+            {copy.reportSuccess}
+          </p>
+          <div className="modal-actions">
+            <button
+              type="button"
+              onClick={() => reportDialogNode.current?.close()}
+              className="btn-primary rounded-lg"
+              autoFocus
+            >
+              {copy.doneBtn}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={submitReport} className="pv-dialog-body">
+          <p className="modal-desc">{copy.reportPrompt}</p>
+          <div className="pv-dialog-field">
+            <label htmlFor={`${uid}-report-reason`}>{copy.reasonLabel}</label>
+            <select
+              id={`${uid}-report-reason`}
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              required
+              autoFocus
+            >
+              <option value="">{copy.selectReason}</option>
+              <option value="FAKE_IDENTITY">{copy.reasons.FAKE_IDENTITY}</option>
+              <option value="MISLEADING_SKILLS">
+                {copy.reasons.MISLEADING_SKILLS}
+              </option>
+              <option value="OFF_PLATFORM_CONTACT">
+                {copy.reasons.OFF_PLATFORM_CONTACT}
+              </option>
+              <option value="OFFENSIVE_CONTENT">
+                {copy.reasons.OFFENSIVE_CONTENT}
+              </option>
+              <option value="SPAM">{copy.reasons.SPAM}</option>
+              <option value="OTHER">{copy.reasons.OTHER}</option>
+            </select>
+          </div>
+
+          <div className="pv-dialog-field">
+            <label htmlFor={`${uid}-report-details`}>{copy.detailsLabel}</label>
+            <textarea
+              id={`${uid}-report-details`}
+              rows={4}
+              maxLength={1000}
+              required
+              minLength={5}
+              placeholder={copy.detailsPlaceholder}
+              value={reportDetails}
+              onChange={(e) => setReportDetails(e.target.value)}
+            />
+          </div>
+
+          {reportError && (
+            <p className="report-error" role="alert">
+              {reportError}
+            </p>
+          )}
+
+          <div className="modal-actions">
+            <button
+              type="button"
+              onClick={() => reportDialogNode.current?.close()}
+              className="btn-secondary rounded-lg"
+            >
+              {copy.cancelBtn}
+            </button>
+            <button
+              type="submit"
+              disabled={
+                reportSending ||
+                !reportReason ||
+                reportDetails.trim().length < 5
+              }
+              className="btn-danger rounded-lg"
+            >
+              {reportSending ? copy.submittingBtn : copy.submitReportBtn}
+            </button>
+          </div>
+        </form>
+      )}
+    </dialog>
+  );
+
+  const studioReviews = (
+    <div className="studio-reviews">
+      {reviews.length === 0 ? (
+        <p className="ys-muted">{studioCopy.noReviewsYet}</p>
+      ) : (
+        <ul className="pv-reviews-list">
+          {reviews.map((review) => (
+            <li key={review.id} className="pv-review-item">
+              <div className="pv-review-header">
+                <div
+                  className="review-rating"
+                  role="img"
+                  aria-label={copy.ratingAria(review.rating)}
+                >
+                  {[...Array(5)].map((_, index) => (
+                    <Star
+                      key={index}
+                      size={15}
+                      aria-hidden="true"
+                      className={index < review.rating ? "filled" : "empty"}
+                    />
+                  ))}
+                </div>
+                <div className="pv-review-meta">
+                  {(review.authorName ||
+                    review.reviewerName ||
+                    review.author?.displayName) && (
+                    <strong className="pv-reviewer-name">
+                      {review.authorName ||
+                        review.reviewerName ||
+                        review.author?.displayName}
+                    </strong>
+                  )}
+                  {review.createdAt && (
+                    <time
+                      className="review-date sh-mono"
+                      dateTime={review.createdAt}
+                    >
+                      {new Date(review.createdAt).toLocaleDateString()}
+                    </time>
+                  )}
+                </div>
+              </div>
+              {review.comment && (
+                <p className="pv-review-comment">{review.comment}</p>
+              )}
+              {review.response && (
+                <div className="pv-review-response">
+                  <strong>{copy.responseLabel}</strong>
+                  <p>{review.response}</p>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+
+  const studioActions = (
+    <>
+      {!profile.isOwnProfile && profile.canViewFullProfile && onOpenChat && (
+        <button
+          type="button"
+          onClick={() => onOpenChat(profile.id, profile.displayName)}
+          className="btn-primary sh-btn-shape"
+        >
+          <MessageSquare size={16} aria-hidden="true" />
+          <span>{copy.messageBtn}</span>
+        </button>
+      )}
+      {!profile.isOwnProfile && profile.canViewFullProfile && (
+        <button
+          type="button"
+          onClick={openReportDialog}
+          className="btn-secondary sh-btn-shape"
+        >
+          <Flag size={16} aria-hidden="true" />
+          <span>{pr.reportProfileBtn}</span>
+        </button>
+      )}
+      {profile.isOwnProfile && onOpenProfileStudio && (
+        <button
+          type="button"
+          onClick={onOpenProfileStudio}
+          className="btn-primary sh-btn-shape"
+        >
+          <Edit size={16} aria-hidden="true" />
+          <span>{pr.studioOpenBtn}</span>
+        </button>
+      )}
+      {profile.isOwnProfile && onEditProfile && (
+        <button
+          type="button"
+          onClick={onEditProfile}
+          className="btn-secondary sh-btn-shape"
+        >
+          <Edit size={16} aria-hidden="true" />
+          <span>{pr.editProfileBtn}</span>
+        </button>
+      )}
+    </>
+  );
+
+  if (canShowStudio && studioDraft) {
+    return (
+      <div className="profile-view-page profile-view-page--studio">
+        <ProfileRenderer
+          profile={studioProfile}
+          draft={studioDraft}
+          reviews={studioReviews}
+          actions={studioActions}
+        />
+        {renderReportDialog()}
+      </div>
+    );
+  }
 
   return (
     <div className="profile-view-page">
@@ -676,17 +956,32 @@ export const ProfilePage = ({
           </dl>
         )}
 
-        {((profile.isOwnProfile && onEditProfile) || !profile.isOwnProfile) && (
+        {((profile.isOwnProfile && (onEditProfile || onOpenProfileStudio)) ||
+          !profile.isOwnProfile) && (
           <div className="pv-actions">
-            {profile.isOwnProfile && onEditProfile ? (
-              <button
-                type="button"
-                onClick={onEditProfile}
-                className="sh-btn sh-btn-secondary pv-action-btn pv-edit-btn"
-              >
-                <Edit size={15} aria-hidden="true" />
-                <span>{pr.editProfileBtn}</span>
-              </button>
+            {profile.isOwnProfile ? (
+              <>
+                {onOpenProfileStudio && (
+                  <button
+                    type="button"
+                    onClick={onOpenProfileStudio}
+                    className="sh-btn sh-btn-primary pv-action-btn"
+                  >
+                    <Palette size={15} aria-hidden="true" />
+                    <span>{pr.studioOpenBtn}</span>
+                  </button>
+                )}
+                {onEditProfile && (
+                  <button
+                    type="button"
+                    onClick={onEditProfile}
+                    className="sh-btn sh-btn-secondary pv-action-btn pv-edit-btn"
+                  >
+                    <Edit size={15} aria-hidden="true" />
+                    <span>{pr.editProfileBtn}</span>
+                  </button>
+                )}
+              </>
             ) : (
               <>
                 <button
@@ -964,116 +1259,7 @@ export const ProfilePage = ({
       </div>
 
       {/* Native <dialog> Report Profile Modal */}
-      <dialog
-        ref={reportDialogRef}
-        className="pv-report-dialog"
-        aria-labelledby={`${uid}-report-title`}
-        {...({ closedby: "any" } as Record<string, string>)}
-      >
-        <div className="pv-dialog-header">
-          <h2 id={`${uid}-report-title`}>{copy.reportModalTitle}</h2>
-          <button
-            type="button"
-            onClick={() => reportDialogRef.current?.close()}
-            className="close-btn"
-            aria-label={copy.closeDialogAria}
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
-
-        {reportDone ? (
-          <div className="pv-dialog-body">
-            <p className="modal-desc" role="status">
-              {copy.reportSuccess}
-            </p>
-            <div className="modal-actions">
-              <button
-                type="button"
-                onClick={() => reportDialogRef.current?.close()}
-                className="btn-primary rounded-lg"
-                autoFocus
-              >
-                {copy.doneBtn}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={submitReport} className="pv-dialog-body">
-            <p className="modal-desc">
-              {copy.reportPrompt}
-            </p>
-
-            <div className="pv-dialog-field">
-              <label htmlFor={`${uid}-report-reason`}>{copy.reasonLabel}</label>
-              <select
-                id={`${uid}-report-reason`}
-                value={reportReason}
-                onChange={(e) => setReportReason(e.target.value)}
-                required
-                autoFocus
-              >
-                <option value="">{copy.selectReason}</option>
-                <option value="FAKE_IDENTITY">
-                  {copy.reasons.FAKE_IDENTITY}
-                </option>
-                <option value="MISLEADING_SKILLS">
-                  {copy.reasons.MISLEADING_SKILLS}
-                </option>
-                <option value="OFF_PLATFORM_CONTACT">
-                  {copy.reasons.OFF_PLATFORM_CONTACT}
-                </option>
-                <option value="OFFENSIVE_CONTENT">
-                  {copy.reasons.OFFENSIVE_CONTENT}
-                </option>
-                <option value="SPAM">{copy.reasons.SPAM}</option>
-                <option value="OTHER">{copy.reasons.OTHER}</option>
-              </select>
-            </div>
-
-            <div className="pv-dialog-field">
-              <label htmlFor={`${uid}-report-details`}>{copy.detailsLabel}</label>
-              <textarea
-                id={`${uid}-report-details`}
-                rows={4}
-                maxLength={1000}
-                required
-                minLength={5}
-                placeholder={copy.detailsPlaceholder}
-                value={reportDetails}
-                onChange={(e) => setReportDetails(e.target.value)}
-              />
-            </div>
-
-            {reportError && (
-              <p className="report-error" role="alert">
-                {reportError}
-              </p>
-            )}
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                onClick={() => reportDialogRef.current?.close()}
-                className="btn-secondary rounded-lg"
-              >
-                {copy.cancelBtn}
-              </button>
-              <button
-                type="submit"
-                disabled={
-                  reportSending ||
-                  !reportReason ||
-                  reportDetails.trim().length < 5
-                }
-                className="btn-danger rounded-lg"
-              >
-                {reportSending ? copy.submittingBtn : copy.submitReportBtn}
-              </button>
-            </div>
-          </form>
-        )}
-      </dialog>
+      {renderReportDialog()}
     </div>
   );
 };

@@ -1,0 +1,37 @@
+meta {
+  name: Upload Profile Studio Image
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{baseUrl}}/api/v1/users/me/profile-studio/media
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:multipart-form {
+  file: @/path/to/studio-image.png
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([201,400,413]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/users/me/profile-studio/media`
+  Auth: `member`
+
+  Multipart image upload (field: file, JPEG/PNG/WebP, max 10 MB, per-user quota).
+}

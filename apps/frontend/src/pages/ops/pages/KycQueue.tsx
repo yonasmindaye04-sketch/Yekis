@@ -308,7 +308,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
           </Button>
         }
       />
-      <div className="grid g4" style={{ marginBottom: 12 }}>
+      <div className="grid g4 ops-mb-12">
         <Kv
           k="Matching applications"
           v={total.toLocaleString()}
@@ -401,17 +401,15 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                   <span className="q-date">{dt(k.updated)}</span>
                 </div>
                 {k.name ? (
-                  <div style={{ fontSize: 12, color: "var(--ops-text-2)", marginTop: 2 }}>
-                    {k.email}
-                  </div>
+                  <div className="ops-muted-sm ops-mt-2">{k.email}</div>
                 ) : null}
                 <div className="q-sub">
                   <span className="subject">{k.tier.replace("_", " ")} Request</span>
                   <Pill s={k.status} />
                 </div>
                 {k.pep || k.dup ? (
-                  <div style={{ marginTop: 7 }}>
-                    <span className="check fail" style={{ fontSize: 11 }}>
+                  <div className="ops-checks-line">
+                    <span className="check fail ops-check-sm">
                       {k.pep ? "PEP match" : "Duplicate identity"}
                     </span>
                   </div>
@@ -431,7 +429,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
         {detail ? (
           <Card className="queue-detail">
             <div className="qd-head">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <div className="ops-row-between">
                 <h3>Identity Review</h3>
                 <Pill s={detail.status} />
               </div>
@@ -440,42 +438,41 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
               </div>
             </div>
             <div className="qd-body">
-              <div className="sec-title" style={{ marginTop: 0 }}>Extracted Information</div>
+              <div className="sec-title ops-mt-0">Extracted Information</div>
               <div className="info-grid">
-                <div className="kv"><div className="kv-k">Tier Request</div><div className="kv-v" style={{ fontSize: 14 }}>{detail.tier.replace("_", " ")}</div></div>
-                <div className="kv"><div className="kv-k">Fayda Number</div><div className="kv-v mono" style={{ fontSize: 14 }}>{detail.doc}</div></div>
+                <div className="kv"><div className="kv-k">Tier Request</div><div className="kv-v kv-v-sm">{detail.tier.replace("_", " ")}</div></div>
+                <div className="kv"><div className="kv-k">Fayda Number</div><div className="kv-v kv-v-sm mono">{detail.doc}</div></div>
                 {detail.tier !== "TIER_1" ? (
                   <>
-                    <div className="kv"><div className="kv-k">TIN</div><div className="kv-v mono" style={{ fontSize: 14 }}>{detail.tin ?? "—"}</div></div>
-                    <div className="kv"><div className="kv-k">Business Reg</div><div className="kv-v mono" style={{ fontSize: 14 }}>{detail.biz ?? "—"}</div></div>
+                    <div className="kv"><div className="kv-k">TIN</div><div className="kv-v kv-v-sm mono">{detail.tin ?? "—"}</div></div>
+                    <div className="kv"><div className="kv-k">Business Reg</div><div className="kv-v kv-v-sm mono">{detail.biz ?? "—"}</div></div>
                   </>
                 ) : null}
               </div>
-              <div className="sec-title" style={{ marginTop: 20 }}>Automated Checks</div>
+              <div className="sec-title ops-mt-20">Automated Checks</div>
               <ChecksRow faydaA={detail.faydaA} faydaS={detail.faydaS} pep={detail.pep} dup={detail.dup} />
               {detail.flag && !detail.dup ? (
-                <div style={{ marginTop: 8 }}>
-                  <span className="check warn" style={{ fontSize: 12 }}>
+                <div className="ops-checks-line">
+                  <span className="check warn ops-check-sm">
                     Routed to you: {detail.flag.replace(/[_-]/g, " ").toLowerCase()}
                   </span>
                 </div>
               ) : null}
-              <div className="sec-title" style={{ marginTop: 20 }}>Submitted Evidence &amp; Card vs Filled Check</div>
+              <div className="sec-title ops-mt-20">Submitted Evidence &amp; Card vs Filled Check</div>
               {detail.docs.length === 0 ? (
-                <div style={{ fontSize: 12.5, color: "var(--ops-text-3)", marginTop: 6 }}>
+                <div className="ops-muted-sm ops-mt-6">
                   No ID photos or supporting documents attached to this record.
                 </div>
               ) : (
                 <div className="kyc-review-split">
                   <div className="kyc-inline-card">
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <div className="ops-row-between">
                       <div className="doc-tiles">
                         {detail.docs.map((d, i) => (
                           <button
                             type="button"
                             className={`doc-tile ${i === previewIdx ? "active" : ""}`}
                             key={d.id}
-                            style={i === previewIdx ? { borderColor: "var(--ops-primary)", color: "var(--ops-primary)" } : undefined}
                             onClick={() => setPreviewIdx(i)}
                           >
                             <Eye size={14} /> {d.t}
@@ -488,17 +485,16 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                     </div>
                     <div className="kyc-inline-frame">
                       {previewLoading ? (
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--ops-text-2)" }}>
+                        <div className="ops-kyc-loading">
                           <Loader2 size={16} className="spin" /> Loading uploaded photo…
                         </div>
                       ) : previewErr ? (
-                        <div role="alert" style={{ textAlign: "center", padding: 12, color: "var(--ops-red)" }}>
-                          <FileWarning size={20} style={{ margin: "0 auto 6px" }} />
-                          <div style={{ fontSize: 12.5, fontWeight: 700 }}>{previewErr}</div>
+                        <div role="alert" className="ops-kyc-preview-error">
+                          <FileWarning size={20} />
+                          <div className="ops-kyc-preview-error-title">{previewErr}</div>
                           <Button
                             variant="outline"
                             size="sm"
-                            style={{ marginTop: 8 }}
                             onClick={() => setPreviewReloadTick((n) => n + 1)}
                           >
                             <RefreshCw size={12} /> Retry load
@@ -520,14 +516,14 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                         />
                       ) : null}
                     </div>
-                    <div style={{ fontSize: 11.5, color: "var(--ops-text-3)", marginTop: 6 }}>
+                    <div className="ops-kyc-note">
                       Inspect the printed ID number and name on the photo directly against the filled values on the right. Click image to zoom &amp; rotate.
                     </div>
                   </div>
 
                   <div className="kyc-compare-card">
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                      <strong style={{ fontSize: 12.5, color: "var(--ops-text-1)" }}>
+                    <div className="ops-kyc-card-head">
+                      <strong className="ops-kyc-card-title">
                         Filled Applicant Details
                       </strong>
                       {selCanReview ? (
@@ -552,9 +548,9 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                     </div>
 
                     {editingAccuracy ? (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                      <div className="ops-kyc-edit">
                         <div>
-                          <label htmlFor="kyc-verify-name" style={{ display: "block", fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>
+                          <label htmlFor="kyc-verify-name">
                             Full Name on Card
                           </label>
                           <input
@@ -567,7 +563,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                           />
                         </div>
                         <div>
-                          <label htmlFor="kyc-verify-doc" style={{ display: "block", fontSize: 11.5, fontWeight: 700, marginBottom: 4 }}>
+                          <label htmlFor="kyc-verify-doc">
                             Fayda / Document Number on Card
                           </label>
                           <input
@@ -579,34 +575,34 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                             placeholder="Exact number printed on card"
                           />
                         </div>
-                        <div style={{ fontSize: 11.5, color: "var(--ops-amber)", fontWeight: 600 }}>
+                        <div className="ops-kyc-warn">
                           Any edited values are saved to the KYC record and logged in the audit trail when you click Approve.
                         </div>
                       </div>
                     ) : (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 12.5 }}>
+                      <div className="ops-kyc-fields">
                         <div>
-                          <div style={{ fontSize: 11, color: "var(--ops-text-3)" }}>Filled Full Name</div>
-                          <div style={{ fontWeight: 700 }}>{detail.name || "—"}</div>
+                          <div className="ops-kyc-label">Filled Full Name</div>
+                          <div className="ops-kyc-value">{detail.name || "—"}</div>
                         </div>
                         <div>
-                          <div style={{ fontSize: 11, color: "var(--ops-text-3)" }}>Filled Fayda / ID Number</div>
-                          <div className="mono" style={{ fontWeight: 800, fontSize: 14 }}>{detail.doc || "—"}</div>
+                          <div className="ops-kyc-label">Filled Fayda / ID Number</div>
+                          <div className="mono ops-kyc-value">{detail.doc || "—"}</div>
                         </div>
                         <div>
-                          <div style={{ fontSize: 11, color: "var(--ops-text-3)" }}>Filled Date of Birth</div>
-                          <div className="mono" style={{ fontWeight: 600 }}>{detail.dob || "—"}</div>
+                          <div className="ops-kyc-label">Filled Date of Birth</div>
+                          <div className="mono ops-kyc-value">{detail.dob || "—"}</div>
                         </div>
                         {detail.accountName && detail.accountName !== detail.name ? (
                           <div>
-                            <div style={{ fontSize: 11, color: "var(--ops-text-3)" }}>Account Profile Name</div>
-                            <div style={{ fontWeight: 600 }}>{detail.accountName}</div>
+                            <div className="ops-kyc-label">Account Profile Name</div>
+                            <div className="ops-kyc-value">{detail.accountName}</div>
                           </div>
                         ) : null}
                         {detail.phone ? (
                           <div>
-                            <div style={{ fontSize: 11, color: "var(--ops-text-3)" }}>Account Phone</div>
-                            <div className="mono">{detail.phone}</div>
+                            <div className="ops-kyc-label">Account Phone</div>
+                            <div className="mono ops-kyc-value">{detail.phone}</div>
                           </div>
                         ) : null}
                       </div>
@@ -615,13 +611,13 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                 </div>
               )}
               {historyErr ? (
-                <div style={{ marginTop: 12, fontSize: 12, color: "var(--ops-text-3)" }}>
+                <div className="ops-kyc-note ops-mt-12">
                   {historyErr}
                 </div>
               ) : null}
               {detail.history.length ? (
                 <>
-                  <div className="sec-title" style={{ marginTop: 20 }}>Review History</div>
+                  <div className="sec-title ops-mt-20">Review History</div>
                   {detail.history.map((h, i) => (
                     <div className="hist-item" key={i}>
                       <b>{h.d}</b> by <span className="mono">{h.by}</span> · {dt(h.at)}
@@ -632,12 +628,11 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
               ) : null}
             </div>
             <div className="qd-actions">
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <div className="ops-queue-actions">
                 <select
                   className="sel"
                   id="kyc-reason"
                   aria-label="Select rejection reason"
-                  style={{ flex: "1 1 220px", minWidth: 0 }}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                 >
@@ -652,7 +647,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                     blurry-photo rejection was impossible from the queue. */}
                 <Button variant="danger" disabled={busy || !selCanReview} onClick={() => setConfirmDecision("REJECTED")}>
                   Reject{" "}
-                  <span className="kbd" style={{ background: "rgba(255,255,255,.25)", borderColor: "rgba(255,255,255,.4)", color: "#fff" }}>
+                  <span className="kbd ops-kbd-solid">
                     R
                   </span>
                 </Button>
@@ -661,22 +656,22 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                 </Button>
                 <Button variant="success" disabled={busy || !selCanReview} title="Press A" onClick={() => setConfirmDecision("VERIFIED")}>
                   <Check size={15} /> Approve{" "}
-                  <span className="kbd" style={{ background: "rgba(255,255,255,.25)", borderColor: "rgba(255,255,255,.4)", color: "#fff" }}>
+                  <span className="kbd ops-kbd-solid">
                     A
                   </span>
                 </Button>
               </div>
               {!selCanReview ? (
-                <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--ops-amber)" }}>
+                <div className="ops-queue-note">
                   No submitted KYC evidence — unsubmitted records cannot be approved or rejected.
                 </div>
               ) : null}
               {reason === "custom" ? (
-                <div style={{ marginTop: 10 }}>
+                <div className="ops-mt-10">
                   <input className="inp" placeholder="Type custom rejection reason…" value={custom} onChange={(e) => setCustom(e.target.value)} />
                 </div>
               ) : null}
-              <div className="kbd-hint" style={{ marginTop: 10 }}>
+              <div className="kbd-hint ops-mt-10">
                 <span className="kbd">↑</span> <span className="kbd">↓</span> navigate queue ·{" "}
                 <span className="kbd">A</span> confirm approve · <span className="kbd">R</span> confirm reject ·{" "}
                 <span className="kbd">Esc</span> close viewer / dialog

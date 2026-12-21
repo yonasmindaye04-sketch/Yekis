@@ -91,6 +91,38 @@ Imports use the `@/*` alias (`@/*` → `src/*`), configured in
 `tsconfig.app.json` and `vite.config.ts`. `components.json` at the app root
 makes `npx shadcn@latest add <primitive>` work against this setup.
 
+## Console design layer (shadcn-admin structure)
+
+The staff surfaces follow the [shadcn-admin](https://github.com/satnaing/shadcn-admin)
+and [bundui/shadcn-ui-kit](https://github.com/bundui/shadcn-ui-kit) design
+language with the Yekis emerald palette retained. After the legacy base rules,
+`ops-console.css` is organised in three parts:
+
+- **Shadcn console layer** (Sections 1–9, marked in the stylesheet) — re-points
+  the shared chrome and primitives: shell, sidebar groups, 60px sticky topbar,
+  page-head row, flat hairline cards (14px radius), tinted table headers,
+  outline controls, filters, segmented control, queue/workbench panes, dialogs,
+  command palette, notification bell, toasts, banners, empty states, the Action
+  Center list, chart legend basics and the phone shell.
+- **Section 10 · Page surfaces** — per-view rules for the remaining ops classes
+  (Overview workbench, KYC, contracts, escrow, payments, payouts, ledger,
+  reconciliation, reports, risk, dispute queue, receipts, staff, audit logs,
+  broadcast center, support desk, profile, bot operations, monitoring, users)
+  plus the responsive breakpoints at 1100/1024/980/960/900/768/640.
+- **Section 11 · Composition helpers** — layout primitives (`ops-row`,
+  `ops-row-between`, `ops-stack`, `ops-detail-head`, `ops-detail-title`,
+  `ops-detail-foot`, `ops-tbl-frame`, `ops-note-panel`), spacing utilities
+  (`ops-mt-*`, `ops-mb-*`, `ops-gap-*`) and tone labels (`ops-tone-*`) that
+  replace one-off inline style objects in the pages and components.
+
+Inline `style` is reserved for genuinely dynamic values: chart series colours
+and bar animation delays (`charts.tsx`), tooltip position (`OpsConsole.tsx`),
+avatar/progress widths, ledger account-class colours (`ACCOUNT_COLOR` in
+`opsApi.ts`, mapped onto `--tone-*-ink`), and the Evidence Viewer's `.fdoc`
+printed-document internals. Theme-conditional rules only change colour,
+background, border-color, box-shadow and opacity; geometry is defined once in
+un-themed rules.
+
 ## Navigation
 
 

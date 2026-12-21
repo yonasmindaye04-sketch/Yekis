@@ -50,7 +50,7 @@ export default function AuditLogs() {
         title="Audit Logs"
         sub="Append-only record of privileged actions across the platform"
       />
-      <div className="grid g4" style={{ marginBottom: 16 }}>
+      <div className="grid g4 ops-mb-16">
         <Kv k="Total entries" v={total.toLocaleString()} />
         <Kv k="On this page" v={String(rows.length)} />
         <Kv
@@ -104,7 +104,7 @@ export default function AuditLogs() {
                   <div className="cell-main">{r.eventType.replace(/_/g, " ")}</div>
                   <div className="cell-sub mono">{r.id}</div>
                 </td>
-                <td style={{ fontSize: 12.5 }}>
+                <td className="ops-cell-sm">
                   <div>{r.entityType}</div>
                   <div className="cell-sub mono">{r.entityId}</div>
                 </td>
@@ -112,11 +112,11 @@ export default function AuditLogs() {
                   {r.action ? (
                     <Pill s={r.action} />
                   ) : (
-                    <span style={{ color: "var(--ops-text-3)" }}>—</span>
+                    <span className="ops-tone-muted">—</span>
                   )}
                 </td>
-                <td style={{ fontSize: 12.5 }}>{r.actorRole ?? "—"}</td>
-                <td style={{ fontSize: 12.5, maxWidth: 320, overflowWrap: "anywhere" }}>
+                <td className="ops-cell-sm">{r.actorRole ?? "—"}</td>
+                <td className="ops-cell-sm ops-evidence-cell">
                   {targetId ? (
                     <div>
                       <span className="cell-sub">Target</span>{" "}
@@ -124,22 +124,22 @@ export default function AuditLogs() {
                     </div>
                   ) : null}
                   {reason ? (
-                    <div style={{ color: "var(--ops-text)", marginTop: targetId ? 4 : 0 }}>
+                    <div className={`ops-text-cell${targetId ? " ops-mt-4" : ""}`}>
                       <span className="cell-sub">Reason</span>{" "}
                       <span>{reason}</span>
                     </div>
                   ) : null}
                   {!targetId && !reason ? (
-                    <span style={{ color: "var(--ops-text-3)" }}>—</span>
+                    <span className="ops-tone-muted">—</span>
                   ) : null}
                 </td>
                 <td className="amount">
                   {r.amountMinor != null ? (r.amountMinor / 100).toLocaleString() : "—"}
                 </td>
-                <td className="mono" style={{ fontSize: 12 }}>
+                <td className="mono ops-cell-xs">
                   {r.ipAddress ?? "—"}
                 </td>
-                <td style={{ color: "var(--ops-text-2)", fontSize: 12.5 }}>
+                <td className="ops-tone-secondary ops-cell-sm">
                   {dts(r.createdAt)}
                 </td>
               </tr>
@@ -148,7 +148,7 @@ export default function AuditLogs() {
           )}
         </OpsTable>
       )}
-      <div className="kbd-hint" style={{ marginTop: 10 }}>
+      <div className="kbd-hint ops-mt-10">
         Server-side search matches <span className="mono">eventType</span>,{" "}
         <span className="mono">entityType</span>, <span className="mono">entityId</span>,{" "}
         <span className="mono">action</span>, <span className="mono">actorRole</span>,{" "}

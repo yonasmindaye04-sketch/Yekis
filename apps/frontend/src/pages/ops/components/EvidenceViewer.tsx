@@ -66,10 +66,8 @@ function renderDocumentSheet(d: ViewerDoc, directUrl?: string | null) {
     return (
       <div className="viewer-status err" role="alert">
         <FileWarning size={24} />
-        <div style={{ marginTop: 10, fontWeight: 700, fontSize: 14 }}>
-          Uploaded KYC document image is unavailable
-        </div>
-        <div style={{ marginTop: 6, fontSize: 12.5, opacity: 0.85, maxWidth: 420 }}>
+        <div className="viewer-status-title">Uploaded KYC document image is unavailable</div>
+        <div className="viewer-status-sub">
           {directUrl
             ? "The uploaded file could not be rendered inline as an image. Open it in a new tab or request a clearer photo from the applicant."
             : "No downloadable file was returned for this KYC document. Do not approve without inspecting a valid uploaded photo."}
@@ -79,8 +77,7 @@ function renderDocumentSheet(d: ViewerDoc, directUrl?: string | null) {
             href={directUrl}
             target="_blank"
             rel="noreferrer"
-            className="btn btn-primary btn-sm"
-            style={{ marginTop: 14, display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none" }}
+            className="btn btn-primary btn-sm viewer-status-action"
           >
             Open uploaded file <ExternalLink size={14} />
           </a>
@@ -91,7 +88,7 @@ function renderDocumentSheet(d: ViewerDoc, directUrl?: string | null) {
 
   if (isReceipt) {
     return (
-      <div className="fdoc" style={{ width: "min(560px, 88vw)" }}>
+      <div className="fdoc fdoc-sheet-receipt">
         <div className="fdoc-band" />
         <div className="fdoc-head">
           <div>
@@ -103,7 +100,7 @@ function renderDocumentSheet(d: ViewerDoc, directUrl?: string | null) {
           <div className="fh-b">RECEIPT</div>
         </div>
         <div className="fdoc-body">
-          <p style={{ fontSize: 12, color: "#475569", marginBottom: 12 }}>
+          <p className="fdoc-note">
             {directUrl
               ? "This receipt cannot be previewed inline as an image (e.g., PDF or unsupported format). Open the file directly in a new tab to inspect."
               : "No downloadable receipt URL was attached for this record."}
@@ -113,8 +110,7 @@ function renderDocumentSheet(d: ViewerDoc, directUrl?: string | null) {
               href={directUrl}
               target="_blank"
               rel="noreferrer"
-              className="btn btn-primary btn-sm"
-              style={{ display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none" }}
+              className="btn btn-primary btn-sm fdoc-open-link"
             >
               Open receipt file <ExternalLink size={14} />
             </a>
@@ -1117,8 +1113,8 @@ export default function EvidenceViewer({
           ) : loadErr ? (
             <div className="viewer-status err" role="alert">
               <FileWarning size={22} />
-              <div style={{ marginTop: 8, fontWeight: 700 }}>{loadErr}</div>
-              <div style={{ marginTop: 4, fontSize: 12, opacity: 0.85 }}>
+              <div className="viewer-status-title-sm">{loadErr}</div>
+              <div className="viewer-status-sub">
                 Verify object storage connectivity or request a clearer upload from the applicant.
               </div>
             </div>

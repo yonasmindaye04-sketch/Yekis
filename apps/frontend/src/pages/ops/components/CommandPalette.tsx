@@ -378,7 +378,7 @@ export default function CommandPalette({
       {...({ closedby: "any" } as Record<string, string>)}
     >
       <div className="pal-in">
-        <Search size={17} style={{ color: "var(--ops-text-3)" }} aria-hidden="true" />
+        <Search size={17} className="ops-tone-muted" aria-hidden="true" />
         <input
           ref={inputRef}
           id={labelId}

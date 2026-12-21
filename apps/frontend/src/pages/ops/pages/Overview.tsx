@@ -564,7 +564,7 @@ export default function Overview() {
       />
 
       {/* Unified Sub-navigation Toolbar matching Client & Freelancer Workspace */}
-      <div className="sh-subnav-bar" style={{ marginBottom: 16 }}>
+      <div className="sh-subnav-bar ops-mb-16">
         <div className="sh-subnav-left">
           <div className="sh-segmented" role="tablist" aria-label="Operations dashboard view">
             <button
@@ -683,7 +683,7 @@ export default function Overview() {
       {dashboardVariant === "dashboard-1" ? (
         <>
           {/* Expandable KPI Trend Cards (flat hairline + bare Lucide icons + drill-down drawers) */}
-          <div className="sh-kpi-grid" style={{ marginBottom: 16 }}>
+          <div className="sh-kpi-grid ops-mb-16">
             <div className={`sh-kpi-card ${expandedKpi === "escrow" ? "expanded" : ""}`}>
               <button
                 type="button"
@@ -711,27 +711,26 @@ export default function Overview() {
                 <div className="sh-kpi-drawer">
                   {canEscrow ? (
                     <>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                        <span style={{ color: "var(--ops-text-2)" }}>Active contracts</span>
+                      <div className="ops-kpi-drawer-row">
+                        <span className="ops-kpi-drawer-k">Active contracts</span>
                         <span className="mono">{ui.can("contracts") ? m.activeContracts : "Restricted"}</span>
                       </div>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                        <span style={{ color: "var(--ops-text-2)" }}>Recon exceptions</span>
+                      <div className="ops-kpi-drawer-row">
+                        <span className="ops-kpi-drawer-k">Recon exceptions</span>
                         <span className="mono">
                           {ui.can("reconciliation") ? reconExceptions : "Restricted"}
                         </span>
                       </div>
                       <button
                         type="button"
-                        className="btn btn-tone-info btn-xs"
-                        style={{ marginTop: 4 }}
+                        className="btn btn-tone-info btn-xs ops-mt-4"
                         onClick={() => ui.navigate("escrow")}
                       >
                         Open Escrow Oversight <ArrowRight size={12} />
                       </button>
                     </>
                   ) : (
-                    <div style={{ fontSize: 12, color: "var(--ops-text-2)" }}>
+                    <div className="ops-kpi-drawer-note">
                       Escrow custody metrics are restricted for your role.
                     </div>
                   )}
@@ -774,8 +773,8 @@ export default function Overview() {
                 <div className="sh-kpi-drawer">
                   {canDisputes ? (
                     <>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                        <span style={{ color: "var(--ops-text-2)" }}>In arbitration</span>
+                      <div className="ops-kpi-drawer-row">
+                        <span className="ops-kpi-drawer-k">In arbitration</span>
                         <span className="mono">
                           {
                             data.queues.disputes.filter(
@@ -784,8 +783,8 @@ export default function Overview() {
                           }
                         </span>
                       </div>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                        <span style={{ color: "var(--ops-text-2)" }}>Due within 24h</span>
+                      <div className="ops-kpi-drawer-row">
+                        <span className="ops-kpi-drawer-k">Due within 24h</span>
                         <span className="mono">
                           {
                             data.queues.disputes.filter(
@@ -796,15 +795,14 @@ export default function Overview() {
                       </div>
                       <button
                         type="button"
-                        className="btn btn-tone-info btn-xs"
-                        style={{ marginTop: 4 }}
+                        className="btn btn-tone-info btn-xs ops-mt-4"
                         onClick={() => ui.navigate("dispute-queue")}
                       >
                         Open Dispute Mediation <ArrowRight size={12} />
                       </button>
                     </>
                   ) : (
-                    <div style={{ fontSize: 12, color: "var(--ops-text-2)" }}>
+                    <div className="ops-kpi-drawer-note">
                       Dispute metrics are restricted for your role.
                     </div>
                   )}
@@ -845,25 +843,24 @@ export default function Overview() {
                 <div className="sh-kpi-drawer">
                   {canPayouts ? (
                     <>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                        <span style={{ color: "var(--ops-text-2)" }}>Queued net volume</span>
+                      <div className="ops-kpi-drawer-row">
+                        <span className="ops-kpi-drawer-k">Queued net volume</span>
                         <span className="mono">{fmt(seriesData.payoutPendingMinor)}</span>
                       </div>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                        <span style={{ color: "var(--ops-text-2)" }}>Pending wallet topups</span>
+                      <div className="ops-kpi-drawer-row">
+                        <span className="ops-kpi-drawer-k">Pending wallet topups</span>
                         <span className="mono">{ui.can("receipts") ? m.pendingTopUps : "Restricted"}</span>
                       </div>
                       <button
                         type="button"
-                        className="btn btn-tone-info btn-xs"
-                        style={{ marginTop: 4 }}
+                        className="btn btn-tone-info btn-xs ops-mt-4"
                         onClick={() => ui.navigate("payouts")}
                       >
                         Open Payouts Workbench <ArrowRight size={12} />
                       </button>
                     </>
                   ) : (
-                    <div style={{ fontSize: 12, color: "var(--ops-text-2)" }}>
+                    <div className="ops-kpi-drawer-note">
                       Payout metrics are restricted for your role.
                     </div>
                   )}
@@ -900,19 +897,18 @@ export default function Overview() {
               </button>
               {expandedKpi === "compliance" && (
                 <div className="sh-kpi-drawer">
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                    <span style={{ color: "var(--ops-text-2)" }}>KYC review queue</span>
+                  <div className="ops-kpi-drawer-row">
+                    <span className="ops-kpi-drawer-k">KYC review queue</span>
                     <span className="mono">{ui.can("kyc") ? m.pendingIdentity : "Restricted"}</span>
                   </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                    <span style={{ color: "var(--ops-text-2)" }}>Profile reports</span>
+                  <div className="ops-kpi-drawer-row">
+                    <span className="ops-kpi-drawer-k">Profile reports</span>
                     <span className="mono">{ui.can("reports-queue") ? data.queues.reports.length : "Restricted"}</span>
                   </div>
                   {ui.can("kyc") ? (
                     <button
                       type="button"
-                      className="btn btn-tone-info btn-xs"
-                      style={{ marginTop: 4 }}
+                      className="btn btn-tone-info btn-xs ops-mt-4"
                       onClick={() => ui.navigate("kyc")}
                     >
                       Open KYC Verification <ArrowRight size={12} />
@@ -932,7 +928,7 @@ export default function Overview() {
           />
 
           {/* Real Date-Bucketed Cashflow & Payout Charts */}
-          <div className="sh-charts-split" style={{ marginBottom: 16 }}>
+          <div className="sh-charts-split ops-mb-16">
             <section className="sh-card">
               <div className="sh-card-header">
                 <div>
@@ -943,7 +939,7 @@ export default function Overview() {
                     Settled payment transactions grouped across real calendar buckets
                   </p>
                 </div>
-                <div className="mono" style={{ fontSize: 13, fontWeight: 700 }}>
+                <div className="mono ops-figure">
                   {fmt(seriesData.totalSuccessMinor)}
                 </div>
               </div>
@@ -1018,7 +1014,7 @@ export default function Overview() {
           </div>
 
           {/* Escrow Breakdown & Live Queue Workload */}
-          <div className="grid g2" style={{ marginBottom: 16 }}>
+          <div className="grid g2 ops-mb-16">
             <section className="sh-card">
               <div className="sh-card-header">
                 <div>
@@ -1056,7 +1052,7 @@ export default function Overview() {
                   <h2 className="sh-card-title">Live Queue Workload</h2>
                   <p className="sh-card-desc">Open cases &amp; reconciliation variances by desk</p>
                 </div>
-                <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
+                <span className="mono ops-muted-sm">
                   {m.totalUsers.toLocaleString()} users
                 </span>
               </div>
@@ -1099,65 +1095,32 @@ export default function Overview() {
                   </button>
                 ) : null}
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div className="ops-stack">
                 {healthEntries.length > 0 ? (
                   healthEntries.map(([name, chk]) => (
-                    <div
-                      key={name}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        padding: "8px 10px",
-                        border: "1px solid var(--ops-border-soft)",
-                        borderRadius: "var(--sh-radius)",
-                        fontSize: 12.5,
-                      }}
-                    >
+                    <div key={name} className="ops-health-row">
                       <div>
-                        <strong style={{ textTransform: "capitalize" }}>
+                        <strong className="ops-capitalize">
                           {name.replace(/_/g, " ")}
                         </strong>
-                        <div style={{ fontSize: 11.5, color: "var(--ops-text-3)" }}>{chk.d}</div>
+                        <div className="ops-health-sub">{chk.d}</div>
                       </div>
                       <Pill s={chk.ok ? "CONFIRMED" : "FAILED"} />
                     </div>
                   ))
                 ) : (
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      padding: "8px 10px",
-                      border: "1px solid var(--ops-border-soft)",
-                      borderRadius: "var(--sh-radius)",
-                      fontSize: 12.5,
-                    }}
-                  >
+                  <div className="ops-health-row">
                     <div>
                       <strong>Infrastructure Checks</strong>
-                      <div style={{ fontSize: 11.5, color: "var(--ops-text-3)" }}>
-                        Requires monitoring.view
-                      </div>
+                      <div className="ops-health-sub">Requires monitoring.view</div>
                     </div>
                     <Pill s="RESTRICTED" />
                   </div>
                 )}
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    padding: "8px 10px",
-                    border: "1px solid var(--ops-border-soft)",
-                    borderRadius: "var(--sh-radius)",
-                    fontSize: 12.5,
-                  }}
-                >
+                <div className="ops-health-row">
                   <div>
                     <strong>Double-Entry Trial Balance</strong>
-                    <div className="mono" style={{ fontSize: 11.5, color: "var(--ops-text-3)" }}>
+                    <div className="mono ops-health-sub">
                       {isLedgerRestricted
                         ? "Restricted — requires ledger.view or monitoring.view"
                         : `DR ${fmt(data.health.ledger.dr)} / CR ${fmt(data.health.ledger.cr)}`}
@@ -1203,28 +1166,14 @@ export default function Overview() {
                   <span>Inspect the full audit trail in Audit Logs.</span>
                 </div>
               ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div className="ops-stack">
                   {data.activity.slice(0, 6).map((ev, idx) => (
-                    <div
-                      key={`${ev.t}-${idx}`}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "flex-start",
-                        gap: 10,
-                        padding: "8px 10px",
-                        border: "1px solid var(--ops-border-soft)",
-                        borderRadius: "var(--sh-radius)",
-                        fontSize: 12.5,
-                      }}
-                    >
+                    <div key={`${ev.t}-${idx}`} className="ops-feed-row">
                       <div>
-                        <div style={{ fontWeight: 600 }}>{ev.a}</div>
-                        <div style={{ fontSize: 11.5, color: "var(--ops-text-2)" }}>{ev.e}</div>
+                        <div className="ops-feed-title">{ev.a}</div>
+                        <div className="ops-feed-sub">{ev.e}</div>
                       </div>
-                      <span className="mono" style={{ fontSize: 11.5, color: "var(--ops-text-3)", whiteSpace: "nowrap" }}>
-                        {dts(ev.t)}
-                      </span>
+                      <span className="mono ops-feed-time">{dts(ev.t)}</span>
                     </div>
                   ))}
                 </div>
@@ -1247,8 +1196,8 @@ export default function Overview() {
                 Click any row to open its dedicated workbench focused on that record
               </p>
             </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <div className="f-search" style={{ minWidth: 220 }}>
+            <div className="ops-row">
+              <div className="f-search ops-search-md">
                 <Search size={14} />
                 <input
                   aria-label="Filter operational records"
@@ -1320,22 +1269,12 @@ export default function Overview() {
       ) : opsSubTab === "kanban" ? (
         <div className="ops-overview-kanban-grid">
           {kanbanCols.map((col) => (
-            <section key={col.id} className="sh-card" style={{ padding: 14 }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  paddingBottom: 8,
-                  borderBottom: "1px solid var(--ops-border-soft)",
-                }}
-              >
-                <strong style={{ fontSize: 13 }}>{col.label}</strong>
-                <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
-                  {col.items.length}
-                </span>
+            <section key={col.id} className="sh-card ops-kanban-col">
+              <div className="ops-kanban-head">
+                <strong className="ops-kanban-title">{col.label}</strong>
+                <span className="mono ops-muted-sm">{col.items.length}</span>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div className="ops-stack">
                 {col.items.length === 0 ? (
                   <Empty
                     title="No items in this column"
@@ -1346,39 +1285,17 @@ export default function Overview() {
                     <button
                       key={`${item.tag}-${item.id}`}
                       type="button"
+                      className="ops-kanban-item"
                       onClick={() => ui.navigate(item.page, item.id)}
-                      style={{
-                        textAlign: "left",
-                        padding: "10px 12px",
-                        border: "1px solid var(--ops-border-soft)",
-                        borderRadius: "var(--sh-radius)",
-                        background: "var(--ops-kv)",
-                        cursor: "pointer",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 4,
-                      }}
                     >
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: 6,
-                        }}
-                      >
-                        <span
-                          className="mono"
-                          style={{ fontSize: 11, fontWeight: 700, color: "var(--ops-text-3)" }}
-                        >
+                      <div className="ops-row-between">
+                        <span className="mono ops-muted-sm">
                           {item.tag} · {item.id}
                         </span>
                         <Pill s={item.status} />
                       </div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ops-text)" }}>
-                        {item.title}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: "var(--ops-text-2)" }}>{item.meta}</div>
+                      <div className="ops-kanban-item-title">{item.title}</div>
+                      <div className="ops-kanban-item-meta">{item.meta}</div>
                     </button>
                   ))
                 )}
@@ -1403,31 +1320,20 @@ export default function Overview() {
               <span>All live dispute, payout, and compliance queues are up to date.</span>
             </div>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div className="ops-stack">
               {scheduleItems.map((ev) => (
                 <button
                   key={`${ev.kind}-${ev.id}`}
                   type="button"
+                  className="ops-schedule-item"
                   onClick={() => ui.navigate(ev.page, ev.id)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    padding: "10px 14px",
-                    border: "1px solid var(--ops-border-soft)",
-                    borderRadius: "var(--sh-radius)",
-                    background: "var(--ops-panel)",
-                    textAlign: "left",
-                    cursor: "pointer",
-                  }}
                 >
-                  <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                    <span className="mono" style={{ fontSize: 11.5, color: "var(--ops-text-3)" }}>
+                  <div className="ops-schedule-body">
+                    <span className="mono ops-schedule-kind">
                       {ev.kind} · {ev.when}
                     </span>
-                    <strong style={{ fontSize: 13.5, color: "var(--ops-text)" }}>{ev.title}</strong>
-                    <span style={{ fontSize: 12, color: "var(--ops-text-2)" }}>{ev.detail}</span>
+                    <strong className="ops-schedule-title">{ev.title}</strong>
+                    <span className="ops-schedule-detail">{ev.detail}</span>
                   </div>
                   <Pill s={ev.status} />
                 </button>

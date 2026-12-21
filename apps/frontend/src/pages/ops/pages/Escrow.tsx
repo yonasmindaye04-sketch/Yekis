@@ -276,7 +276,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
         }
       />
 
-      <div className="grid g4" style={{ marginBottom: 12 }}>
+      <div className="grid g4 ops-mb-12">
         <Kv
           k="Active escrow custody"
           v={fmt(heldTotal)}
@@ -323,7 +323,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
         />
       ) : null}
 
-      <div className="filters" style={{ marginTop: 16 }}>
+      <div className="filters ops-mt-16">
         <div className="f-search">
           <Search size={15} />
           <input
@@ -377,7 +377,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                   <div className="qi-foot">
                     <span className="mono">{e.id}</span>
                     <span>·</span>
-                    <span className="mono" style={{ fontWeight: 700 }}>
+                    <span className="mono ops-strong">
                       {fmt(e.amt)}
                     </span>
                     <span>·</span>
@@ -391,36 +391,21 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
 
           {sel ? (
             <Card className="queue-detail">
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "flex-start",
-                  gap: 12,
-                  flexWrap: "wrap",
-                }}
-              >
+              <div className="ops-detail-head">
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <div className="ops-detail-meta-row">
                     <Pill s={sel.held ? "ADMIN_HOLD" : sel.state} />
-                    <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--ops-text-2)" }}>
+                    <span className="mono ops-detail-kicker">
                       {railLabel(sel)}
                     </span>
-                    <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
+                    <span className="mono ops-muted-sm">
                       {sel.id}
                     </span>
                   </div>
-                  <h3
-                    style={{
-                      fontSize: 19,
-                      fontWeight: 800,
-                      margin: "8px 0 2px",
-                      letterSpacing: "-.02em",
-                    }}
-                  >
+                  <h3 className="ops-detail-title">
                     {sel.title}
                   </h3>
-                  <div style={{ fontSize: 12.5, color: "var(--ops-text-2)" }}>
+                  <div className="ops-detail-sub">
                     Contract: <b>{sel.job}</b>
                     {sel.contractId ? ` (${sel.contractId})` : ""} ·{" "}
                     {sel.fundedAt ? `Funded ${dt(sel.fundedAt)}` : "Not funded yet"} · Opened{" "}
@@ -428,7 +413,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <div className="ops-detail-actions">
                   <button className="btn btn-tone-info btn-subtle btn-sm" onClick={() => ui.navigate("contracts")}>
                     <ExternalLink size={13} /> Open Contract
                   </button>
@@ -439,18 +424,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
               </div>
 
               {sel.held && sel.holdReason ? (
-                <div
-                  style={{
-                    marginTop: 12,
-                    padding: "10px 12px",
-                    borderRadius: 8,
-                    background: "var(--ops-panel)",
-                    border: "1px solid var(--ops-border)",
-                    color: "var(--ops-amber)",
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                  }}
-                >
+                <div className="ops-note-panel">
                   Active Admin Hold: {sel.holdReason}
                 </div>
               ) : null}
@@ -459,14 +433,14 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                 <div className="info-cell">
                   <div className="k">Client Depositor</div>
                   <div className="v">{sel.client ?? "—"}</div>
-                  <div style={{ fontSize: 11.5, color: "var(--ops-text-2)", marginTop: 2 }}>
+                  <div className="ops-kv-sub">
                     {sel.clientEmail ?? "Client account on record"}
                   </div>
                 </div>
                 <div className="info-cell">
                   <div className="k">Assigned Freelancer</div>
                   <div className="v">{sel.fl}</div>
-                  <div style={{ fontSize: 11.5, color: "var(--ops-text-2)", marginTop: 2 }}>
+                  <div className="ops-kv-sub">
                     {sel.flEmail ?? "Freelancer account on record"}
                   </div>
                 </div>
@@ -476,7 +450,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                 </div>
                 <div className="info-cell">
                   <div className="k">Est. Net Release (After 7.5% Fee)</div>
-                  <div className="v mono" style={{ color: "var(--ops-green)" }}>
+                  <div className="v mono ops-tone-success">
                     {fmt(Math.round(sel.amt * 0.925))}
                   </div>
                 </div>
@@ -490,7 +464,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="sec-title">
                 Escrow Custody &amp; Release Readiness Checks
               </div>
               <div className="checks-row">
@@ -520,9 +494,9 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                 </span>
               </div>
 
-              <div style={{ marginTop: 14 }}>
-                <div className="sec-title" style={{ marginBottom: 8 }}>
-                  Deliverable Package & Custody Receipt (Click to Inspect)
+              <div className="ops-detail-block">
+                <div className="sec-title">
+                  Deliverable Package &amp; Custody Receipt (Click to Inspect)
                 </div>
                 <div className="doc-tiles">
                   <button type="button" className="doc-tile" onClick={() => openEscrowEvidence(0)}>
@@ -546,25 +520,18 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div
-                style={{
-                  marginTop: 18,
-                  paddingTop: 16,
-                  borderTop: "1px solid var(--ops-border-soft)",
-                }}
-              >
-                <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="ops-detail-foot">
+                <div className="sec-title">
                   Custody Release &amp; Admin Hold Control (Audited)
                 </div>
 
-                <div className="fld" style={{ marginBottom: 10 }}>
+                <div className="fld ops-mb-10">
                   <label htmlFor="escrow-reason-select" className="lbl">
                     Preset Audit Reason (Min 10 chars)
                   </label>
                   <select
                     id="escrow-reason-select"
-                    className="sel"
-                    style={{ width: "100%" }}
+                    className="sel ops-w-full"
                     value={templateReason}
                     onChange={(e) => setTemplateReason(e.target.value)}
                   >
@@ -579,7 +546,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                 </div>
 
                 {templateReason === "custom" ? (
-                  <div className="fld" style={{ marginBottom: 10 }}>
+                  <div className="fld ops-mb-10">
                     <label htmlFor="escrow-custom-reason" className="lbl">
                       Custom Audit Reason (Minimum 10 characters)
                     </label>
@@ -602,7 +569,7 @@ export default function EscrowPage({ focusId }: { focusId?: string }) {
                       sel.state,
                     );
                   return (
-                    <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
+                    <div className="action-bar ops-detail-actions">
                       <button
                         type="button"
                         className="btn btn-tone-success"

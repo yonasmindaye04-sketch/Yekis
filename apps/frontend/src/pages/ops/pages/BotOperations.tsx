@@ -200,14 +200,14 @@ export default function BotOperations() {
               />
             </div>
 
-            <Card className="card-pad" style={{ marginTop: 16 }}>
-              <div className="sec-title" style={{ marginBottom: 6 }}>
+            <Card className="card-pad ops-mt-16">
+              <div className="sec-title ops-mb-6">
                 Transport controls
               </div>
               <p className="muted">
                 Polling controls are available only in development. Deleting a webhook stops webhook delivery until re-registered.
               </p>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+              <div className="ops-row ops-mt-12">
                 <button
                   type="button"
                   className="btn btn-tone-success"

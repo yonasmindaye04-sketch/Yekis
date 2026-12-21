@@ -572,6 +572,204 @@ export const UpdatePortfolioItemInput = z
   .strict();
 export type UpdatePortfolioItemInput = z.infer<typeof UpdatePortfolioItemInput>;
 
+// ---------- Profile Studio ----------
+//
+// The profile studio stores a curated, versioned presentation document rather
+// than arbitrary HTML/CSS. These schemas are the shared contract between the
+// live renderer, the editor and the API; every collection is bounded so a
+// malformed payload cannot exhaust the database or the public renderer.
+// Media URLs must be platform-uploaded references (`/api/v1/users/studio/media/<id>`)
+// or absolute http(s) URLs supplied only during a one-way migration of old
+// portfolio thumbnails. Uploads are resolved and ownership-checked server-side.
+
+export const ProfileStudioTemplate = z.enum([
+  "classic",
+  "showcase",
+  "minimal",
+  "studio",
+  "professional",
+]);
+export const ProfileStudioAccent = z.enum([
+  "green",
+  "blue",
+  "indigo",
+  "violet",
+  "rose",
+  "amber",
+  "teal",
+  "terracotta",
+  "slate",
+  "mono",
+]);
+export const ProfileStudioCoverPreset = z.enum([
+  "none",
+  "aurora",
+  "mesh",
+  "horizon",
+  "architecture",
+  "solid",
+  "custom",
+]);
+export const PROFILE_STUDIO_SECTION_IDS = [
+  "about",
+  "featured",
+  "portfolio",
+  "skills",
+  "services",
+  "experience",
+  "education",
+  "certifications",
+  "languages",
+  "reviews",
+] as const;
+export const ProfileStudioSectionId = z.enum(PROFILE_STUDIO_SECTION_IDS);
+export const ProfileStudioContentSection = z.enum([
+  "about",
+  "services",
+  "experience",
+  "education",
+  "certifications",
+  "languages",
+]);
+
+export const StudioMediaSchema = z
+  .object({
+    id: z.string().min(1).max(120),
+    url: z.string().min(1).max(500),
+    alt: z.string().max(300).default(""),
+  })
+  .strict();
+export type StudioMediaInput = z.infer<typeof StudioMediaSchema>;
+
+export const StudioProjectSchema = z
+  .object({
+    id: z.string().min(1).max(120),
+    title: z.string().min(1).max(120),
+    summary: z.string().min(1).max(300),
+    description: z.string().max(4000).default(""),
+    category: z.string().max(80).default(""),
+    role: z.string().max(100).default(""),
+    tools: z.string().max(300).default(""),
+    challenge: z.string().max(1500).default(""),
+    solution: z.string().max(1500).default(""),
+    outcome: z.string().max(1500).default(""),
+    featured: z.boolean().default(false),
+    cover: StudioMediaSchema.optional(),
+    gallery: z.array(StudioMediaSchema).max(10).default([]),
+  })
+  .strict();
+export type StudioProjectInput = z.infer<typeof StudioProjectSchema>;
+
+const StudioContentSchema = z
+  .object({
+    about: z.string().max(3000).default(""),
+    services: z.string().max(2000).default(""),
+    experience: z.string().max(2000).default(""),
+    education: z.string().max(2000).default(""),
+    certifications: z.string().max(2000).default(""),
+    languages: z.string().max(2000).default(""),
+  })
+  .strict();
+
+const StudioSectionsSchema = z
+  .array(
+    z.object({
+      id: ProfileStudioSectionId,
+      visible: z.boolean(),
+    }),
+  )
+  .max(10)
+  .superRefine((sections, ctx) => {
+    const ids = sections.map((s) => s.id);
+    if (new Set(ids).size !== ids.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Each profile section may appear only once.",
+      });
+    }
+    for (const required of ["reviews", "about"] as const) {
+      const match = sections.find((s) => s.id === required);
+      if (match && required === "reviews" && !match.visible) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Client reviews stay visible and cannot be hidden.",
+          path: ["sections"],
+        });
+      }
+    }
+  });
+
+export const ProfileStudioDraftSchema = z
+  .object({
+    version: z.literal(1),
+    template: ProfileStudioTemplate,
+    accent: ProfileStudioAccent,
+    density: z.enum(["compact", "balanced", "spacious"]),
+    typography: z.enum(["modern", "editorial", "technical"]),
+    avatarShape: z.enum(["circle", "rounded"]),
+    mediaShape: z.enum(["sharp", "soft", "rounded"]),
+    portfolioLayout: z.enum(["grid", "list", "featured"]),
+    headline: z.string().max(120).default(""),
+    cover: z
+      .object({
+        preset: ProfileStudioCoverPreset,
+        height: z.enum(["small", "medium", "large"]),
+        position: z.number().int().min(0).max(100),
+        media: StudioMediaSchema.optional(),
+      })
+      .strict()
+      .superRefine((cover, ctx) => {
+        if (cover.preset === "custom" && !cover.media) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "A custom cover needs an uploaded image.",
+            path: ["media"],
+          });
+        }
+      }),
+    content: StudioContentSchema,
+    sections: StudioSectionsSchema,
+    projects: z.array(StudioProjectSchema).max(20),
+  })
+  .strict()
+  .superRefine((draft, ctx) => {
+    if (draft.projects.filter((p) => p.featured).length > 3) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Maximum of three featured projects.",
+        path: ["projects"],
+      });
+    }
+    // Every canonical section must be present, because the editor renders and
+    // reorders this list directly. Unknown ids are already rejected above.
+    const ids = new Set(draft.sections.map((s) => s.id));
+    for (const required of PROFILE_STUDIO_SECTION_IDS) {
+      if (!ids.has(required)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Section "${required}" is required.`,
+          path: ["sections"],
+        });
+      }
+    }
+  });
+export type ProfileStudioDraft = z.infer<typeof ProfileStudioDraftSchema>;
+
+export const ProfileStudioSaveInput = z
+  .object({
+    draft: ProfileStudioDraftSchema,
+  })
+  .strict();
+export type ProfileStudioSaveInput = z.infer<typeof ProfileStudioSaveInput>;
+
+export const ProfileStudioPublishInput = z
+  .object({
+    revision: z.number().int().positive(),
+    note: z.string().max(200).optional(),
+  })
+  .strict();
+export type ProfileStudioPublishInput = z.infer<typeof ProfileStudioPublishInput>;
+
 // ---------- Gigs (Fiverr-style service packages) ----------
 // See docs/GIG_MODEL_PLAN.md. Amounts are integer minor units (ETB cents).
 

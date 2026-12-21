@@ -1,0 +1,37 @@
+meta {
+  name: Delete Profile Studio Image
+  type: http
+  seq: 29
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/users/me/profile-studio/media/:mediaId
+  body: none
+  auth: bearer
+}
+
+params:path {
+  mediaId: {{studioMediaId}}
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `DELETE /api/v1/users/me/profile-studio/media/:mediaId`
+  Auth: `member`
+
+  Deletes an owned unreferenced studio image (409 MEDIA_IN_USE when the draft references it).
+}

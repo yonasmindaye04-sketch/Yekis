@@ -193,7 +193,7 @@ export default function ProfilePage() {
         title="My Profile"
         sub="How you appear to clients, and to other staff reviewing your account"
         right={
-          <div className="action-bar" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          <div className="action-bar ops-row">
             <button type="button" className="btn btn-ghost" onClick={() => void load()} disabled={saving}>
               <RefreshCw size={14} /> Refresh
             </button>
@@ -204,7 +204,7 @@ export default function ProfilePage() {
         }
       />
 
-      <div className="grid g2" style={{ alignItems: "start" }}>
+      <div className="grid g2 ops-items-start">
         {/* ── identity summary ── */}
         <Card className="card-pad">
           <SecTitle icon={UserRound}>Account</SecTitle>
@@ -212,20 +212,20 @@ export default function ProfilePage() {
             <div className="avatar-lg" aria-hidden>
               {profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : initials}
             </div>
-            <div style={{ minWidth: 0 }}>
+            <div className="ops-min-0">
               <div className="prof-name">
                 {draft.firstName || draft.lastName
                   ? `${draft.firstName} ${draft.lastName}`.trim()
                   : "Name not set"}
               </div>
               <div className="prof-mail">{account?.email}</div>
-              <div style={{ marginTop: 6 }}>
+              <div className="ops-mt-6">
                 <Pill s={account?.staffRole ?? "STAFF"} dict={{ [account?.staffRole ?? "STAFF"]: account?.roleLabel ?? "Staff" }} />
               </div>
             </div>
           </div>
 
-          <div className="grid g2-kpi" style={{ marginTop: 16, gap: 10 }}>
+          <div className="grid g2-kpi ops-mt-16 ops-gap-10">
             <Kv k="Profile completeness" v={`${completeness}%`} />
             <Kv k="Availability" v={draft.isAvailableForWork ? "Open to work" : "Not available"} />
           </div>
@@ -248,7 +248,7 @@ export default function ProfilePage() {
             <Banner tone="b-red" icon={TriangleAlert} strong="Invalid input:" rest={fieldError} />
           ) : null}
 
-          <div className="grid g2" style={{ gap: 12 }}>
+          <div className="grid g2 ops-gap-12">
             <label className="field">
               <span className="field-l">First name</span>
               <input
@@ -271,7 +271,7 @@ export default function ProfilePage() {
             </label>
           </div>
 
-          <label className="field" style={{ marginTop: 12 }}>
+          <label className="field ops-mt-12">
             <span className="field-l">
               Bio
               <em className={draft.bio.length > BIO_MAX ? "over" : undefined}>
@@ -325,13 +325,13 @@ export default function ProfilePage() {
               ))}
             </select>
             <span className="hint">
-              <Eye size={12} style={{ verticalAlign: "-1px", marginRight: 4 }} />
+              <Eye size={12} className="ops-eye-ico" />
               {visibility.help}
             </span>
           </label>
 
           {saved && !dirty ? (
-            <div style={{ marginTop: 14 }}>
+            <div className="ops-mt-14">
               <Banner
                 tone="b-green"
                 icon={BadgeCheck}
@@ -341,7 +341,7 @@ export default function ProfilePage() {
             </div>
           ) : null}
 
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+          <div className="ops-row-end ops-mt-16">
             <button
               type="button"
               className="btn btn-ghost"

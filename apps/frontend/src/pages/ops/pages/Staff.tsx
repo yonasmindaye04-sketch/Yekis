@@ -139,15 +139,15 @@ export default function StaffPage() {
               const isSelf = Boolean(selfId && s.id === selfId);
               return (
                 <tr key={s.id}>
-                  <td className="cell-main" style={{ fontWeight: 600 }}>
+                  <td className="cell-main ops-strong">
                     {s.email}
                     {isSelf ? (
-                      <span style={{ marginLeft: 6, fontSize: 11, color: "var(--ops-text-3)" }}>
+                      <span className="ops-inline-note">
                         (You)
                       </span>
                     ) : null}
                   </td>
-                  <td className="mono" style={{ fontSize: 12, color: "var(--ops-text-2)" }}>
+                  <td className="mono ops-cell-xs ops-tone-secondary">
                     <span className="cell-truncate" title={s.ucid}>{s.ucid}</span>
                   </td>
                   <td>
@@ -156,9 +156,8 @@ export default function StaffPage() {
                   <td>
                     {editId === s.id ? (
                       <select
-                        className="sel"
+                        className="sel ops-sel-compact"
                         aria-label={`Staff role for ${s.email}`}
-                        style={{ padding: "5px 9px" }}
                         disabled={busy}
                         value={draft ?? ""}
                         onChange={(e) =>
@@ -175,7 +174,7 @@ export default function StaffPage() {
                     ) : s.staffRole ? (
                       <Pill s={s.staffRole} />
                     ) : (
-                      <span style={{ color: "var(--ops-text-3)" }}>—</span>
+                      <span className="ops-tone-muted">—</span>
                     )}
                   </td>
                   <td>
@@ -183,7 +182,7 @@ export default function StaffPage() {
                   </td>
                   <td>
                     {editId === s.id ? (
-                      <span style={{ display: "flex", gap: 6 }}>
+                      <span className="ops-row-tight">
                         <button
                           type="button"
                           className="btn btn-tone-success btn-sm"
@@ -202,7 +201,7 @@ export default function StaffPage() {
                         </button>
                       </span>
                     ) : (
-                      <span style={{ display: "flex", gap: 6 }}>
+                      <span className="ops-row-tight">
                         <button
                           type="button"
                           className="btn btn-tone-info btn-subtle btn-sm"
@@ -248,7 +247,7 @@ export default function StaffPage() {
         </OpsTable>
       )}
 
-      <Card className="card-pad" style={{ marginTop: 24 }}>
+      <Card className="card-pad ops-mt-24">
         <div className="sec-title">
           <Shield size={17} /> Permission Matrix
         </div>
@@ -261,12 +260,12 @@ export default function StaffPage() {
         ) : (
           <>
             <div className="tbl-wrap" tabIndex={0} role="region" aria-label="Role permission matrix">
-              <table className="tbl matrix" style={{ width: "100%" }}>
+              <table className="tbl matrix ops-w-full">
                 <thead>
                   <tr>
                     <th>Permission</th>
                     {columns.map((r) => (
-                      <th style={{ textAlign: "center" }} className="mono" key={r}>
+                      <th className="mono ops-text-center" key={r}>
                         {r.replace("_ADMIN", "")}
                       </th>
                     ))}
@@ -275,16 +274,12 @@ export default function StaffPage() {
                 <tbody>
                   {(matrix.data.permissions ?? []).map((p) => (
                     <tr key={p}>
-                      <td
-                        className="mono"
-                        style={{ fontSize: 11.5, color: "var(--ops-text-2)", fontWeight: 600 }}
-                      >
+                      <td className="mono ops-cell-tiny ops-tone-secondary ops-strong">
                         {p}
                       </td>
                       {columns.map((r) => (
                         <td
-                          style={{ textAlign: "center" }}
-                          className={grants(r, p) ? "yes" : "no"}
+                          className={`${grants(r, p) ? "yes" : "no"} ops-text-center`}
                           key={r}
                         >
                           {grants(r, p) ? "●" : "—"}
@@ -295,7 +290,7 @@ export default function StaffPage() {
                 </tbody>
               </table>
             </div>
-            <div className="kbd-hint" style={{ marginTop: 8 }}>
+            <div className="kbd-hint ops-mt-8">
               Served by <span className="mono">GET /admin/permissions/matrix</span>. The legacy{" "}
               <span className="mono">ADMIN</span> role is omitted here — it is an alias for Super Admin.
             </div>

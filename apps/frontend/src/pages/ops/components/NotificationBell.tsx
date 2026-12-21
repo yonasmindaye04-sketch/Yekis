@@ -133,7 +133,7 @@ export default function NotificationBell() {
   };
 
   return (
-    <div ref={wrapRef} style={{ position: "relative" }}>
+    <div ref={wrapRef} className="notif-wrap">
       <button
         type="button"
         className="icon-btn"
@@ -166,8 +166,8 @@ export default function NotificationBell() {
             {error ? (
               <div className="notif-empty">
                 <div>Could not load notifications.</div>
-                <div style={{ fontSize: 11.5, opacity: 0.8, marginTop: 4 }}>{error}</div>
-                <button className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => void load()}>
+                <div className="notif-err-detail">{error}</div>
+                <button className="btn btn-ghost btn-sm ops-mt-10" onClick={() => void load()}>
                   Retry
                 </button>
               </div>

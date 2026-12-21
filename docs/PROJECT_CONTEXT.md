@@ -741,6 +741,7 @@ Users may have `CLIENT`, `FREELANCER`, or `BOTH` marketplace roles. Staff author
 - Integration tests for frontend-to-API linkage and successful backend/frontend builds.
 - Manual end-to-end runs for release, withdrawal, dispute split, and TMS hold/dismissal.
 - Grounded YekisBot assistant core (`modules/ai/`): optional provider, checked-in knowledge base with citation ids, Zod output contracts, anti-hallucination citation check, deterministic fallback and a replay eval harness. Read-and-draft only — it has no tools and cannot move money, approve KYC or resolve a dispute. Locally verified on the deterministic path; a live provider call requires `AI_API_KEY` and has not been run here. Vector search, ticket ingestion, staff agents and fine-tuning are planned, not built (see `docs/AI_AGENTS_PLAN.md`).
+- Profile Studio (`ProfileStudio`/`ProfileStudioRevision`/`ProfileStudioMedia`, `modules/profiles/studio*.ts`, `apps/frontend/src/profile/*`): curated profile/portfolio builder with bounded validation, debounced autosave and optimistic concurrency, explicit publish into immutable snapshots, revision history restore, same-origin media upload/serving with quotas, published-only public rendering, staff moderation hold/restore, four-language copy, and PDPP export/erasure. Verified by `apps/backend/tests/profile-studio.test.ts` and existing privacy/report suites; a live browser/visual-regression pass remains open.
 
 ### Implemented Behind Development Mocks Or Stubs
 

@@ -184,7 +184,7 @@ export default function Payments({ focusId }: { focusId?: string }) {
         }
       />
 
-      <div className="grid g4" style={{ marginBottom: 12 }}>
+      <div className="grid g4 ops-mb-12">
         <Kv
           k="Confirmed on page"
           v={fmt(confirmedVolume)}
@@ -282,7 +282,7 @@ export default function Payments({ focusId }: { focusId?: string }) {
                   <div className="qi-foot [overflow-wrap:anywhere]">
                     <Rail p={p.provider} />
                     <span>·</span>
-                    <span className="mono" style={{ fontWeight: 700 }}>
+                    <span className="mono ops-strong">
                       {fmt(p.amount)}
                     </span>
                     <span>·</span>
@@ -344,17 +344,14 @@ export default function Payments({ focusId }: { focusId?: string }) {
                 <div className="info-cell min-w-0">
                   <div className="k">Payer / Client</div>
                   <div className="v">{sel.client}</div>
-                  <div
-                    className="[overflow-wrap:anywhere]"
-                    style={{ fontSize: 11.5, color: "var(--ops-text-2)", marginTop: 2 }}
-                  >
+                  <div className="ops-kv-sub [overflow-wrap:anywhere]">
                     {sel.clientEmail ?? "Verified Client Account"}
                   </div>
                 </div>
                 <div className="info-cell min-w-0">
                   <div className="k">Beneficiary Freelancer</div>
                   <div className="v">{sel.freelancer ?? "—"}</div>
-                  <div style={{ fontSize: 11.5, color: "var(--ops-text-2)", marginTop: 2 }}>
+                  <div className="ops-kv-sub">
                     {sel.contractId ? `Contract ${sel.contractId}` : "Escrow contract linked"}
                   </div>
                 </div>
@@ -376,7 +373,7 @@ export default function Payments({ focusId }: { focusId?: string }) {
                 </div>
               </div>
 
-              <div className="sec-title" style={{ marginBottom: 8 }}>
+              <div className="sec-title">
                 Gateway &amp; Record Verification
               </div>
               <div className="checks-row">
@@ -402,9 +399,9 @@ export default function Payments({ focusId }: { focusId?: string }) {
                 </span>
               </div>
 
-              <div style={{ marginTop: 14 }}>
-                <div className="sec-title" style={{ marginBottom: 8 }}>
-                  Payment Slip & Webhook Payload (Click to Inspect)
+              <div className="ops-detail-block">
+                <div className="sec-title">
+                  Payment Slip &amp; Webhook Payload (Click to Inspect)
                 </div>
                 <div className="doc-tiles">
                   <button type="button" className="doc-tile" onClick={() => openReceiptPreview(0)}>
@@ -434,10 +431,10 @@ export default function Payments({ focusId }: { focusId?: string }) {
                 <div className="sec-title" style={{ marginTop: 0, marginBottom: 8 }}>
                   Linked Finance &amp; Escrow Workbenches
                 </div>
-                <p style={{ fontSize: 12.5, color: "var(--ops-text-2)", margin: "0 0 12px" }}>
+                <p className="ops-detail-p">
                   Inbound payments are settled by signed gateway webhooks. To hold/release custody funds, inspect double-entry postings, or mediate refunds, jump to the authoritative workbench:
                 </p>
-                <div className="action-bar" style={{ flexWrap: "wrap", gap: 8 }}>
+                <div className="action-bar ops-detail-actions">
                   {ui.can("escrow") ? (
                     <button
                       type="button"

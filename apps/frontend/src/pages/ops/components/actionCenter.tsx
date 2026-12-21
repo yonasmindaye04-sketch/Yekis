@@ -169,12 +169,6 @@ export function buildActionItems(d: ActionSource): ActionItem[] {
   return A.sort((a, b) => b.sev - a.sev);
 }
 
-const SEV_C: Record<1 | 2 | 3, string> = {
-  3: "var(--ops-red)",
-  2: "var(--ops-amber)",
-  1: "var(--ops-blue)",
-};
-
 export const actionItemKey = (it: ActionItem) =>
   `${it.tag}:${it.page}:${it.refId ?? it.t}`;
 
@@ -194,22 +188,18 @@ export function ActionCenter({
   const pct = items.length
     ? Math.round(((items.length - open) / items.length) * 100)
     : 100;
+  const countTone = crit
+    ? "ops-tone-danger"
+    : open
+      ? "ops-tone-warning"
+      : "ops-tone-success";
   return (
-    <div className="card card-pad" style={{ marginBottom: 16 }}>
+    <div className="card card-pad ops-mb-16">
       <div className="ac-head">
-        <div className="sec-title" style={{ marginBottom: 0 }}>
+        <div className="sec-title ops-mb-0">
           <Target size={17} /> Action Center — what needs you first
         </div>
-        <span
-          className="ac-count"
-          style={{
-            color: crit
-              ? "var(--ops-red)"
-              : open
-                ? "var(--ops-amber)"
-                : "var(--ops-green)",
-          }}
-        >
+        <span className={`ac-count ${countTone}`}>
           {open} open · {crit} critical
         </span>
       </div>
@@ -246,9 +236,7 @@ export function ActionCenter({
                 <div className="ac-body">
                   <div className="ac-t">
                     {it.t}
-                    <span className="ac-tag" style={{ color: SEV_C[it.sev] }}>
-                      {it.tag}
-                    </span>
+                    <span className={`ac-tag sev-${it.sev}`}>{it.tag}</span>
                   </div>
                   <div className="ac-w">{it.why}</div>
                 </div>

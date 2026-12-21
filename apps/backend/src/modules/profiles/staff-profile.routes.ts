@@ -6,6 +6,11 @@ import { requireAuth } from "../../middleware/auth.js";
 import { requirePermission } from "../admin/permissions.js";
 import { logger } from "../../lib/logger.js";
 import { recordAuditEvent } from "../../lib/audit.js";
+import {
+  hideProfileStudioForModeration,
+  inspectProfileStudio,
+  restoreProfileStudioForModeration,
+} from "./studio-moderation.service.js";
 
 export const staffProfileRouter = Router();
 
@@ -170,6 +175,35 @@ const resolveReportSchema = z.object({
 class ProfileReportNotFoundError extends Error {}
 class CannotSuspendStaffTargetError extends Error {}
 
+staffProfileRouter.get(
+  "/reports/:reportId/studio",
+  requireAuth,
+  requirePermission("profiles.moderate"),
+  async (req, res) => {
+    try {
+      const report = await prisma.profileReport.findUnique({
+        where: { id: req.params.reportId },
+        select: { id: true, reportedUserId: true, reason: true, status: true },
+      });
+      if (!report) {
+        return res.status(404).json({ error: "REPORT_NOT_FOUND" });
+      }
+      const inspection = await inspectProfileStudio(report.reportedUserId);
+      return res.json({
+        report: {
+          id: report.id,
+          reason: report.reason,
+          status: report.status,
+        },
+        inspection,
+      });
+    } catch (error) {
+      logger.error({ err: error }, "GET /staff/reports/:reportId/studio error");
+      return res.status(500).json({ error: "Failed to inspect profile studio" });
+    }
+  },
+);
+
 staffProfileRouter.patch(
   "/reports/:reportId",
   requireAuth,
@@ -252,10 +286,28 @@ staffProfileRouter.patch(
           tx,
         });
 
-        return { ...report, accountSuspended };
+        return { ...report, accountSuspended, targetUserId: existing.reportedUserId };
       });
 
-      res.json(result);
+      if (data.status === "RESOLVED_PROFILE_HIDDEN") {
+        await hideProfileStudioForModeration({
+          targetUserId: result.targetUserId,
+          actorUserId: req.user.id,
+          actorRole,
+          reason: data.staffNotes || "Hidden by moderation.",
+          reportId,
+        });
+      } else if (data.status === "RESOLVED_NO_ACTION") {
+        await restoreProfileStudioForModeration({
+          targetUserId: result.targetUserId,
+          actorUserId: req.user.id,
+          actorRole,
+          reason: data.staffNotes,
+        });
+      }
+      const { targetUserId: _targetUserId, ...responseBody } = result;
+
+      res.json(responseBody);
     } catch (error) {
       if (error instanceof ProfileReportNotFoundError) {
         return res.status(404).json({ error: "REPORT_NOT_FOUND", message: "Profile report not found." });
