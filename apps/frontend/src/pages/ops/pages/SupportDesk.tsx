@@ -75,6 +75,7 @@ export default function SupportDesk({ focusId }: { focusId?: string }) {
   const [messages, setMessages] = useState<RawChatMessage[]>([]);
   const [socketLive, setSocketLive] = useState(realtimeSocket.isConnected);
   const [msgLoading, setMsgLoading] = useState(false);
+  const [msgError, setMsgError] = useState<string | null>(null);
   const [reply, setReply] = useState("");
   const [internal, setInternal] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -88,12 +89,15 @@ export default function SupportDesk({ focusId }: { focusId?: string }) {
   const loadMessages = useCallback(async (id: string, silent = false) => {
     latestThreadRef.current = id;
     if (!silent) setMsgLoading(true);
+    setMsgError(null);
     try {
       const next = await opsApi.chatMessages(id);
       if (latestThreadRef.current === id) setMessages(next);
     } catch (e) {
       if (!silent && latestThreadRef.current === id) {
-        toast(e instanceof Error ? e.message : "Could not load the thread");
+        const message = e instanceof Error ? e.message : "Could not load the thread";
+        setMsgError(message);
+        toast(message);
       }
     } finally {
       if (!silent && latestThreadRef.current === id) setMsgLoading(false);
@@ -341,7 +345,11 @@ export default function SupportDesk({ focusId }: { focusId?: string }) {
           <div className="support-thread-list">
             {rows.length === 0 ? (
               <div style={{ padding: "36px 16px", textAlign: "center" }}>
-                <Empty icon={MessageSquare}>No support tickets match this filter.</Empty>
+                <Empty
+                  icon={MessageSquare}
+                  title="No support tickets found"
+                  description="Clear the search or change the status, assignment, and sort filters."
+                />
               </div>
             ) : (
               rows.map((c) => {
@@ -483,15 +491,23 @@ export default function SupportDesk({ focusId }: { focusId?: string }) {
               </header>
 
               <div className="support-messages-container">
-                {msgLoading ? (
-                  <div className="support-empty-thread">
+                {msgError ? (
+                  <ErrorBox
+                    error={msgError}
+                    reload={() => {
+                      if (selected) void loadMessages(selected, false);
+                    }}
+                  />
+                ) : msgLoading ? (
+                  <div className="support-empty-thread" role="status">
                     <p>Loading thread…</p>
                   </div>
                 ) : messages.length === 0 ? (
-                  <div className="support-empty-thread">
-                    <h4>No messages yet</h4>
-                    <p>Send a reply below to start helping this requester.</p>
-                  </div>
+                  <Empty
+                    icon={MessageSquare}
+                    title="No messages yet"
+                    description="Send a reply below to start helping this requester."
+                  />
                 ) : (
                   messages.map((m) => {
                     const fromStaff = Boolean(m.sender.staffRole);
@@ -616,16 +632,11 @@ export default function SupportDesk({ focusId }: { focusId?: string }) {
               </form>
             </>
           ) : (
-            <div className="support-no-active">
-              <div className="support-no-active-icon">
-                <MessageSquare size={26} />
-              </div>
-              <h3>Support Desk Workspace</h3>
-              <p>
-                Select a support ticket on the left to inspect requester details, reply cleanly,
-                or record an internal staff note.
-              </p>
-            </div>
+            <Empty
+              icon={MessageSquare}
+              title="Select a support ticket"
+              description="Choose a conversation from the queue to inspect requester details, reply, or record an internal staff note."
+            />
           )}
         </section>
       </Card>

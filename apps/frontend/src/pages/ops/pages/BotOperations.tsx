@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Megaphone, MessageSquare, Play, RefreshCw, Square, TriangleAlert } from "lucide-react";
+import { Activity, Megaphone, MessageSquare, Play, RefreshCw, Square, TriangleAlert } from "lucide-react";
 import { opsApi } from "../opsApi";
-import { Banner, Card, ErrorBox, LoadingBox, OpsActionModal, PageHead, Pill, useToast } from "../components/ui";
+import { Banner, Card, ErrorBox, Kv, LoadingBox, OpsActionModal, PageHead, Pill, useToast } from "../components/ui";
 import BroadcastCenter from "./BroadcastCenter";
 
 type BotTab = "status" | "broadcasts";
@@ -180,31 +180,24 @@ export default function BotOperations() {
               ) : null;
             })()}
             <div className="grid g3">
-              <Card className="card-pad">
-                <span className="eyebrow">Status</span>
-                <div style={{ margin: "6px 0" }}>
-                  {health?.status ? <Pill s={String(health.status)} /> : <Pill s="UNAVAILABLE" />}
-                </div>
-                <p className="muted">{health?.transport ?? health?.status ?? "—"}</p>
-              </Card>
-              <Card className="card-pad">
-                <span className="eyebrow">Bot</span>
-                <h2 style={{ fontSize: "1.15rem", fontWeight: 700, margin: "4px 0" }}>
-                  {info?.bot?.username ? `@${info.bot.username}` : "—"}
-                </h2>
-                <p className="muted">
-                  {info?.bot?.firstName ?? health?.hint ?? info?.hint ?? "Not initialized"}
-                </p>
-              </Card>
-              <Card className="card-pad">
-                <span className="eyebrow">Pending updates</span>
-                <h2 className="mono" style={{ fontSize: "1.25rem", fontWeight: 800, margin: "4px 0" }}>
-                  {health?.webhook?.pendingUpdateCount ?? 0}
-                </h2>
-                <p className="muted">
-                  {health?.webhook?.lastErrorMessage ?? "No reported delivery error"}
-                </p>
-              </Card>
+              <Kv
+                icon={Activity}
+                k="Delivery status"
+                v={health?.status ? <Pill s={String(health.status)} /> : <Pill s="UNAVAILABLE" />}
+                hint={health?.transport ?? health?.status ?? "No transport reported"}
+              />
+              <Kv
+                icon={MessageSquare}
+                k="Connected bot"
+                v={info?.bot?.username ? `@${info.bot.username}` : "—"}
+                hint={info?.bot?.firstName ?? health?.hint ?? info?.hint ?? "Not initialized"}
+              />
+              <Kv
+                icon={RefreshCw}
+                k="Pending updates"
+                v={String(health?.webhook?.pendingUpdateCount ?? 0)}
+                hint={health?.webhook?.lastErrorMessage ?? "No reported delivery error"}
+              />
             </div>
 
             <Card className="card-pad" style={{ marginTop: 16 }}>

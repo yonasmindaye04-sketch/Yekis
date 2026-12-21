@@ -602,15 +602,16 @@
   border-color: var(--ops-primary);
 }
 
-.ops-root .dot {
+.ops-root .notif-count {
   position: absolute;
-  top: 6px;
-  right: 7px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ops-red);
-  border: 2px solid var(--ops-panel);
+  top: 1px;
+  right: 2px;
+  font-size: 9.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--ops-red);
+  pointer-events: none;
 }
 
 .ops-root .crumb {
@@ -2004,9 +2005,6 @@
 .ops-root .ac-item:hover { border-color: var(--ops-primary); }
 .ops-root .ac-item.done { opacity: 0.55; }
 .ops-root .ac-item.done .ac-t { text-decoration: line-through; }
-.ops-root .ac-sev { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.ops-root .ac-sev.urgent { box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 25%, transparent); animation: opsUrgentBlink 1.15s ease-in-out infinite; }
-@keyframes opsUrgentBlink { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.22; transform: scale(0.82); } }
 .ops-root .ac-body { flex: 1; min-width: 0; }
 .ops-root .ac-tag { font-size: 9.5px; font-weight: 800; letter-spacing: 0.09em; margin-left: 8px; vertical-align: 1px; }
 .ops-root .ac-t { font-size: 13px; font-weight: 700; line-height: 1.3; }

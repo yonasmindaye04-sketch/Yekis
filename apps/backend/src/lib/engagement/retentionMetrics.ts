@@ -180,6 +180,12 @@ export interface RetentionJourney {
   label: string;
   /** False when the population is below the publication threshold. */
   published: boolean;
+  /**
+   * The eligible population, before the threshold is applied. Always present
+   * so the console can show progress toward publication; `members` stays null
+   * while the ladder is withheld.
+   */
+  eligible: number;
   /** The registered population, or null when the figure is withheld. */
   members: number | null;
   steps: RetentionFunnelStep[];
@@ -402,6 +408,7 @@ function buildJourney(role: LifecycleRole, members: MemberWithJourney[]): Retent
     role,
     label: JOURNEY_LABELS[role],
     published,
+    eligible: base,
     members: published ? base : null,
     steps,
     suppressionReason: published

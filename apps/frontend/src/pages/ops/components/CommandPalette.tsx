@@ -22,6 +22,7 @@ import type { OpsPageId } from "../opsPerms";
 import { opsApi } from "../opsApi";
 import { useShadcnLayout } from "../../../components/dashboard/ShadcnLayoutContext";
 import { useTheme } from "../../../theme/ThemeContext";
+import { Empty } from "./ui";
 
 export interface PalEntry {
   id: string;
@@ -429,7 +430,11 @@ export default function CommandPalette({
             </div>
           ))
         ) : (
-          <div className="empty">No matches for “{q}”.</div>
+          <Empty
+            icon={Search}
+            title="No matching commands"
+            description={`No page, action or record matches “${q}”. Try a shorter search.`}
+          />
         )}
       </div>
 

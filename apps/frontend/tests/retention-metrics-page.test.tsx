@@ -50,6 +50,7 @@ describe("the Member Retention page", () => {
             role: "CLIENT",
             label: "Client journey",
             published: false,
+            eligible: 12,
             members: null,
             steps: [],
             suppressionReason:
@@ -64,7 +65,37 @@ describe("the Member Retention page", () => {
 
     const html = render();
     expect(html).toContain("below the 20-member minimum");
-    expect(html).toContain("Not published");
+    expect(html).toContain("Awaiting cohort");
+    expect(html).toContain("12");
+    expect(html).toContain("20");
+  });
+
+  it("shows how close a withheld journey is to publication", () => {
+    useApiMock.mockReturnValue({
+      data: {
+        ...EMPTY,
+        journeys: [
+          {
+            role: "FREELANCER",
+            label: "Freelancer journey",
+            published: false,
+            eligible: 3,
+            members: null,
+            steps: [],
+            suppressionReason:
+              "The freelancer journey has 3 eligible members, below the 20-member minimum.",
+          },
+        ],
+      },
+      error: null,
+      loading: false,
+      reload: vi.fn(),
+    });
+
+    const html = render();
+    expect(html).toContain("3");
+    expect(html).toContain("17 to go");
+    expect(html).toContain("Withheld");
   });
 
   it("shows no funnel table when nothing is published", () => {
@@ -77,7 +108,8 @@ describe("the Member Retention page", () => {
 
     const html = render();
     expect(html).not.toContain("Of registered");
-    expect(html).toContain("No funnel or cohort figure is published yet");
+    expect(html).toContain("No funnel ladder is configured");
+    expect(html).toContain("No registration month has reached the floor yet");
   });
 
   it("states plainly that the surface is staff only", () => {
@@ -90,7 +122,7 @@ describe("the Member Retention page", () => {
 
     const html = render();
     expect(html).toContain("Staff only");
-    expect(html).toContain("No public page");
+    expect(html).toContain("no public or member-facing surface");
   });
 
   it("renders the funnel when the server published it", () => {
@@ -103,6 +135,7 @@ describe("the Member Retention page", () => {
             role: "CLIENT",
             label: "Client journey",
             published: true,
+            eligible: 40,
             members: 40,
             steps: [
               { key: "REGISTERED", label: "Registered", members: 40, rate: 1 },

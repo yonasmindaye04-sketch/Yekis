@@ -81,6 +81,9 @@ describe("the publication threshold", () => {
       20,
     );
     expect(result.published).toBe(false);
+    // The eligible population is available even while the ladder is not: it
+    // is the one figure that explains the wait, and it identifies nobody.
+    expect(result.base).toBe(19);
     for (const step of result.steps) {
       expect(step.members).toBeNull();
       expect(step.rate).toBeNull();

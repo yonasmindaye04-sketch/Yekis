@@ -756,6 +756,8 @@ export interface RawRetentionJourney {
   role: "CLIENT" | "FREELANCER";
   label: string;
   published: boolean;
+  /** Eligible population, present even while the ladder is withheld. */
+  eligible: number;
   members: number | null;
   steps: RawRetentionFunnelStep[];
   suppressionReason: string | null;

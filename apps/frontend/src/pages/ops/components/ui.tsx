@@ -535,10 +535,13 @@ export function OpsTable({
   heads,
   foot,
   children,
+  bare = false,
 }: {
   heads: string[];
   foot?: ReactNode;
   children: ReactNode;
+  /** Render only the table, for use inside a card that owns the surface. */
+  bare?: boolean;
 }) {
   const [mobileViewMode, setMobileViewMode] = useState<"cards" | "table">("cards");
   const tableRef = useRef<HTMLTableElement | null>(null);
@@ -558,8 +561,8 @@ export function OpsTable({
     });
   }, [heads, children, mobileViewMode]);
 
-  return (
-    <Card className="card">
+  const body = (
+    <>
       <div className="ops-table-view-bar" role="group" aria-label="Mobile table layout">
         <span className="ops-table-view-label">Mobile View</span>
         <div className="ops-table-view-seg">
@@ -599,8 +602,11 @@ export function OpsTable({
         </table>
       </div>
       {foot}
-    </Card>
+    </>
   );
+
+  if (bare) return body;
+  return <Card className="card">{body}</Card>;
 }
 
 export function Pager({
@@ -710,16 +716,30 @@ export function Kv({
 
 export function Empty({
   icon: Icon,
+  title,
+  description,
+  action,
   children,
 }: {
   icon?: LucideIcon;
-  children: ReactNode;
+  /** Short headline. Omit it for the legacy one-line empty state. */
+  title?: string;
+  /** Explanation under the title; falls back to `children`. */
+  description?: ReactNode;
+  /** Optional next step (a link or button). */
+  action?: ReactNode;
+  children?: ReactNode;
 }) {
   const EmptyIcon = Icon ?? TriangleAlert;
+  const body = description ?? children;
   return (
     <div className="empty">
-      <EmptyIcon size={30} style={{ color: "var(--ops-text-3)" }} />
-      <p style={{ marginTop: 10, fontWeight: 600 }}>{children}</p>
+      <span className="empty-icon" aria-hidden="true">
+        <EmptyIcon size={20} />
+      </span>
+      {title ? <p className="empty-title">{title}</p> : null}
+      {body ? <p className="empty-desc">{body}</p> : null}
+      {action ? <div className="empty-action">{action}</div> : null}
     </div>
   );
 }

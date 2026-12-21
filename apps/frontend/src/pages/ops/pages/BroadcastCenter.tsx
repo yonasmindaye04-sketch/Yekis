@@ -2286,9 +2286,11 @@ export default function BroadcastCenter() {
           ) : listError ? (
             <ErrorBox error={listError} reload={refresh} />
           ) : !list || list.items.length === 0 ? (
-            <Empty icon={Megaphone}>
-              No broadcasts match this filter yet. Compose one above, or clear the search.
-            </Empty>
+            <Empty
+              icon={Megaphone}
+              title="No broadcasts found"
+              description="Compose an announcement above or clear the search and status filters."
+            />
           ) : (
             <OpsTable
               heads={["Broadcast", "Audience", "Status", "Accepted", "Created", ""]}

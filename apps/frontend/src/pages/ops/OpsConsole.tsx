@@ -36,6 +36,7 @@ import { api, type MeResponse } from "../../api/client";
 import { useTheme } from "../../theme/ThemeContext";
 import "../../styles/shadcn-dashboard.css";
 import "../../styles/ops-console.css";
+import "../../styles/ops-rebrand.css";
 import { opsApi, useApi } from "./opsApi";
 import type { OpsBadges } from "./opsTypes";
 import { OPS_NAV, OPS_PAGES } from "./opsNav";
@@ -397,7 +398,6 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
   const Page = PAGE_MAP[activePage];
   const current = OPS_PAGES.find((i) => i.id === activePage);
   const b = badges.data;
-  const activeGroup = groups.find((g) => g.items.some((i) => i.id === activePage));
   const canGoBack = history.length > 0 || activePage !== "overview";
   const mobileNavItems = PRIMARY_MOBILE_PAGES.map((id) =>
     groups.flatMap((g) => g.items).find((i) => i.id === id),
@@ -610,20 +610,6 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
                       >
                         Ops Console
                       </button>
-                      {activeGroup && activePage !== "overview" ? (
-                        <>
-                          <span className="crumb-sep">/</span>
-                          <button
-                            type="button"
-                            className="crumb-link"
-                            onClick={() =>
-                              activeGroup.items[0] && navigate(activeGroup.items[0].id)
-                            }
-                          >
-                            {activeGroup.label}
-                          </button>
-                        </>
-                      ) : null}
                       <span className="crumb-sep">/</span>
                       <strong className="crumb-current" aria-current="page">
                         {current?.name ?? ""}

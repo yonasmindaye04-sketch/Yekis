@@ -202,7 +202,11 @@ export default function Receipts({ focusId }: { focusId?: string }) {
         {rows.length === 0 ? (
           <tr>
             <td colSpan={8}>
-              <Empty icon={WalletCards}>No top-ups in this state.</Empty>
+              <Empty
+                icon={WalletCards}
+                title="No top-ups in this state"
+                description="Choose another status or clear the search to find manual transfer receipts."
+              />
             </td>
           </tr>
         ) : (
