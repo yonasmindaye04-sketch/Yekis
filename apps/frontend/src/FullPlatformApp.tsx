@@ -879,6 +879,7 @@ function FullPlatformAppInner() {
     () => currentHashParam("orderId"),
   );
   const [focusChatConversationId, setFocusChatConversationId] = useState<string | null>(null);
+  const [focusWalletMovementId, setFocusWalletMovementId] = useState<string | null>(null);
   const [marketingPage, setMarketingPage] = useState<MarketingPage>(
     () => resolveMarketingPageFromLocation() ?? "home",
   );
@@ -1160,6 +1161,12 @@ function FullPlatformAppInner() {
       "conversationId",
     );
     if (conversationId) setFocusChatConversationId(conversationId);
+    // A receipt link names the movement it documents. The wallet opens it, so
+    // the member who clicked "view receipt" lands on the document rather than
+    // on the full list.
+    setFocusWalletMovementId(
+      new URLSearchParams(hashLocation.search).get("walletMovementId"),
+    );
   }, [hashLocation.key, hashLocation.pathname, hashLocation.search, user]);
 
   // Keep public marketing subpage in sync with hash routes (#/faq, #/fees, etc.)
@@ -4371,6 +4378,7 @@ const loadWorkspace = async () => {
               topUps={topUps}
               onChanged={loadWorkspace}
               role={marketplaceRole}
+              focusMovementId={focusWalletMovementId}
               onReturnToFunding={(ctx) => {
                 clearFundReturnContext();
                 if (ctx.returnView === "contracts") {

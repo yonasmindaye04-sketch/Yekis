@@ -210,7 +210,7 @@ export default function BotOperations() {
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-tone-success"
                   disabled={busy}
                   onClick={() => void action(opsApi.startBotPolling, "Polling started.")}
                 >
@@ -218,7 +218,7 @@ export default function BotOperations() {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-tone-warning"
                   disabled={busy}
                   onClick={() => void action(opsApi.stopBot, "Bot stopped.")}
                 >
@@ -226,7 +226,7 @@ export default function BotOperations() {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-red"
+                  className="btn btn-tone-danger"
                   disabled={busy}
                   onClick={() => setConfirmDelete(true)}
                 >

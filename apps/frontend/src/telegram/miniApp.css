@@ -453,6 +453,226 @@
   margin-bottom: 12px;
 }
 
+/* Add money, Mini App edition: a three-rail chooser, one selected-account card,
+   then the amount and the reference ahead of the receipt upload. Layout and
+   shape only — every colour here is theme-agnostic on purpose so both themes
+   share it and the dark/light blocks below only recolour. */
+.mini-pay-intro {
+  margin: 0 0 12px;
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.mini-pay-rails {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mini-pay-rail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 88px;
+  padding: 12px 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.mini-pay-rail.is-selected {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary);
+}
+
+.mini-pay-rail:focus-visible,
+.mini-pay-copy:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.mini-pay-rail-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}
+
+.mini-pay-rail-name {
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.mini-pay-account {
+  display: grid;
+  gap: 12px;
+  padding: 13px 14px;
+  margin-bottom: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: var(--color-bg-subtle);
+}
+
+.mini-pay-account-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mini-pay-account-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.mini-pay-account-text strong {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.mini-pay-acct-kicker {
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.mini-pay-number-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mini-pay-number-row > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mini-pay-number {
+  font-size: 1.18rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  word-break: break-all;
+}
+
+.mini-pay-acct-detail {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.mini-pay-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mini-pay-fields {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.mini-pay-fields legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+/* Native `label` is a grid row with a 13px top margin; inside the fieldset the
+   .mini-pay-field row owns its own rhythm. */
+.mini-pay-field {
+  display: grid;
+  gap: 5px;
+  margin-top: 0;
+}
+
+.mini-pay-field-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.mini-pay-required {
+  color: var(--color-error-text);
+  font-weight: 700;
+}
+
+.mini-pay-field-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mini-pay-field-control input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 9px;
+  font-size: 1rem;
+}
+
+.mini-pay-field-control.has-prefix input {
+  padding-inline-start: 56px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-pay-field-prefix {
+  position: absolute;
+  left: 12px;
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.mini-pay-field-hint {
+  color: var(--color-text-secondary);
+  font-size: 0.73rem;
+  line-height: 1.35;
+}
+
+@media (max-width: 340px) {
+  .mini-pay-rails {
+    grid-template-columns: 1fr;
+  }
+}
+
 .mini-checkout-rail-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

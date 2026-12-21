@@ -723,7 +723,7 @@ export default function Overview() {
                       </div>
                       <button
                         type="button"
-                        className="btn btn-outline btn-xs"
+                        className="btn btn-tone-info btn-xs"
                         style={{ marginTop: 4 }}
                         onClick={() => ui.navigate("escrow")}
                       >
@@ -796,7 +796,7 @@ export default function Overview() {
                       </div>
                       <button
                         type="button"
-                        className="btn btn-outline btn-xs"
+                        className="btn btn-tone-info btn-xs"
                         style={{ marginTop: 4 }}
                         onClick={() => ui.navigate("dispute-queue")}
                       >
@@ -855,7 +855,7 @@ export default function Overview() {
                       </div>
                       <button
                         type="button"
-                        className="btn btn-outline btn-xs"
+                        className="btn btn-tone-info btn-xs"
                         style={{ marginTop: 4 }}
                         onClick={() => ui.navigate("payouts")}
                       >
@@ -911,7 +911,7 @@ export default function Overview() {
                   {ui.can("kyc") ? (
                     <button
                       type="button"
-                      className="btn btn-outline btn-xs"
+                      className="btn btn-tone-info btn-xs"
                       style={{ marginTop: 4 }}
                       onClick={() => ui.navigate("kyc")}
                     >
@@ -1028,7 +1028,7 @@ export default function Overview() {
                 {canEscrow ? (
                   <button
                     type="button"
-                    className="btn btn-ghost btn-xs"
+                    className="btn btn-tone-info btn-subtle btn-xs"
                     onClick={() => ui.navigate("escrow")}
                   >
                     Inspect <ArrowRight size={12} />
@@ -1084,7 +1084,7 @@ export default function Overview() {
                 {canMonitoring ? (
                   <button
                     type="button"
-                    className="btn btn-ghost btn-xs"
+                    className="btn btn-tone-info btn-subtle btn-xs"
                     onClick={() => ui.navigate("monitoring")}
                   >
                     Monitoring <ArrowRight size={12} />
@@ -1092,7 +1092,7 @@ export default function Overview() {
                 ) : canLedger ? (
                   <button
                     type="button"
-                    className="btn btn-ghost btn-xs"
+                    className="btn btn-tone-info btn-subtle btn-xs"
                     onClick={() => ui.navigate("ledger")}
                   >
                     Ledger <ArrowRight size={12} />
@@ -1185,7 +1185,7 @@ export default function Overview() {
                 {canAudit ? (
                   <button
                     type="button"
-                    className="btn btn-ghost btn-xs"
+                    className="btn btn-tone-info btn-subtle btn-xs"
                     onClick={() => ui.navigate("audit")}
                   >
                     Audit Log <ArrowRight size={12} />

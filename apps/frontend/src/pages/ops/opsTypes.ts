@@ -267,6 +267,8 @@ export interface User {
   kyc: KycState;
   created: string;
   suspended: boolean;
+  /** The compliant erasure workflow has closed this account. */
+  erased?: boolean;
   /** 0–100, only known once the detail summary has loaded. */
   completeness: number;
   wallet: number;
@@ -648,10 +650,12 @@ export interface BroadcastAudienceOption {
   audience: BroadcastAudience;
   label: string;
   description: string;
-  /** Reachable members right now: linked chat, active, not a guest. */
-  recipients: number;
-  /** Reachable by email: verified address, active, not a guest, not opted out. */
-  emailRecipients: number;
+  /** Reachable members right now: linked chat, active, not a guest. Null is unavailable. */
+  recipients: number | null;
+  /** Reachable by email. Null means the count is unavailable, not zero. */
+  emailRecipients: number | null;
+  /** Reachable by SMS. Null means the count is unavailable, not zero. */
+  smsRecipients: number | null;
 }
 
 export interface BroadcastChannels {
@@ -661,6 +665,13 @@ export interface BroadcastChannels {
  channels: Array<{ id: string; label: string }>;
  /** Whether SMTP or the Brevo API can actually deliver mail. */
  emailConfigured: boolean;
+  /** Whether one of the supported SMS providers can carry a message. */
+  smsConfigured: boolean;
+  /**
+   * The configured SMS provider id. Null means no provider id was recorded;
+   * it does not prove whether a provider call was made.
+   */
+  smsProvider: string | null;
 }
 
 export type BroadcastPresetCategory = "PRODUCT" | "LEGAL" | "OPERATIONS" | "SECURITY";
@@ -713,6 +724,19 @@ export interface BroadcastEmailDeliveryRow {
   user?: { id: string; displayName: string | null } | null;
 }
 
+export interface BroadcastSmsDeliveryRow {
+  id: string;
+  userId: string;
+  phone: string;
+  status: "SENT" | "FAILED";
+  /** Null means no provider id was recorded for this row; it is not proof of no call. */
+  provider: string | null;
+  error: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  user?: { id: string; displayName: string | null } | null;
+}
+
 export interface BroadcastSummary {
   id: string;
   name: string;
@@ -737,6 +761,16 @@ export interface BroadcastSummary {
  emailFailedCount: number;
  emailError: string | null;
  emailSentAt: string | null;
+  /** Whether this broadcast also goes out by SMS. */
+  sendToSms: boolean;
+  /** Durable recipient/acceptance/failure counters. Null means unavailable. */
+  smsRecipientCount: number | null;
+  /** Messages the provider accepted. This is not a handset receipt. */
+  smsAcceptedCount: number | null;
+  smsFailedCount: number | null;
+  smsError: string | null;
+  /** Historical completion timestamp; it is not provider-acceptance evidence by itself. */
+  smsSentAt: string | null;
   audience: BroadcastAudience;
   status: BroadcastStatus;
   recipientCount: number;
@@ -758,6 +792,8 @@ export interface BroadcastDetail extends BroadcastSummary {
   failureCount: number;
   emailDeliveries: BroadcastEmailDeliveryRow[];
   emailFailureCount: number;
+  smsDeliveries: BroadcastSmsDeliveryRow[];
+  smsFailureCount: number;
 }
 
 export interface BroadcastList {

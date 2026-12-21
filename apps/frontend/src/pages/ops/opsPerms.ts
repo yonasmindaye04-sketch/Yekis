@@ -60,7 +60,7 @@ const FALLBACK_MATRIX: Record<string, readonly string[]> = {
   SUPER_ADMIN: ["*"],
   ADMIN: ["*"],
   OPERATIONS_ADMIN: [
-    "dashboard.view", "users.view", "users.suspend", "contracts.view",
+    "dashboard.view", "users.view", "users.suspend", "users.message", "contracts.view",
     "escrow.view", "payments.view", "payouts.view", "payouts.settle",
     "disputes.view", "support.handle", "monitoring.view", "receipts.view",
   ],
@@ -74,16 +74,16 @@ const FALLBACK_MATRIX: Record<string, readonly string[]> = {
     "disputes.mediate", "disputes.resolve",
   ],
   COMPLIANCE_ADMIN: [
-    "dashboard.view", "users.view", "kyc.review", "tms.review",
+    "dashboard.view", "users.view", "users.message", "kyc.review", "tms.review",
     "support.handle", "disputes.view", "disputes.mediate", "monitoring.view",
     "incidents.manage", "audit.view", "topups.review", "profiles.moderate",
   ],
   COMPLIANCE_OFFICER: [
-    "dashboard.view", "users.view", "kyc.review", "tms.review",
+    "dashboard.view", "users.view", "users.message", "kyc.review", "tms.review",
     "support.handle", "disputes.view", "disputes.mediate", "monitoring.view",
     "incidents.manage", "audit.view", "topups.review", "profiles.moderate",
   ],
-  SUPPORT: ["dashboard.view", "users.view", "support.handle"],
+  SUPPORT: ["dashboard.view", "users.view", "users.message", "support.handle"],
 };
 
 export interface PermsApi {

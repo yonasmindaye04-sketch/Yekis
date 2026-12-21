@@ -232,19 +232,16 @@ async function sendViaTextbee(params: {
     }
 
     // The gateway accepts the message and the phone sends it afterwards, so
-    // "accepted" is the strongest claim available at request time. An error
-    // object, or a `data.success: false`, is still a rejection.
+    // "accepted" is the strongest claim available at request time. TextBee's
+    // explicit acknowledgement is `data.success: true`; an HTTP 200, a proxy
+    // HTML page, or a response without that field is not acceptance evidence.
     const body = (await response.json().catch(() => null)) as {
       error?: unknown;
       message?: unknown;
       data?: { success?: unknown; message?: unknown };
     } | null;
-    if (body && typeof body === "object" && body.error) {
-      logger.error({ provider: "textbee" }, "textbee rejected the message");
-      return { sent: false, reason: "not_confirmed", provider: "textbee" };
-    }
-    if (body?.data && body.data.success === false) {
-      logger.error({ provider: "textbee" }, "textbee rejected the message");
+    if (!body || typeof body !== "object" || body.data?.success !== true) {
+      logger.error({ provider: "textbee" }, "textbee did not confirm acceptance");
       return { sent: false, reason: "not_confirmed", provider: "textbee" };
     }
 
@@ -308,14 +305,32 @@ async function sendViaSmsGate(params: {
       return { sent: false, reason: `http_${response.status}`, provider: "smsgate" };
     }
 
-    // 202/200 with an array of {id, state} is an acceptance; `state: "Failed"`
-    // is not.
+    // 202/200 with a non-empty array of {id, state} is an acceptance only when
+    // every entry carries a message id and an explicit non-failure state.
+    // A null body, a non-array body, an empty array, or a malformed entry does
+    // not prove that SMSGate accepted anything.
     const body = (await response.json().catch(() => null)) as
-      | Array<{ state?: unknown }>
+      | Array<{ id?: unknown; state?: unknown }>
       | { message?: unknown }
       | null;
-    if (Array.isArray(body) && body.some((m) => String(m?.state).toLowerCase() === "failed")) {
-      logger.error({ provider: "smsgate" }, "SMSGate reported a failed message");
+    const hasMessageId = (value: unknown): boolean =>
+      (typeof value === "string" && value.trim().length > 0) ||
+      (typeof value === "number" && Number.isFinite(value));
+    const isAcceptedMessage = (message: unknown): boolean => {
+      if (!message || typeof message !== "object" || Array.isArray(message)) return false;
+      const entry = message as { id?: unknown; state?: unknown };
+      if (!hasMessageId(entry.id)) return false;
+      if (typeof entry.state !== "string") return false;
+      const state = entry.state.trim().toLowerCase();
+      if (state.length === 0) return false;
+      return state !== "failed" && state !== "rejected" && state !== "error";
+    };
+    if (
+      !Array.isArray(body) ||
+      body.length === 0 ||
+      !body.every(isAcceptedMessage)
+    ) {
+      logger.error({ provider: "smsgate" }, "SMSGate did not confirm acceptance");
       return { sent: false, reason: "not_confirmed", provider: "smsgate" };
     }
 
@@ -372,7 +387,7 @@ async function sendViaHttpSms(params: {
     const body = (await response.json().catch(() => null)) as {
       status?: unknown;
     } | null;
-    if (body?.status && String(body.status).toLowerCase() !== "success") {
+    if (!body || String(body.status).toLowerCase() !== "success") {
       logger.error({ provider: "httpsms" }, "httpSMS did not accept the message");
       return { sent: false, reason: "not_confirmed", provider: "httpsms" };
     }
@@ -426,7 +441,11 @@ export function getSmsConfig(): SmsConfig {
   const forced = (env.SMS_PROVIDER ?? "").trim().toLowerCase();
   if (forced) {
     const match = PROVIDERS.find((p) => p.id === forced);
-    if (match && match.configured()) return { provider: match.id, label: match.label };
+    // An explicit provider is a routing decision, not a preference. If its
+    // credentials are incomplete, fail closed instead of silently sending via
+    // another gateway the operator did not choose.
+    if (match?.configured()) return { provider: match.id, label: match.label };
+    return { provider: null, label: "none" };
   }
   const first = PROVIDERS.find((p) => p.configured());
   return first ? { provider: first.id, label: first.label } : { provider: null, label: "none" };

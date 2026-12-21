@@ -182,13 +182,14 @@ export default function GigModeration({ focusId }: { focusId?: string }) {
                 />
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
                   <Button
+                    variant="success"
                     disabled={busy || active.status === "ACTIVE"}
                     onClick={() => void decide("ACTIVE")}
                   >
                     <Check size={14} /> Approve &amp; publish
                   </Button>
                   <Button
-                    variant="outline"
+                    variant="warning"
                     disabled={busy || active.status === "PAUSED"}
                     onClick={() => void decide("PAUSED")}
                   >
@@ -202,7 +203,7 @@ export default function GigModeration({ focusId }: { focusId?: string }) {
                     <Archive size={14} /> Archive
                   </Button>
                   <Button
-                    variant="destructive"
+                    variant="danger"
                     disabled={busy || active.status === "REJECTED"}
                     onClick={() => void decide("REJECTED")}
                   >

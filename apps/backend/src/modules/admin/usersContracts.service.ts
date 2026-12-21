@@ -2,6 +2,7 @@
 import { prisma } from "../../lib/prisma.js";
 import { resolveUserDisplayName } from "../../lib/userDisplayName.js";
 import { env } from "../../config/env.js";
+import { isErasedUserEmail } from "../privacy/privacy.service.js";
 
 // === MAIN FUNCTIONS ===
 /**
@@ -59,6 +60,7 @@ export async function listUsers(params: {
   ]);
   const items = rawItems.map(({ kyc, ...user }) => ({
     ...user,
+    isErased: isErasedUserEmail(user.email),
     displayName: resolveUserDisplayName({
       displayName: user.displayName,
       firstName: user.firstName,
@@ -72,7 +74,10 @@ export async function listUsers(params: {
 /**
  * Full user profile with activity rollup — used by the Admin user detail view.
  */
-export async function getUserSummary(userId: string) {
+export async function getUserSummary(
+  userId: string,
+  options: { includeAuditEvidence?: boolean } = {},
+) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     include: {
@@ -137,6 +142,7 @@ export async function getUserSummary(userId: string) {
       role: user.role,
       staffRole: user.staffRole,
       isSuspended: user.isSuspended,
+      isErased: isErasedUserEmail(user.email),
       emailVerified: user.emailVerified,
       cachedKycTier: user.cachedKycTier,
       cachedKycStatus: user.cachedKycStatus,
@@ -162,7 +168,14 @@ export async function getUserSummary(userId: string) {
       gigOrders: user._count.gigOrders,
     },
     recentConversations,
-    recentAudit,
+    recentAudit: recentAudit.map((entry) => ({
+      ...entry,
+      // A deletion reason and retained-category list are audit evidence, not
+      // ordinary profile metadata. Users with only `users.view` may see the
+      // event timeline, but the evidence payload is withheld unless the
+      // current role also has `audit.view`.
+      metadata: options.includeAuditEvidence ? entry.metadata : null,
+    })),
   };
 }
 

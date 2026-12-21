@@ -2,7 +2,7 @@
 import { PayoutStatus } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { recordAuditEvent } from "../../lib/audit.js";
-import { notificationQueue } from "../../queue/queues.js";
+import { notifyPayoutSettled, notifyPayoutFailed } from "../notifications/moneyNotices.js";
 import { recordWithdrawalDisbursementLedger } from "../finance/ledger.service.js";
 
 /**
@@ -105,10 +105,11 @@ export async function settlePayout(params: {
       metadata: { provider: payout.provider },
     });
 
-    await notificationQueue.add("payout-completed", {
+    await notifyPayoutSettled({
       userId: payout.userId,
       payoutId: payout.id,
-      message: "Your withdrawal has been sent to your payout account.",
+      netAmountMinor: payout.netAmountMinor,
+      provider: payout.provider,
     });
   } else {
     // FAILED — reverse the wallet debit so the freelancer's money is restored.
@@ -146,11 +147,11 @@ export async function settlePayout(params: {
       metadata: { failureReason: params.failureReason ?? null },
     });
 
-    await notificationQueue.add("payout-failed", {
+    await notifyPayoutFailed({
       userId: payout.userId,
       payoutId: payout.id,
-      message:
-        "Your withdrawal could not be completed. The amount has been returned to your wallet.",
+      amountMinor: payout.amountMinor,
+      reason: params.failureReason,
     });
   }
 

@@ -336,6 +336,8 @@ circumventionAlertCount Int        @default(0)
   notificationSettings Json?
   /// Set when the account opts out of broadcast email. Null means still subscribed.
   emailBroadcastOptOutAt DateTime?
+  /// Set when the account opts out of broadcast SMS. Null means still subscribed.
+  smsBroadcastOptOutAt DateTime?
   guideProgress        Json?
   workspaceReminders   WorkspaceReminder[]
   savedTalents         SavedTalent[]        @relation("SavedTalentOwner")
@@ -344,6 +346,7 @@ circumventionAlertCount Int        @default(0)
   broadcastsSent       TelegramBroadcast[]  @relation("BroadcastSender")
   broadcastDeliveries  TelegramBroadcastDelivery[]
   broadcastEmailDeliveries BroadcastEmailDelivery[]
+  broadcastSmsDeliveries BroadcastSmsDelivery[]
 
   // --- ENGAGEMENT / RETENTION ---
   engagementEvents       EngagementEvent[]
@@ -1622,6 +1625,17 @@ enum BroadcastDeliveryStatus {
   FAILED
 }
 
+/// SMS rows are created as a durable recipient snapshot when the draft is
+/// queued. The worker claims PENDING rows as SENDING before calling a
+/// provider, then advances them to SENT (provider acceptance) or FAILED.
+/// Recovery closes any remaining PENDING/SENDING rows explicitly.
+enum BroadcastSmsDeliveryStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+}
+
 model TelegramBroadcast {
   id String @id @default(cuid())
   /// Internal label shown only in the console. Never sent to members.
@@ -1660,6 +1674,14 @@ model TelegramBroadcast {
   emailFailedCount Int @default(0)
   emailError String? @db.Text
   emailSentAt DateTime?
+  /// Whether this broadcast is also delivered as one SMS per member.
+  sendToSms Boolean @default(false)
+  /// SMS fan-out counters, separate from the Telegram and email counters.
+  smsRecipientCount Int @default(0)
+  smsDeliveredCount Int @default(0)
+  smsFailedCount Int @default(0)
+  smsError String? @db.Text
+  smsSentAt DateTime?
 
   createdById String
   createdBy User @relation("BroadcastAuthor", fields: [createdById], references: [id])
@@ -1682,6 +1704,7 @@ model TelegramBroadcast {
 
   deliveries TelegramBroadcastDelivery[]
   emailDeliveries BroadcastEmailDelivery[]
+  smsDeliveries BroadcastSmsDelivery[]
 
   @@index([status, createdAt])
   @@index([createdById])
@@ -1725,6 +1748,29 @@ model BroadcastEmailDelivery {
 
   @@unique([broadcastId, userId])
   @@index([broadcastId, status])
+}
+
+/// One SMS per member for a broadcast run. The phone number is captured at
+/// send time because the account may change it later; the row is the evidence
+/// of where the message actually went.
+model BroadcastSmsDelivery {
+  id String @id @default(cuid())
+  broadcastId String
+  broadcast TelegramBroadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone String @db.VarChar(32)
+  status BroadcastSmsDeliveryStatus
+  /// Which configured provider carried (or refused) the message.
+  provider String? @db.VarChar(32)
+  /// Transport refusal reason, per recipient.
+  error String? @db.Text
+  sentAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@unique([broadcastId, userId])
+  @@index([broadcastId, status])
+  @@index([userId])
 }
 
 // ---------- Workspace Reminders & Saved Talent Shortlist ----------

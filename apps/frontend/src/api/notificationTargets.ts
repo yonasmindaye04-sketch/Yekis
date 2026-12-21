@@ -110,6 +110,10 @@ const APP_TARGETS: Record<string, AppView> = {
   "gig-approved": "my-gigs",
   "gig-rejected": "my-gigs",
   "new-message": "chat",
+  // A targeted staff message is a standalone inbox notice, not a support
+  // conversation, so there is no record to focus. The member lands on the
+  // overview where the notification itself is visible.
+  "admin-message": "overview",
   "kyc-periodic-review-due": "verification",
   // A lifecycle reminder (an onboarding nudge or a win-back note). It has no
   // record to open, so it lands on the overview the member can act from.

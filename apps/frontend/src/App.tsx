@@ -33,6 +33,7 @@ import {
   X,
   Eye,
   EyeOff,
+  Copy,
 } from "lucide-react";
 import { PaymentReturn } from "./PaymentReturn";
 import { OnboardingVerification } from "./OnboardingVerification";
@@ -879,6 +880,29 @@ export function App() {
       alert(`Error attaching receipt: ${err instanceof Error ? err.message : "Failed"}`);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  /**
+   * Copies a collection account number out of the Mini App. `navigator.clipboard`
+   * needs a secure context and a focused document, neither of which the Telegram
+   * webview guarantees, so the confirmation only appears once the write resolved.
+   */
+  const copyAccount = async (accountNumber: string, label: string) => {
+    const copied = navigator.clipboard?.writeText(accountNumber);
+    if (!copied) {
+      alert(
+        `Copy did not work in this webview. Select the ${label} account number and copy it manually.`,
+      );
+      return;
+    }
+    try {
+      await copied;
+      alert(`Copied the ${label} account number: ${accountNumber}`);
+    } catch {
+      alert(
+        `Copy did not work in this webview. Select the ${label} account number and copy it manually.`,
+      );
     }
   };
 
@@ -3012,6 +3036,152 @@ export function App() {
                             Send money to one of the accounts below, then upload
                             your receipt for approval.
                           </p>
+                          {/* The same "Add money" pattern as the browser wallet: the rail choice, one
+                              selected-account card, then the amount and the reference, then the
+                              receipt. The fields come first because they are what the payer has
+                              to type; a stacked card per rail buried them. */}
+                          <p className="mini-pay-intro">
+                            Choose where you sent the money, then enter the payment details
+                            from your receipt.
+                          </p>
+                          <div className="mini-pay-rails" role="group" aria-label="Payment account">
+                            {Object.entries(paymentAccounts).map(([key, account]) => (
+                              <button
+                                type="button"
+                                key={key}
+                                aria-pressed={topUpRail === key}
+                                className={
+                                  topUpRail === key
+                                    ? "mini-pay-rail is-selected"
+                                    : "mini-pay-rail"
+                                }
+                                onClick={() =>
+                                  setTopUpRail(key as "TELEBIRR" | "CBE_BIRR" | "M_PESA")
+                                }
+                              >
+                                {topUpRail === key ? (
+                                  <span className="mini-pay-rail-check" aria-hidden="true">
+                                    <CheckCircle2 size={13} />
+                                  </span>
+                                ) : null}
+                                <img
+                                  src={account.image}
+                                  alt=""
+                                  style={{
+                                    width: 40,
+                                    height: 40,
+                                    objectFit: account.imgStyle.objectFit,
+                                    borderRadius: 9,
+                                    background: "#fff",
+                                  }}
+                                />
+                                <span className="mini-pay-rail-name">{account.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                          <div className="mini-pay-account" aria-live="polite">
+                            <div className="mini-pay-account-head">
+                              <img
+                                src={paymentAccounts[topUpRail].image}
+                                alt=""
+                                style={{
+                                  width: 28,
+                                  height: 28,
+                                  objectFit: paymentAccounts[topUpRail].imgStyle.objectFit,
+                                  borderRadius: 7,
+                                  background: "#fff",
+                                }}
+                              />
+                              <div className="mini-pay-account-text">
+                                <span className="mini-pay-acct-kicker">
+                                  Selected payment account
+                                </span>
+                                <strong>{paymentAccounts[topUpRail].label}</strong>
+                              </div>
+                            </div>
+                            <div className="mini-pay-number-row">
+                              <div>
+                                <span className="mini-pay-acct-kicker">Account number</span>
+                                <span className="mini-pay-number">
+                                  {paymentAccounts[topUpRail].accountNumber}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                className="mini-pay-copy"
+                                onClick={() =>
+                                  void copyAccount(
+                                    paymentAccounts[topUpRail].accountNumber,
+                                    paymentAccounts[topUpRail].label,
+                                  )
+                                }
+                              >
+                                <Copy size={14} /> Copy
+                              </button>
+                            </div>
+                            <div>
+                              <span className="mini-pay-acct-kicker">Account details</span>
+                              <strong className="mini-pay-acct-detail">
+                                {paymentAccounts[topUpRail].accountName}
+                              </strong>
+                            </div>
+                          </div>
+                          <fieldset className="mini-pay-fields">
+                            <legend>Enter the payment details</legend>
+                            <label className="mini-pay-field" htmlFor="mini-topup-amount">
+                              <span className="mini-pay-field-label">
+                                Amount sent (ETB)
+                                <span className="mini-pay-required" aria-hidden="true">*</span>
+                              </span>
+                              <span className="mini-pay-field-control has-prefix">
+                                <span className="mini-pay-field-prefix" aria-hidden="true">ETB</span>
+                                <input
+                                  id="mini-topup-amount"
+                                  value={topUpAmount}
+                                  onChange={(event) =>
+                                    setTopUpAmount(event.target.value)
+                                  }
+                                  inputMode="decimal"
+                                  enterKeyHint="next"
+                                  placeholder="0.00"
+                                  required
+                                  aria-describedby="mini-topup-amount-help"
+                                />
+                              </span>
+                              <span className="mini-pay-field-hint" id="mini-topup-amount-help">
+                                The exact amount that left your account.
+                              </span>
+                            </label>
+                            <label className="mini-pay-field" htmlFor="mini-topup-reference">
+                              <span className="mini-pay-field-label">
+                                Transaction/reference number
+                                <span className="mini-pay-required" aria-hidden="true">*</span>
+                              </span>
+                              <span className="mini-pay-field-control">
+                                <input
+                                  id="mini-topup-reference"
+                                  value={topUpReference}
+                                  onChange={(event) =>
+                                    setTopUpReference(event.target.value)
+                                  }
+                                  placeholder={
+                                    topUpRail === "CBE_BIRR"
+                                      ? "e.g. FT26081..."
+                                      : "e.g. TB-12345"
+                                  }
+                                  autoComplete="off"
+                                  autoCorrect="off"
+                                  spellCheck={false}
+                                  enterKeyHint="next"
+                                  required
+                                  aria-describedby="mini-topup-reference-help"
+                                />
+                              </span>
+                              <span className="mini-pay-field-hint" id="mini-topup-reference-help">
+                                Find it on your receipt or the confirmation SMS.
+                              </span>
+                            </label>
+                          </fieldset>
                           <div className="payment-grid">
                             {Object.entries(paymentAccounts).map(
                               ([key, account]) => (

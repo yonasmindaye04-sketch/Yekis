@@ -56,6 +56,7 @@ export type AssistantIntent =
   | "ONBOARDING"
   | "ASSISTANT"
   | "TAX"
+  | "RECEIPTS"
   | "SEARCH"
   | "PROFILE"
   | "STAFF"
@@ -211,14 +212,14 @@ const INTENT_TERMS: Record<AssistantIntent, string[]> = {
     "top up",
     "top-up",
     "topup",
-    "receipt",
     "reference",
+    "uploaded receipt",
+    "payment evidence",
     "credited",
     "telebirr",
     "cbe birr",
     "mpesa",
     "ተመላሽ",
-    "ደረሰኝ",
     "ጥሪ",
     "ማስገባት",
     "ገንዘብ ማስገባት",
@@ -412,6 +413,23 @@ const INTENT_TERMS: Record<AssistantIntent, string[]> = {
     "qaraxa",
     "taxii",
   ],
+  // Receipts and invoices live in their own intent. "receipt" used to sit in
+  // TOP_UP, so "where do I get my invoice?" was answered with the top-up
+  // instructions. The only place a receipt is mentioned in the top-up terms is
+  // the uploaded payment evidence, which is what TOP_UP still covers.
+  RECEIPTS: [
+    "receipt",
+    "invoice",
+    "statement",
+    "proof of payment",
+    "print receipt",
+    "receipt number",
+    "ደረሰኝ",
+    "ደረሰኝ የት",
+    "መግለጫ",
+    "ragaa",
+    "ምስክር",
+  ],
   SEARCH: [
     "search",
     "find",
@@ -487,6 +505,7 @@ const INTENT_ARTICLES: Record<AssistantIntent, string[]> = {
   ONBOARDING: ["getting-started", "kyc-tiers"],
   ASSISTANT: ["limits", "assistant-yekis-bot"],
   TAX: ["withholding-tax", "receipts-and-statements"],
+  RECEIPTS: ["receipts-and-statements"],
   SEARCH: ["search-and-filters", "quick-jump"],
   PROFILE: ["profile-completeness", "portfolio-and-skills"],
   STAFF: ["staff-console-overview", "staff-roles"],

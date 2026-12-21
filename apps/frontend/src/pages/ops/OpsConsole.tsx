@@ -833,7 +833,7 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
                   >
                     Cancel
                   </button>
-                  <button type="submit" className="btn btn-primary" disabled={reauthBusy}>
+                  <button type="submit" className="btn btn-tone-success" disabled={reauthBusy}>
                     {reauthBusy ? "Verifying…" : "Confirm & Continue"}
                   </button>
                 </div>

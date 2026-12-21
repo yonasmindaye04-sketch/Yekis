@@ -266,7 +266,40 @@ The 7-day cooling-off cancellation right may only be exercised by the client whi
 | `POST` | `/api/v1/escrow/wallet/withdraw/otp` | Tier 1 verified (Tier 2 if TIN enabled) | Send the SMS code that approves one payout. `503 SMS_UNAVAILABLE` when no provider can deliver it. **The code itself is never in the response** outside a developer machine or the test suite — on a reachable host the payout approval code is only ever sent over SMS or Telegram |
 | `POST` | `/api/v1/escrow/wallet/withdraw` | Tier 1 verified (Tier 2 if TIN enabled) | Request payout to provider account. Requires `otpCode`. Returns `502 PAYOUT_RAIL_REJECTED` or `503 PAYOUT_RAIL_UNAVAILABLE` (with wallet rollback) when the payout rail rejects or is unavailable |
 | `GET` | `/api/v1/escrow/wallet/transactions` | Authenticated | Return user transaction movements & double-entry ledger history |
+| `GET` | `/api/v1/escrow/wallet/receipt` | Authenticated | The receipt for one movement: `?movementId=<id the transactions list returned>` (`ledger-<entryId>`, `topup-<id>` or `payout-<id>`). Returns `receiptNumber`, the amounts, the status, the contract/milestone and the rail. `400 VALIDATION_ERROR` without `movementId`, `404 RECEIPT_NOT_FOUND` when the movement is not this member's |
 | `GET` | `/api/v1/escrow/transactions` | Authenticated | Alias for wallet transactions |
+
+Receipt response (`GET /api/v1/escrow/wallet/receipt`):
+
+```json
+{
+  "receiptNumber": "YK-MR-20261216-XJBMBKZH",
+  "movementId": "ledger-<entryId>",
+  "title": "Milestone Earnings · Logo design",
+  "description": "Approved delivery release for \"Rebrand\"",
+  "category": "MILESTONE_RELEASE",
+  "direction": "IN",
+  "status": "COMPLETED",
+  "statusLabel": "RELEASED",
+  "issuedAtIso": "2026-12-16T09:00:00.000Z",
+  "amountMinor": 7500000,
+  "feeMinor": 562500,
+  "netAmountMinor": 6937500,
+  "currency": "ETB",
+  "paymentRail": "INTERNAL_WALLET",
+  "providerReference": null,
+  "contractId": "…",
+  "contractTitle": "Rebrand",
+  "milestoneTitle": "Logo design",
+  "counterpartyName": "Hanna T.",
+  "counterpartyRole": "CLIENT",
+  "receiptTopUpId": null
+}
+```
+
+`receiptNumber` is **derived, never stored**: `YK-<TU|EF|MR|PY|RF|TX>-<YYYYMMDD>-<8 chars>` where the date is the Addis Ababa (UTC+3) business day of the movement and the tail comes from the ledger reference. Re-rendering the same movement — on the receipt sheet, in a re-sent email, in a printed PDF — always produces the same number, so an integrator must not cache or re-derive it from the movement's `date`.
+
+The same document is **emailed automatically** to the account address for `topup-success`, `topup-approved`, `topup-rejected`, `topup-failed`, `escrow-funded`, `payment-debited`, `escrow-released`, `gig-order-funded`, `gig-order-completed`, `payout-completed` and `payout-failed`, with the receipt number as the first token of the subject line and a link to `movementId`. These are transactional notices about the member's own money: they are not marketing, so no unsubscribe preference suppresses them (see *Notifications*).
 
 Withdrawal body:
 
@@ -514,9 +547,9 @@ Outcomes are `RELEASE_TO_FREELANCER`, `REFUND_TO_CLIENT`, and `PARTIAL_SPLIT`.
 | `GET` | `/api/v1/users/me/guide-progress` | Authenticated | Get persisted per-user Yekis Guide onboarding and tour progress (`completedTours`, `skippedTours`, `dismissedPrompts`, `lastActiveStepByModule`) |
 | `PATCH` | `/api/v1/users/me/guide-progress` | Authenticated | Atomically record completed/skipped/reset tour, prompt dismissal, or last step index for the signed-in user |
 | `DELETE` | `/api/v1/users/me/guide-progress` | Authenticated | Reset all Yekis Guide onboarding and tour progress for the signed-in user |
-| `GET` | `/api/v1/users/me/export` | Authenticated | Export the complete PDPP data-subject archive as JSON — account, profile, verification, financials, marketplace activity, communications (consents, notifications, chat, DMs) and the compliance records the platform holds |
+| `GET` | `/api/v1/users/me/export` | Authenticated | Export the complete PDPP data-subject archive as JSON — account, profile (including email/SMS broadcast opt-out state), verification, financials, marketplace activity, communications (consents, notifications, chat, DMs, broadcast email/SMS delivery evidence) and the compliance records the platform holds |
 | `GET` | `/api/v1/users/me/erasure/blockers` | Authenticated | Check whether the account has any outstanding obligations (open disputes, active contracts, wallet balance, pending payouts/topups) that block deactivation/erasure under statutory retention rules |
-| `POST` | `/api/v1/users/me/erasure` | Authenticated + fresh auth (5 min) | Erase personal data under PDPP Art. 15. Destroys profile, chat, DMs, portfolio, marketing and analytics data and the credentials; retains the identity, financial and AML records the law requires; closes the account. Returns `409 ERASURE_BLOCKED` with the outstanding items when money is still in flight |
+| `POST` | `/api/v1/users/me/erasure` | Authenticated + fresh auth (5 min) | Erase personal data under PDPP Art. 15. Destroys profile, chat, DMs, portfolio, Telegram/broadcast email/SMS delivery evidence and preferences, the phone verification stamp, marketing and analytics data and the credentials; retains the identity, financial and AML records the law requires (including the account phone used as the AML join key); closes the account. The final serializable transaction clears `phoneVerifiedAt` and re-deletes late delivery evidence. Returns `409 ERASURE_BLOCKED` with the outstanding items when money is still in flight |
 | `GET` | `/api/v1/skills` | Public | List available skills |
 | `POST` | `/api/v1/contracts/:id/review` | Contract party | Submit double-blind review for contract |
 | `GET` | `/api/v1/users/:userId/reviews` | Public/Authenticated | List user's published reviews |
@@ -732,7 +765,7 @@ conversation they came from.
 |---|---|
 | `200` | Successful read or transition |
 | `201` | Resource created |
-| `202` | Accepted but held for compliance review |
+| `202` | Accepted for asynchronous processing |
 | `400` | Validation or malformed input |
 | `401` | Missing/invalid authentication or webhook signature |
 | `403` | Role, ownership, party, staff, or permission denied |
@@ -744,17 +777,27 @@ conversation they came from.
 
 ## Admin / Staff (Phase 1 RBAC)
 
-All staged behind `requirePermission(...)` or narrower staff roles.
+All staged behind `requirePermission(...)` or narrower staff roles. The admin router currently registers **35 routes** (**21 GET**, **13 POST**, **1 DELETE**) behind its canonical **32-key** permission matrix; **13** routes additionally require `requireFreshAuth(300)`. `users.message` is available to `SUPER_ADMIN`, legacy `ADMIN`, `OPERATIONS_ADMIN`, `COMPLIANCE_ADMIN`, legacy `COMPLIANCE_OFFICER` and `SUPPORT`; `users.delete` is held only by `SUPER_ADMIN` and legacy `ADMIN`.
+
+The seven platform-administration keys held only by `SUPER_ADMIN`/`ADMIN` are `users.delete`, `featured.manage`, `bot.manage`, `escrow.freeze`, `escrow.release`, `admins.manage` and `settings.manage`. `gigs.moderate` is also assigned only to those two roles, so the matrix has eight keys with no departmental-role grant; the seven-key list above is the high-impact administration set.
 
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
+| `GET` | `/api/v1/admin/gigs` | `gigs.moderate` | Paginated gig moderation queue with search and status filters |
+| `POST` | `/api/v1/admin/gigs/:gigId/moderation` | `gigs.moderate` | Set a gig's publication status; a rejection requires a reason of at least 10 characters |
+| `POST` | `/api/v1/admin/escrows/:milestoneId/release` | `escrow.release` | Release an eligible submitted/disputed milestone |
+| `POST` | `/api/v1/admin/escrows/:milestoneId/hold` | `escrow.freeze` | Place an active administrative hold on a milestone |
+| `POST` | `/api/v1/admin/escrows/:milestoneId/unhold` | `escrow.freeze` | Release an active administrative hold |
 | `GET` | `/api/v1/admin/audit-logs` | `audit.view` | Immutable audit log viewer (`?userId=` matches actor `userId` as well as target `entityId` / `metadata.targetUserId` / `metadata.creditedTo`) |
 | `GET` | `/api/v1/admin/users/search` | `users.view` | Search users by email/phone/UCID/display name |
 | `POST` | `/api/v1/admin/users/:id/suspend` | `users.suspend` | Suspend an account (writes USER_SUSPENDED audit) |
 | `POST` | `/api/v1/admin/users/:id/unsuspend` | `users.suspend` | Reactivate a suspended account |
-| `POST` | `/api/v1/admin/users/:id/force-kyc-rereview` | `kyc.review` | Force a periodic KYC re-review |
+| `POST` | `/api/v1/admin/users/:id/force-kyc-rereview` | `kyc.review` | Force a periodic KYC re-review. Commits the review marker and the `KYC_FORCED_REREVIEW` request audit in one transaction, then attempts a transactional account notice only when `emailVerifiedAt` is non-null and the address is non-empty and non-erased; broadcast opt-out does not suppress this notice. Returns `{ kycRecordId, periodicReviewPending, nextReviewDueAt, email: { attempted, delivered, error, reasonCode } }`. The outcome is audited as `KYC_FORCED_REREVIEW_EMAIL_SENT`, `_FAILED` or `_NOT_ATTEMPTED`, with a stable `reasonCode`; not-attempted rows carry `error: null` and an explanatory `reason`. If the request audit cannot be written, the marker rolls back and no email is attempted. Once committed, a missing address or transport failure never rolls back the saved re-review, and an outcome-audit failure only logs. `email.delivered: true` is the mail service's success flag, not an inbox receipt: with SMTP/Brevo configured it means the transport accepted the request, while the development-only no-transport fallback is a mock success that explicitly did not send mail |
+| `POST` | `/api/v1/admin/users/:userId/message` | `users.message` | Queue one targeted platform message to one member. Fresh strong auth required; returns `202` after the notification queue accepts it |
+| `DELETE` | `/api/v1/admin/users/:userId` | `users.delete` | Close an account and run compliant personal-data erasure/pseudonymisation. Fresh strong auth and a 20–1000-character reason required; `SUPER_ADMIN`/`ADMIN` only |
 | `GET` | `/api/v1/admin/staff` | `admins.manage` | List all staff accounts |
 | `POST` | `/api/v1/admin/staff/:userId/role` | `admins.manage` | Assign/remove a staff role (audited) |
+| `POST` | `/api/v1/admin/staff/:userId/status` | `admins.manage` | Activate or suspend a staff account; the last active administrator cannot be suspended |
 | `GET` | `/api/v1/admin/permissions/matrix` | any staff | Current role â†’ permission map |
 | `GET` | `/api/v1/admin/users` | `users.view` | Search/list users (q, role, page) |
 | `GET` | `/api/v1/admin/users/:userId` | `users.view` | User detail + KYC + wallet + activity rollup |
@@ -769,11 +812,66 @@ All staged behind `requirePermission(...)` or narrower staff roles.
 | `GET` | `/api/v1/admin/reconciliation` | `reconciliation.view` | Provider vs internal escrow state (MATCHED / MISMATCH / PENDING / FAILED + amounts) |
 | `POST` | `/api/v1/admin/disputes/:disputeId/split-preview` | `disputes.view` | Compute authoritative disputed-milestone split and single-rounded fee preview (`403 FEATURE_DISABLED` for `PARTIAL_SPLIT` unless `PARTIAL_SPLIT_ENABLED=true`) |
 | `GET` | `/api/v1/admin/reports/summary` | `reports.view` | Financial + marketplace aggregates, active `feeConfiguration`, and real trailing-6-month `series` (`months`, `rails`, `categories`) |
+| `GET` | `/api/v1/admin/engagement/metrics` | `reports.view` | Staff-only aggregate engagement funnel and retention cohorts; no public or member-facing surface exposes these figures |
 | `GET` | `/api/v1/admin/sla/summary` | `reports.view` | SLA breach counts for the open support and dispute queues (server-computed; see `docs/SYSTEM_DESIGN.md` §3.19) |
 | `GET` | `/api/v1/admin/dashboard/summary` | `dashboard.view` | Overview metrics, collected fees, active `feeConfiguration`, + recent activity feed |
 | `GET` | `/api/v1/admin/monitoring/health` | `monitoring.view` | DB / Redis / object-store / rail-config checks + ledger balance |
 | `POST` | `/api/v1/admin/incidents/breach` | `incidents.manage` | Open a data-breach incident: revokes the sessions of the affected users, alerts staff by SMS/Telegram, notifies the affected users, and returns the ECA notification template plus the 72-hour deadline |
 | `GET` | `/api/v1/admin/incidents/breaches` | `incidents.manage` | List open breach incidents with the ECA filing deadline and whether it is still inside the 72-hour window |
+
+### `POST /api/v1/admin/users/:userId/message`
+
+- **Authorization:** authenticated staff, `requireFreshAuth(300)` (a password-verified credential less than five minutes old), and `users.message`. A missing/stale credential answers `401 REAUTH_REQUIRED`; an authenticated OAuth/Telegram-only session answers `403 STEP_UP_REQUIRED`; a role without the permission answers `403 PERMISSION_DENIED`.
+- **Body:** strict JSON `{ "subject"?: string, "message": string }`. `subject` is trimmed and may be at most **120** characters; `message` is trimmed and must contain **1–4000** characters. Unknown keys are rejected. Invalid input answers `400 VALIDATION_ERROR`.
+- **Success (`202`):**
+  ```json
+  {
+    "id": "target-user-id",
+    "targetUserId": "target-user-id",
+    "queued": true,
+    "type": "admin-message"
+  }
+  ```
+- **Delivery:** the route places one `admin-message` job on the normal notification queue. The worker first persists the recipient's in-app `Notification`, then attempts the configured **email**, **Telegram** and **Web Push** channels independently. `admin-message` is **not** in the SMS-critical set, so it has no SMS leg. `202` means the queue accepted the message, not that every external channel delivered it; a channel failure does not remove the in-app record or undo the other channels. If the account is closed before the worker runs, the job is dropped: it does not recreate an inbox row or deliver the old body after erasure.
+- **Audit attribution:** `ADMIN_MESSAGE_REQUESTED` is written before queueing and `ADMIN_MESSAGE_SENT` after queue acceptance. Both identify the staff actor (`userId` and `actorRole`), the target (`entityId` and `metadata.targetUserId`), the subject, the trimmed message length and a **keyed** SHA-256 HMAC fingerprint of the delivered content (domain-separated with the server secret). They do **not** store the message body, and the fingerprint cannot be reversed by dictionary enumeration the way a plain digest can.
+- **Other errors:** `404 NOT_FOUND` for an unknown member and `409 ACCOUNT_ALREADY_CLOSED` for an account whose personal data has already been erased. A queue failure is `500 INTERNAL_ERROR`; the durable request event remains visible so the attempted action is not silently lost.
+
+### `DELETE /api/v1/admin/users/:userId`
+
+- **Authorization:** authenticated staff, `requireFreshAuth(300)`, and `users.delete`. Only `SUPER_ADMIN` and legacy `ADMIN` hold this key. A staff target is refused with `403 CANNOT_DELETE_STAFF`; staff accounts must be managed through **Staff & Roles**.
+- **Body:** strict JSON `{ "reason": string }`. The reason is trimmed and must contain **20–1000** characters; invalid input answers `400 VALIDATION_ERROR`.
+- **Success (`200`):**
+  ```json
+  {
+    "id": "target-user-id",
+    "accountClosed": true,
+    "performedAt": "2026-12-15T10:00:00.000Z",
+    "retained": [
+      "Identity evidence: UCID, date of birth, Fayda biometric id, phone number",
+      "KYC record and uploaded KYC documents",
+      "Wallet balance, top-ups, withdrawals and payment transactions",
+      "Double-entry ledger journals and entries",
+      "Audit log (ten-year retention)",
+      "Transaction monitoring flags and suspicious-transaction report records",
+      "Consent history",
+      "Contracts, milestones, disputes and dispute evidence",
+      "Gig order transactions, settlement status and deliverable hashes",
+      "Profile reports, abuse findings and staff moderation notes",
+      "Reviews written about the user by other people"
+    ]
+  }
+  ```
+  The response lists every retained category, not only an example.
+- **Meaning of “delete”:** this is compliant account closure and pseudonymisation, **not** physical removal of the `User` row. Credentials and authentication artefacts are destroyed, personal content is erased, sessions are revoked, the account is suspended/private and its email becomes a non-routable `@erased.invalid` placeholder. The row and its legal join keys remain so retained AML, financial and audit records stay usable.
+- **Erased:** profile and identity-display fields, avatars and uploaded attachment bytes, social/Telegram auth identifiers, chat and DM content, portfolio and skills, marketplace copy, notification preferences/notices, analytics and behavioural records, delivery preferences, push subscriptions and credentials. Marketing and analytics consent is revoked by a new `granted: false` record; consent history is retained.
+- **Retained:** identity evidence (UCID, date of birth, Fayda biometric id and phone), KYC records/documents, wallet/top-up/payment records, double-entry ledger, audit log, transaction-monitoring/STR records, consent history, contracts/milestones/disputes/evidence, gig-order transactions/settlement status/deliverable hashes, moderation records, and reviews written about the user. The exact retained-field list still requires counsel sign-off.
+- **Gig-order boundary:** a gig order in `PENDING_PAYMENT`, `ESCROW_HELD`, `WORK_IN_PROGRESS`, `SUBMITTED_FOR_REVIEW` or `DISPUTED` is a non-terminal obligation. It must be completed or cancelled before closure so the counterparty is not left with an undeliverable obligation. After successful closure, completed/cancelled order transaction, settlement-status and deliverable-hash evidence remains, while the personal free-text/delivery fields `requirementsAnswer`, `deliverableUrl` and `revisionRequestNote` are cleared; a gig with orders is scrubbed and archived, while an order-free gig is deleted.
+- **Structured blockers:** if money or an obligation is still live, the request answers `409 ERASURE_BLOCKED` with `{ "error", "message", "blockers": [{ "code", "message" }] }` and makes no erasure mutation. Current codes are `WALLET_BALANCE`, `PENDING_PAYOUT`, `PENDING_TOPUP`, `ACTIVE_CONTRACT`, `OPEN_DISPUTE` and `ACTIVE_GIG_ORDER`. The same check runs again inside the final transaction, so an obligation that appears while the cleanup runs is still caught.
+- **Storage failures:** every uploaded byte must be gone from **both** the object-store bucket and its local-disk fallback before the account may close. If a copy cannot be deleted, the erasure answers `409 ERASURE_STORAGE_FAILED`, writes `ADMIN_USER_DELETION_FAILED` and leaves the account and the personal rows untouched, so the cleanup can be retried once storage is healthy. A successful closure is never reported while a CV, chat upload or proposal attachment is still readable.
+- **Final state re-check:** immediately before the account transition the service re-reads the target and the acting administrator. A target promoted to staff, an account closed by another request, or an administrator who was demoted or suspended mid-operation answers `409 ERASURE_STATE_CHANGED` instead of completing the action. The account transition and the mandatory `PRIVACY_DATA_ERASED` audit row commit together in one serializable transaction, so a successful closure always has durable completion evidence.
+- **Audit attribution:** `ADMIN_USER_DELETION_REQUESTED` is written before the first mutation; a refusal adds `ADMIN_USER_DELETION_BLOCKED` with the blockers; a failed attempt adds `ADMIN_USER_DELETION_FAILED` with the failed stage; success adds `ADMIN_USER_DELETED` with the retained categories; the privacy service writes `PRIVACY_DATA_ERASED` with the administrator actor, role, target and reason. `GET /api/v1/admin/users/:userId` includes deletion-reason metadata only for a caller with `audit.view`.
+- **Closure notice:** after the account is closed, one `account-erased` notice is queued **best-effort**. Email is exempt (the login address is already the non-routable `@erased.invalid` placeholder), and the Telegram identifiers and push subscriptions have already been erased, so the practical reach is the in-app notice plus SMS to the retained phone when a provider is configured. A queue failure does not reverse the completed erasure.
+- **Other errors:** `404 NOT_FOUND` for an unknown member and `409 ACCOUNT_ALREADY_CLOSED` for a second attempt. `403 CANNOT_DELETE_STAFF` protects staff targets, and the refusal itself is recorded as `ADMIN_USER_DELETION_BLOCKED`.
 
 ### Telegram Broadcasts (`/api/v1/broadcasts`)
 
@@ -781,18 +879,18 @@ Mounted at `/api/v1/broadcasts`. Every route requires `requireAuth` and the `bot
 
 | Method | Path | Input | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/broadcasts/audiences` | — | Reach for every audience (`ALL`, `CLIENTS`, `FREELANCERS`, `STAFF`, `KYC_VERIFIED`): `recipients` counted against linked, active, non-guest Telegram accounts and `emailRecipients` counted against verified, opted-in, active addresses |
-| `GET` | `/api/v1/broadcasts/channels` | — | Destinations the composer may offer: `{ publishingEnabled, channels: [{ id, label }], emailConfigured }`. Channels come from `PUBLISHING_ENABLED` and `PUBLISHING_ALLOWED_CHANNELS`; `emailConfigured` is true only when SMTP or the Brevo API can really deliver |
+| `GET` | `/api/v1/broadcasts/audiences` | — | Reach for every audience (`ALL`, `CLIENTS`, `FREELANCERS`, `STAFF`, `KYC_VERIFIED`): `recipients` counted against linked, active, non-guest Telegram accounts, `emailRecipients` against verified, active addresses that have not opted out, and `smsRecipients` against verified, active phone numbers that have not opted out |
+| `GET` | `/api/v1/broadcasts/channels` | — | Destinations the composer may offer: `{ publishingEnabled, channels: [{ id, label }], emailConfigured, smsConfigured, smsProvider }`. Channels come from `PUBLISHING_ENABLED` and `PUBLISHING_ALLOWED_CHANNELS`; `emailConfigured` is true only when an SMTP or Brevo transport is configured, `smsConfigured` is true only when one of SMSEthiopia, textbee, SMSGate or httpSMS has its complete credential set, and `smsProvider` names that provider. These are **configuration checks, not live reachability probes**: configured credentials alone do not prove that the provider is currently reachable or that a handset received a message. When `SMS_PROVIDER` names a provider, that provider must have its complete credential set; an incomplete forced provider reports `smsConfigured: false` and `smsProvider: null` rather than silently falling back to another gateway |
 | `GET` | `/api/v1/broadcasts/presets` | — | Code-defined announcement templates (new release, terms, privacy, fees, feature, maintenance, security, welcome) returning `{ presets: [{ key, category, name, description, heading, body, emailSubject, linkUrl, linkLabel, audience, placeholders }] }` with absolute links built from `FRONTEND_URL` |
 | `GET` | `/api/v1/broadcasts` | `page`, `limit` (≤100), `status`, `q` | Content library: paginated broadcasts with author and sender, newest first |
 | `POST` | `/api/v1/broadcasts` | content body | Create a `DRAFT` |
-| `GET` | `/api/v1/broadcasts/:id` | — | Detail plus the first 100 Telegram delivery rows (`deliveries`), the first 100 email rows (`emailDeliveries`), `failureCount` and `emailFailureCount` |
+| `GET` | `/api/v1/broadcasts/:id` | — | Detail plus the first 100 Telegram delivery rows (`deliveries`), the first 100 email rows (`emailDeliveries`), the first 100 SMS rows (`smsDeliveries`), and the aggregate `failureCount`, `emailFailureCount` and `smsFailureCount` |
 | `PATCH` | `/api/v1/broadcasts/:id` | content body | Edit a `DRAFT` only (`409 BROADCAST_NOT_EDITABLE` otherwise) |
 | `DELETE` | `/api/v1/broadcasts/:id` | — | Delete a draft; refused for `SENDING`, and for `SENT`/`PARTIAL` because the row is delivery evidence |
 | `POST` | `/api/v1/broadcasts/:id/duplicate` | — | Copy any broadcast into a new `DRAFT` |
-| `POST` | `/api/v1/broadcasts/:id/test` | — | Send the saved content to the caller’s own linked Telegram chat and/or verified email, whichever destinations are selected; `400 TEST_RECIPIENT_NOT_LINKED` when a Telegram-only test has no linked chat, otherwise `400 BROADCAST_INVALID` lists every unreachable destination |
-| `POST` | `/api/v1/broadcasts/:id/send` | — | Claim a `DRAFT`, count the Telegram and email audiences, enqueue one `telegram-broadcasts` job, return the row in `SENDING`. Email is refused when `emailConfigured` is false |
-| `POST` | `/api/v1/broadcasts/:id/cancel` | — | Move `SENDING` to `CANCELLED`; batches already in flight still complete |
+| `POST` | `/api/v1/broadcasts/:id/test` | — | Send the saved content to the caller’s own linked Telegram chat, verified email address and/or verified, non-opted-out phone, whichever destinations are selected; the response reports `telegramSent`, `emailSent`, `smsSent` and any warnings. An SMS test requires a configured provider, prefixes its first visible line with `[Test]` (whether that line is a heading or the body), and carries no opt-out token, and `smsSent: true` means the provider accepted the request, not that the handset received it. `400 TEST_RECIPIENT_NOT_LINKED` when a Telegram-only test has no linked chat; otherwise `400 BROADCAST_INVALID` lists every unreachable destination when no selected test destination succeeds |
+| `POST` | `/api/v1/broadcasts/:id/send` | - | Claim a `DRAFT`, count the Telegram and email audiences, resolve and persist the SMS recipient/phone snapshot as `BroadcastSmsDelivery` `PENDING` rows, enqueue one `telegram-broadcasts` job, and return the row in `SENDING`. The claim and snapshot commit together; `smsRecipientCount` is the durable snapshot size. Email is refused when `emailConfigured` is false; SMS is refused when `smsConfigured` is false or its visible copy is over 1,600 characters. If Redis rejects the job, one transaction restores the row to `DRAFT` and deletes the snapshot |
+| `POST` | `/api/v1/broadcasts/:id/cancel` | - | Move `SENDING` to `CANCELLED` in one transaction that also closes unresolved SMS snapshot rows (`PENDING` as cancelled, `SENDING` as unconfirmed), updates the SMS counters and writes `broadcast.cancel_requested` plus `broadcast.cancelled`; batches already in flight still complete, and the worker writes no second closing audit |
 
 Content body (Zod `contentSchema`):
 
@@ -805,22 +903,27 @@ Content body (Zod `contentSchema`):
   "linkUrl": "https://yekis.com/help/payouts",
   "linkLabel": "Payout guide",
   "audience": "FREELANCERS",
- "sendToUsers": true,
- "channelTarget": "@yekis_channel"
+  "sendToUsers": true,
+  "sendToEmail": false,
+  "emailSubject": "March payout notice",
+  "sendToSms": false,
+  "channelTarget": "@yekis_channel"
 }
 ```
 
-`sendToUsers` (default `true`) controls direct messages; `channelTarget` is one allow-listed channel from `GET /channels`, or `null`/`undefined` for a members-only broadcast; `sendToEmail` (default `false`) adds the verified, opted-in email audience, and `emailSubject` (≤160) overrides the heading as the inbox subject. At least one destination is required: a request with all three destinations off is refused with `BROADCAST_INVALID`. Email is also refused at queue time when no SMTP or Brevo transport is configured, rather than treating the development mock as delivery. A channel target that is no longer allow-listed is refused on save and again when the run is queued. The channel post is sent once per run and tracked separately (`channelStatus`, `channelMessageId`, `channelError`, `channelSentAt`); it is not a `TelegramBroadcastDelivery` row because it has no `userId`. Email delivery is tracked in `BroadcastEmailDelivery`, and the address is snapshotted at send time.
+`sendToUsers` (default `true`) controls direct messages; `channelTarget` is one allow-listed channel from `GET /channels`, or `null`/`undefined` for a members-only broadcast; `sendToEmail` (default `false`) adds the verified email audience whose address has not opted out, and `emailSubject` (≤160) overrides the heading as the inbox subject; `sendToSms` (default `false`) adds the SMS audience selected by the same role/KYC rule, restricted to accounts with `isSuspended: false`, `isGuestContact: false`, `phoneVerifiedAt` present and `smsBroadcastOptOutAt: null`. Email and SMS opt-outs are independent. At least one destination is required: a request with every destination off is refused with `BROADCAST_INVALID`. Email is also refused at queue time when no SMTP or Brevo transport is configured, rather than treating the development mock as delivery; SMS is refused when no SMS provider is configured or its visible copy is over 1,600 characters. A channel target that is no longer allow-listed is refused on save and again when the run is queued. The channel post is sent once per run and tracked separately (`channelStatus`, `channelMessageId`, `channelError`, `channelSentAt`); it is not a `TelegramBroadcastDelivery` row because it has no `userId`. Email delivery is tracked in `BroadcastEmailDelivery` and SMS delivery in `BroadcastSmsDelivery`; the email address is snapshotted when the worker sends, while the SMS recipient set and each phone number are snapshotted at queue time and never re-resolved from the live audience.
 
-`name` is internal and never delivered. `heading` (≤200) is rendered as the platform’s own `<b>` line, so no admin-supplied markup or `parse_mode` is trusted. The body is escaped for Telegram HTML; `linkLabel` is used only when `linkUrl` is also set. Limits are checked against **visible** characters — 4,096 for text, 1,024 when `imageUrl` makes the message a photo caption. The audience is resolved again when the worker starts and the Telegram `recipientCount` and `emailRecipientCount` are refreshed to the resolved sets — the queue-time count is what the confirmation named, and the run records who it actually reached. Email batches use eight messages with a short pause; Telegram batches remain twenty per second, and a cancellation is checked before each batch.
+`name` is internal and never delivered. `heading` (≤200) is rendered as the platform’s own `<b>` line, so no admin-supplied markup or `parse_mode` is trusted. The body is escaped for Telegram HTML; `linkLabel` is used only when `linkUrl` is also set. Limits are checked against **visible** characters — 4,096 for Telegram text, 1,024 when `imageUrl` makes the Telegram message a photo caption, and 1,600 for the plain-text SMS copy. The Telegram and email audiences are resolved again when the worker starts, and `recipientCount` / `emailRecipientCount` are refreshed to those live sets. SMS is different: its recipient and phone snapshot is fixed at queue time, `smsRecipientCount` is never refreshed or replenished from the live audience, and the worker processes only snapshot rows. Before each SMS send it re-checks the member's current verification, suspension, opt-out, audience eligibility and unchanged phone; a member who no longer qualifies is recorded as a compliance skip and a changed phone is not silently replaced. Email batches use eight messages with a short pause; SMS batches use five with the same pause; Telegram batches remain twenty per second, and a cancellation is checked before each batch.
 
-Error codes: `BROADCAST_NOT_FOUND` (404), `BROADCAST_INVALID` / `BROADCAST_AUDIENCE_EMPTY` / `TEST_RECIPIENT_NOT_LINKED` (400), `BROADCAST_NOT_EDITABLE` / `BROADCAST_NOT_SENDABLE` (409), `BOT_UNAVAILABLE` / `QUEUE_UNAVAILABLE` (503). The delivery worker records `SENT`/`PARTIAL`/`FAILED` across every requested destination, writes `broadcast.completed` or `broadcast.failed` to the audit log, and `broadcast.queued`, `broadcast.cancel_requested` and `broadcast.test_sent` are written by the routes’ services. A broadcast is `SENT` only when all requested destinations succeeded, `PARTIAL` when at least one succeeded and one failed, and `FAILED` when none succeeded.
+Each SMS attempt is recorded in `BroadcastSmsDelivery`, unique on `(broadcastId, userId)`, with the queue-time phone snapshot, a `PENDING` -> `SENDING` -> `SENT`/`FAILED` status, provider id, error text and `sentAt`. The broadcast's `smsRecipientCount` stays the durable snapshot size, while `smsDeliveredCount` and `smsFailedCount` are reconciled from the evidence rows. A `FAILED` row distinguishes a provider refusal or provider-unavailable outcome, a final compliance skip (for example, an opt-out or changed phone discovered immediately before sending), a cancellation closure and an unconfirmed send recovered after the worker stopped. If the configured provider disappears after queueing, one failed row is written for each snapshot recipient. Recovery never re-resolves the live audience: unresolved `PENDING`/`SENDING` snapshot rows become explicit unconfirmed `FAILED` rows, and a BullMQ redelivery first closes stale `SENDING` claims as unconfirmed and processes only untouched `PENDING` rows, so a claimed or already-recorded recipient is never sent again. Real SMS copy appends a signed **Stop SMS announcements** link; test SMS prefixes its first visible line with `[Test]` (heading or body) and has no opt-out token. **An SMS row with `SENT` requires the selected provider's explicit acknowledgement - SMSEthiopia `sent === true`, textbee `data.success === true`, SMSGate a non-empty array whose entries each carry an `id` and an explicit non-failing `state`, or httpSMS `status === "success"`. An HTTP 2xx alone is not acceptance, and `SENT` is not a handset-delivery receipt.**
 
-#### Public email unsubscribe (`/api/v1/email`)
+Error codes: `BROADCAST_NOT_FOUND` (404), `BROADCAST_INVALID` / `BROADCAST_AUDIENCE_EMPTY` / `TEST_RECIPIENT_NOT_LINKED` (400), `BROADCAST_NOT_EDITABLE` / `BROADCAST_NOT_SENDABLE` (409), `BOT_UNAVAILABLE` / `QUEUE_UNAVAILABLE` (503). The delivery worker records `SENT`/`PARTIAL`/`FAILED` across every requested destination and writes `broadcast.completed`, `broadcast.partial` or `broadcast.failed` to the audit log; the route/service paths also write `broadcast.queued`, `broadcast.cancel_requested`, `broadcast.cancelled`, `broadcast.test_sent` and `broadcast.test_failed`. A broadcast is `SENT` only when all requested destinations succeeded, `PARTIAL` when at least one succeeded and one failed, and `FAILED` when none succeeded. A selected destination that resolves no eligible recipients is not a success — `SENT` requires at least one accepted message in every selected destination — and the run's `lastError` records that no verified, subscribed address or phone matched the audience. For the SMS destination, “succeeded” means provider acceptance, not guaranteed handset delivery.
+
+#### Public email and SMS unsubscribe (`/api/v1/email`)
 
 | Method | Path | Input | Purpose |
 |---|---|---|---|
-| `POST` | `/api/v1/email/unsubscribe` | `{ token, scope? }` | Public, rate-limited (20/minute) opt-out. `scope` defaults to `"broadcast"`: the token is an HMAC of the user id; a valid token sets `User.emailBroadcastOptOutAt` and writes `email.broadcast_unsubscribed`. With `scope: "lifecycle"` the token is a **separate** lifecycle-scoped HMAC and the request instead sets `NotificationPreference.lifecycleMutedAt` and writes `email.lifecycle_unsubscribed`. The two scopes have separate signed tokens, so a broadcast token cannot mute the reminders and a lifecycle token cannot opt out of broadcasts. Idempotent, returns `{ unsubscribed: true, scope }`; `400 INVALID_TOKEN` for a missing, tampered or expired token (including a token from the wrong scope) and `404 NOT_FOUND` for a deleted account. Account email (sign-in codes, receipts, security notices) is unaffected in both scopes |
+| `POST` | `/api/v1/email/unsubscribe` | `{ token, scope? }` | Public, rate-limited (20/minute) opt-out. `scope` defaults to `"broadcast"`: the email token is an HMAC of the user id; a valid token sets `User.emailBroadcastOptOutAt` and writes `email.broadcast_unsubscribed`. With `scope: "sms"` the **separate** SMS-scoped token sets `User.smsBroadcastOptOutAt` and writes `sms.broadcast_unsubscribed`; the email and SMS decisions cannot be substituted for one another. With `scope: "lifecycle"` the separate lifecycle-scoped token sets `NotificationPreference.lifecycleMutedAt` and writes `email.lifecycle_unsubscribed`. Idempotent, returns `{ unsubscribed: true, scope }`; `400 INVALID_TOKEN` for a missing, tampered or wrong-scope token and `404 NOT_FOUND` for a deleted account. Account messages (sign-in codes, receipts, verification texts and security notices) are unaffected in every scope |
 
 Staff queue and moderation routers (`kyc`, `tms`, `topups`, `finance`, `featured`, `bot`, `staff/reports`) enforce granular `requirePermission(...)` guards aligned with the RBAC matrix.
 
@@ -925,22 +1028,25 @@ All administrative surfaces are protected by router-level `requireAuth` and gran
 
 ### Admin Endpoints (`/api/v1/admin/*`)
 - **Authentication:** `Bearer <JWT>` required for all routes via `adminRouter.use(requireAuth)`.
-- **Permissions:** Validated on every call via database-backed `requirePermission(key)` checks against the role matrix (`SUPER_ADMIN`, `ADMIN`, `OPERATIONS_ADMIN`, `FINANCE_ADMIN`, `COMPLIANCE_ADMIN`, `DISPUTE_MEDIATOR`, `SUPPORT`).
+- **Permissions:** Validated on every call via database-backed `requirePermission(key)` checks against the role matrix (`SUPER_ADMIN`, `ADMIN`, `OPERATIONS_ADMIN`, `FINANCE_ADMIN`, `DISPUTE_MEDIATOR`, `COMPLIANCE_ADMIN`, legacy `COMPLIANCE_OFFICER`, `SUPPORT`).
 - **Overview & reporting**
   - `GET /api/v1/admin/dashboard/summary` — `dashboard.view`. Operations metrics (`totalUsers`, `activeContracts`, `fundsInEscrowMinor`, `pendingPayouts`, `openDisputes`, `pendingIdentity`, `openSupportTickets`, `pendingPayments`, `pendingTopUps`), live GL 4000 `collectedFeesMinor`, `feeConfiguration`, `reconciliationSummary` (gated by `reconciliation.view`), `ledgerIntegrity` (`debitsMinor`, `creditsMinor`, `discrepancyMinor`, `isBalanced`, gated by `ledger.view || monitoring.view`; `null` when restricted), and 12 most recent `recentActivity` audit events.
   - `GET /api/v1/admin/monitoring/health` — `monitoring.view`. Checks for `database`, `redis`, `objectStore`, `telebirrConfigured`, `cbeConfigured`, `mpesaConfigured` plus ledger debit/credit balance and `checkedAt`.
   - `GET /api/v1/admin/reports/summary` — `reports.view`. Financial totals (provider-funded `transactionVolumeMinor`, `approvedWalletTopUpsMinor` for approved client wallet deposits — reported separately because wallet-funded escrow has no `PaymentTransaction` row, released, refunded, payouts, live GL `4000` `platformFeesMinor`, live GL `4010` `disbursementFeesMinor`, live GL `2050` `withholdingMinor`, failure counts), `feeConfiguration`, `reconciliationSummary`, marketplace totals (clients, freelancers, contracts by status, open disputes, open risk flags), and real DB-derived `series` (`months`, `rails` with `CHAPA` rolled into `legacy`, `categories`).
-  - `GET /api/v1/admin/audit-logs` — `audit.view`. Paginated `{ items, total, page, limit }`. Query: `page`, `limit`, `eventType`, `entityType`, `entityId`, `userId`, `q` (searches `eventType`, `entityType`, `entityId`, `action`, `actorRole`, `userId`), `from`, `to` (ISO dates).
+  - `GET /api/v1/admin/audit-logs` — `audit.view`. Paginated `{ items, total, page, limit }`. Query: `page`, `limit`, `eventType`, `entityType`, `entityId`, `userId`, `q` (searches `eventType`, `entityType`, `entityId`, `action`, `actorRole`, `userId` and `ipAddress`), `from`, `to` (ISO dates).
 - **Identity & access**
   - `GET /api/v1/admin/permissions/matrix` — `dashboard.view`. `{ permissions: string[], roles: Record<role, string[]> }`. This is the source of truth for client-side nav gating.
   - `GET /api/v1/admin/staff` — `admins.manage`. `{ items, total, page, limit }`.
   - `POST /api/v1/admin/staff/:userId/role` — `admins.manage`. Body `{ staffRole: <role> | null }`; `null` demotes to a regular user. Returns `{ id, email, staffRole }`. `409` on self-edit or demoting the last super admin.
+  - `POST /api/v1/admin/staff/:userId/status` — `admins.manage`. Changes a staff account's active/suspended status; the last active administrator cannot be suspended.
 - **Users & contracts**
   - `GET /api/v1/admin/users` — `users.view`. Query `page`, `limit`, `role`, `q` (≥2 chars, matches email, phone, UCID, `displayName`, `firstName`, `lastName`, or `kyc.fullName`). `{ items, total, page, pageSize }` with `firstName`, `lastName`, and resolved `displayName`.
   - `GET /api/v1/admin/users/search` — `users.view`. Same name resolution and `firstName`/`lastName` search criteria, with a different envelope (`limit` not `pageSize`) and no `ucid` in the select.
   - `GET /api/v1/admin/users/:userId` — `users.view`. User (`ucid`, `firstName`, `lastName`, resolved `displayName`, `role`, `staffRole`, `isSuspended`, `cachedKycTier`, `cachedKycStatus`) + `kyc` + wallet balance + activity counters + recent audits/conversations.
   - `POST /api/v1/admin/users/:id/suspend` / `/unsuspend` — `users.suspend`.
-  - `POST /api/v1/admin/users/:id/force-kyc-rereview` — `kyc.review`.
+  - `POST /api/v1/admin/users/:id/force-kyc-rereview` — `kyc.review`, plus a five-minute fresh-auth check. The route commits `periodicReviewPending=true`, `nextReviewDueAt=now` and the `KYC_FORCED_REREVIEW` request audit in one transaction before it attempts the member notice. If that audit fails, the marker rolls back and no email is attempted. It then attempts a transactional KYC re-check email only when `emailVerifiedAt` is non-null and the address is non-empty and non-erased; broadcast opt-out does not suppress this account notice. The response includes `email: { attempted, delivered, error, reasonCode }`, where `reasonCode` is one of `TRANSPORT_ACCEPTED`, `TRANSPORT_FAILED`, `TRANSPORT_ERROR`, `RECIPIENT_READ_FAILED`, `RECIPIENT_NOT_FOUND`, `EMAIL_MISSING`, `EMAIL_ERASED` or `EMAIL_NOT_VERIFIED`. The outcome is audited as `KYC_FORCED_REREVIEW_EMAIL_SENT`, `KYC_FORCED_REREVIEW_EMAIL_FAILED` or `KYC_FORCED_REREVIEW_EMAIL_NOT_ATTEMPTED`; the last stores `error: null`, the stable `reasonCode` and an explanatory `reason`. Outcome audits are best-effort after the committed request transaction, so an audit outage only logs. Transport failure is reported but does not undo the administrative action. `email.delivered: true` is the mail service's success flag, not an inbox receipt: with SMTP/Brevo configured it means the transport accepted the request, while the development-only no-transport fallback is a mock success that explicitly did not send mail.
+  - `POST /api/v1/admin/users/:userId/message` — `users.message`, plus a five-minute fresh-strong-auth check. Strict body `{ subject?: string, message: string }`; the subject is at most 120 characters and the trimmed message is 1–4000 characters. Returns `202` after the normal notification queue accepts one `admin-message` job. The worker persists the in-app notice and then attempts configured email, Telegram and Web Push delivery independently (no SMS leg); a job that runs after the account was closed is dropped. `ADMIN_MESSAGE_REQUESTED` is recorded before queueing and `ADMIN_MESSAGE_SENT` after acceptance; actor, target, subject, length and a keyed SHA-256 HMAC fingerprint are audited, but the message body is not.
+  - `DELETE /api/v1/admin/users/:userId` — `users.delete`, plus a five-minute fresh-strong-auth check. Strict body `{ reason: string }`; the trimmed reason is 20–1000 characters. Staff targets are forbidden. Returns `200` with `{ id, accountClosed, performedAt, retained }` after compliant closure/pseudonymisation, or `409 ERASURE_BLOCKED` with structured blockers, `409 ERASURE_STORAGE_FAILED` when an uploaded copy could not be deleted, or `409 ERASURE_STATE_CHANGED` when the account or the administrator changed during the operation. The action and its reason are attributed in the audit trail (`ADMIN_USER_DELETION_REQUESTED` / `_BLOCKED` / `_FAILED` / `_DELETED` plus `PRIVACY_DATA_ERASED`); the reason is visible in user detail only to a caller with `audit.view`. See the full contract above.
   - `GET /api/v1/admin/contracts`, `GET /api/v1/admin/contracts/:contractId` — `contracts.view`. Detail adds milestones, party KYC fields (`cachedKycTier`, `cachedKycStatus`), `feeConfiguration`, payments, disputes, review and per-contract audit entries.
 - **Finance**
   - `GET /api/v1/admin/payments` — `payments.view`. Query `page`, `limit`, `status`, `provider`, `q` (matches TX ID, client/freelancer email/displayName, milestone title, contract ID, job title).
@@ -1144,7 +1250,7 @@ Interactive collections and an automated live HTTP verification suite covering a
 
 - **Bruno collection (`api-tests/bruno/`)**: Open `api-tests/bruno` in Bruno with the `Local` or `Staging` environment, or run via `bru run`.
 - **Postman v2.1 & Newman (`api-tests/postman/`)**: Import `api-tests/postman/Yekis.postman_collection.json` with `Yekis.Local.postman_environment.json` or `Yekis.Staging.postman_environment.json`.
-- **Automated live HTTP verification (`api-tests/verify-routes.mjs`)**: Run `pnpm api:verify:ephemeral` (local `_test` database) or `node api-tests/verify-routes.mjs --target <base-url>` to verify security headers, fail-closed auth across all 232 baseline routes, granular staff RBAC, step-up auth (`requireFreshAuth`), and end-to-end marketplace workflows.
+- **Automated live HTTP verification (`api-tests/verify-routes.mjs`)**: Run `pnpm api:verify:ephemeral` (local `_test` database) or `node api-tests/verify-routes.mjs --target <base-url>` to verify security headers, fail-closed auth across the current **259-route** source inventory, granular staff RBAC, step-up auth (`requireFreshAuth`), and end-to-end marketplace workflows.
 - **Collection parity gate**: `pnpm api:parity` (`node scripts/check-api-collection-parity.mjs`) ensures `api-tests/route-catalog.mjs`, `api-tests/bruno/`, and `api-tests/postman/` stay in 1-to-1 sync with `docs/hardening/route-baseline.json`. Regenerate collections with `pnpm api:generate`.
 
 

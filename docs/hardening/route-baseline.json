@@ -1,8 +1,9 @@
 {
   "$comment": "Committed route inventory. Regenerate with: npx tsx scripts/route-audit.ts --write-baseline",
-  "generatedAt": "2026-12-15T06:41:07.240Z",
-  "count": 258,
+  "generatedAt": "2026-12-16T10:52:08.225Z",
+  "count": 261,
   "routes": [
+    "DELETE /api/v1/admin/users/:userId",
     "DELETE /api/v1/auth/oauth/google/link",
     "DELETE /api/v1/auth/telegram/link",
     "DELETE /api/v1/broadcasts/:id",
@@ -60,6 +61,7 @@
     "GET /api/v1/escrow/payouts",
     "GET /api/v1/escrow/transactions",
     "GET /api/v1/escrow/wallet",
+    "GET /api/v1/escrow/wallet/receipt",
     "GET /api/v1/escrow/wallet/transactions",
     "GET /api/v1/featured",
     "GET /api/v1/featured/saved",
@@ -133,6 +135,7 @@
     "POST /api/v1/admin/users/:id/force-kyc-rereview",
     "POST /api/v1/admin/users/:id/suspend",
     "POST /api/v1/admin/users/:id/unsuspend",
+    "POST /api/v1/admin/users/:userId/message",
     "POST /api/v1/ai/ask",
     "POST /api/v1/ai/feedback",
     "POST /api/v1/auth/change-password",

@@ -727,7 +727,61 @@
   margin-top: 2px;
 }
 
-/* Buttons */
+/* ── Buttons ───────────────────────────────────────────────────────────────
+   Every button in the console names the kind of change it makes, and the hue
+   is the same on every tab, so the meaning is learned once and read at a
+   glance:
+
+     green   commits    approve · release · credit · confirm · save · reactivate
+     amber   restricts  hold · pause · escalate a stage · flag · ask for a fix
+     red     destroys   reject · suspend · ban · delete · fail · cancel a send
+     blue    reads      inspect · zoom · open a linked workbench · jump
+     violet  mediates   claim a case · attach evidence · arbitrate
+     plain   chrome     refresh · export · cancel · dismiss · search
+
+   Two skins per tone:
+
+     .btn-tone-<tone>              solid fill — the decisive action of its group
+     .btn-tone-<tone>.btn-subtle   tone-coloured bold label on a tone border —
+                                   the secondary actions of the same tone, so a
+                                   row of four buttons stays readable instead of
+                                   shouting in four solid fills.
+
+   Only colour differs between themes: each fill keeps its white label at
+   ≥4.5:1 in both, and dark mode lifts the subtle skin's label colour so it
+   stays readable on the dark panel. Geometry is defined once, here.
+   ────────────────────────────────────────────────────────────────────────── */
+.ops-root {
+  --tone-success-fill: #047857;
+  --tone-success-hover: #065f46;
+  --tone-success-edge: #10b981;
+  --tone-success-ink: #047857;
+  --tone-warning-fill: #b45309;
+  --tone-warning-hover: #92400e;
+  --tone-warning-edge: #f59e0b;
+  --tone-warning-ink: #b45309;
+  --tone-danger-fill: #b91c1c;
+  --tone-danger-hover: #991b1b;
+  --tone-danger-edge: #ef4444;
+  --tone-danger-ink: #b91c1c;
+  --tone-info-fill: #1d4ed8;
+  --tone-info-hover: #1e40af;
+  --tone-info-edge: #3b82f6;
+  --tone-info-ink: #1d4ed8;
+  --tone-accent-fill: #6d28d9;
+  --tone-accent-hover: #5b21b6;
+  --tone-accent-edge: #8b5cf6;
+  --tone-accent-ink: #6d28d9;
+}
+
+:root[data-theme="dark"] .ops-root {
+  --tone-success-ink: #34d399;
+  --tone-warning-ink: #fbbf24;
+  --tone-danger-ink: #f87171;
+  --tone-info-ink: #60a5fa;
+  --tone-accent-ink: #a78bfa;
+}
+
 .ops-root .btn,
 .ops-root .ui-button {
   display: inline-flex;
@@ -792,45 +846,187 @@
   color: var(--ops-text);
 }
 
+/* Solid skins — one per tone. `.btn-green`/`.btn-amber`/`.btn-red` and the
+   `.ui-button-*` variants are the older spellings of the same three tones and
+   keep working, so no page had to be rewritten to gain the colours. */
+.ops-root .btn-tone-success,
+.ops-root .btn-success,
 .ops-root .btn-green,
-.ops-root .btn-success {
-  background: #059669;
-  border-color: #10b981;
+.ops-root .ui-button-success {
+  --ops-btn-ring: var(--tone-success-edge);
+  background: var(--tone-success-fill);
+  border-color: var(--tone-success-edge);
   color: #ffffff;
 }
 
+.ops-root .btn-tone-success:hover,
+.ops-root .btn-success:hover,
 .ops-root .btn-green:hover,
-.ops-root .btn-success:hover {
-  background: #047857;
-  border-color: #059669;
+.ops-root .ui-button-success:hover {
+  background: var(--tone-success-hover);
+  border-color: var(--tone-success-hover);
+  color: #ffffff;
 }
 
+.ops-root .btn-tone-warning,
+.ops-root .btn-warn,
 .ops-root .btn-amber,
-.ops-root .btn-warn {
-  background: #d97706;
-  border-color: #f59e0b;
+.ops-root .ui-button-warning {
+  --ops-btn-ring: var(--tone-warning-edge);
+  background: var(--tone-warning-fill);
+  border-color: var(--tone-warning-edge);
   color: #ffffff;
 }
 
+.ops-root .btn-tone-warning:hover,
+.ops-root .btn-warn:hover,
 .ops-root .btn-amber:hover,
-.ops-root .btn-warn:hover {
-  background: #b45309;
-  border-color: #d97706;
-}
-
-.ops-root .btn-red,
-.ops-root .btn-danger,
-.ops-root .ui-button-destructive {
-  background: #dc2626;
-  border-color: #ef4444;
+.ops-root .ui-button-warning:hover {
+  background: var(--tone-warning-hover);
+  border-color: var(--tone-warning-hover);
   color: #ffffff;
 }
 
-.ops-root .btn-red:hover,
+.ops-root .btn-tone-danger,
+.ops-root .btn-danger,
+.ops-root .btn-red,
+.ops-root .ui-button-danger,
+.ops-root .ui-button-destructive {
+  --ops-btn-ring: var(--tone-danger-edge);
+  background: var(--tone-danger-fill);
+  border-color: var(--tone-danger-edge);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-danger:hover,
 .ops-root .btn-danger:hover,
+.ops-root .btn-red:hover,
+.ops-root .ui-button-danger:hover,
 .ops-root .ui-button-destructive:hover {
-  background: #b91c1c;
-  border-color: #dc2626;
+  background: var(--tone-danger-hover);
+  border-color: var(--tone-danger-hover);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-info,
+.ops-root .ui-button-info {
+  --ops-btn-ring: var(--tone-info-edge);
+  background: var(--tone-info-fill);
+  border-color: var(--tone-info-edge);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-info:hover,
+.ops-root .ui-button-info:hover {
+  background: var(--tone-info-hover);
+  border-color: var(--tone-info-hover);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-accent,
+.ops-root .ui-button-accent {
+  --ops-btn-ring: var(--tone-accent-edge);
+  background: var(--tone-accent-fill);
+  border-color: var(--tone-accent-edge);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-accent:hover,
+.ops-root .ui-button-accent:hover {
+  background: var(--tone-accent-hover);
+  border-color: var(--tone-accent-hover);
+  color: #ffffff;
+}
+
+/* Subtle skins — same tone, quiet weight. The label and border carry the
+   colour, so a secondary action still reads as its tone without competing
+   with the solid button beside it. Hover promotes it to the solid fill. */
+.ops-root .btn-subtle {
+  background: transparent;
+}
+
+.ops-root .btn-tone-success.btn-subtle,
+.ops-root .btn-success.btn-subtle,
+.ops-root .btn-green.btn-subtle,
+.ops-root .ui-button-success.btn-subtle {
+  background: transparent;
+  border-color: var(--tone-success-edge);
+  color: var(--tone-success-ink);
+}
+
+.ops-root .btn-tone-warning.btn-subtle,
+.ops-root .btn-warn.btn-subtle,
+.ops-root .btn-amber.btn-subtle,
+.ops-root .ui-button-warning.btn-subtle {
+  background: transparent;
+  border-color: var(--tone-warning-edge);
+  color: var(--tone-warning-ink);
+}
+
+.ops-root .btn-tone-danger.btn-subtle,
+.ops-root .btn-danger.btn-subtle,
+.ops-root .btn-red.btn-subtle,
+.ops-root .ui-button-danger.btn-subtle,
+.ops-root .ui-button-destructive.btn-subtle {
+  background: transparent;
+  border-color: var(--tone-danger-edge);
+  color: var(--tone-danger-ink);
+}
+
+.ops-root .btn-tone-info.btn-subtle,
+.ops-root .ui-button-info.btn-subtle {
+  background: transparent;
+  border-color: var(--tone-info-edge);
+  color: var(--tone-info-ink);
+}
+
+.ops-root .btn-tone-accent.btn-subtle,
+.ops-root .ui-button-accent.btn-subtle {
+  background: transparent;
+  border-color: var(--tone-accent-edge);
+  color: var(--tone-accent-ink);
+}
+
+.ops-root .btn-tone-success.btn-subtle:hover,
+.ops-root .btn-success.btn-subtle:hover,
+.ops-root .btn-green.btn-subtle:hover,
+.ops-root .ui-button-success.btn-subtle:hover {
+  background: var(--tone-success-fill);
+  border-color: var(--tone-success-fill);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-warning.btn-subtle:hover,
+.ops-root .btn-warn.btn-subtle:hover,
+.ops-root .btn-amber.btn-subtle:hover,
+.ops-root .ui-button-warning.btn-subtle:hover {
+  background: var(--tone-warning-fill);
+  border-color: var(--tone-warning-fill);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-danger.btn-subtle:hover,
+.ops-root .btn-danger.btn-subtle:hover,
+.ops-root .btn-red.btn-subtle:hover,
+.ops-root .ui-button-danger.btn-subtle:hover,
+.ops-root .ui-button-destructive.btn-subtle:hover {
+  background: var(--tone-danger-fill);
+  border-color: var(--tone-danger-fill);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-info.btn-subtle:hover,
+.ops-root .ui-button-info.btn-subtle:hover {
+  background: var(--tone-info-fill);
+  border-color: var(--tone-info-fill);
+  color: #ffffff;
+}
+
+.ops-root .btn-tone-accent.btn-subtle:hover,
+.ops-root .ui-button-accent.btn-subtle:hover {
+  background: var(--tone-accent-fill);
+  border-color: var(--tone-accent-fill);
+  color: #ffffff;
 }
 
 .ops-root .btn-sm,
@@ -869,9 +1065,11 @@
   padding: 0;
 }
 
+/* The ring follows the button's own tone, so a focused red "Reject" is not
+   outlined in the brand green of an unrelated action. */
 .ops-root .btn:focus-visible,
 .ops-root .ui-button:focus-visible {
-  outline: 2px solid var(--ops-primary);
+  outline: 2px solid var(--ops-btn-ring, var(--ops-primary));
   outline-offset: 2px;
 }
 
@@ -2655,6 +2853,14 @@
 .ops-root .outcome-btn:hover { border-color: var(--ops-primary); }
 .ops-root .outcome-btn.active { border-color: var(--ops-primary); color: var(--ops-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ops-primary) 16%, transparent); }
 
+/* A mediation outcome takes the colour of the side it pays: the freelancer's
+   release is the commit green, the client's refund the read-only blue, and the
+   split sits between them in amber. Only the selected outcome shows its hue,
+   so the row still reads as one choice rather than three alarms. */
+.ops-root .outcome-btn.outcome-success.active { border-color: var(--tone-success-edge); color: var(--tone-success-ink); box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone-success-edge) 20%, transparent); }
+.ops-root .outcome-btn.outcome-warning.active { border-color: var(--tone-warning-edge); color: var(--tone-warning-ink); box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone-warning-edge) 20%, transparent); }
+.ops-root .outcome-btn.outcome-info.active { border-color: var(--tone-info-edge); color: var(--tone-info-ink); box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone-info-edge) 20%, transparent); }
+
 .ops-root .calc { border: 1px solid var(--ops-border); border-radius: var(--ops-radius); padding: 14px 16px; background: var(--ops-head-bg); margin: 12px 0; }
 .ops-root .calc h5 { font-size: 11px; font-weight: 800; color: var(--ops-text-3); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 8px; }
 .ops-root .calc-row { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; gap: 12px; }
@@ -2812,8 +3018,26 @@
 }
 @media (max-width: 900px) {
   .ops-root .kyc-review-split {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+}
+/* The split's children are grids/flex rows whose widest item (the thumbnail
+   strip, the "Correct to match card" tool) used to set the track's minimum
+   width and push both panes past the phone viewport. Track sizing and
+   wrapping keep every child inside its column at any width. */
+.ops-root .kyc-inline-card,
+.ops-root .kyc-compare-card {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ops-root .kyc-inline-card > div,
+.ops-root .kyc-compare-card > div {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.ops-root .doc-tiles {
+  flex-wrap: wrap;
+  min-width: 0;
 }
 .ops-root .nav-arrow { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255, 255, 255, 0.08); border: none; color: #ffffff; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; z-index: 5; transition: background 0.15s; }
 .ops-root .nav-arrow:hover { background: rgba(255, 255, 255, 0.22); }
@@ -3258,7 +3482,7 @@
 }
 
 @media (max-width: 1024px) {
-  .ops-root .queue-wrap { grid-template-columns: 1fr; }
+  .ops-root .queue-wrap { grid-template-columns: minmax(0, 1fr); }
   .ops-root .queue-list { max-height: 260px; }
   .ops-root .qd-body { max-height: none; }
   .ops-root .queue-detail.chat-panel {
@@ -3601,5 +3825,1408 @@
     opacity: 1;
     stroke-dashoffset: 0;
     transform: none;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   Shadcn console layer — the re-brand.
+   ────────────────────────────────────────────────────────────────────────
+   The rules above grew page by page: sixteen different radii, four header
+   styles, chips filled with several tints of the same grey. The section
+   below states the shadcn-admin / shadcn-ui-kit language ONCE — one radius,
+   one muted secondary text, one hairline, one dense table, one flat card —
+   and then re-points every console surface at it. It sits last in the file
+   so it wins the cascade at equal specificity; nothing above it had to be
+   deleted, so unrelated pages keep rendering while they migrate.
+
+   Tone match (the colour vocabulary the console learned earlier):
+
+     emerald  brand + "commits"      var(--color-primary)
+     blue     navigate / read        var(--tone-info-*)
+     amber    restrict / needs a look var(--tone-warning-*)
+     red      destroy / breach       var(--tone-danger-*)
+     violet   ownership / mediation  var(--tone-accent-*)
+
+   Geometry (radius, padding, borders) is declared once, un-themed; the
+   theme blocks only re-point colours (AGENTS.md, docs/theme-parity).
+   ──────────────────────────────────────────────────────────────────────── */
+
+/* ── Section 1 · Shadcn console tokens ─────────────────────────────────── */
+.ops-root {
+  /* One card radius for the shell, panels, tables and dialogs. The shadcn
+     dashboard uses 14px; this keeps --sh-radius as the override point. */
+  --ops-r: var(--sh-radius-card, 14px);
+  --ops-r-sm: calc(var(--ops-r) - 6px);
+  --ops-r-xs: calc(var(--ops-r) - 8px);
+
+  /* Muted foreground: labels, secondary lines, table headers. */
+  --ops-mute: var(--color-neutral-text, #64748b);
+  /* The one hairline. --ops-border-soft is deliberately the same value: the
+     console used it for "lighter" rules, which only made the grids noisy. */
+  --ops-line: var(--color-border, #e2e8f0);
+  --ops-border-soft: var(--ops-line);
+
+  /* Surface tints, replacing the head-bg / kv / row-hover triple. */
+  --ops-fill: var(--color-bg-subtle, #f1f5f9); /* thead, segmented track */
+  --ops-hover: var(--color-bg-subtle, #f1f5f9); /* row + item hover */
+
+  /* Elevation: flat, one hairline lift on floating surfaces only. */
+  --ops-shadow-flat: none;
+  --ops-shadow-float: var(--shadow-sm, 0 1px 3px rgba(15, 23, 42, 0.05));
+  --ops-shadow-pop: 0 10px 28px rgba(15, 23, 42, 0.12);
+
+  /* Focus ring, shadcn's `ring-[3px] ring/50`. */
+  --ops-ring: color-mix(in srgb, var(--ops-primary) 45%, transparent);
+
+  /* Table + control heights. */
+  --ops-row-h: 52px;
+  --ops-control-h: 36px;
+
+  /* Shell width. The rail stays wide: the console's labels are full page
+     names ("Double-Entry Ledger"), which an icon rail would hide. */
+  --ops-sidebar-w: 264px;
+  --ops-header-h: 60px;
+}
+
+:root[data-theme="dark"] .ops-root {
+  --ops-shadow-float: var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.45));
+  --ops-shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+/* ── Section 2 · Surfaces ────────────────────────────────────────────────
+   Cards, KPI tiles, info cells and the shell panels all become one shape:
+   white surface, 1px hairline, --ops-r, no shadow. */
+.ops-root .card,
+.ops-root .ui-card,
+.ops-root .sh-card,
+.ops-root .sh-kpi-card,
+.ops-root .kv,
+.ops-root .info-cell,
+.ops-root .stat,
+.ops-root .calc,
+.ops-root .scope-box,
+.ops-root .milestone-box,
+.ops-root .queue-detail,
+.ops-root .ac-item,
+.ops-root .qa-btn,
+.ops-root .doc-tile,
+.ops-root .bc-bubble,
+.ops-root .bc-phone,
+.ops-root .bc-channel-state,
+.ops-root .acct-card,
+.ops-root .health-card,
+.ops-root .filters {
+  background: var(--ops-panel);
+  border: 1px solid var(--ops-line);
+  border-radius: var(--ops-r);
+  box-shadow: var(--ops-shadow-flat);
+}
+
+.ops-root .sh-card,
+.ops-root .queue-detail {
+  padding: 0;
+  gap: 0;
+}
+
+/* A card with a heading and a body: the heading keeps the card's own padding
+   and the body brings its own, so both share one rhythm. */
+.ops-root .sh-card-header {
+  padding: 18px 20px 0;
+}
+
+.ops-root .sh-card > :last-child:not(.sh-card-header) {
+  padding: 14px 20px 18px;
+}
+
+.ops-root .sh-card-title {
+  font-family: var(--font-heading, var(--font-sans));
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.ops-root .sh-card-desc,
+.ops-root .page-sub,
+.ops-root .ch-sub,
+.ops-root .hint,
+.ops-root .muted {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--ops-mute);
+  line-height: 1.5;
+}
+
+/* KPI tiles read like shadcn's SectionCards: muted label, oversized tabular
+   value, muted footnote, an outline badge for the delta. */
+.ops-root .sh-kpi-card {
+  padding: 16px 18px;
+  gap: 5px;
+  border-radius: var(--ops-r);
+}
+
+.ops-root .sh-kpi-card:hover,
+.ops-root .sh-kpi-card.expanded,
+.ops-root .stat-clickable:hover,
+.ops-root .stat-active {
+  border-color: color-mix(in srgb, var(--ops-primary) 40%, var(--ops-line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ops-primary) 22%, transparent);
+}
+
+.ops-root .sh-kpi-label,
+.ops-root .stat-l,
+.ops-root .kv-k,
+.ops-root .info-cell .k,
+.ops-root .eyebrow {
+  font-size: 0.71rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ops-mute);
+}
+
+.ops-root .sh-kpi-value,
+.ops-root .stat-v,
+.ops-root .kv-v {
+  font-size: 1.55rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: var(--ops-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-root .sh-kpi-value.mono,
+.ops-root .stat-v {
+  font-family: inherit;
+}
+
+.ops-root .sh-kpi-foot {
+  margin-top: 2px;
+  font-size: 0.72rem;
+  color: var(--ops-mute);
+}
+
+.ops-root .sh-trend-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--ops-line);
+  border-radius: 999px;
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--ops-text-2);
+  background: transparent;
+}
+
+.ops-root .sh-trend-delta.positive {
+  color: var(--tone-success-ink);
+  border-color: color-mix(in srgb, var(--tone-success-edge) 45%, var(--ops-line));
+}
+
+.ops-root .sh-trend-delta.negative {
+  color: var(--tone-danger-ink);
+  border-color: color-mix(in srgb, var(--tone-danger-edge) 45%, var(--ops-line));
+}
+
+.ops-root .sh-kpi-chev,
+.ops-root .sh-kpi-top > svg:last-child {
+  color: var(--ops-mute);
+}
+
+.ops-root .sh-kpi-drawer {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ops-line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ops-root .stat {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* shadcn's SectionCards order: muted label with a muted icon on one row, the
+   oversized value, then the delta and the footnote. The legacy markup renders
+   icon → value → label, so the value is ordered up on its own. */
+.ops-root .stat-ic {
+  color: var(--ops-mute) !important;
+  order: 1;
+  margin-bottom: 8px;
+}
+
+.ops-root .stat-v {
+  order: 2;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.ops-root .stat-l {
+  order: 3;
+  margin-top: 4px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ops-text);
+}
+
+.ops-root .stat-t {
+  order: 4;
+  position: static;
+  align-self: flex-start;
+  margin-top: 10px;
+  top: auto;
+  right: auto;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--ops-line);
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.ops-root .stat .spark {
+  order: 5;
+}
+
+.ops-root .t-dn {
+  color: var(--tone-danger-ink);
+}
+
+/* Page chrome: shadcn's page title row — 1.5rem semibold, muted sub, the
+   actions flush right on the same baseline. */
+.ops-root .page-head {
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.ops-root .page-title {
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: -0.028em;
+  line-height: 1.2;
+}
+
+.ops-root .page-sub {
+  margin-top: 5px;
+  max-width: 76ch;
+}
+
+.ops-root .sec-title {
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin-bottom: 12px;
+  gap: 7px;
+}
+
+.ops-root .sec-title > svg {
+  color: var(--ops-mute);
+}
+
+.ops-root .container-section + .container-section,
+.ops-root .fade > .card + .card {
+  margin-top: 16px;
+}
+
+.ops-root .kv {
+  padding: 14px 16px;
+  gap: 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.ops-root .kv-clickable:hover {
+  border-color: color-mix(in srgb, var(--ops-primary) 40%, var(--ops-line));
+}
+
+.ops-root .kv-active {
+  border-color: var(--ops-primary);
+  box-shadow: 0 0 0 1px var(--ops-primary);
+  background: var(--ops-panel);
+}
+
+.ops-root .kv-go {
+  opacity: 0.5;
+}
+
+.ops-root .info-cell {
+  padding: 14px 16px;
+}
+
+.ops-root .info-cell .v {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-top: 5px;
+}
+
+/* ── Section 3 · Tables ─────────────────────────────────────────────────
+   shadcn-admin's data table: muted medium-weight headers on a tinted strip,
+   one hairline under the header and between rows, ~52px rows, hover tint. */
+.ops-root table.tbl,
+.ops-root .sh-data-table.tbl {
+  font-size: 0.82rem;
+}
+
+.ops-root .tbl thead,
+.ops-root .sh-data-table thead tr {
+  background: var(--ops-fill);
+  border-bottom: 1px solid var(--ops-line);
+}
+
+.ops-root .tbl th {
+  height: 40px;
+  padding: 0 16px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ops-mute);
+  background: transparent;
+  border-bottom: 1px solid var(--ops-line);
+}
+
+.ops-root .tbl td {
+  height: var(--ops-row-h);
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--ops-line);
+  color: var(--ops-text);
+}
+
+/* Inside a bordered card the table is the card's body, as in shadcn's tasks
+   table: one hairline above the header strip, none between strip and rows. */
+.ops-root .card .tbl-wrap .tbl th {
+  border-top: 1px solid var(--ops-line);
+  border-bottom: 0;
+}
+
+.ops-root .tbl tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ops-root .tbl tbody tr:hover {
+  background: var(--ops-hover);
+}
+
+.ops-root .cell-main {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.ops-root .cell-sub {
+  font-size: 0.72rem;
+  color: var(--ops-mute);
+  margin-top: 2px;
+}
+
+.ops-root .amount {
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-root .pill {
+  font-size: 0.71rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.ops-root .ops-table-view-bar {
+  border-bottom: 1px solid var(--ops-line);
+  background: transparent;
+  padding: 8px 14px;
+}
+
+.ops-root .ops-table-view-label {
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ops-mute);
+}
+
+.ops-root .ops-table-view-seg {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--ops-fill);
+  border: 1px solid var(--ops-line);
+}
+
+.ops-root .ops-view-btn {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.ops-root .ops-view-btn.active {
+  background: var(--ops-panel);
+  color: var(--ops-text);
+  box-shadow: var(--ops-shadow-float);
+}
+
+.ops-root .pager {
+  padding: 10px 16px;
+  font-size: 0.75rem;
+  color: var(--ops-mute);
+  border-top: 1px solid var(--ops-line);
+}
+
+/* ── Section 4 · Buttons + toolbar controls ─────────────────────────────
+   One control height, one small radius, hairline borders, ghost reset. */
+.ops-root .btn,
+.ops-root .ui-button,
+.ops-root .sh-btn,
+.ops-root .sh-icon-btn {
+  height: var(--ops-control-h);
+  padding: 0 14px;
+  border-radius: var(--ops-r-sm);
+  font-size: 0.8rem;
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+
+.ops-root .btn-sm,
+.ops-root .ui-button-sm {
+  height: 30px;
+  padding: 0 11px;
+  font-size: 0.76rem;
+  border-radius: var(--ops-r-xs);
+}
+
+.ops-root .btn-xs {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 0.72rem;
+  border-radius: var(--ops-r-xs);
+}
+
+.ops-root .ui-button-icon,
+.ops-root .icon-btn,
+.ops-root .menu-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--ops-r-xs);
+  border: 1px solid var(--ops-line);
+  background: var(--ops-panel);
+  box-shadow: var(--ops-shadow-flat);
+}
+
+.ops-root .icon-btn:hover,
+.ops-root .menu-btn:hover {
+  background: var(--ops-hover);
+  border-color: var(--ops-line);
+  color: var(--ops-text);
+}
+
+.ops-root .btn-ghost,
+.ops-root .btn-outline,
+.ops-root .ui-button-outline {
+  background: var(--ops-panel);
+  border-color: var(--ops-line);
+  color: var(--ops-text);
+  box-shadow: var(--ops-shadow-flat);
+}
+
+.ops-root .btn-ghost:hover,
+.ops-root .btn-outline:hover,
+.ops-root .ui-button-outline:hover {
+  background: var(--ops-hover);
+  border-color: var(--ops-line);
+  color: var(--ops-text);
+}
+
+.ops-root .ui-button-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ops-text-2);
+}
+
+.ops-root .btn:focus-visible,
+.ops-root .ui-button:focus-visible,
+.ops-root .icon-btn:focus-visible,
+.ops-root .menu-btn:focus-visible,
+.ops-root .sh-seg-btn:focus-visible,
+.ops-root .ops-view-btn:focus-visible,
+.ops-root .crumb-link:focus-visible {
+  outline: 2px solid var(--ops-btn-ring, var(--ops-primary));
+  outline-offset: 2px;
+}
+
+/* The toolbar: a hairline row of controls above the table, no second card. */
+.ops-root .filters {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  gap: 8px;
+  border-radius: var(--ops-r);
+  background: var(--ops-panel);
+}
+
+.ops-root .f-search,
+.ops-root .f-search input,
+.ops-root .sel,
+.ops-root select.sel,
+.ops-root .filters select,
+.ops-root .filters [data-slot="select-trigger"],
+.ops-root input.inp {
+  height: 32px;
+  border-radius: var(--ops-r-xs);
+  font-size: 0.8rem;
+  font-weight: 400;
+  border: 1px solid var(--ops-line);
+  background: var(--ops-panel);
+  color: var(--ops-text);
+}
+
+.ops-root .f-search input {
+  padding: 0 9px 0 30px;
+}
+
+.ops-root .f-search > svg {
+  left: 9px;
+  color: var(--ops-mute);
+}
+
+.ops-root .f-search input:focus,
+.ops-root .sel:focus,
+.ops-root .sel:focus-visible,
+.ops-root select.sel:focus,
+.ops-root .filters select:focus,
+.ops-root input.inp:focus,
+.ops-root textarea.inp:focus,
+.ops-root textarea.inp-t:focus {
+  border-color: var(--ops-primary);
+  box-shadow: 0 0 0 3px var(--ops-ring);
+  background: var(--ops-panel);
+}
+
+.ops-root .filters select,
+.ops-root .filters .sel,
+.ops-root .filters [data-slot="select-trigger"] {
+  height: 32px;
+}
+
+.ops-root .filters [data-slot="select-trigger"] {
+  background: var(--ops-panel);
+}
+
+.ops-root textarea.inp,
+.ops-root textarea.inp-t {
+  border-radius: var(--ops-r-xs);
+  background: var(--ops-panel);
+  font-size: 0.82rem;
+}
+
+.ops-root .field-l,
+.ops-root .lbl {
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ops-text-2);
+}
+
+/* Segmented control: the shadcn track with a raised active thumb. */
+.ops-root .sh-segmented {
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--ops-r-xs);
+  background: var(--ops-fill);
+  border: 1px solid var(--ops-line);
+}
+
+.ops-root .sh-seg-btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: calc(var(--ops-r-xs) - 2px);
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--ops-text-2);
+}
+
+.ops-root .sh-seg-btn.active,
+.ops-root .sh-seg-btn[aria-selected="true"] {
+  background: var(--ops-panel);
+  color: var(--ops-text);
+  box-shadow: var(--ops-shadow-float);
+}
+
+.ops-root .sh-segmented.sh-mode-capsule,
+.ops-root .sh-segmented.sh-mode-capsule .sh-seg-btn {
+  border-radius: 999px;
+}
+
+/* ── Section 5 · Shell ───────────────────────────────────────────────────
+   Sidebar: 264px inset panel with the brand row, grouped nav and the user
+   chip. Topbar: 60px sticky bar — trigger, vertical rule, breadcrumb, then
+   the search control and the icon cluster. */
+.ops-root .sidebar {
+  background: var(--ops-panel);
+  border-right: 1px solid var(--ops-line);
+  padding: 12px 10px;
+}
+
+.ops-root.sh-variant-inset .app,
+.ops-root.sh-variant-floating .app {
+  background: var(--color-bg-subtle, var(--ops-fill));
+}
+
+.ops-root.sh-variant-inset .main,
+.ops-root.sh-variant-floating .sidebar {
+  border-radius: var(--ops-r);
+  border-color: var(--ops-line);
+}
+
+.ops-root .sidebar-brand-row {
+  margin-bottom: 10px;
+  padding: 0 2px;
+  gap: 6px;
+}
+
+.ops-root .brand {
+  padding: 6px 8px;
+  min-height: 38px;
+  gap: 9px;
+  border-radius: var(--ops-r-xs);
+}
+
+.ops-root .brand:hover {
+  background: var(--ops-hover);
+  border-color: transparent;
+}
+
+.ops-root .brand-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--ops-line);
+  background: var(--ops-panel);
+}
+
+.ops-root .brand-name {
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  gap: 7px;
+}
+
+.ops-root .brand-tag {
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--ops-mute);
+  padding: 1px 6px;
+  border: 1px solid var(--ops-line);
+  border-radius: 999px;
+}
+
+.ops-root .nav {
+  padding: 2px 0 0;
+}
+
+.ops-root .nav-group {
+  margin-bottom: 2px;
+}
+
+.ops-root .nav-group-head {
+  min-height: 30px;
+  padding: 0 8px;
+  gap: 6px;
+  border-radius: var(--ops-r-xs);
+  font-size: 0.71rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ops-mute);
+}
+
+.ops-root .nav-group-head:hover {
+  background: var(--ops-hover);
+  color: var(--ops-text);
+}
+
+.ops-root .nav-group-head.has-active {
+  color: var(--ops-text);
+}
+
+.ops-root .nav-group-items {
+  gap: 1px;
+  padding: 2px 0 6px;
+}
+
+.ops-root .nav-item {
+  min-height: 34px;
+  padding: 0 8px;
+  gap: 9px;
+  border-radius: var(--ops-r-xs);
+  font-size: 0.81rem;
+  font-weight: 450;
+  color: var(--ops-text-2);
+  border: 1px solid transparent;
+}
+
+.ops-root .nav-item svg {
+  opacity: 0.8;
+  width: 15px;
+  height: 15px;
+}
+
+.ops-root .nav-item:hover {
+  background: var(--ops-hover);
+  color: var(--ops-text);
+}
+
+.ops-root .nav-item.active {
+  background: var(--ops-fill);
+  color: var(--ops-text);
+  font-weight: 600;
+  box-shadow: none;
+  border-color: transparent;
+}
+
+.ops-root .nav-item.active svg {
+  color: var(--ops-text);
+  opacity: 1;
+}
+
+.ops-root .nav-badge,
+.ops-root .nav-group-count {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--ops-mute);
+}
+
+.ops-root .nav-item.active .nav-badge {
+  color: var(--ops-text);
+}
+
+/* The count sits in a hairline capsule so a number reads as a number, not as
+   a second label (no fill: the colour stays on the type, docs/rule.md §2). */
+.ops-root .nav-badge {
+  margin-left: auto;
+  padding: 0 6px;
+  min-width: 20px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ops-line);
+  border-radius: 999px;
+}
+
+.ops-root .sidebar-foot {
+  border-top: 1px solid var(--ops-line);
+  padding-top: 10px;
+  margin-top: 6px;
+}
+
+.ops-root .user-chip {
+  padding: 6px;
+  gap: 6px;
+  border-radius: var(--ops-r-xs);
+}
+
+.ops-root .avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--ops-r-xs);
+  background: var(--ops-fill);
+  border: 1px solid var(--ops-line);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.ops-root .user-chip .nm {
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--ops-text);
+}
+
+.ops-root .user-chip .em {
+  font-size: 0.69rem;
+  color: var(--ops-mute);
+}
+
+.ops-root .header {
+  min-height: var(--ops-header-h);
+  padding: 0 20px;
+  gap: 8px;
+  border-bottom: 1px solid var(--ops-line);
+  background: color-mix(in srgb, var(--ops-panel) 88%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.ops-root .hdr-left {
+  gap: 8px;
+}
+
+.ops-root .hdr-right {
+  gap: 6px;
+}
+
+/* The vertical rule between the trigger and the breadcrumb, as in shadcn's
+   `Separator orientation="vertical"` (h-4). */
+.ops-root .hdr-left .icon-btn + .crumb::before,
+.ops-root .hdr-left .menu-btn + .crumb::before {
+  content: "";
+  display: block;
+  width: 1px;
+  height: 16px;
+  margin-right: 6px;
+  background: var(--ops-line);
+}
+
+.ops-root .crumb {
+  gap: 7px;
+  font-size: 0.8rem;
+  color: var(--ops-mute);
+}
+
+.ops-root .crumb-link {
+  padding: 0;
+  border-radius: 0;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--ops-mute);
+  background: none;
+}
+
+.ops-root .crumb-link:hover {
+  background: none;
+  color: var(--ops-text);
+}
+
+.ops-root .crumb-sep {
+  opacity: 1;
+  color: var(--ops-line);
+}
+
+.ops-root .crumb-current {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ops-text);
+}
+
+.ops-root .crumb-focus-clear {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--ops-text-2);
+  padding: 1px 6px;
+  border: 1px solid var(--ops-line);
+  border-radius: 999px;
+}
+
+.ops-root .ops-cmd-trigger {
+  height: 32px;
+  gap: 7px;
+  padding: 0 10px;
+  width: 220px;
+  justify-content: flex-start;
+  border-radius: var(--ops-r-xs);
+  border: 1px solid var(--ops-line);
+  background: var(--ops-panel);
+  color: var(--ops-mute);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
+.ops-root .ops-cmd-trigger > span:first-of-type {
+  flex: 1;
+  text-align: left;
+}
+
+.ops-root .ops-cmd-trigger .kbd {
+  margin-left: auto;
+}
+
+.ops-root .ops-cmd-trigger:hover {
+  background: var(--ops-hover);
+  color: var(--ops-text-2);
+}
+
+.ops-root .kbd {
+  border-radius: 4px;
+  border: 1px solid var(--ops-line);
+  padding: 1px 4px;
+  font-size: 0.64rem;
+  font-weight: 500;
+  color: var(--ops-mute);
+  background: var(--ops-fill);
+}
+
+.ops-root .ops-topbar-avatar-btn .avatar {
+  border-radius: 999px;
+  width: 30px;
+  height: 30px;
+}
+
+.ops-root .content {
+  padding: 20px 20px 40px;
+  max-width: 1600px;
+}
+
+/* ── Section 6 · Queue & workbench ─────────────────────────────────────
+   The split pane: a hairline list rail beside the detail card, selection
+   carried by a ring instead of a fill. */
+.ops-root .queue-wrap {
+  gap: 14px;
+}
+
+.ops-root .queue-item,
+.ops-root .q-card {
+  padding: 11px 12px;
+  margin-bottom: 6px;
+  border-radius: var(--ops-r-sm);
+  background: var(--ops-panel);
+  border: 1px solid var(--ops-line);
+}
+
+.ops-root .queue-item:hover,
+.ops-root .q-card:hover {
+  border-color: color-mix(in srgb, var(--ops-text) 22%, var(--ops-line));
+  background: var(--ops-hover);
+}
+
+.ops-root .queue-item.active,
+.ops-root .q-card.selected {
+  border-color: var(--ops-primary);
+  background: var(--ops-panel);
+  box-shadow: 0 0 0 1px var(--ops-primary);
+}
+
+.ops-root .qi-name,
+.ops-root .q-head strong {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.ops-root .qi-sub,
+.ops-root .q-sub .subject {
+  font-size: 0.74rem;
+  font-weight: 400;
+  color: var(--ops-mute);
+}
+
+.ops-root .qi-foot {
+  border-top: 1px solid var(--ops-line);
+  font-size: 0.71rem;
+  gap: 8px;
+  color: var(--ops-mute);
+}
+
+.ops-root .qd-head {
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--ops-line);
+}
+
+.ops-root .qd-head h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.ops-root .qd-meta {
+  font-size: 0.74rem;
+  color: var(--ops-mute);
+  margin-top: 3px;
+}
+
+.ops-root .qd-actions {
+  padding: 12px 20px;
+  border-top: 1px solid var(--ops-line);
+  background: transparent;
+}
+
+.ops-root .info-grid {
+  gap: 10px;
+  margin: 0 0 14px;
+}
+
+.ops-root .checks-row {
+  gap: 14px;
+  margin: 12px 0;
+}
+
+.ops-root .check {
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.ops-root .doc-tile {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--ops-panel);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.ops-root .doc-tile:hover {
+  border-color: var(--ops-line);
+  background: var(--ops-hover);
+  color: var(--ops-text);
+}
+
+.ops-root .dt-ico {
+  width: 16px;
+  height: 16px;
+  color: var(--ops-mute);
+}
+
+.ops-root .dt-tag {
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--ops-mute);
+}
+
+.ops-root .queue-list {
+  padding: 0;
+  max-height: calc(100vh - 236px);
+}
+
+.ops-root .empty-detail {
+  color: var(--ops-mute);
+  font-size: 0.82rem;
+}
+
+/* ── Section 7 · Dialogs, palette, popovers ────────────────────────────── */
+.ops-root dialog.ops-native-dialog {
+  border-radius: var(--ops-r);
+  border: 1px solid var(--ops-line);
+  box-shadow: var(--ops-shadow-pop);
+}
+
+.ops-root .ops-dlg-head {
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--ops-line);
+}
+
+.ops-root .ops-dlg-title {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.ops-root .ops-dlg-sub {
+  font-size: 0.79rem;
+  color: var(--ops-mute);
+}
+
+.ops-root .ops-dlg-body {
+  padding: 18px 20px;
+  gap: 14px;
+}
+
+.ops-root .ops-dlg-foot {
+  padding: 12px 20px;
+  background: transparent;
+  border-top: 1px solid var(--ops-line);
+  gap: 8px;
+}
+
+.ops-root .pal-in {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--ops-line);
+}
+
+.ops-root .pal-item {
+  border-radius: var(--ops-r-xs);
+  font-size: 0.82rem;
+  font-weight: 450;
+  color: var(--ops-text-2);
+  padding: 8px 10px;
+}
+
+.ops-root .pal-item.sel {
+  background: var(--ops-fill);
+  color: var(--ops-text);
+  font-weight: 600;
+}
+
+.ops-root .pal-group-label {
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--ops-mute);
+}
+
+.ops-root .pal-foot {
+  background: transparent;
+  border-top: 1px solid var(--ops-line);
+  color: var(--ops-mute);
+  font-size: 0.71rem;
+}
+
+.ops-root .notif-pop {
+  border-radius: var(--ops-r);
+  border: 1px solid var(--ops-line);
+  box-shadow: var(--ops-shadow-pop);
+}
+
+.ops-root .notif-head {
+  padding: 11px 14px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--ops-line);
+}
+
+.ops-root .notif-row {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--ops-line);
+}
+
+.ops-root .notif-row.unread {
+  background: color-mix(in srgb, var(--ops-primary) 6%, var(--ops-panel));
+}
+
+.ops-root button.notif-row:hover:not(:disabled) {
+  box-shadow: inset 2px 0 0 var(--ops-primary);
+}
+
+.ops-root .notif-msg {
+  font-size: 0.79rem;
+}
+
+.ops-root .notif-meta {
+  font-size: 0.69rem;
+  color: var(--ops-mute);
+}
+
+.ops-root .toast {
+  border-radius: var(--ops-r-xs);
+  background: var(--ops-text);
+  color: var(--ops-panel);
+  font-size: 0.79rem;
+  font-weight: 500;
+  padding: 11px 16px;
+  box-shadow: var(--ops-shadow-pop);
+}
+
+/* ── Section 8 · Chrome bits ──────────────────────────────────────────── */
+.ops-root .banner {
+  padding: 9px 0;
+  border-radius: 0;
+}
+
+.ops-root .empty {
+  padding: 44px 20px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--ops-mute);
+}
+
+.ops-root .empty p {
+  font-weight: 600;
+  color: var(--ops-text-2);
+}
+
+.ops-root .hr,
+.ops-root .hist-item {
+  border-color: var(--ops-line);
+}
+
+.ops-root .back-link {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ops-mute);
+  margin-bottom: 12px;
+}
+
+.ops-root .ac-item {
+  padding: 12px 14px;
+  border-radius: var(--ops-r-sm);
+}
+
+.ops-root .ac-t {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.ops-root .ac-w {
+  font-size: 0.74rem;
+  color: var(--ops-mute);
+}
+
+.ops-root .ac-tag {
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.ops-root .ac-prog {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ops-fill);
+}
+
+.ops-root .ac-prog-l {
+  font-size: 0.71rem;
+  font-weight: 400;
+  color: var(--ops-mute);
+}
+
+.ops-root .act-row {
+  padding: 9px 10px;
+  border-radius: var(--ops-r-xs);
+}
+
+.ops-root .act-t {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.ops-root .act-s {
+  font-size: 0.73rem;
+  color: var(--ops-mute);
+}
+
+.ops-root .ch-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.ops-root .ch-head {
+  margin-bottom: 12px;
+}
+
+.ops-root .chart-legend {
+  gap: 12px;
+}
+
+.ops-root .cl-item,
+.ops-root .lg-l {
+  font-size: 0.73rem;
+  font-weight: 500;
+  color: var(--ops-text-2);
+}
+
+.ops-root .hb-l {
+  font-weight: 500;
+  font-size: 0.78rem;
+}
+
+.ops-root .hb-v {
+  font-weight: 600;
+}
+
+.ops-root .hb-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ops-fill);
+}
+
+.ops-root .hb-fill {
+  border-radius: 999px;
+}
+
+.ops-root .hint {
+  font-size: 0.73rem;
+}
+
+/* ── Section 9 · Phone shell ─────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .ops-root .ops-bottom-nav {
+    border-top: 1px solid var(--ops-line);
+    background: color-mix(in srgb, var(--ops-panel) 92%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding: 6px 8px max(8px, env(safe-area-inset-bottom));
+    gap: 2px;
+  }
+
+  .ops-root .ops-bottom-nav-item {
+    border-radius: var(--ops-r-xs);
+    font-size: 0.68rem;
+    font-weight: 500;
+    color: var(--ops-mute);
+  }
+
+  .ops-root .ops-bottom-nav-item span {
+    font-size: 0.68rem;
+    line-height: 14px;
+  }
+
+  .ops-root .ops-bottom-nav-item.active {
+    background: var(--ops-fill);
+    color: var(--ops-text);
+    font-weight: 600;
+  }
+
+  .ops-root .tbl-wrap.ops-tbl-cards-mode .tbl tbody tr {
+    padding: 12px 14px;
+    border: 1px solid var(--ops-line);
+    border-radius: var(--ops-r-sm);
+    background: var(--ops-panel);
+  }
+
+  .ops-root .tbl-wrap.ops-tbl-cards-mode .tbl tbody td[data-label]::before {
+    font-size: 0.69rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--ops-mute);
+  }
+
+  .ops-root .page-title {
+    font-size: 1.25rem;
+  }
+
+  .ops-root .header {
+    padding: 0 12px;
+    gap: 6px;
+  }
+
+  .ops-root .content {
+    padding: 14px 12px calc(78px + env(safe-area-inset-bottom));
+  }
+
+  .ops-root .ops-cmd-trigger {
+    width: auto;
+  }
+
+  /* shadcn's SectionCards stack 2x2 on a phone with a smaller value and a
+     tighter tile; the label keeps its own line so it never clips the icon. */
+  .ops-root .g4,
+  .ops-root .g3,
+  .ops-root .g21 {
+    gap: 10px;
+  }
+
+  .ops-root .stat {
+    gap: 2px;
+  }
+
+  .ops-root .stat-ic {
+    margin-bottom: 4px;
+  }
+
+  .ops-root .stat-v {
+    font-size: 1.15rem;
+  }
+
+  .ops-root .stat .spark {
+    display: none;
+  }
+
+  .ops-root .queue-detail .qd-head,
+  .ops-root .queue-detail .qd-actions {
+    padding-inline: 14px;
+  }
+
+  .ops-root .qd-body {
+    padding: 14px;
   }
 }

@@ -42,9 +42,9 @@ Provisioned with real **PostgreSQL 16** (port `5433`, DB `marketplace`) and **Re
 | Prisma client + migrations | `pnpm exec prisma generate` -> `CREATE DATABASE marketplace_test` -> `prisma migrate deploy` | Missing `DATABASE_URL` in CI, unapplied/invalid migrations |
 | Fail-closed type-check | `NODE_ENV=production TELEGRAM_ENV=prod ... pnpm run type-check` | Type errors and unwired production env checks |
 | Route audit | `pnpm run route-audit:check` | Unregistered auth/permission guards relative to `docs/hardening/route-baseline.json` |
-| Backend suite | `pnpm test` (`DATABASE_URL_TEST=...marketplace_test`) | Real SQL, ledger, auth, RBAC, escrow, webhook, and WebSocket regressions |
+| Backend integration suite | `pnpm test` (`DATABASE_URL_TEST=...marketplace_test`; one fork; `*.unit.test.ts(x)` excluded) | Real SQL, ledger, auth, RBAC, escrow, webhook, and WebSocket regressions without Prisma mocks |
 | Ledger zero-sum gate | `pnpm run ledger:check` | Unbalanced `LedgerJournal` entries left by integration paths |
-| Unit tests | `pnpm run test:unit` | Pure backend unit suites and React/DOM frontend test suites (`apps/frontend/tests`) |
+| Unit tests | `pnpm run test:unit` | Prisma-mocked/pure backend unit suites, integration-discovery guards, and React/DOM frontend test suites (`apps/frontend/tests`) |
 | Fresh-DB schema parity | `pnpm run db:check-fresh` | Drift between `prisma migrate deploy` on an empty Postgres database and `schema.prisma` |
 
 ### 2.2 Job 2 — `frontend`

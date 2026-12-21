@@ -43,6 +43,11 @@ export interface PlatformMovementEmailOptions {
   actionUrl?: string;
 }
 
+export interface KycRereviewEmailOptions {
+  email: string;
+  recipientName?: string;
+}
+
 export interface ChatReminderEmailOptions {
   email: string;
   recipientName?: string;
@@ -798,7 +803,219 @@ export async function sendPlatformMovementEmail(
 }
 
 /**
- * 4. Chat Reminder Email
+ * Notifies a member that staff requested an identity re-check.
+ *
+ * This is a transactional account notice, not a broadcast: it is sent even
+ * when the member has opted out of product announcements, because the notice
+ * asks the member to act on their own verification.
+ */
+export async function sendKycRereviewEmail(options: KycRereviewEmailOptions) {
+  const recipientName = options.recipientName?.trim() || "Member";
+  const recipient = escapeHtml(recipientName);
+  // Keep the member-facing route exact. This is the workspace route used by
+  // the verification screen; do not substitute the public /verification path.
+  const actionUrl = "#/app/verification";
+  const safeActionUrl = escapeHtml(actionUrl);
+  const title = "Action required: verify your Yekis identity";
+  const message =
+    "Yekis needs to complete an identity verification re-check on your account. Open your verification page and submit your current identity details so the review can continue.";
+
+  const bodyContent = `
+    <h2 style="margin: 0 0 14px; font-size: 20px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em;">${escapeHtml(title)}</h2>
+    <p style="margin: 0 0 12px; font-size: 15px; line-height: 1.5; color: #334155;">Hello ${recipient},</p>
+    <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 18px; margin: 18px 0; font-size: 15px; line-height: 1.6; color: #334155;">
+      ${escapeHtml(message)}
+    </div>
+    <div style="text-align: center; margin: 24px 0 10px;">
+      <a href="${safeActionUrl}" style="display: inline-block; background-color: #16a34a; color: #ffffff !important; padding: 12px 26px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 15px;">
+        Review verification
+      </a>
+    </div>
+    <p style="margin: 16px 0 0; font-size: 13px; line-height: 1.6; color: #64748b;">
+      If you have already submitted fresh identity details, our team can see them and will update the review.
+    </p>
+  `;
+
+  const html = wrapCorporateEmail({
+    title,
+    preheader: "Yekis needs to complete an identity verification re-check.",
+    categoryBadge: "Account Verification",
+    bodyContent,
+  });
+
+  return sendEmail({
+    to: options.email,
+    subject: `Yekis: ${title}`,
+    html,
+    text: `${title}\n\nHello ${recipientName},\n\n${message}\n\nReview verification: ${actionUrl}\n\nIf you have already submitted fresh identity details, our team can see them and will update the review.`,
+  });
+}
+
+export interface MoneyReceiptEmailOptions {
+  email: string;
+  recipientName?: string;
+  /** The receipt number the wallet shows for the same movement. */
+  receiptNumber: string;
+  /** "Wallet top-up approved", "Escrow funded", "Milestone released", … */
+  title: string;
+  /** What moved, in the member's own terms. */
+  description: string;
+  amountEtb: number;
+  feeEtb?: number;
+  netEtb?: number;
+  contractTitle?: string;
+  milestoneTitle?: string;
+  /** The other side of the movement, when there is one. */
+  counterpartyName?: string;
+  rail?: string;
+  providerReference?: string;
+  statusLabel: string;
+  issuedAt: Date;
+  /** Deep link to the wallet movement; falls back to the wallet. */
+  receiptUrl: string;
+}
+
+/**
+ * 4. Money Movement Receipt Email
+ *
+ * The receipt copy of a movement that changed the member's balance: a top-up
+ * credited, escrow funded, a milestone released to a freelancer, a dispute
+ * refund, or a payout that settled or failed. It carries the SAME receipt
+ * number the wallet renders for the movement (`finance/receiptNumber.ts`), so
+ * the letter and the screen agree — a member can quote either to support.
+ *
+ * It says on the page that it is a platform record, not a tax invoice: every
+ * document this platform issues has to state its own limits (docs/rule.md,
+ * "Formal Document Layouts").
+ */
+export async function sendMoneyReceiptEmail(options: MoneyReceiptEmailOptions) {
+  const money = (value: number) =>
+    `ETB ${value.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  const recipient = options.recipientName
+    ? escapeHtml(options.recipientName)
+    : "Member";
+  const dateStr = options.issuedAt.toLocaleString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  const facts: Array<[string, string]> = [
+    ["Receipt number", options.receiptNumber],
+    ["Status", options.statusLabel],
+    ["Recorded", dateStr],
+    ["Payment method", options.rail || "Wallet balance"],
+  ];
+  if (options.contractTitle) facts.push(["Contract", options.contractTitle]);
+  if (options.milestoneTitle) facts.push(["Milestone", options.milestoneTitle]);
+  if (options.counterpartyName) facts.push(["Counterparty", options.counterpartyName]);
+  if (options.providerReference) facts.push(["Provider reference", options.providerReference]);
+
+  const factRows = facts
+    .map(
+      ([label, value]) => `
+      <tr>
+        <td width="34%" style="padding: 8px 0; vertical-align: top; font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">${escapeHtml(label)}</td>
+        <td style="padding: 8px 0; vertical-align: top; font-size: 14px; font-weight: 600; color: #0f172a; overflow-wrap: anywhere;">${escapeHtml(value)}</td>
+      </tr>`,
+    )
+    .join("");
+
+  const amounts = ([
+    ["Amount", money(options.amountEtb)],
+    ...(options.feeEtb !== undefined ? [["Platform fee", money(options.feeEtb)]] : []),
+    ...(options.netEtb !== undefined ? [["Net movement", money(options.netEtb)]] : []),
+  ] as Array<[string, string]>)
+    .map(
+      ([label, value]) => `
+      <tr>
+        <td style="padding: 10px 14px; font-size: 14px; color: #475569;">${escapeHtml(label)}</td>
+        <td align="right" style="padding: 10px 14px; font-size: 15px; font-weight: 700; color: #0f172a;">${escapeHtml(value)}</td>
+      </tr>`,
+    )
+    .join("");
+
+  const bodyContent = `
+    <h2 style="margin: 0 0 12px; font-size: 20px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em;">${escapeHtml(options.title)}</h2>
+    <p style="margin: 0 0 14px; font-size: 15px; line-height: 1.5; color: #334155;">Hello ${recipient},</p>
+    <p style="margin: 0 0 20px; font-size: 15px; line-height: 1.5; color: #475569;">
+      ${escapeHtml(options.description)}
+    </p>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 18px;">
+      <tr>
+        <th align="left" style="padding: 10px 14px; font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; background-color: #f8fafc; border-radius: 8px 8px 0 0;">Movement</th>
+        <th align="right" style="padding: 10px 14px; font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; background-color: #f8fafc; border-radius: 8px 8px 0 0;">Amount (ETB)</th>
+      </tr>
+      ${amounts}
+    </table>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 16px 14px;">
+      ${factRows}
+    </table>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f0fdf4; border-left: 4px solid #16a34a; border-radius: 4px; padding: 12px 14px; margin-top: 18px;">
+      <tr>
+        <td style="font-size: 13px; line-height: 1.5; color: #166534;">
+          <strong>Where this receipt lives in the app:</strong> open
+          <strong>Wallet</strong> and find this movement in the activity list — its
+          <strong>Receipt</strong> button reopens this exact document, which you can print or
+          save as PDF under the same number. This email is that same receipt, sent to the
+          address on your account. It is a Yekis platform record, not a tax invoice issued
+          by a third party.
+        </td>
+      </tr>
+    </table>
+
+    <div style="text-align: center; margin: 24px 0 10px;">
+      <a href="${escapeHtml(options.receiptUrl)}" style="display: inline-block; background-color: #16a34a; color: #ffffff !important; padding: 12px 26px; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 15px;">
+        Open receipt in your wallet
+      </a>
+    </div>
+  `;
+
+  const html = wrapCorporateEmail({
+    title: `Receipt ${options.receiptNumber} — ${options.title}`,
+    preheader: `${options.title}: ${money(options.amountEtb)} (${options.receiptNumber}).`,
+    categoryBadge: "Payment Receipt",
+    bodyContent,
+  });
+
+  const text = [
+    `${options.title} — receipt ${options.receiptNumber}`,
+    "",
+    `Hello ${options.recipientName ?? "Member"},`,
+    "",
+    options.description,
+    "",
+    `Amount: ${money(options.amountEtb)}`,
+    ...(options.feeEtb !== undefined ? [`Platform fee: ${money(options.feeEtb)}`] : []),
+    ...(options.netEtb !== undefined ? [`Net movement: ${money(options.netEtb)}`] : []),
+    `Status: ${options.statusLabel}`,
+    `Recorded: ${dateStr}`,
+    ...(options.contractTitle ? [`Contract: ${options.contractTitle}`] : []),
+    ...(options.milestoneTitle ? [`Milestone: ${options.milestoneTitle}`] : []),
+    ...(options.providerReference ? [`Provider reference: ${options.providerReference}`] : []),
+    "",
+    "This receipt is in your wallet as well: open Wallet and use the Receipt button on this movement. It is a Yekis platform record, not a tax invoice.",
+    `Open: ${options.receiptUrl}`,
+  ].join("\n");
+
+  return sendEmail({
+    to: options.email,
+    subject: `Receipt ${options.receiptNumber}: ${options.title} (${money(options.amountEtb)})`,
+    html,
+    text,
+  });
+}
+
+/**
+ * 5. Chat Reminder Email
  *
  * The ONLY email chat produces. Replaces the per-message letter the platform
  * used to send: one reminder, batched across conversations, for a member who
@@ -918,7 +1135,7 @@ export async function sendChatReminderEmail(options: ChatReminderEmailOptions) {
 }
 
 /**
- * 5. Email Verification Code (onboarding OTP)
+ * 7. Email Verification Code (onboarding OTP)
  */
 export async function sendEmailVerificationCodeEmail(
   options: EmailVerificationCodeOptions,

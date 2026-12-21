@@ -243,7 +243,7 @@ export default function Receipts({ focusId }: { focusId?: string }) {
                     {r.receiptImagePath ? (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
+                        className="btn btn-tone-info btn-subtle btn-sm"
                         title="Inspect the receipt image"
                         aria-label={`Inspect receipt image for ${r.user.email}`}
                         onClick={(e) => {
@@ -256,7 +256,7 @@ export default function Receipts({ focusId }: { focusId?: string }) {
                     ) : null}
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="btn btn-tone-info btn-subtle btn-sm"
                       onClick={(e) => {
                         e.stopPropagation();
                         setOpenId(openId === r.id ? null : r.id);
@@ -285,7 +285,7 @@ export default function Receipts({ focusId }: { focusId?: string }) {
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-sm"
+                          className="btn btn-tone-warning btn-sm"
                           disabled={busyId === r.id || r.status !== "PENDING"}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -296,7 +296,7 @@ export default function Receipts({ focusId }: { focusId?: string }) {
                         </button>
                         <button
                           type="button"
-                          className="btn btn-red btn-sm"
+                          className="btn btn-tone-danger btn-sm"
                           disabled={busyId === r.id || !isDecidable(r.status)}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -307,7 +307,7 @@ export default function Receipts({ focusId }: { focusId?: string }) {
                         </button>
                         <button
                           type="button"
-                          className="btn btn-green btn-sm"
+                          className="btn btn-tone-success btn-sm"
                           disabled={busyId === r.id || !isDecidable(r.status)}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -340,7 +340,13 @@ export default function Receipts({ focusId }: { focusId?: string }) {
             ? `${dialog.row.user.email} · ${fmt(dialog.row.amountMinor)} via ${dialog.row.provider} · Ref: ${dialog.row.referenceNumber || "—"}`
             : undefined
         }
-        tone={dialog?.kind === "APPROVED" ? "primary" : "danger"}
+        tone={
+          dialog?.kind === "APPROVED"
+            ? "success"
+            : dialog?.kind === "FLAG"
+              ? "warning"
+              : "danger"
+        }
         confirmLabel={
           dialog?.kind === "APPROVED"
             ? "Approve & Credit"

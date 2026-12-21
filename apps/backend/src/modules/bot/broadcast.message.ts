@@ -32,7 +32,7 @@ export const AUDIENCE_COPY: Record<
   ALL: {
     label: "Everyone",
     description:
-      "Every active member who can be reached on the selected destination. Telegram needs a linked chat; email needs a verified address that has not unsubscribed.",
+      "Every active member who can be reached on the selected destination. Telegram needs a linked chat; email needs a verified address that has not unsubscribed; SMS needs a verified phone that has not unsubscribed.",
   },
   CLIENTS: {
     label: "Clients",
@@ -45,7 +45,7 @@ export const AUDIENCE_COPY: Record<
   STAFF: {
     label: "Staff",
     description:
-      "Staff accounts (any staff role). Telegram delivery needs a linked chat; email needs a verified address.",
+      "Staff accounts (any staff role). Telegram delivery needs a linked chat; email needs a verified address; SMS needs a verified phone.",
   },
   KYC_VERIFIED: {
     label: "KYC verified",
@@ -106,6 +106,23 @@ export function emailAudienceWhere(audience: BroadcastAudience): Prisma.UserWher
   };
 }
 
+/**
+ * The SMS equivalent of `audienceWhere`.
+ *
+ * A phone is deliverable only after the account holder proved control of it.
+ * The SMS opt-out is independent from the email opt-out, so a member can stop
+ * one channel without stopping the other.
+ */
+export function smsAudienceWhere(audience: BroadcastAudience): Prisma.UserWhereInput {
+  return {
+    isSuspended: false,
+    isGuestContact: false,
+    phoneVerifiedAt: { not: null },
+    smsBroadcastOptOutAt: null,
+    ...audienceRoleWhere(audience),
+  };
+}
+
 // === CHANNEL TARGETS ===
 /** Longest channel target the API stores (a username or a numeric chat id). */
 export const CHANNEL_TARGET_LIMIT = 100;
@@ -156,6 +173,34 @@ export function findChannelTarget(target: string, allowed: readonly string[]): s
 // === FINAL STATUS ===
 export type BroadcastFinalStatus = "SENT" | "PARTIAL" | "FAILED";
 
+/** The console-facing outcome of one selected destination. */
+export type BroadcastDestinationOutcome = "SENT" | "PARTIAL" | "FAILED" | "EMPTY";
+
+/**
+ * Summarises one destination without hiding partial delivery.
+ *
+ * `EMPTY` is kept separate from `FAILED`: an audience with no eligible
+ * recipients is different from a provider that refused every message.
+ */
+export function resolveDestinationOutcome(input: {
+  recipients: number;
+  delivered: number;
+  failed: number;
+}): BroadcastDestinationOutcome {
+  if (input.recipients === 0) return "EMPTY";
+  if (input.delivered > 0 && input.failed === 0) return "SENT";
+  if (input.delivered > 0) return "PARTIAL";
+  return "FAILED";
+}
+
+/** True when the draft has a Telegram leg that must satisfy Telegram limits. */
+export function hasTelegramDestination(input: {
+  sendToUsers: boolean;
+  channelTarget?: string | null;
+}): boolean {
+  return input.sendToUsers || Boolean(input.channelTarget);
+}
+
 /**
  * Combines the direct-message and channel results into the one status the
  * console shows.
@@ -173,6 +218,9 @@ export function resolveBroadcastStatus(input: {
   sendToEmail?: boolean;
   emailDelivered?: number;
   emailFailed?: number;
+  sendToSms?: boolean;
+  smsDelivered?: number;
+  smsFailed?: number;
 }): BroadcastFinalStatus {
   const outcomes: { ok: boolean; any: boolean }[] = [];
 
@@ -194,6 +242,14 @@ export function resolveBroadcastStatus(input: {
     outcomes.push({
       ok: emailDelivered > 0 && emailFailed === 0,
       any: emailDelivered > 0,
+    });
+  }
+  if (input.sendToSms) {
+    const smsDelivered = input.smsDelivered ?? 0;
+    const smsFailed = input.smsFailed ?? 0;
+    outcomes.push({
+      ok: smsDelivered > 0 && smsFailed === 0,
+      any: smsDelivered > 0,
     });
   }
 

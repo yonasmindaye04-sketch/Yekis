@@ -1,4 +1,3 @@
-import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -19,20 +18,20 @@ export default defineConfig({
     // repeatedly. Forks give each file its own process, so a native fault is
     // contained instead of taking the run down with it.
     pool: "forks",
-    // How many test files run at once. Derived from CPU count, not fixed at one
-    // per core: the only real resource they contend for is Postgres
-    // connections, and the container's limit is 100 for the app, the Prisma CLI
-    // and every worker together. Capping below the core count keeps headroom.
+    // One integration file at a time. Every fork owns a Prisma client, an
+    // esbuild service and (in route suites) supertest servers. Besides keeping
+    // the suite inside Postgres' connection budget, serial execution prevents
+    // constrained Windows hosts from exhausting their commit charge and
+    // killing workers with native out-of-memory errors. A failed assertion is
+    // useful; a worker crash that marks dozens of unrelated files failed is
+    // not. Unit/frontend suites use vitest.unit.config.ts instead.
     //
-    // The cap is two, not four. A high-core developer machine used to run four
-    // forks, and each fork builds its own Prisma client and supertest servers;
-    // the result was "Can't reach database server" and "Transaction already
-    // closed: timeout 5000 ms" in whichever suite was unlucky, while every one
-    // of those files passed in isolation. That is worse than a slower run,
-    // because it teaches people to ignore real failures. Two files at a time
-    // matches a two-core CI runner and leaves the database's connection budget
-    // for the app and the Prisma CLI.
-    maxForks: Math.max(2, Math.min(2, Number(availableParallelism?.() ?? 2) - 1)),
+    // Serial execution also removes the one race this suite cannot tolerate:
+    // every file shares one database, and the settlement accounts of the chart
+    // of accounts are shared by all of them. Two files adjusting the same
+    // account's cached balance at the same time deadlock, and a file that
+    // restores that balance from a snapshot clobbers the other's movement.
+    maxForks: 1,
     minForks: 1,
     testTimeout: 30000,
     hookTimeout: 30000,
@@ -46,6 +45,11 @@ export default defineConfig({
     exclude: [
       "node_modules/**",
       "dist/**",
+      // `pnpm test` is the real-Postgres integration run. Prisma-mocked unit
+      // suites belong only to `pnpm test:unit`; including them here made one
+      // command mix two incompatible harnesses and duplicated their work.
+      "**/*.unit.test.ts",
+      "**/*.unit.test.tsx",
       // Maintenance tool, not a test: replays every route with no token and
       // prints the result so the public-route allowlist can be regenerated.
       // Run on demand:  npx vitest run tests/route-audit.generate.test.ts

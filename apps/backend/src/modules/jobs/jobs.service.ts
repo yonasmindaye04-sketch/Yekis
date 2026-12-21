@@ -18,6 +18,7 @@ import {
   searchText,
 } from "../search/searchIndex.service.js";
 import { recalculateUserStats } from "../profiles/profile.service.js";
+import { enqueueJobAnnouncement } from "../publishing/publishing.service.js";
 
 // === MAIN FUNCTIONS ===
 export class ForbiddenRoleError extends Error {}
@@ -147,6 +148,12 @@ export async function createJob(params: {
     eventName: "job.posted",
     metadata: { jobId: job.id, category: job.category },
   });
+
+  // Publish pipeline: a brief is public the instant it is created, so the
+  // marketplace channels are told here. Queued after the row committed, never
+  // allowed to fail the post the client just made, and off unless
+  // PUBLISH_CHANNEL_ANNOUNCEMENTS is on.
+  await enqueueJobAnnouncement(job.id);
 
   return job;
 }

@@ -9,6 +9,7 @@ import {
   verifyBroadcastUnsubscribeToken,
   verifyLifecycleUnsubscribeToken,
 } from "../bot/broadcast.email.js";
+import { verifyBroadcastSmsUnsubscribeToken } from "../bot/broadcast.sms.js";
 import { muteLifecycleMessages } from "../../lib/engagement/lifecycle.preferences.js";
 
 // === ROUTER ===
@@ -27,10 +28,11 @@ const unsubscribeSchema = z.object({
    *
    * "broadcast" (the default) stops product announcements and sets
    * `emailBroadcastOptOutAt`. "lifecycle" pauses the behavioural reminders
-   * and sets the lifecycle mute. The two are separate decisions with
-   * separate tokens, so neither link can be used to make the other one.
+   * and sets the lifecycle mute. "sms" stops broadcast SMS and sets
+   * `smsBroadcastOptOutAt`. These are separate decisions with separate
+   * tokens, so no link can be used to make another channel's choice.
    */
-  scope: z.enum(["broadcast", "lifecycle"]).optional().default("broadcast"),
+  scope: z.enum(["broadcast", "lifecycle", "sms"]).optional().default("broadcast"),
 });
 
 /**
@@ -56,14 +58,20 @@ emailRouter.post(
     const userId =
       scope === "lifecycle"
         ? verifyLifecycleUnsubscribeToken(parsed.data.token)
-        : verifyBroadcastUnsubscribeToken(parsed.data.token);
+        : scope === "sms"
+          ? verifyBroadcastSmsUnsubscribeToken(parsed.data.token)
+          : verifyBroadcastUnsubscribeToken(parsed.data.token);
     if (!userId) {
       return res.status(400).json({ error: "INVALID_TOKEN" });
     }
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, emailBroadcastOptOutAt: true },
+      select: {
+        id: true,
+        emailBroadcastOptOutAt: true,
+        smsBroadcastOptOutAt: true,
+      },
     });
     if (!user) {
       return res.status(404).json({ error: "NOT_FOUND" });
@@ -88,6 +96,29 @@ emailRouter.post(
         logger.error({ err: error, userId }, "Could not audit a lifecycle unsubscribe");
       }
       return res.json({ unsubscribed: true, scope: "lifecycle" });
+    }
+
+    if (scope === "sms") {
+      if (!user.smsBroadcastOptOutAt) {
+        await prisma.user.update({
+          where: { id: userId },
+          data: { smsBroadcastOptOutAt: new Date() },
+        });
+        try {
+          await recordAuditEvent({
+            userId,
+            eventType: "sms.broadcast_unsubscribed",
+            entityType: "User",
+            entityId: userId,
+            metadata: { source: "sms_unsubscribe_link" },
+          });
+        } catch (error) {
+          // The opt-out is the member's instruction; a failed audit write must
+          // not turn a successful opt-out into an error they can retry forever.
+          logger.error({ err: error, userId }, "Could not audit an SMS unsubscribe");
+        }
+      }
+      return res.json({ unsubscribed: true, scope: "sms" });
     }
 
     if (!user.emailBroadcastOptOutAt) {

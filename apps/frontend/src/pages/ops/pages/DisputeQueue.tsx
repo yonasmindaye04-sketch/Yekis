@@ -42,10 +42,10 @@ import {
 } from "../components/ui";
 import { useOpsUi } from "../opsUiContext";
 
-const OUTCOMES: { id: DisputeOutcome; label: string }[] = [
-  { id: "RELEASE_TO_FREELANCER", label: "Release to Freelancer" },
-  { id: "PARTIAL_SPLIT", label: "Partial Split" },
-  { id: "REFUND_TO_CLIENT", label: "Refund to Client" },
+const OUTCOMES: { id: DisputeOutcome; label: string; tone: "success" | "warning" | "info" }[] = [
+  { id: "RELEASE_TO_FREELANCER", label: "Release to Freelancer", tone: "success" },
+  { id: "PARTIAL_SPLIT", label: "Partial Split", tone: "warning" },
+  { id: "REFUND_TO_CLIENT", label: "Refund to Client", tone: "info" },
 ];
 
 export default function DisputeQueue({ focusId }: { focusId?: string }) {
@@ -205,9 +205,14 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
   /* Non-terminal case actions. Each maps to a real backend route; the UI
      disables transitions that do not apply to the active stage and the server
      enforces the same stage & permission rules. */
-  const hasAccount = Boolean(ui.account);
-  const canMediate = !hasAccount || ui.hasPermission("disputes.mediate");
-  const canResolve = !hasAccount || ui.hasPermission("disputes.resolve");
+  // Sensitive dispute controls fail closed while the signed-in staff identity
+  // or permission matrix is unavailable. The backend still enforces the key.
+  const canMediate = Boolean(
+    ui.account && ui.hasPermission("disputes.mediate"),
+  );
+  const canResolve = Boolean(
+    ui.account && ui.hasPermission("disputes.resolve"),
+  );
 
   const workflow = async (kind: "claim" | "escalate" | "arbitration") => {
     if (!sel) return;
@@ -521,7 +526,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                           ? "Partial split is disabled by the server feature flag."
                           : undefined
                       }
-                      className={`outcome-btn ${outcome === o.id ? "active" : ""}`}
+                      className={`outcome-btn outcome-${o.tone} ${outcome === o.id ? "active" : ""}`}
                       onClick={() => setOutcome(o.id)}
                     >
                       {o.label}
@@ -624,7 +629,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-tone-accent btn-subtle btn-sm"
                   disabled={busy || !canMediate || sel.stage !== "STAGE_3_MEDIATION"}
                   onClick={() => void workflow("claim")}
                   title={
@@ -639,7 +644,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-tone-info btn-subtle btn-sm"
                   disabled={
                     busy ||
                     !canMediate ||
@@ -659,7 +664,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-tone-warning btn-sm"
                   disabled={busy || !canMediate || sel.stage !== "STAGE_1_NEGOTIATION"}
                   onClick={() => void workflow("escalate")}
                   title={
@@ -674,7 +679,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-tone-danger btn-sm"
                   disabled={busy || !canMediate || sel.stage !== "STAGE_3_MEDIATION"}
                   onClick={() => void workflow("arbitration")}
                   title={
@@ -708,6 +713,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
         title="Attach Mediator Evidence Statement"
         description={sel ? `Case: ${sel.job} (${sel.ms})` : undefined}
         confirmLabel="Attach Evidence Statement"
+        tone="info"
         busy={busy}
         fields={[
           {
@@ -748,7 +754,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
             : undefined
         }
         confirmLabel="Execute Resolution"
-        tone="primary"
+        tone="success"
         loading={busy}
         onConfirm={() => void resolve()}
         onCancel={() => !busy && setConfirmResolveOpen(false)}
@@ -763,6 +769,7 @@ export default function DisputeQueue({ focusId }: { focusId?: string }) {
             : undefined
         }
         confirmLabel="Execute Arbitration Award"
+        tone="accent"
         busy={busy}
         disableSubmitUntilValid
         fields={[

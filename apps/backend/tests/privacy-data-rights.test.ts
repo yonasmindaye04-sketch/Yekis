@@ -51,6 +51,7 @@ async function cleanup() {
     prisma.conversationParticipant.deleteMany({ where: { userId: { in: ids } } }),
     prisma.conversation.deleteMany({ where: { creatorId: { in: ids } } }),
     prisma.phoneVerificationCode.deleteMany({ where: { userId: { in: ids } } }),
+    prisma.telegramBroadcast.deleteMany({ where: { createdById: { in: ids } } }),
     prisma.wallet.deleteMany({ where: { userId: { in: ids } } }),
     prisma.user.deleteMany({ where: { id: { in: ids } } }),
   ]);
@@ -165,6 +166,44 @@ async function makeUserWithContent() {
   return u;
 }
 
+interface SmsDeliveryFixture {
+  phone?: string;
+  status: "SENT" | "FAILED";
+  provider?: string | null;
+  error?: string | null;
+  sentAt?: Date | null;
+  createdAt: Date;
+}
+
+/** Creates one SMS broadcast run and its per-recipient delivery evidence. */
+async function makeSmsBroadcastDelivery(
+  user: { id: string; phone: string },
+  fixture: SmsDeliveryFixture,
+) {
+  const broadcast = await prisma.telegramBroadcast.create({
+    data: {
+      name: "Privacy-test SMS broadcast",
+      body: "A broadcast used only by the privacy data-rights test.",
+      status: "SENT",
+      sendToSms: true,
+      createdById: user.id,
+    },
+  });
+
+  return prisma.broadcastSmsDelivery.create({
+    data: {
+      broadcastId: broadcast.id,
+      userId: user.id,
+      phone: fixture.phone ?? user.phone,
+      status: fixture.status,
+      provider: fixture.provider ?? null,
+      error: fixture.error ?? null,
+      sentAt: fixture.sentAt ?? null,
+      createdAt: fixture.createdAt,
+    },
+  });
+}
+
 async function authHeader(userId: string) {
   const session = await createAuthTokens(
     { id: userId, role: "FREELANCER", ucid: null },
@@ -197,6 +236,11 @@ describe("the data subject can get everything the platform holds", () => {
     expect(data.account.email).toBe(user.email);
     expect(data.profile.firstName).toBe("Testy");
     expect(data.profile.bio).toBe("A bio that is personal data.");
+    expect(data.profile.smsBroadcastPreference).toEqual({
+      optedOut: false,
+      optedOutAt: null,
+    });
+    expect(data.communications.broadcastSmsDeliveries).toEqual([]);
 
     // The CONTENT, which the previous implementation did not include at all
     // even though the API docs called it a complete archive.
@@ -218,6 +262,68 @@ describe("the data subject can get everything the platform holds", () => {
     // The verification and financial categories are in there too.
     expect(data.verification.kycStatus).toBe("VERIFIED");
     expect(data.financials.currency).toBe("ETB");
+  });
+
+  it("exports the SMS broadcast preference state and delivery evidence", async () => {
+    const user = await makeUserWithContent();
+    const optedOutAt = new Date("2026-12-14T12:00:00.000Z");
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { smsBroadcastOptOutAt: optedOutAt },
+    });
+
+    const failed = await makeSmsBroadcastDelivery(user, {
+      phone: "+251700000001",
+      status: "FAILED",
+      provider: "textbee",
+      error: "The SMS gateway refused the message.",
+      sentAt: null,
+      createdAt: new Date("2026-12-12T08:00:00.000Z"),
+    });
+    const sent = await makeSmsBroadcastDelivery(user, {
+      status: "SENT",
+      provider: "smsethiopia",
+      error: null,
+      sentAt: new Date("2026-12-13T09:30:00.000Z"),
+      createdAt: new Date("2026-12-13T09:30:00.000Z"),
+    });
+
+    const res = await request(app)
+      .get("/api/v1/users/me/export")
+      .set("Authorization", await authHeader(user.id));
+
+    expect(res.status).toBe(200);
+    expect(res.body.profile.smsBroadcastOptOutAt).toBe(optedOutAt.toISOString());
+    expect(res.body.profile.smsBroadcastPreference).toEqual({
+      optedOut: true,
+      optedOutAt: optedOutAt.toISOString(),
+    });
+
+    const evidence = res.body.communications.broadcastSmsDeliveries;
+    expect(evidence.map((delivery: { id: string }) => delivery.id)).toEqual([
+      failed.id,
+      sent.id,
+    ]);
+    expect(evidence[0]).toEqual(
+      expect.objectContaining({
+        phone: "+251700000001",
+        status: "FAILED",
+        provider: "textbee",
+        error: "The SMS gateway refused the message.",
+        sentAt: null,
+        createdAt: "2026-12-12T08:00:00.000Z",
+      }),
+    );
+    expect(evidence[1]).toEqual(
+      expect.objectContaining({
+        phone: user.phone,
+        status: "SENT",
+        provider: "smsethiopia",
+        error: null,
+        sentAt: "2026-12-13T09:30:00.000Z",
+        createdAt: "2026-12-13T09:30:00.000Z",
+      }),
+    );
   });
 });
 
@@ -285,6 +391,44 @@ describe("erasure destroys the personal content", () => {
       orderBy: { grantedAt: "desc" },
     });
     expect(marketing.granted).toBe(false);
+  });
+
+  it("removes SMS broadcast delivery evidence and clears the preference without erasing AML-retained phone", async () => {
+    const user = await makeUserWithContent();
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { smsBroadcastOptOutAt: new Date("2026-12-14T12:00:00.000Z") },
+    });
+    await makeSmsBroadcastDelivery(user, {
+      status: "SENT",
+      provider: "textbee",
+      sentAt: new Date("2026-12-14T12:05:00.000Z"),
+      createdAt: new Date("2026-12-14T12:05:00.000Z"),
+    });
+
+    const res = await request(app)
+      .post("/api/v1/users/me/erasure")
+      .set("Authorization", await authHeader(user.id))
+      .send({});
+
+    expect(res.status).toBe(200);
+    expect(res.body.erased.smsBroadcastDeliveriesDeleted).toBe(1);
+    expect(
+      await prisma.broadcastSmsDelivery.count({ where: { userId: user.id } }),
+    ).toBe(0);
+
+    const after = await prisma.user.findUniqueOrThrow({
+      where: { id: user.id },
+    });
+    expect(after.smsBroadcastOptOutAt).toBeNull();
+    // A closed account keeps the phone as an AML join key but loses its
+    // verification stamp, so reactivation cannot make it SMS-eligible again.
+    expect(after.phoneVerifiedAt).toBeNull();
+
+    // The phone on the retained account is an AML identity/join key. The SMS
+    // delivery copy above is erased; this documented retention is unchanged.
+    expect(after.phone).toBe(user.phone);
+    expect(after.ucid).toBe(user.ucid);
   });
 
   it("keeps the AML and financial records the law requires", async () => {
