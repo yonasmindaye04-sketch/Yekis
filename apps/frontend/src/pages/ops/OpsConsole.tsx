@@ -69,6 +69,7 @@ import BotOperations from "./pages/BotOperations";
 import WithholdingReports from "./pages/WithholdingReports";
 import Receipts from "./pages/Receipts";
 import SupportDesk from "./pages/SupportDesk";
+import AiSupport from "./pages/AiSupport";
 import AuditLogs from "./pages/AuditLogs";
 import Contracts from "./pages/Contracts";
 import Payments from "./pages/Payments";
@@ -87,6 +88,7 @@ import ProfilePage from "./pages/Profile";
 const PAGE_MAP: Record<OpsPageId, ComponentType<{ focusId?: string }>> = {
   overview: Overview,
   support: SupportDesk,
+  "ai-support": AiSupport,
   "dispute-queue": DisputeQueue,
   risk: Risk,
   kyc: KycQueue,

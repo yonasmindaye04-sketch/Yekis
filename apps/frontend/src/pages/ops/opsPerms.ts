@@ -18,6 +18,7 @@ import { opsApi } from "./opsApi";
 export const OPS_PERMS = {
   overview: "dashboard.view",
   support: "support.handle",
+  "ai-support": "support.handle",
   "dispute-queue": "disputes.view",
   risk: "tms.review",
   kyc: "kyc.review",

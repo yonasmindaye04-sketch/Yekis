@@ -6,6 +6,7 @@
 import {
   Activity,
   BarChart3,
+  Bot,
   BookOpen,
   CreditCard,
   DollarSign,
@@ -58,6 +59,11 @@ export const OPS_NAV: OpsNavGroup[] = [
         name: "Support Desk",
         icon: MessageSquare,
         badge: (b) => b.tickets,
+      },
+      {
+        id: "ai-support",
+        name: "AI Support Center",
+        icon: Bot,
       },
       {
         id: "dispute-queue",

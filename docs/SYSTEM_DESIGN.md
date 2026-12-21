@@ -35,6 +35,7 @@
 - 3.22 [Module: AI Assistant](#322-module-ai-assistant-appsbackendsrcmodulesai)
    - 3.23 [Module: Engagement Events & Member Lifecycle](#323-module-engagement-events--member-lifecycle-appsbackendsrclibengagement)
    - 3.24 [Module: Publish Pipeline](#324-module-publish-pipeline-appsbackendsrcmodulespublishing)
+   - 3.25 [Module: AI Support Center](#325-module-ai-support-center-appsfrontendsrcfeaturesai-support)
 4. [Cross-Cutting Concerns](#4-cross-cutting-concerns)
    - 4.1 [Authentication & Permission Enforcement Model](#41-authentication--permission-enforcement-model)
    - 4.2 [Audit Logging & Append-Only AML Guarantee](#42-audit-logging--append-only-aml-guarantee)
@@ -2653,6 +2654,38 @@ The member workspace and the operations console both mount the same panel (`apps
 * **Delivery rules:** the worker reloads the brief and posts only if it is still `OPEN` — one cancelled, or already accepted into a contract, in the seconds before the worker runs is not advertised. A Telegram 429 is retried once after `parameters.retry_after`; every other error is recorded and the run moves on to the next target, so one bad chat id cannot cost the other targets their post. A bot that is not running is reported as `SKIPPED` rather than a failed job, because retrying it would fail identically. The job itself never rejects for a delivery failure — BullMQ would only repeat it.
 * **Not in scope:** announcements are not per-member notifications and do not write a `Notification` row; gigs are not announced at all, and `gigs/gig.service.ts` takes no dependency on this module (a source assertion in `publishing-service.unit.test.ts` keeps it that way). Re-announcing a brief is a manual action (the broadcast center), not something the pipeline does.
 * **Verification:** `tests/publishing-announcement.unit.test.ts` (21 tests: target resolution, kill switch, typo dropping, de-duplication, budget/deadline/preview formatting, HTML escaping, workspace link) and `tests/publishing-service.unit.test.ts` (14 tests: kill switch, deterministic job id, queue-outage tolerance, a non-`OPEN` or vanished brief skipped, stopped bot, partial failure across targets, the one-shot 429 retry, and the gig-scope guard).
+
+---
+
+### 3.25 Module: AI Support Center (`apps/frontend/src/features/ai-support/`)
+
+A staff-facing AI support workbench mounted as one page of the Operations Console (`ai-support` page id, gated on `support.handle`). It is **not** a separate router, shell, or auth surface: it opens inside the existing Ops shell, shares `ThemeContext`, `realtimeSocket`, the Ops `user`, `toast`, and `hasPermission`, and navigates by local section state rather than React Router. `react-router-dom` is not a frontend dependency and is not used.
+
+**Backend surface.** Only chat and staff routes that the backend actually serves are bound:
+
+| Feature | Real endpoint | Bound? |
+|---|---|---|
+| List staff conversations | `GET /api/v1/chat/admin/conversations` | yes (`listConversations`) |
+| Conversation messages | `GET /api/v1/chat/conversations/:id/messages` | yes (`sendMessage` reads via page load) |
+| Send a reply / internal note | `POST /api/v1/chat/conversations/:id/messages` (`internal`) | yes (`sendMessage`) |
+| Close / reopen a conversation | `PATCH /api/v1/chat/admin/conversations/:id/status` (`CLOSED`/`OPEN`) | yes (`resolveConversation` → `CLOSED`) |
+| Claim a conversation | `POST /api/v1/chat/admin/conversations/:id/claim` | yes (`assignConversation`) |
+| List staff (assign) | `GET /api/v1/admin/staff` | yes (`listStaff`) |
+| Assistant status | `GET /api/v1/ai/status` | **no** |
+| Ask the assistant | `POST /api/v1/ai/ask` | **no** |
+
+Everything else in the `SupportServices` contract — dashboard metrics, agent configuration, document ingestion, knowledge retrieval, workflow editor, session memory, evaluation scenarios, activity log — is **unbound in production**. A page that calls an unbound method receives a `SupportUnavailableError` and renders an honest unavailable/empty state; demo data is never dressed as production. The default AI behaviour stays unchanged (`AI_RETRIEVAL_MODE=lexical`, no provider/retrieval config required), and an AI reply is never treated as resolved (`isAIResolved()` requires `status === "resolved" && resolutionSource === "ai" && resolvedAt !== null`).
+
+**Host contract.** `SupportProvider` receives a `SupportHost` (`mode`, `services`, `user`, `can(theme capability)`, `theme`, `toggleTheme`, optional `realtime`, `openProfile`, `openNotifications`, `unreadNotifications`). The Ops wrapper builds it with `mode: "api"`, real services from `bindProductionSupport()`, capabilities mapped from Ops permissions (`conversations.view` / `escalations.view` → `support.handle`), `realtime` delegated to the existing `RealtimeSocketManager` singleton, and `openProfile`/`openNotifications` as no-op toasts pointing at the Ops shell.
+
+**Styling.** The zip's `--ai-*` palette (`#047857` primary green, `#f5f7f6` canvas, `#dce5e0` borders, light/dark pairs) is adopted as the staff UI color family in `ops-rebrand.css`, scoped under `.ops-root`, and under `.yekis-ai` inside the SupportCenter. Geometry stays theme-invariant: light/dark blocks only touch color, background, border-color, shadow and opacity; no border is removed, and `--ai-border` is always `1px solid` in both themes. Status indicators are **bold colored text without background pills** (the repo-wide rule: no low-opacity `.status-pill`).
+
+**Pages (router-free):** overview, conversations, handoff (escalated-only conversations), analytics, configuration, knowledge, workflows, memory, evaluation, security, activity, settings. Conversations and handoff are the only capability-gated sections; everything else renders its honest state. `bindProductionSupport()` binds list/send/claim/resolve/staff; dashboard/config/documents/workflows/memory/scenarios/activity show `SupportUnavailableError`.
+
+* **Purpose:** Give support staff a real, endpoint-backed conversation inbox inside the Operations Console, adopting the AI Support Center palette as the internal staff UI color, without demo fallback or a second shell.
+* **Files:** `apps/frontend/src/features/ai-support/` (`SupportCenter.tsx`, `SupportProvider.tsx`, `api/contracts.ts`, `api/production.ts`, `components/Shared.tsx`, `pages/*`), `apps/frontend/src/styles/ops-rebrand.css` (palette), `apps/frontend/src/pages/ops/opsPerms.ts` (`ai-support` → `support.handle`), `apps/frontend/src/pages/ops/opsNav.ts` (nav item), `apps/frontend/src/pages/ops/OpsConsole.tsx` (`PAGE_MAP`), `apps/frontend/src/pages/ops/pages/AiSupport.tsx` (Ops wrapper).
+* **Depends on:** backend chat routes (`GET /api/v1/chat/admin/conversations`, `GET/POST /api/v1/chat/conversations/:id/messages`, `PATCH /api/v1/chat/admin/conversations/:id/status`, `POST /api/v1/chat/admin/conversations/:id/claim`) and `GET /api/v1/admin/staff`, all of which exist and are staff-guarded.
+* **Not in scope:** `askAssistant`/`getAssistantStatus` are intentionally unbound (`POST /api/v1/ai/ask` and `GET /api/v1/ai/status` exist but are not wired into this page); no `react-router-dom`; no demo fallback in production; no separate auth, socket, or theme system.
 
 ---
 
