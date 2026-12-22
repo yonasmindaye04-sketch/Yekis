@@ -12,12 +12,10 @@ import { findByText, installMockDom } from "./helpers/domHarness";
 /**
  * The manual top-up tab, guarded as a shape rather than as a screenshot.
  *
- * It follows the "Add money" pattern: three payment-method cards, one selected
- * account card with the number and a Copy action, then the amount sent and the
- * transaction reference as the two inputs that lead the form. The old layout
- * stacked all three account cards, repeated the selection in a "Selected:"
- * strip and rendered the two inputs 50/50 in a grid below two full card
- * blocks, which is what made them easy to miss.
+ * Restored layout: three account cards in one row (each naming the rail, its
+ * details and its number), a compact "Selected: …" strip with Copy account,
+ * then the amount and transaction reference side by side, the receipt uploader
+ * and the reference hint below it.
  */
 
 const originalWindow = globalThis.window;
@@ -96,59 +94,65 @@ async function renderManualTopUp() {
 }
 
 describe("Add funds (manual transfer) layout", () => {
-  it("leads with a payment-method choice and one selected account card", async () => {
+  it("shows all three accounts and the selected-account strip", async () => {
     installTopUpApis();
     const container = await renderManualTopUp();
 
-    const railCards = container.querySelectorAll(".bw-rail-card");
-    expect(railCards.map((card) => card.textContent.trim())).toEqual([
-      "Telebirr",
-      "CBE Bank",
-      "Safaricom M-Pesa",
+    expect(container.textContent).toContain(
+      "Send money to the platform account below, then upload the receipt for staff verification:",
+    );
+
+    const cards = container.querySelectorAll(".payment-account");
+    expect(cards).toHaveLength(3);
+    expect(cards[0].textContent).toContain("Telebirr");
+    expect(cards[0].textContent).toContain("Yekis top-up account");
+    expect(cards[0].textContent).toContain("0910 011 818");
+    expect(cards[1].textContent).toContain("CBE Bank");
+    expect(cards[1].textContent).toContain("Commercial Bank of Ethiopia");
+    expect(cards[1].textContent).toContain("1000300802428");
+    expect(cards[2].textContent).toContain("Safaricom M-Pesa");
+    expect(cards[2].textContent).toContain("Till 882199 / Phone");
+    expect(cards[2].textContent).toContain("0716 356 515");
+    // The default selection and its aria state agree; the chosen card carries
+    // the selected class the stylesheet colours.
+    expect(cards.map((card) => card.className)).toEqual([
+      "payment-account",
+      "payment-account selected",
+      "payment-account",
     ]);
-    // The selection is stated to assistive tech, not only by the green frame.
-    expect(railCards.map((card) => card.getAttribute("aria-pressed"))).toEqual([
+    expect(cards.map((card) => card.getAttribute("aria-pressed"))).toEqual([
       "false",
       "true",
       "false",
     ]);
 
-    // One account on screen at a time, not three stacked cards.
-    const accountCards = container.querySelectorAll(".bw-account-card");
-    expect(accountCards).toHaveLength(1);
-    expect(accountCards[0].textContent).toContain("Selected payment account");
-    expect(accountCards[0].textContent).toContain("CBE Bank");
-    expect(accountCards[0].textContent).toContain("1000300802428");
-    // The old "Selected: ..." strip duplicated this card and is gone.
-    expect(container.textContent).not.toContain("Selected: ");
+    // The compact "Selected:" strip repeats the active destination and carries
+    // the Copy account action.
+    expect(container.textContent).toContain("Selected: CBE Bank (1000300802428)");
+    expect(findByText(container, "button", "Copy account")).toBeDefined();
+    // The newer selected-account card is gone.
+    expect(container.querySelectorAll(".bw-account-card")).toHaveLength(0);
   });
 
-  it("shows the amount and the transaction reference as the two leading inputs", async () => {
+  it("lays the amount and reference inputs side by side in the top-up fields grid", async () => {
     installTopUpApis();
     const container = await renderManualTopUp();
 
+    expect(container.querySelectorAll(".browser-topup-fields")).toHaveLength(1);
     const inputs = container.querySelectorAll("input");
-    // The two leading fields are the amount and the reference; anything after
-    // them (the receipt upload, a banner) is not part of this guard.
-    const fields = inputs.slice(0, 2);
     expect(inputs.length).toBe(4);
-    // Each field names the next one on the on-screen keyboard.
-    expect(container.querySelectorAll(".bw-field").length).toBe(2);
-    const labels = container.querySelectorAll(".bw-field-label").map((l) => l.textContent.trim());
-    expect(labels).toEqual(["Amount sent (ETB)*", "Transaction/reference number*"]);
-    expect(labels).toEqual(["Amount sent (ETB)*", "Transaction/reference number*"]);
-
-    // Both are required and point at persistent help text, so a screen reader
-    // user hears what to type before touching the field.
-    for (const field of fields) {
-      expect(field.getAttribute("required")).toBe("");
-      expect(field.getAttribute("aria-describedby")).toMatch(/.+/);
-    }
-    expect(container.textContent).toContain("The exact amount that left your account.");
-    expect(container.textContent).toContain("Find it on your receipt or the confirmation SMS.");
+    const labels = container.querySelectorAll("label").map((l) => l.textContent.trim());
+    expect(labels).toEqual(["Amount sent (ETB)", "Transaction/reference number"]);
+    expect(container.textContent).toContain("Receipt image or document (PDF/Photo)");
+    expect(inputs[0].getAttribute("placeholder")).toBe("e.g. 5000");
+    expect(inputs[1].getAttribute("placeholder")).toBe("e.g. FT26081... or CBE receipt ref");
+    expect(container.textContent).toContain(
+      "Use the reference printed on your receipt. A transfer can be credited only once, so a reference already awaiting review cannot be submitted again.",
+    );
+    expect(findByText(container, "button", "Submit for staff approval")).toBeDefined();
   });
 
-  it("switches the account card to the chosen rail", async () => {
+  it("switches the selected strip and its account details to the chosen rail", async () => {
     installTopUpApis();
     const container = await renderManualTopUp();
 
@@ -156,14 +160,9 @@ describe("Add funds (manual transfer) layout", () => {
     expect(telebirr).toBeDefined();
     await act(async () => telebirr!.click());
 
-    const accountCard = container.querySelectorAll(".bw-account-card")[0];
-    expect(accountCard.textContent).toContain("Telebirr");
-    expect(accountCard.textContent).toContain("0910 011 818");
-    const copyButton = container.querySelectorAll(".bw-account-copy")[0];
-    // A Copy button whose accessible name does not say which number it copies
-    // is unusable in a list of accounts.
-    expect(copyButton.getAttribute("aria-label")).toBe(
-      "Copy Telebirr account number 0910 011 818",
-    );
+    expect(container.textContent).toContain("Selected: Telebirr (0910 011 818)");
+    const cards = container.querySelectorAll(".payment-account");
+    expect(cards[0].className).toBe("payment-account selected");
+    expect(cards[1].className).toBe("payment-account");
   });
 });

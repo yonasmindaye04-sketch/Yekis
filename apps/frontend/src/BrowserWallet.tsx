@@ -78,52 +78,6 @@ const PROVIDER_LOGOS: Record<PaymentRail, string> = {
   M_PESA: "/payment/mpesa.svg",
 };
 
-/**
- * The transfer destinations shown on the manual top-up tab.
- *
- * These are the platform's own collection accounts, so the details are fixed
- * client-side; `accountNumber` is the exact value written to the clipboard,
- * while `displayNumber` keeps the grouping readable on screen. The account
- * card mirrors the "selected account" pattern from the Add money reference:
- * one destination on screen at a time, with its number and Copy action.
- */
-const MANUAL_ACCOUNTS: Record<
-  PaymentRail,
-  {
-    label: string;
-    logo: string;
-    logoFit: "contain" | "cover";
-    accountNumber: string;
-    displayNumber: string;
-    details: string;
-  }
-> = {
-  TELEBIRR: {
-    label: "Telebirr",
-    logo: "/payment/Telebirr.png",
-    logoFit: "contain",
-    accountNumber: "0910011818",
-    displayNumber: "0910 011 818",
-    details: "Yekis top-up account",
-  },
-  CBE_BIRR: {
-    label: "CBE Bank",
-    logo: "/payment/cbe payment.jpg",
-    logoFit: "cover",
-    accountNumber: "1000300802428",
-    displayNumber: "1000300802428",
-    details: "Commercial Bank of Ethiopia",
-  },
-  M_PESA: {
-    label: "Safaricom M-Pesa",
-    logo: "/payment/mpesa.svg",
-    logoFit: "contain",
-    accountNumber: "0716356515",
-    displayNumber: "0716 356 515",
-    details: "Till 882199",
-  },
-};
-
 // === MAIN COMPONENT ===
 export function BrowserWallet({
   wallet,
@@ -150,10 +104,6 @@ export function BrowserWallet({
   const ff = t.workspace.fundingFlow;
   const topUpAmountHintId = useId();
   const topUpRefHintId = useId();
-  const topUpAmountHelpId = useId();
-  const topUpRefHelpId = useId();
-  const topUpAmountInputId = useId();
-  const topUpRefInputId = useId();
   const [checkoutRail, setCheckoutRail] = useState<PaymentRail>("TELEBIRR");
   const [topUpRail, setTopUpRail] = useState<PaymentRail>("CBE_BIRR");
   const [withdrawRail, setWithdrawRail] = useState<PaymentRail>("TELEBIRR");
@@ -1456,188 +1406,214 @@ export function BrowserWallet({
               </div>
             ) : (
               <>
-                <p className="wallet-help bw-manual-intro">
-                  Choose where you sent the money, then enter the payment details from your receipt.
+                <p className="wallet-help">
+                  Send money to the platform account below, then upload the receipt for staff verification:
                 </p>
-
-                <div className="bw-rail-grid" role="group" aria-label="Payment method">
-                  {(Object.keys(MANUAL_ACCOUNTS) as PaymentRail[]).map((rail) => {
-                    const account = MANUAL_ACCOUNTS[rail];
-                    const selected = topUpRail === rail;
-                    return (
-                      <button
-                        key={rail}
-                        type="button"
-                        className={`bw-rail-card${selected ? " is-selected" : ""}`}
-                        aria-pressed={selected}
-                        onClick={() => setTopUpRail(rail)}
-                      >
-                        {selected && (
-                          <span className="bw-rail-check" aria-hidden="true">
-                            <Check size={13} />
-                          </span>
-                        )}
-                        <img
-                          src={account.logo}
-                          alt=""
-                          className="bw-rail-logo"
-                          style={{ objectFit: account.logoFit }}
-                        />
-                        <span className="bw-rail-name">{account.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="bw-account-card">
-                  <div className="bw-account-head">
+                <div className="payment-grid payment-grid-3">
+                  <button
+                    type="button"
+                    className={
+                      topUpRail === "TELEBIRR"
+                        ? "payment-account selected"
+                        : "payment-account"
+                    }
+                    aria-pressed={topUpRail === "TELEBIRR"}
+                    onClick={() => setTopUpRail("TELEBIRR")}
+                  >
                     <img
-                      src={MANUAL_ACCOUNTS[topUpRail].logo}
-                      alt=""
-                      className="bw-account-logo"
-                      style={{ objectFit: MANUAL_ACCOUNTS[topUpRail].logoFit }}
+                      src="/payment/Telebirr.png"
+                      alt="Telebirr"
+                      style={{
+                        width: "60px",
+                        height: "60px",
+                        objectFit: "contain",
+                        borderRadius: "8px",
+                        flexShrink: 0,
+                      }}
                     />
-                    <div className="bw-account-head-text">
-                      <span className="bw-account-kicker">Selected payment account</span>
-                      <strong>{MANUAL_ACCOUNTS[topUpRail].label}</strong>
+                    <div className="payment-account-text">
+                      <strong>Telebirr</strong>
+                      <span>Yekis top-up account</span>
+                      <code>0910 011 818</code>
                     </div>
-                  </div>
-                  <div className="bw-account-number-row">
-                    <div>
-                      <span className="bw-account-label">Account number</span>
-                      <strong className="bw-account-number">
-                        {MANUAL_ACCOUNTS[topUpRail].displayNumber}
-                      </strong>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={
+                      topUpRail === "CBE_BIRR"
+                        ? "payment-account selected"
+                        : "payment-account"
+                    }
+                    aria-pressed={topUpRail === "CBE_BIRR"}
+                    onClick={() => setTopUpRail("CBE_BIRR")}
+                  >
+                    <img
+                      src="/payment/cbe payment.jpg"
+                      alt="CBE Bank"
+                      style={{
+                        width: "60px",
+                        height: "60px",
+                        objectFit: "cover",
+                        borderRadius: "8px",
+                        flexShrink: 0,
+                      }}
+                    />
+                    <div className="payment-account-text">
+                      <strong>CBE Bank</strong>
+                      <span>Commercial Bank of Ethiopia</span>
+                      <code>1000300802428</code>
                     </div>
-                    {/* The accessible name names the account, so a screen
-                        reader user hears which number is about to be copied. */}
-                    <button
-                      type="button"
-                      className="bw-account-copy"
-                      aria-label={`Copy ${MANUAL_ACCOUNTS[topUpRail].label} account number ${MANUAL_ACCOUNTS[topUpRail].displayNumber}`}
-                      onClick={() =>
-                        copyAccountToClipboard(
-                          MANUAL_ACCOUNTS[topUpRail].accountNumber,
-                          topUpRail,
-                        )
+                  </button>
+
+                  <button
+                    type="button"
+                    className={
+                      topUpRail === "M_PESA"
+                        ? "payment-account selected"
+                        : "payment-account"
+                    }
+                    aria-pressed={topUpRail === "M_PESA"}
+                    onClick={() => setTopUpRail("M_PESA")}
+                  >
+                    <img
+                      src="/payment/mpesa.svg"
+                      alt="Safaricom M-Pesa"
+                      style={{
+                        width: "60px",
+                        height: "60px",
+                        objectFit: "contain",
+                        borderRadius: "8px",
+                        flexShrink: 0,
+                      }}
+                    />
+                    <div className="payment-account-text">
+                      <strong>Safaricom M-Pesa</strong>
+                      <span>Till 882199 / Phone</span>
+                      <code>0716 356 515</code>
+                    </div>
+                  </button>
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 8,
+                    padding: "8px 12px",
+                    background: "var(--color-bg-subtle)",
+                    borderRadius: 8,
+                    fontSize: "0.82rem",
+                  }}
+                >
+                  <span style={{ minWidth: 0, wordBreak: "break-word" }}>
+                    Selected: <strong>{topUpRail === "TELEBIRR" ? "Telebirr (0910 011 818)" : topUpRail === "CBE_BIRR" ? "CBE Bank (1000300802428)" : "M-Pesa (0716 356 515 - Till 882199)"}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ fontSize: "0.78rem", padding: "6px 10px", display: "inline-flex", alignItems: "center", gap: 4 }}
+                    onClick={() =>
+                      copyAccountToClipboard(
+                        topUpRail === "TELEBIRR" ? "0910011818" : topUpRail === "CBE_BIRR" ? "1000300802428" : "0716356515",
+                        topUpRail,
+                      )
+                    }
+                  >
+                    <Copy size={12} />
+                    {copiedAccount === topUpRail ? "Copied!" : "Copy account"}
+                  </button>
+                </div>
+
+                {/* Each control is bound to the alert above it, so a failed submit
+                    tells assistive tech which field to fix instead of only
+                    restating the problem in a detached banner. */}
+                <div className="browser-topup-fields">
+                  <label>
+                    Amount sent (ETB)
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      enterKeyHint="next"
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      placeholder="e.g. 5000"
+                      aria-invalid={Boolean(topUpFieldErrors.amount)}
+                      // The guidance is only referenced while it is shown: text
+                      // an aria-describedby points at is announced even when
+                      // hidden, so an empty message must not be linked at all.
+                      aria-describedby={
+                        topUpFieldErrors.amount ? topUpAmountHintId : undefined
                       }
-                    >
-                      <Copy size={14} aria-hidden="true" />
-                      {copiedAccount === topUpRail ? "Copied" : "Copy"}
-                    </button>
-                  </div>
-                  <div className="bw-account-meta">
-                    <span className="bw-account-label">Account details</span>
-                    <strong>{MANUAL_ACCOUNTS[topUpRail].details}</strong>
+                    />
+                  </label>
+                  <label>
+                    Transaction/reference number
+                    <input
+                      value={reference}
+                      onChange={(e) => setReference(e.target.value)}
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      enterKeyHint="next"
+                      aria-invalid={Boolean(topUpFieldErrors.reference)}
+                      aria-describedby={topUpFieldErrors.reference ? topUpRefHintId : undefined}
+                      placeholder={
+                        topUpRail === "TELEBIRR"
+                          ? "e.g. TB-12345 or receipt number"
+                          : topUpRail === "M_PESA"
+                          ? "e.g. SD98A7B6C or M-Pesa SMS code"
+                          : "e.g. FT26081... or CBE receipt ref"
+                      }
+                    />
+                  </label>
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <FileUploader
+                      compact
+                      showCard={false}
+                      showHeader={false}
+                      maxFiles={1}
+                      accept="image/*,.pdf"
+                      label="Receipt image or document (PDF/Photo)"
+                      acceptedLabel="JPG, PNG, WebP or PDF · up to 10 MB"
+                      dropSubtitle="Upload a clear photo or PDF of your transfer receipt"
+                      maxSizeMB={10}
+                      value={receipt}
+                      onFileSelect={(file) => setReceipt(file)}
+                      showFooter={false}
+                      showEncryptionBadge={true}
+                    />
                   </div>
                 </div>
-
-                {/* Each control is bound to its own help and error text, so a
-                    failed submit tells assistive tech which field to fix
-                    instead of only restating the problem in a detached
-                    banner. The fields sit one per row and lead the receipt
-                    upload, which is the order the reference form uses. */}
-                <fieldset className="bw-payment-details">
-                  <legend>Enter the payment details</legend>
-                  <p className="bw-payment-details-hint">
-                    Use the exact amount and the reference printed on your receipt. Staff need both to match the transfer to your wallet.
+                <p
+                  id={topUpRefHintId}
+                  role={topUpFieldErrors.reference ? "alert" : undefined}
+                  style={{
+                    fontSize: "0.78rem",
+                    color: topUpFieldErrors.reference ? "var(--danger, #b42318)" : "var(--text-muted)",
+                    marginTop: 8,
+                    fontWeight: topUpFieldErrors.reference ? 600 : undefined,
+                  }}
+                >
+                  {topUpFieldErrors.reference ??
+                    "Use the reference printed on your receipt. A transfer can be credited only once, so a reference already awaiting review cannot be submitted again."}
+                </p>
+                {topUpFieldErrors.amount ? (
+                  <p
+                    id={topUpAmountHintId}
+                    role="alert"
+                    style={{ fontSize: "0.78rem", color: "var(--danger, #b42318)", fontWeight: 600 }}
+                  >
+                    {topUpFieldErrors.amount}
                   </p>
-                  <div className="bw-payment-fields">
-                    <div className="bw-field">
-                      <label className="bw-field-label" htmlFor={topUpAmountInputId}>
-                        Amount sent (ETB)
-                        <span className="bw-required" aria-hidden="true">*</span>
-                      </label>
-                      <div className="bw-field-control has-prefix">
-                        <span className="bw-field-prefix" aria-hidden="true">ETB</span>
-                        <input
-                          id={topUpAmountInputId}
-                          type="text"
-                          inputMode="decimal"
-                          autoComplete="off"
-                          enterKeyHint="next"
-                          value={amount}
-                          onChange={(e) => setAmount(e.target.value)}
-                          placeholder="0.00"
-                          required
-                          aria-required="true"
-                          aria-invalid={Boolean(topUpFieldErrors.amount)}
-                          aria-describedby={`${topUpAmountHelpId}${
-                            topUpFieldErrors.amount ? ` ${topUpAmountHintId}` : ""
-                          }`}
-                        />
-                      </div>
-                      <span className="bw-field-hint" id={topUpAmountHelpId}>
-                        The exact amount that left your account.
-                      </span>
-                      {topUpFieldErrors.amount ? (
-                        <p id={topUpAmountHintId} className="bw-field-error" role="alert">
-                          {topUpFieldErrors.amount}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="bw-field">
-                      <label className="bw-field-label" htmlFor={topUpRefInputId}>
-                        Transaction/reference number
-                        <span className="bw-required" aria-hidden="true">*</span>
-                      </label>
-                      <div className="bw-field-control">
-                        <input
-                          id={topUpRefInputId}
-                          type="text"
-                          value={reference}
-                          onChange={(e) => setReference(e.target.value)}
-                          autoComplete="off"
-                          autoCorrect="off"
-                          autoCapitalize="none"
-                          spellCheck={false}
-                          enterKeyHint="next"
-                          required
-                          aria-required="true"
-                          aria-invalid={Boolean(topUpFieldErrors.reference)}
-                          aria-describedby={`${topUpRefHelpId}${
-                            topUpFieldErrors.reference ? ` ${topUpRefHintId}` : ""
-                          }`}
-                          placeholder={
-                            topUpRail === "TELEBIRR"
-                              ? "e.g. TB-12345 or receipt number"
-                              : topUpRail === "M_PESA"
-                              ? "e.g. SD98A7B6C or M-Pesa SMS code"
-                              : "e.g. FT26081... or CBE receipt ref"
-                          }
-                        />
-                      </div>
-                      <span className="bw-field-hint" id={topUpRefHelpId}>
-                        Find it on your receipt or the confirmation SMS. A reference already awaiting review cannot be submitted again.
-                      </span>
-                      {topUpFieldErrors.reference ? (
-                        <p id={topUpRefHintId} className="bw-field-error" role="alert">
-                          {topUpFieldErrors.reference}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-                </fieldset>
-
-                <div className="bw-receipt-block">
-                  <FileUploader
-                    compact
-                    showCard={false}
-                    showHeader={false}
-                    maxFiles={1}
-                    accept="image/*,.pdf"
-                    label="Receipt image or document (PDF/Photo)"
-                    acceptedLabel="JPG, PNG, WebP or PDF · up to 10 MB"
-                    dropSubtitle="Upload a clear photo or PDF of your transfer receipt"
-                    maxSizeMB={10}
-                    value={receipt}
-                    onFileSelect={(file) => setReceipt(file)}
-                    showFooter={false}
-                    showEncryptionBadge={true}
-                  />
-                </div>
+                ) : null}
                 <button
-                  className="btn-primary bw-topup-submit"
+                  className="btn-primary"
+                  style={{ marginTop: 16 }}
                   disabled={isSubmitting}
                   onClick={() => void submitTopUp()}
                 >

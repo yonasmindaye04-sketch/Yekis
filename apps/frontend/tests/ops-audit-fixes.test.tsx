@@ -4,7 +4,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Donut, AreaChart } from "../src/pages/ops/components/charts";
-import { Banner, ErrorBox, OpsActionModal, Pill, SlaBadge } from "../src/pages/ops/components/ui";
+import { Banner, Empty, ErrorBox, Kv, OpsActionModal, Pill, SlaBadge } from "../src/pages/ops/components/ui";
 import { TriangleAlert } from "lucide-react";
 
 const OPS_DIR = path.resolve(__dirname, "../src/pages/ops");
@@ -73,6 +73,64 @@ describe("Ops Console comprehensive UI, structure, and wiring guards", () => {
     const gids = [...bothChartsHtml.matchAll(/linearGradient id="([^"]+)"/g)].map((m) => m[1]);
     expect(gids.length).toBe(2);
     expect(gids[0]).not.toBe(gids[1]);
+  });
+
+  it("renders the shared Empty primitive and KPI hint without legacy inline styles", () => {
+    const emptyHtml = renderToStaticMarkup(
+      <Empty
+        icon={TriangleAlert}
+        title="Queue clear"
+        description="Nothing needs attention."
+        action={<button type="button">Refresh</button>}
+      />,
+    );
+    expect(emptyHtml).toContain('class="empty"');
+    expect(emptyHtml).toContain('class="empty-icon"');
+    expect(emptyHtml).toContain('class="empty-title"');
+    expect(emptyHtml).toContain('class="empty-desc"');
+    expect(emptyHtml).toContain('class="empty-action"');
+
+    const kvHtml = renderToStaticMarkup(
+      <Kv k="Matching flags" v={2} hint="Every rule in this queue" tone="warn" />,
+    );
+    expect(kvHtml).toContain("kv-tone-warn");
+    expect(kvHtml).toContain("kv-hint");
+  });
+
+  it("keeps dark-mode rules in ops-console.css colour-only", () => {
+    const css = fs.readFileSync(
+      path.resolve(__dirname, "../src/styles/ops-console.css"),
+      "utf8",
+    ).replace(/\/\*[\s\S]*?\*\//g, "");
+    const allowed = new Set([
+      "color",
+      "background",
+      "background-color",
+      "border-color",
+      "box-shadow",
+      "opacity",
+      "fill",
+      "stroke",
+      "outline-color",
+      "caret-color",
+      "accent-color",
+      "text-decoration-color",
+      "column-rule-color",
+    ]);
+    const rules = [...css.matchAll(/([^{}]*\[data-theme="dark"\][^{}]*)\{([^{}]*)\}/g)];
+    expect(rules.length).toBeGreaterThan(0);
+    const bad: string[] = [];
+    for (const rule of rules) {
+      for (const declaration of rule[2].split(";")) {
+        const trimmed = declaration.trim();
+        if (!trimmed) continue;
+        const property = trimmed.slice(0, trimmed.indexOf(":")).trim();
+        if (!property.startsWith("--") && !allowed.has(property)) {
+          bad.push(`${property}: ${trimmed}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
   });
 
   it("renders empty Donut cleanly when segment values sum to zero", () => {
