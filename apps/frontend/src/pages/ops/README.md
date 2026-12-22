@@ -8,8 +8,9 @@ Stack matches the app: React 19 + TS, one scoped CSS file, `lucide-react`
 icons, dependency-free SVG charts, the shared `api` client, and the global
 `ThemeContext`.
 
-The console now builds its shared primitives on top of **shadcn/ui** (see
-"shadcn/ui layer" below) instead of hand-rolled markup.
+The console keeps its emerald Operations Console skin while its shared
+primitives are built on top of **shadcn/ui** (see "shadcn/ui layer" below)
+instead of hand-rolled markup.
 
 ## Mounting
 
@@ -91,29 +92,51 @@ Imports use the `@/*` alias (`@/*` → `src/*`), configured in
 `tsconfig.app.json` and `vite.config.ts`. `components.json` at the app root
 makes `npx shadcn@latest add <primitive>` work against this setup.
 
-## Console design layer (shadcn-admin structure)
+## Console design layer (AsellaOrganic dashboard design)
 
-The staff surfaces follow the [shadcn-admin](https://github.com/satnaing/shadcn-admin)
-and [bundui/shadcn-ui-kit](https://github.com/bundui/shadcn-ui-kit) design
-language with the Yekis emerald palette retained. After the legacy base rules,
+The Operations Console follows the same design approach as the AsellaOrganic
+dashboard: zinc/slate surfaces (`#f8fafc` canvas, `#ffffff` cards, `#e4e4e7`
+hairline borders), emerald accent `#059669`, 12px card radius, subtle
+single-elevation shadows with hover lift, DM Sans typography, compact
+uppercase table headers, bordered controls and quiet centered empty states.
+
+The **sidebar** is the dark-charcoal AsellaOrganic navigation: a 3-line
+hamburger toggle, uppercase dim section labels with hairline separators,
+rounded neutral active pill, circular amber count badges and a bottom profile
+row. It is 260px expanded and a 60px desktop icon rail; on phones it is the
+off-canvas drawer. The topbar carries the current-page breadcrumb only (no
+back arrow).
+
+**KPI cards** use the Asella card layout: muted label, large tabular value,
+colored 36px icon tile (emerald/teal/sky/amber on Overview; tone colors on
+Risk/Retention `.kv` cards) and a ruled footer with the hint/trend. Standard
+cards (`.card`, `.ui-card`, `.sh-card`, `.sh-kpi-card`, `.kv`, `.stat`) share
+the same 12px radius, border, shadow and hover treatment. `ops-console.css`
+stays the single scoped stylesheet and `OpsConsole.tsx` imports only
+`styles/shadcn-dashboard.css` and `styles/ops-console.css`; the old
+`ops-rebrand.css` layer is gone.
+
 `ops-console.css` is organised in three parts:
 
-- **Shadcn console layer** (Sections 1–9, marked in the stylesheet) — re-points
-  the shared chrome and primitives: shell, sidebar groups, 60px sticky topbar,
-  page-head row, flat hairline cards (14px radius), tinted table headers,
-  outline controls, filters, segmented control, queue/workbench panes, dialogs,
-  command palette, notification bell, toasts, banners, empty states, the Action
-  Center list, chart legend basics and the phone shell.
-- **Section 10 · Page surfaces** — per-view rules for the remaining ops classes
-  (Overview workbench, KYC, contracts, escrow, payments, payouts, ledger,
-  reconciliation, reports, risk, dispute queue, receipts, staff, audit logs,
-  broadcast center, support desk, profile, bot operations, monitoring, users)
-  plus the responsive breakpoints at 1100/1024/980/960/900/768/640.
-- **Section 11 · Composition helpers** — layout primitives (`ops-row`,
+- **Console base** — tokens (`--ops-*`), shell and sidebar, header, buttons and
+  tone skins, filters, cards, tables, dialogs, palette, Support Desk, evidence
+  viewer, notifications, Broadcast Center, mobile table cards, bottom nav and
+  the responsive/touch rules.
+- **Composition helpers and newer components** — layout primitives (`ops-row`,
   `ops-row-between`, `ops-stack`, `ops-detail-head`, `ops-detail-title`,
   `ops-detail-foot`, `ops-tbl-frame`, `ops-note-panel`), spacing utilities
-  (`ops-mt-*`, `ops-mb-*`, `ops-gap-*`) and tone labels (`ops-tone-*`) that
-  replace one-off inline style objects in the pages and components.
+  (`ops-mt-*`, `ops-mb-*`, `ops-gap-*`), tone labels (`ops-tone-*`) and the
+  newer console surfaces (Member Retention progress cards, shared `Empty`
+  primitive, expandable KPI trigger, wrapping table cells, icon-only buttons,
+  notification popover wrapper and their touch/responsive rules).
+- **AsellaOrganic dashboard design layer** — the appended tokens and
+  component styling for cards, KPI tiles, charts split, tables, inputs,
+  buttons, tabs, dialogs, popovers, Support Desk and empty states described
+  above.
+
+`features/ai-support/support.css` owns the AI Support Center's `--ai-*` palette
+scoped under `.yekis-ai`; the surrounding Operations Console shell uses the
+shared console tokens above.
 
 Inline `style` is reserved for genuinely dynamic values: chart series colours
 and bar animation delays (`charts.tsx`), tooltip position (`OpsConsole.tsx`),
@@ -125,13 +148,27 @@ un-themed rules.
 
 ## Navigation
 
+The sidebar follows the AsellaOrganic responsive grouped navigation exactly:
+a deep-charcoal `#1a1a1a` surface in both themes, 260px expanded and a 60px
+desktop icon rail, uppercase dim section labels with hairline separators,
+rounded neutral active pills (`rgba(255,255,255,0.13)`), circular amber count
+badges and a bottom profile row. All sections are visible by default; a section
+can still be folded and the choice persists in `localStorage` under
+`yekis-ops-nav-groups`.
 
-The 3-bar button in the **sidebar's brand row** collapses the sidebar so wide
-tables and charts get the full viewport; the preference persists in
-`localStorage` (`yekis-ops-nav`). Because a collapsed sidebar is off-canvas,
-the same control reappears in the header while collapsed — driven purely by
-CSS off `.nav-collapsed`, so there is no duplicated state. At ≤860px the header
-button also drives the overlay drawer, and the collapse class is not applied.
+The **3-line hamburger button** (`Menu` icon) at the top-left of the sidebar
+collapses it into the icon rail instead of removing it: section dividers remain,
+icons sit in 44×42 tiles with the active tile highlighted, count badges ride
+the icon corner, and only the account avatar remains at the foot (sign-out
+returns when expanded). Rail buttons keep `title` tooltips and count-bearing
+`aria-label`s. The preference persists in `localStorage`. At ≤1024px the same
+charcoal sidebar becomes the off-canvas drawer with 44px touch targets, and the
+rail class is not applied.
+
+The topbar no longer carries a back arrow or a local history back-stack; its
+left side is the current-page breadcrumb (plus the mobile menu button on
+phones). Navigation happens through the sidebar, command palette and page
+actions.
 
 ## Theme and contrast
 

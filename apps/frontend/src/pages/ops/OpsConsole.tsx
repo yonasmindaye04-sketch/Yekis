@@ -5,7 +5,7 @@
 
      <OpsConsole user={user} onExit={onLogout} />
 
-   · internal sub-navigation is local state with history back-stack
+   · internal sub-navigation is local state; the sidebar selects the page
    · sidebar collapse, shell variant (sidebar/inset/floating), density and
      radius are synced with ShadcnLayoutContext + LayoutCustomizerTrigger
    · sidebar badges refresh from opsApi.badges() on demand
@@ -20,14 +20,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType } from "react";
 import {
-  ArrowLeft,
   CheckCircle2,
   ChevronRight,
   LogOut,
   Menu,
   Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
   Search,
   Sun,
   X,
@@ -36,7 +33,6 @@ import { api, type MeResponse } from "../../api/client";
 import { useTheme } from "../../theme/ThemeContext";
 import "../../styles/shadcn-dashboard.css";
 import "../../styles/ops-console.css";
-import "../../styles/ops-rebrand.css";
 import { opsApi, useApi } from "./opsApi";
 import type { OpsBadges } from "./opsTypes";
 import { OPS_NAV, OPS_PAGES } from "./opsNav";
@@ -172,7 +168,6 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
 
   const [page, setPage] = useState<OpsPageId>("overview");
   const [focusId, setFocusId] = useState<string | undefined>(undefined);
-  const [history, setHistory] = useState<Array<{ page: OpsPageId; focusId?: string }>>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [viewer, setViewer] = useState<{ docs: ViewerDoc[]; idx: number } | null>(null);
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
@@ -294,31 +289,13 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
 
   const navigate = useCallback(
     (p: OpsPageId, focus?: string) => {
-      if (p !== activePage || focus !== focusId) {
-        setHistory((prev) => [...prev.slice(-14), { page: activePage, focusId }]);
-      }
       setPage(p);
       setFocusId(focus);
       setSidebarOpen(false);
       window.scrollTo(0, 0);
     },
-    [activePage, focusId],
+    [],
   );
-
-  const goBack = useCallback(() => {
-    if (history.length > 0) {
-      const prev = history[history.length - 1];
-      setHistory((h) => h.slice(0, -1));
-      setPage(prev.page);
-      setFocusId(prev.focusId);
-      setSidebarOpen(false);
-      return;
-    }
-    if (activePage !== "overview") {
-      setPage("overview");
-      setFocusId(undefined);
-    }
-  }, [history, activePage]);
 
   const pageLabel = useCallback(
     (p: OpsPageId) => OPS_PAGES.find((i) => i.id === p)?.name ?? p,
@@ -400,7 +377,7 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
   const Page = PAGE_MAP[activePage];
   const current = OPS_PAGES.find((i) => i.id === activePage);
   const b = badges.data;
-  const canGoBack = history.length > 0 || activePage !== "overview";
+  const rail = sidebarCollapsed && !isNarrow;
   const mobileNavItems = PRIMARY_MOBILE_PAGES.map((id) =>
     groups.flatMap((g) => g.items).find((i) => i.id === id),
   ).filter((i): i is NonNullable<typeof i> => Boolean(i));
@@ -431,21 +408,7 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
                 <div className="sidebar-brand-row">
                   <button
                     type="button"
-                    className="brand"
-                    onClick={() => navigate("overview")}
-                    title="Operations Command Center"
-                  >
-                    <div className="brand-logo">
-                      <img src="/svgviewer-output.svg" alt="Yekis Jobs" />
-                    </div>
-                    <div className="brand-name">
-                      <span>Yekis</span>
-                      <span className="brand-tag">Workspace</span>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
+                    className="sidebar-hamburger-btn"
                     onClick={() =>
                       isNarrow ? setSidebarOpen(false) : toggleSidebarCollapsed()
                     }
@@ -466,19 +429,30 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
                           : "Collapse sidebar"
                     }
                   >
-                    {isNarrow ? (
-                      <X size={16} />
-                    ) : sidebarCollapsed ? (
-                      <PanelLeftOpen size={16} />
-                    ) : (
-                      <PanelLeftClose size={16} />
-                    )}
+                    {isNarrow ? <X size={20} /> : <Menu size={20} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="brand"
+                    onClick={() => navigate("overview")}
+                    title="Operations Command Center"
+                  >
+                    <div className="brand-logo">
+                      <img src="/svgviewer-output.svg" alt="Yekis Jobs" />
+                    </div>
+                    <div className="brand-name">
+                      <span>Yekis</span>
+                      <span className="brand-tag">Workspace</span>
+                    </div>
                   </button>
                 </div>
 
                 <nav className="nav" ref={navRef} aria-label="Console pages">
                   {groups.map((g) => {
-                    const open = openGroups[g.label] ?? g.items.some((i) => i.id === activePage);
+                    /* The expanded sidebar follows the Asella-style grouped
+                       layout: all sections visible until the person folds one.
+                       The collapsed rail always shows every section's icons. */
+                    const open = rail || (openGroups[g.label] ?? true);
                     const groupBadge = g.items.reduce(
                       (sum, i) => sum + (b && i.badge ? i.badge(b) : 0),
                       0,
@@ -492,6 +466,7 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
                           onClick={() => toggleGroup(g.label, open)}
                           aria-expanded={open}
                           aria-controls={navGroupId(g.label)}
+                          hidden={rail}
                         >
                           <ChevronRight className="nav-group-caret" size={12} aria-hidden="true" />
                           <span className="nav-group-name">{g.label}</span>
@@ -513,12 +488,15 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
                                 className={`nav-item ${activePage === i.id ? "active" : ""}`}
                                 onClick={() => navigate(i.id)}
                                 aria-current={activePage === i.id ? "page" : undefined}
-                                title={i.name}
+                                title={rail ? `${i.name}${count ? ` — ${formatBadge(count)} waiting` : ""}` : i.name}
+                                aria-label={rail ? `${i.name}${count ? ` ? ${formatBadge(count)} waiting` : ""}` : undefined}
                               >
-                                <i.icon size={16} />
+                                <i.icon size={18} />
                                 <span className="nav-item-label">{i.name}</span>
                                 {count ? (
-                                  <span className="nav-badge sh-mono">{formatBadge(count)}</span>
+                                  <span className="nav-badge sh-mono" aria-hidden={rail ? true : undefined}>
+                                    {formatBadge(count)}
+                                  </span>
                                 ) : null}
                               </button>
                             );
@@ -555,7 +533,7 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
                       <span className="user-chip-id">
                         <span className="nm">{staffDisplayName || roleLabel}</span>
                         <span className="em">
-                          {staffDisplayName && email ? `${roleLabel} · ${email}` : email || "—"}
+                          {staffDisplayName ? roleLabel : email || "—"}
                         </span>
                       </span>
                     </button>
@@ -577,32 +555,19 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
               <div className="main">
                 <header className="header">
                   <div className="hdr-left">
-                    {(isNarrow || sidebarCollapsed) && (
+                    {isNarrow && (
                       <button
                         type="button"
                         className="menu-btn"
-                        onClick={() =>
-                          isNarrow ? setSidebarOpen((o) => !o) : toggleSidebarCollapsed()
-                        }
-                        aria-label={isNarrow ? "Open navigation" : "Show sidebar"}
-                        aria-expanded={isNarrow ? sidebarOpen : !sidebarCollapsed}
+                        onClick={() => setSidebarOpen((o) => !o)}
+                        aria-label="Open navigation"
+                        aria-expanded={sidebarOpen}
                         aria-controls="ops-mobile-drawer"
-                        title={isNarrow ? "Open navigation" : "Show sidebar"}
+                        title="Open navigation"
                       >
                         <Menu size={17} />
                       </button>
                     )}
-
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      onClick={goBack}
-                      disabled={!canGoBack}
-                      aria-label="Go back"
-                      title={canGoBack ? "Go back to previous page" : "At Command Center"}
-                    >
-                      <ArrowLeft size={16} />
-                    </button>
 
                     <nav className="crumb" aria-label="Operations Console breadcrumb">
                       <button

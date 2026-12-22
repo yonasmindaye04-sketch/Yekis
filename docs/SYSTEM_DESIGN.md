@@ -2678,12 +2678,12 @@ Everything else in the `SupportServices` contract — dashboard metrics, agent c
 
 **Host contract.** `SupportProvider` receives a `SupportHost` (`mode`, `services`, `user`, `can(theme capability)`, `theme`, `toggleTheme`, optional `realtime`, `openProfile`, `openNotifications`, `unreadNotifications`). The Ops wrapper builds it with `mode: "api"`, real services from `bindProductionSupport()`, capabilities mapped from Ops permissions (`conversations.view` / `escalations.view` → `support.handle`), `realtime` delegated to the existing `RealtimeSocketManager` singleton, and `openProfile`/`openNotifications` as no-op toasts pointing at the Ops shell.
 
-**Styling.** The zip's `--ai-*` palette (`#047857` primary green, `#f5f7f6` canvas, `#dce5e0` borders, light/dark pairs) is adopted as the staff UI color family in `ops-rebrand.css`, scoped under `.ops-root`, and under `.yekis-ai` inside the SupportCenter. Geometry stays theme-invariant: light/dark blocks only touch color, background, border-color, shadow and opacity; no border is removed, and `--ai-border` is always `1px solid` in both themes. Status indicators are **bold colored text without background pills** (the repo-wide rule: no low-opacity `.status-pill`).
+**Styling.** The zip's `--ai-*` palette (`#047857` primary green, `#f5f7f6` canvas, `#dce5e0` borders, light/dark pairs) stays scoped to the AI Support Center under `.yekis-ai` in `features/ai-support/support.css`; the surrounding Operations Console shell retains its restored emerald tokens in `ops-console.css`, and the old neutral `ops-rebrand.css` layer is removed. Geometry stays theme-invariant: light/dark blocks only touch color, background, border-color, shadow and opacity; no border is removed, and `--ai-border` is always `1px solid` in both themes. Status indicators are **bold colored text without background pills** (the repo-wide rule: no low-opacity `.status-pill`).
 
 **Pages (router-free):** overview, conversations, handoff (escalated-only conversations), analytics, configuration, knowledge, workflows, memory, evaluation, security, activity, settings. Conversations and handoff are the only capability-gated sections; everything else renders its honest state. `bindProductionSupport()` binds list/send/claim/resolve/staff; dashboard/config/documents/workflows/memory/scenarios/activity show `SupportUnavailableError`.
 
 * **Purpose:** Give support staff a real, endpoint-backed conversation inbox inside the Operations Console, adopting the AI Support Center palette as the internal staff UI color, without demo fallback or a second shell.
-* **Files:** `apps/frontend/src/features/ai-support/` (`SupportCenter.tsx`, `SupportProvider.tsx`, `api/contracts.ts`, `api/production.ts`, `components/Shared.tsx`, `pages/*`), `apps/frontend/src/styles/ops-rebrand.css` (palette), `apps/frontend/src/pages/ops/opsPerms.ts` (`ai-support` → `support.handle`), `apps/frontend/src/pages/ops/opsNav.ts` (nav item), `apps/frontend/src/pages/ops/OpsConsole.tsx` (`PAGE_MAP`), `apps/frontend/src/pages/ops/pages/AiSupport.tsx` (Ops wrapper).
+* **Files:** `apps/frontend/src/features/ai-support/` (`SupportCenter.tsx`, `SupportProvider.tsx`, `api/contracts.ts`, `api/production.ts`, `components/Shared.tsx`, `pages/*`, `support.css` palette), `apps/frontend/src/pages/ops/opsPerms.ts` (`ai-support` → `support.handle`), `apps/frontend/src/pages/ops/opsNav.ts` (nav item), `apps/frontend/src/pages/ops/OpsConsole.tsx` (`PAGE_MAP`), `apps/frontend/src/pages/ops/pages/AiSupport.tsx` (Ops wrapper).
 * **Depends on:** backend chat routes (`GET /api/v1/chat/admin/conversations`, `GET/POST /api/v1/chat/conversations/:id/messages`, `PATCH /api/v1/chat/admin/conversations/:id/status`, `POST /api/v1/chat/admin/conversations/:id/claim`) and `GET /api/v1/admin/staff`, all of which exist and are staff-guarded.
 * **Not in scope:** `askAssistant`/`getAssistantStatus` are intentionally unbound (`POST /api/v1/ai/ask` and `GET /api/v1/ai/status` exist but are not wired into this page); no `react-router-dom`; no demo fallback in production; no separate auth, socket, or theme system.
 
@@ -3316,14 +3316,37 @@ and the **ops console** sidebar was already `position: fixed`
 (`apps/frontend/src/styles/ops-console.css`). The browser-platform sidebar was
 the only one that scrolled.
 
-The ops console's visual layer is `apps/frontend/src/styles/ops-rebrand.css`,
-imported by `OpsConsole.tsx` **after** `shadcn-dashboard.css` and
-`ops-console.css`, so it is the last word on console presentation without
-rewriting the structural rules those files own. It holds the console's neutral
-token set (`--ops-bg`, `--ops-panel`, `--ops-text`, `--ops-border`, the brand
-green), the Inter face loaded from `apps/frontend/index.html`, the 256 px
-sidebar / 60 px header shell, table and KPI surfaces, and the shared empty
-state. Two invariants apply to every rule in it:
+The ops console's visual layer is the single scoped
+`apps/frontend/src/styles/ops-console.css`, imported by `OpsConsole.tsx` after
+`shadcn-dashboard.css`. It applies the AsellaOrganic dashboard design across
+the whole console: zinc/slate surfaces (`--ops-bg: #f8fafc`,
+`--ops-panel: #ffffff`, `--ops-border: #e4e4e7`), emerald accent `#059669`,
+12px card radius (`--ops-card-radius`), subtle single-elevation shadows with
+hover lift, DM Sans typography, compact uppercase table headers and bordered
+controls. KPI cards use colored 36px icon tiles and a ruled footer
+(`.sh-kpi-*` on Overview, `.kv` cards on Risk/Retention), while standard cards
+(`.card`, `.ui-card`, `.sh-card`, `.kv`, `.stat`) share the same radius,
+border, shadow and hover treatment. The dark-mode override block only
+re-points the colour tokens.
+
+The sidebar follows the AsellaOrganic sidebar design directly: a deep-charcoal
+`#1a1a1a` surface in both themes, 260px expanded / 60px desktop icon rail, a
+3-line hamburger toggle in the top-left brand row, uppercase dim section labels
+with hairline dividers, all sections visible until folded, rounded neutral
+active pills (`rgba(255,255,255,0.13)`), circular amber count badges, and a
+bottom profile row with avatar, name, role and sign-out. Collapsed, the sidebar
+keeps every section's icons in 44×42 tiles with corner badges, the active tile
+highlighted, and only the account avatar at the foot. On phones the same
+charcoal sidebar is the off-canvas drawer with 44px touch targets. The topbar
+carries the breadcrumb only; the old back arrow and local history back-stack
+were removed. Newer console components (Member Retention progress cards, the
+shared `Empty` primitive, the expandable KPI trigger, wrapping table cells,
+icon-only buttons, notification popover wrapper and loading/check helpers) are
+appended in the same stylesheet using the same tokens. The former neutral
+`ops-rebrand.css` override layer is removed; the AI Support Center keeps its
+own `--ai-*` palette scoped under `.yekis-ai` in
+`features/ai-support/support.css`.
+Two invariants apply to every rule in `ops-console.css`:
 
 * All geometry lives in un-themed base rules; the `:root[data-theme="dark"]`
   blocks may only change `color`, `background`, `border-color`, `box-shadow`

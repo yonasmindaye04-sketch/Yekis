@@ -11,6 +11,10 @@ describe("OPS Support Desk ChatWorkspace design alignment & IME-safe composer", 
     path.resolve(__dirname, "../src/styles/ops-console.css"),
     "utf8",
   );
+  const opsConsoleSrc = fs.readFileSync(
+    path.resolve(__dirname, "../src/pages/ops/OpsConsole.tsx"),
+    "utf8",
+  );
 
   it("uses unified split messenger layout, YekisAvatar, and AutoResizeTextarea matching ChatWorkspace", () => {
     expect(supportDeskSrc).toContain('Card className="support-workspace"');
@@ -33,5 +37,22 @@ describe("OPS Support Desk ChatWorkspace design alignment & IME-safe composer", 
     expect(opsCss).toContain(".ops-root .support-workspace");
     expect(opsCss).toContain(".ops-root .support-bubble-row.mine .support-bubble");
     expect(opsCss).toContain(".ops-root .support-composer-box");
+  });
+
+  it("keeps the restored emerald console stylesheet and drops the neutral rebrand layer", () => {
+    expect(opsConsoleSrc).not.toContain("ops-rebrand.css");
+    expect(
+      fs.existsSync(path.resolve(__dirname, "../src/styles/ops-rebrand.css")),
+    ).toBe(false);
+    expect(opsCss).toContain("--ops-primary: var(--color-primary");
+    expect(opsCss).toContain("--ops-primary-soft: var(--color-primary-light");
+    expect(opsCss).not.toContain("Shadcn console layer");
+    // Newer components share the emerald tokens instead of a second palette.
+    expect(opsCss).toContain(".ops-root .btn.btn-icon");
+    expect(opsCss).toContain(".ops-root .tbl td.cell-wrap");
+    expect(opsCss).toContain(".ops-root .sh-kpi-trigger");
+    expect(opsCss).toContain(".ops-root .empty .empty-title");
+    expect(opsCss).toContain(".ops-root .retention-card");
+    expect(opsCss).toContain(".ops-root .retention-fill");
   });
 });
