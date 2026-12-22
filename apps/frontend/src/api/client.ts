@@ -584,8 +584,10 @@ export interface ConversationSummaryResponse {
 
 export interface DealTermsResponse {
   suggestedTitle: string;
-  suggestedBudgetETB: number;
-  estimatedDays: number;
+  /** `null` when the thread never stated a budget. Never a placeholder. */
+  suggestedBudgetETB: number | null;
+  /** `null` when the thread never stated a timeline. Never a placeholder. */
+  estimatedDays: number | null;
   confidence: "HIGH" | "MEDIUM" | "LOW";
   readyForEscrow: boolean;
   sources?: string[];

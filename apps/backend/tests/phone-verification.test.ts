@@ -116,6 +116,7 @@ describe("the stored challenge is not the code", () => {
     // hash of it rather than of something else.
     await expect(verifyPhoneCode({ phone: A, code: devCode })).resolves.toEqual({
       verified: true,
+      accountUpdated: false,
     });
   });
 
@@ -142,6 +143,7 @@ describe("verification", () => {
     const row = await seedOpenCode(A, "111111");
     await expect(verifyPhoneCode({ phone: A, code: "111111" })).resolves.toEqual({
       verified: true,
+      accountUpdated: false,
     });
     const after = await prisma.phoneVerificationCode.findUniqueOrThrow({
       where: { id: row.id },

@@ -342,7 +342,7 @@ describe("a code proves one thing only", () => {
         code: phoneChallenge.devCode!,
         userId: user.id,
       }),
-    ).resolves.toEqual({ verified: true });
+    ).resolves.toEqual({ verified: true, accountUpdated: true });
   });
 });
 
