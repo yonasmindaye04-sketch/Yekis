@@ -408,16 +408,24 @@
   border: 0;
 }
 
-@media (max-width: 480px) {
-  .yekis-bot-panel {
-    right: 12px;
-    left: 12px;
-    width: auto;
-    bottom: 68px;
-  }
-
+/* On phones and tablets the workspace owns a fixed bottom navigation bar
+   (z-index 95, ~60px tall). The assistant floated at bottom:12px/z-index:60,
+   so the nav painted over it and the button could not be seen or tapped.
+   Lift both the launcher and its open panel above the nav and clear the
+   bottom safe-area inset. Desktop keeps the base bottom values. */
+@media (max-width: 1024px) {
   .yekis-bot-launcher {
     right: 12px;
-    bottom: 12px;
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+    z-index: 100;
+  }
+
+  .yekis-bot-panel {
+    right: 12px;
+    left: auto;
+    width: min(420px, calc(100vw - 24px));
+    bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+    max-height: min(62dvh, calc(100dvh - 220px));
+    z-index: 100;
   }
 }

@@ -3452,6 +3452,10 @@ the controls 6px away beside it.
 }
 ```
 
+#### Narrow-phone guard rails (320–360px)
+
+Below 360px the profile-setup nudge stacks its two buttons full width and pins dismiss to the top-right corner so the action row cannot cross the card edge. The five-item bottom navigation clamps its label size (`clamp(0.56rem, 2.7vw, 0.7rem)`), keeps labels on one line with ellipsis, and tightens padding below 360px; Ops bottom-nav labels step down to 10px/12px at the same width. Wallet transaction movements use compact padding, full-width search and status filters, wrapping KPI values and a single-column KPI grid below 360px. Inputs inherit `min-width: 0; max-width: 100%` and body text breaks long words so grids and flex rows cannot be stretched by intrinsic content. Chat thread names take their own line below 380px (role badge and time on the next line), the composer reserves `env(safe-area-inset-bottom)`, and short landscape viewports reduce the chat workspace height. All of these rules live in un-themed base or media-query blocks, keeping light/dark geometry identical. At ≤1024px the floating Ask Yekis launcher and panel sit above the fixed bottom navigation (`z-index: 100`, launcher `bottom: calc(80px + env(safe-area-inset-bottom, 0px))`, panel `bottom: calc(140px + env(safe-area-inset-bottom, 0px))`) so the consumer mobile nav cannot cover the button or its dialog.
+
 Anything that is **not** deliberately compact carries its own 44px minimum
 (`min-height: 44px`) on a touch screen — the wallet tabs, the conversation
 filters, the new-thread button, the contracts status tabs, the service card

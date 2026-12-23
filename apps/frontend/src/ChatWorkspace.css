@@ -1665,4 +1665,40 @@
   border-radius: 999px;
 }
 
+/* Narrow phones: let the thread name take its own line instead of truncating
+   to "Selam T..." between the role badge and timestamp; both stay on line two. */
+@media (max-width: 380px) {
+  .thread-title-row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .thread-name {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+
+  .thread-role-badge {
+    order: 2;
+  }
+
+  .thread-time {
+    order: 3;
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .chat-composer-section {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .chat-workspace {
+    height: calc(100dvh - 120px);
+    min-height: 300px;
+  }
+}
+
 

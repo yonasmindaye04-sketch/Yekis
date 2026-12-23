@@ -6090,6 +6090,64 @@ dialog.bw-checkout-dialog::backdrop {
   }
 }
 
+/* ── Responsive polish: fluid forms, wallet movements, narrow phones ────── */
+body {
+  overflow-wrap: break-word;
+}
+
+input,
+select,
+textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 480px) {
+  .tx-movements-panel {
+    padding: 14px 12px;
+    gap: 12px;
+  }
+
+  .tx-filter-row {
+    gap: 8px;
+  }
+
+  .tx-search-box {
+    flex: 1 1 100%;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .tx-filter-row > div:last-child {
+    flex: 1 1 100%;
+  }
+
+  .tx-filter-row select {
+    width: 100%;
+  }
+
+  .tx-kpi-card {
+    min-width: 0;
+    gap: 4px;
+  }
+
+  .tx-kpi-label {
+    font-size: 0.72rem;
+    line-height: 1.25;
+  }
+
+  .tx-kpi-val {
+    font-size: clamp(0.98rem, 4.4vw, 1.2rem);
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 360px) {
+  .tx-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Public email unsubscribe page. Colors come from the active theme variables;
    geometry is shared so light and dark keep identical layout. */
 .unsub-page {

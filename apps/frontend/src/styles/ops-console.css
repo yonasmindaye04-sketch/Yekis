@@ -6630,3 +6630,21 @@
     padding: 32px 16px;
   }
 }
+
+@media (max-width: 360px) {
+  .ops-root .ops-bottom-nav {
+    padding-left: 4px;
+    padding-right: 4px;
+    gap: 2px;
+  }
+
+  .ops-root .ops-bottom-nav-item {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+
+  .ops-root .ops-bottom-nav-item span {
+    font-size: 10px;
+    line-height: 12px;
+  }
+}

@@ -7046,3 +7046,80 @@ dialog.sh-confirm-dialog::backdrop {
     border-color: var(--color-primary-active, #166534);
   }
 }
+
+/* ── Responsive polish: narrow phones and bottom navigation ───────────────
+   The profile nudge had `flex-shrink: 0` + `flex-wrap`, so its max-content
+   action row stayed wider than the card on a 320px screen and the dismiss
+   button crossed the card edge. Let the row take the card width and wrap
+   inside it; below 360px stack the two buttons and pin dismiss to the corner.
+   Bottom-nav labels clamp to the five-column width instead of breaking words. */
+@media (max-width: 640px) {
+  .sh-profile-setup-actions {
+    flex-shrink: 1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sh-profile-setup-actions > .sh-icon-only-btn {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 360px) {
+  .sh-profile-setup-banner {
+    position: relative;
+  }
+
+  .sh-profile-setup-left {
+    padding-right: 40px;
+  }
+
+  .sh-profile-setup-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .sh-profile-setup-actions > .sh-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .sh-profile-setup-actions > .sh-icon-only-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 1024px) {
+  .platform-shell.sh-shell .platform-mobile-nav button small {
+    font-size: clamp(0.56rem, 2.7vw, 0.7rem);
+    line-height: 1.15;
+    letter-spacing: 0;
+    text-transform: none;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 360px) {
+  .platform-shell.sh-shell .platform-mobile-nav {
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+    gap: 2px;
+  }
+
+  .platform-shell.sh-shell .platform-mobile-nav button {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  .platform-shell.sh-shell .platform-mobile-nav button small {
+    font-size: 0.6rem;
+  }
+}

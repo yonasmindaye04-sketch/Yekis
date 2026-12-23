@@ -2,6 +2,18 @@
 
 Last validated: 2026-12-23
 
+> **Floating Ask Yekis launcher visible above the mobile bottom nav (`components/assistant/yekisBotAssistant.css`, `tests/responsive-platform.test.ts`) (2026-12-23)**:
+> - **Why**: at ≤1024px the fixed bottom navigation (`z-index: 95`) painted over the Ask Yekis launcher (`bottom: 12px`/`20px`, `z-index: 60`), hiding it and capturing taps on mobile.
+> - **What changed**: a shared `@media (max-width: 1024px)` rule puts `.yekis-bot-launcher` and `.yekis-bot-panel` at `z-index: 100`, lifts the launcher to `bottom: calc(80px + env(safe-area-inset-bottom, 0px))`, and places the panel at `bottom: calc(140px + safe-area)` with a viewport-capped width and height. The conflicting ≤480px bottom rule was removed.
+> - **What it means**: Ask Yekis is visible and tappable on phones and tablets without overlapping the bottom nav; the open panel stays on-screen.
+> - **Verified**: `tests/responsive-platform.test.ts`, `pnpm --filter frontend build`, headless Chrome at 390×844 and 320×720, doc parity, lockfile parity and secret scan.
+
+> **Narrow-phone responsive polish across workspace, wallet, chat and Ops (`styles/shadcn-dashboard.css`, `index.css`, `ChatWorkspace.css`, `styles/ops-console.css`, `tests/responsive-platform.test.ts`) (2026-12-23)**:
+> - **Why**: a 320–360px audit found the profile-setup banner's dismiss button pushed past the card edge, bottom-nav labels wrapping mid-word, thread titles clipped between their role badge and timestamp, wallet movements fields and KPI amounts squeezed by desktop padding/columns, and chat/Ops lacking small-height and narrow-width guard rails.
+> - **What changed**: the profile nudge actions wrap to the card width and stack below 360px with dismiss pinned top-right; mobile bottom-nav labels use a clamped size with nowrap/ellipsis and tighter 360px padding; wallet movements get compact mobile padding, full-width search/filter rows, wrapping KPI values and a single-column KPI grid below 360px; inputs/selects get `min-width: 0` and body text breaks long words; chat thread titles wrap below 380px, the composer reserves the bottom safe-area inset and short landscape viewports shrink the workspace; Ops bottom-nav labels step down to 10px below 360px.
+> - **What it means**: the core consumer and staff surfaces remain readable and inside the viewport down to 320px while existing 390/768/1024/1440 layouts are preserved.
+> - **Verified**: `apps/frontend/tests/responsive-platform.test.ts`, targeted frontend tests, `pnpm --filter frontend build`, doc parity, lockfile parity, secret scan, and headless Chrome width audits at 320/390/768/1440.
+
 > **Session restore plays a brief Yekis logo reveal (`components/SessionLoader.tsx`, `SessionLoader.css`, `FullPlatformApp.tsx`, `tests/session-loader.test.tsx`) (2026-12-23)**:
 > - **Why**: while a stored session was checked, the loading window showed only a static logo image and “Restoring your session…”.
 > - **What changed**: the loading window now uses an inline four-part Yekis mark. Blueprint guides appear, the J hook and Y arms draw in sequence, the dot closes the mark, the shapes fill (with the mint accent), and a short sheen settles — a one-shot CSS reveal of about 1.25 seconds. It owns no timers and never delays the real `/api/v1/auth/me` check; the loader unmounts as soon as auth is ready. A native indeterminate `<progress>` announces the busy state, and reduced-motion users see the completed mark and a static progress segment immediately.
