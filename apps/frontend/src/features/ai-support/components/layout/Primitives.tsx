@@ -136,6 +136,7 @@ export function StatCard({
       className={cn(
         "bg-[var(--bg-surface)] border-[var(--bd-default)] shadow-[var(--sh-card)] group relative flex flex-col overflow-hidden rounded-xl border p-5 text-left transition-colors",
         onClick && "hover:border-[var(--bd-strong)] hover:bg-[var(--bg-raised)]",
+        spark && sparkKey && "pb-[48px]",
         className,
       )}
     >
@@ -177,6 +178,8 @@ export function StatCard({
       )}
 
       {spark && sparkKey && (
+        // Bottom padding keeps the KPI value/footnote from colliding with the
+        // absolutely positioned sparkline that sits at the card's bottom edge.
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-9 opacity-70">
           <MiniSparkline data={spark} dataKey={sparkKey} color={sparkColor ?? "var(--ac-primary)"} height={36} />
         </div>

@@ -50,7 +50,7 @@ import {
 import { ErrorState, InlineError, LoadingState } from "../components/DataState";
 import { useSupportAction, useSupportResource } from "../api/hooks";
 import { downloadCsv, supportApi } from "../api/controlPlane";
-import { formatNumber, formatPercent, formatRelative } from "../utils/format";
+import { formatNumber, formatPercent, formatDurationMinutes, formatRelative } from "../utils/format";
 import type { RouteId } from "../components/layout/nav";
 
 const ranges = ["24h", "7d", "30d", "90d"] as const;
@@ -422,8 +422,8 @@ export function OverviewScreen({
               />
               <StatCard
                 label="Avg. response time"
-                value={formatDecimal(summary.avgResponseMinutes, 1)}
-                unit={summary.avgResponseMinutes == null ? undefined : "min"}
+                value={formatDurationMinutes(summary.avgResponseMinutes)}
+                unit={undefined}
                 delta={summary.avgResponseDelta ?? undefined}
                 trend={deltaTrend(summary.avgResponseDelta)}
                 deltaLabel="first response"

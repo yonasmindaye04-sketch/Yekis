@@ -84,6 +84,27 @@ export function formatDurationMs(ms: number | null | undefined): string {
   return `${Math.round(ms / 60_000)}m`;
 }
 
+/**
+ * Formats a duration in minutes into a compact, human-readable string.
+ *
+ * Values under an hour show minutes, values over an hour show hours (and
+ * minutes when relevant), and anything over a day clamps to days so an
+ * anomalous backend value (e.g. a 7,500 minute "average") renders honestly
+ * instead of as a misleading raw number.
+ */
+export function formatDurationMinutes(
+  minutes: number | null | undefined,
+): string {
+  if (minutes == null || !Number.isFinite(minutes)) return "-";
+  const totalSeconds = Math.round(minutes * 60);
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  if (totalSeconds < 3_600) return `${Math.floor(totalSeconds / 60)}m`;
+  const hours = Math.floor(totalSeconds / 3_600);
+  const mins = Math.floor((totalSeconds % 3_600) / 60);
+  if (hours >= 24) return `${Math.floor(hours / 24)}d`;
+  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
 export function titleCase(value: string | null | undefined): string {
   if (!value) return "-";
   return value

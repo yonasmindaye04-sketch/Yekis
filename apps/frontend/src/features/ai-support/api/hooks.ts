@@ -6,7 +6,8 @@ import { errorMessage } from "./controlPlane";
  *
  * Every screen uses this hook so loading, error and refetch behaviour is
  * consistent and no screen can silently fall back to sample data: on failure
- * `data` stays null and `error` carries the API message.
+ * `data` is cleared so stale values are never shown as current, and in-flight
+ * requests are aborted when the hook unmounts or its dependencies change.
  */
 export interface SupportResource<T> {
   data: T | null;
@@ -26,25 +27,37 @@ export function useSupportResource<T>(
   const [nonce, setNonce] = useState(0);
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
+  const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    // Cancel any in-flight request from a previous render/deps change so its
+    // result can never overwrite a newer load or set state after unmount.
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
     let cancelled = false;
     setLoading(true);
     setError(null);
     Promise.resolve()
       .then(() => loaderRef.current())
       .then((result) => {
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
         setData(result);
         setLoading(false);
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
+        // An aborted request is not an error to surface to the user.
+        if (err instanceof Error && err.name === "AbortError") return;
+        // Never leave stale data looking current after a failed refetch.
+        setData(null);
         setError(errorMessage(err));
         setLoading(false);
       });
     return () => {
       cancelled = true;
+      controller.abort();
+      controllerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, nonce]);

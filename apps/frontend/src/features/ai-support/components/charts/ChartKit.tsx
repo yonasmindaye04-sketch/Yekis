@@ -78,7 +78,7 @@ export function TrendArea({
 }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={data} margin={{ top: 6, right: 6, left: -18, bottom: 0 }}>
+      <AreaChart data={data} margin={{ top: 6, right: 6, left: 44, bottom: 0 }}>
         <defs>
           {keys.map((k) => (
             <linearGradient key={k.key} id={`grad-${k.key}`} x1="0" y1="0" x2="0" y2="1">
@@ -129,7 +129,7 @@ export function TrendLine({
 }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <LineChart data={data} margin={{ top: 6, right: 6, left: -18, bottom: 0 }}>
+      <LineChart data={data} margin={{ top: 6, right: 6, left: 44, bottom: 0 }}>
         <CartesianGrid stroke="var(--bd-subtle)" vertical={false} />
         <XAxis
           dataKey="d"
