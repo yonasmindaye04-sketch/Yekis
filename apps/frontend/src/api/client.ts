@@ -584,8 +584,10 @@ export interface ConversationSummaryResponse {
 
 export interface DealTermsResponse {
   suggestedTitle: string;
-  suggestedBudgetETB: number;
-  estimatedDays: number;
+  /** `null` when the thread never stated a budget. Never a placeholder. */
+  suggestedBudgetETB: number | null;
+  /** `null` when the thread never stated a timeline. Never a placeholder. */
+  estimatedDays: number | null;
   confidence: "HIGH" | "MEDIUM" | "LOW";
   readyForEscrow: boolean;
   sources?: string[];
@@ -964,6 +966,7 @@ export class ApiClient {
   private isStaffApiPath(path: string): boolean {
     const clean = path.split("?")[0];
     return (
+      clean.startsWith("/api/v1/ai-support") ||
       clean.startsWith("/api/v1/admin/") ||
       clean.startsWith("/api/v1/staff/") ||
       clean.startsWith("/api/v1/tms/") ||
@@ -4020,6 +4023,30 @@ export class ApiClient {
 
   async reviewGigOrder(orderId: string, input: { rating: number; categoryRatings: { communication: number; quality: number; deadline: number; valueForMoney: number }; comment?: string }): Promise<unknown> {
     return this.request(`/api/v1/gigs/orders/${orderId}/review`, { method: "POST", body: JSON.stringify(input) });
+  }
+
+  /**
+   * AI Support Center control-plane request.
+   *
+   * Every route under `/api/v1/ai-support` reads or mutates persisted support
+   * tables and is guarded by staff permissions on the backend. The offline
+   * mock store must never answer these calls, so strict HTTP error handling is
+   * always on: an unreachable API surfaces as an error instead of fabricated
+   * sample data.
+   */
+  async aiSupportRequest<T>(
+    path: string,
+    options: { method?: string; body?: unknown } = {},
+  ): Promise<T> {
+    const method = options.method ?? "GET";
+    return this.request<T>(
+      `/api/v1/ai-support${path}`,
+      {
+        method,
+        ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      },
+      { strictHttpErrors: true },
+    );
   }
 }
 

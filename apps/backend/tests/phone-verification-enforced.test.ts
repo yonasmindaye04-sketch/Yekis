@@ -28,7 +28,7 @@ vi.mock("../src/modules/notifications/sms.client.js", () => ({
   sendSms: async () => ({ sent: true }),
 }));
 
-const { requestPhoneCode, verifyPhoneCode, PhoneCodeInvalidError } = await import(
+const { requestPhoneCode, verifyPhoneCode, PhoneCodeInvalidError, PhoneNumberMismatchError } = await import(
   "../src/modules/auth/phone-verification.service.js"
 );
 const { withdrawFromWallet, PhoneNotVerifiedError } = await import(
@@ -141,11 +141,13 @@ describe("a verified code marks the account", () => {
     expect(user.phone).not.toBe(otherA);
 
     const challenge = await requestPhoneCode({ phone: otherA, userId: null });
-    await verifyPhoneCode({
-      phone: otherA,
-      code: challenge.devCode!,
-      userId: user.id,
-    });
+    await expect(
+      verifyPhoneCode({
+        phone: otherA,
+        code: challenge.devCode!,
+        userId: user.id,
+      }),
+    ).rejects.toBeInstanceOf(PhoneNumberMismatchError);
 
     // The guard is `where: { id, phone }` on the update. Dropping `phone` from
     // that predicate is the bug this pins: it would mark the account verified

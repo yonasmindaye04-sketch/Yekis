@@ -78,8 +78,9 @@ export function registerStaffHandlers(bot: Bot<BotContext>) {
   // The lookup prompt has no scene and no command; it answers the next plain
   // text message. Registered before the command handlers so an armed lookup
   // consumes the message, and it returns false for anything else.
-  bot.on("message:text", async (ctx) => {
-    await handleStaffLookupText(ctx);
+  bot.on("message:text", async (ctx, next) => {
+    if (await handleStaffLookupText(ctx)) return;
+    await next();
   });
 
   bot.callbackQuery("menu:staff", async (ctx) => {

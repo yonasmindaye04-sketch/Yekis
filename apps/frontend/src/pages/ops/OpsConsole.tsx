@@ -65,7 +65,7 @@ import BotOperations from "./pages/BotOperations";
 import WithholdingReports from "./pages/WithholdingReports";
 import Receipts from "./pages/Receipts";
 import SupportDesk from "./pages/SupportDesk";
-import AiSupport from "./pages/AiSupport";
+import AiSupportWindow from "./pages/AiSupport";
 import AuditLogs from "./pages/AuditLogs";
 import Contracts from "./pages/Contracts";
 import Payments from "./pages/Payments";
@@ -81,10 +81,12 @@ import Risk from "./pages/Risk";
 import Monitoring from "./pages/Monitoring";
 import ProfilePage from "./pages/Profile";
 
-const PAGE_MAP: Record<OpsPageId, ComponentType<{ focusId?: string }>> = {
+/** Pages rendered inside the console workspace. `ai-support` opens a window. */
+type OpsInlinePageId = Exclude<OpsPageId, "ai-support">;
+
+const PAGE_MAP: Record<OpsInlinePageId, ComponentType<{ focusId?: string }>> = {
   overview: Overview,
   support: SupportDesk,
-  "ai-support": AiSupport,
   "dispute-queue": DisputeQueue,
   risk: Risk,
   kyc: KycQueue,
@@ -166,7 +168,8 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
   } = useShadcnLayout();
   const perms = useOpsPerms(user?.staffRole);
 
-  const [page, setPage] = useState<OpsPageId>("overview");
+  const [page, setPage] = useState<OpsInlinePageId>("overview");
+  const [aiSupportOpen, setAiSupportOpen] = useState(false);
   const [focusId, setFocusId] = useState<string | undefined>(undefined);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [viewer, setViewer] = useState<{ docs: ViewerDoc[]; idx: number } | null>(null);
@@ -247,9 +250,13 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
     [perms],
   );
 
-  const activePage: OpsPageId = perms.can(page)
+  const activePage: OpsInlinePageId = perms.can(page)
     ? page
-    : groups[0]?.items[0]?.id ?? "overview";
+    : (groups
+        .flatMap((group) => group.items)
+        .find((item) => item.id !== "ai-support")?.id as
+        | OpsInlinePageId
+        | undefined) ?? "overview";
 
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(readNavGroups);
   const navRef = useRef<HTMLElement>(null);
@@ -289,12 +296,17 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
 
   const navigate = useCallback(
     (p: OpsPageId, focus?: string) => {
+      if (p === "ai-support") {
+        if (perms.can("ai-support")) setAiSupportOpen(true);
+        setSidebarOpen(false);
+        return;
+      }
       setPage(p);
       setFocusId(focus);
       setSidebarOpen(false);
       window.scrollTo(0, 0);
     },
-    [],
+    [perms],
   );
 
   const pageLabel = useCallback(
@@ -485,10 +497,21 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
                               <button
                                 key={i.id}
                                 type="button"
-                                className={`nav-item ${activePage === i.id ? "active" : ""}`}
+                                className={`nav-item ${
+                                  activePage === i.id ||
+                                  (i.id === "ai-support" && aiSupportOpen)
+                                    ? "active"
+                                    : ""
+                                }`}
                                 onClick={() => navigate(i.id)}
-                                aria-current={activePage === i.id ? "page" : undefined}
-                                title={rail ? `${i.name}${count ? ` — ${formatBadge(count)} waiting` : ""}` : i.name}
+                                aria-current={
+                                  activePage === i.id
+                                    ? "page"
+                                    : i.id === "ai-support" && aiSupportOpen
+                                      ? "true"
+                                      : undefined
+                                }
+                                title={rail ? `${i.name}${count ? ` - ${formatBadge(count)} waiting` : ""}` : i.name}
                                 aria-label={rail ? `${i.name}${count ? ` ? ${formatBadge(count)} waiting` : ""}` : undefined}
                               >
                                 <i.icon size={18} />
@@ -708,6 +731,13 @@ export function OpsConsole({ user, onExit }: OpsConsoleProps) {
               onClose={() => setCommandPaletteOpen(false)}
               onPick={(p, id) => navigate(p, id)}
               can={perms.can}
+            />
+
+            {/* AI Support Center opens as a full-screen window, like Team
+                Performance in Asella Organic, rather than an inline page. */}
+            <AiSupportWindow
+              open={aiSupportOpen}
+              onClose={() => setAiSupportOpen(false)}
             />
 
             {toastMsg ? (

@@ -92,6 +92,7 @@ aiRouter.post("/ask", requireAuth, askLimiter, async (req: AuthedRequest, res) =
         : {}),
       role: req.user?.role ?? "CLIENT",
       isStaff: Boolean(req.user?.staffRole),
+      userId: req.user?.id,
     });
     return res.json(answer);
   } catch (err) {

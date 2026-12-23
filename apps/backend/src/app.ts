@@ -3,6 +3,12 @@
 // holding `telegramUserId` cannot turn into a 500 (or a silently dropped
 // response) the moment a handler returns it. Defined once in lib/json.ts.
 import "./lib/json.js";
+// Side-effect import: Express 4 does not catch rejected promises from async
+// route handlers, so a thrown domain error left the request hanging instead of
+// reaching the route-level error handler. express-async-errors forwards those
+// rejections to next(err) so each router's error middleware (e.g. ai-support's
+// VALIDATION_ERROR / NOT_FOUND / FORBIDDEN mapping) applies correctly.
+import "express-async-errors";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -22,6 +28,7 @@ import { tmsRouter } from "./modules/tms/tms.routes.js";
 import { topupsRouter } from "./modules/topups/topup.routes.js";
 import { chatRouter } from "./modules/chat/chat.routes.js";
 import { aiRouter } from "./modules/ai/ai.routes.js";
+import { aiSupportRouter } from "./modules/ai-support/ai-support.routes.js";
 import { profileRouter } from "./modules/profiles/profile.routes.js";
 import { profileStudioRouter } from "./modules/profiles/studio.routes.js";
 import { skillsRouter } from "./modules/skills/skills.routes.js";
@@ -243,6 +250,7 @@ export function buildApp() {
   app.use("/api/v1/wallet/topups", topupsRouter);
   app.use("/api/v1/chat", chatRouter);
   app.use("/api/v1/ai", aiRouter);
+  app.use("/api/v1/ai-support", aiSupportRouter);
   app.use("/api/v1/users", profileRouter);
   app.use("/api/v1/users", profileStudioRouter);
   app.use("/api/v1/skills", skillsRouter);

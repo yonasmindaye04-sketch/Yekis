@@ -786,6 +786,92 @@ conversation they came from.
 | `429` | Rate limit exceeded |
 | `500` | Unexpected server failure |
 
+## AI Support Center control plane (`/api/v1/ai-support`)
+
+The staff control plane behind the full-screen **AI Support Center** window (`apps/frontend/src/features/ai-support/`). Every route is mounted under `/api/v1/ai-support` with router-level `requireAuth`, lazy idempotent default seeding (`ensureAiSupportDefaults()`) and `requirePermission("support.handle")`. Every write additionally requires `settings.manage`. Errors use the standard envelope `{ error: "VALIDATION_ERROR" | "NOT_FOUND" | "FORBIDDEN", message }`; nothing is fabricated from a sample dataset.
+
+**Shell, overview and analytics**
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/shell` | Sidebar nav badges, unread notifications, current agent name/version/provider/model |
+| `GET` | `/overview?range=24h\|7d\|30d\|90d` | KPI cards, volume, resolution split, topic mix, agent performance, knowledge health, escalation queue, recent activity |
+| `GET` | `/analytics?period=24h\|7d\|30d\|90d` | Analytics screen data from the ledger, conversations and AI telemetry |
+| `GET` | `/analytics/export?period=...` | CSV export payload for the analytics screen |
+
+**Conversations and human handoff**
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/conversations/meta` | Assignable support team, statuses, priorities and channels |
+| `GET` | `/conversations?status=&q=&assignment=&sort=&page=&limit=` | Filtered paginated `SUPPORT` conversation list with counts and SLA |
+| `GET` | `/conversations/:id` | Thread messages, assignees, tools and SLA |
+| `POST` | `/conversations/:id/messages` | Send a public reply or internal note (`{ body, internal? }`) |
+| `PATCH` | `/conversations/:id/status` | Set `open` / `pending` / `escalated` / `resolved` (optional reason) |
+| `PATCH` | `/conversations/:id/assign` | Assign or unassign a staff member |
+| `PATCH` | `/conversations/:id/meta` | Priority, tags, topic, channel, AI-enabled flag and summary |
+| `GET` | `/handoff?tab=&q=` | Escalation queue, counts, stats and support team |
+| `POST` | `/handoff/claim-next` | Claim the next unassigned escalated conversation |
+| `GET` | `/handoff/:id` | One escalation item with timeline |
+| `POST` | `/handoff/:id/assign` | Assign the escalation to a team member |
+| `POST` | `/handoff/:id/resolve` | Resolve the escalation with an optional note |
+| `POST` | `/handoff/:id/notes` | Add an internal note to the escalation |
+
+**Agent, knowledge, workflows and memory**
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` / `PUT` | `/agent-config` | Read or save the active `AiAgentConfig` (write creates a version snapshot) |
+| `GET` | `/agent-config/versions` | Configuration version history |
+| `POST` | `/agent-config/versions/:id/restore` | Restore a snapshot as a new version |
+| `GET` / `POST` | `/agent-tools` | List or create tool permissions; `PATCH`/`DELETE /agent-tools/:id` update or remove custom tools |
+| `GET` | `/knowledge` | Knowledge documents with collection filters and diagnostics summary |
+| `GET` / `PUT` | `/knowledge/settings` | Retrieval, chunking and collection settings |
+| `GET` | `/knowledge/diagnostics` | Corpus/index health |
+| `POST` | `/knowledge/upload` | Upload a knowledge document (`title`, `content`, collection/meta) |
+| `POST` | `/knowledge/reindex` | Reindex the corpus; `POST /knowledge/reindex/:id` reindexes one document |
+| `POST` | `/knowledge/retrieval-test` | Run a retrieval query against the corpus |
+| `GET` / `PATCH` / `DELETE` | `/knowledge/docs/:id` | Read, edit metadata or delete a document |
+| `PATCH` | `/knowledge/collections/:name/scope` | Toggle a collection in/out of retrieval scope |
+| `GET` / `POST` | `/workflows` | List or create workflows; `GET/PUT/DELETE /workflows/:id` read, edit or delete one |
+| `POST` | `/workflows/:id/publish` / `archive` / `duplicate` | Lifecycle transitions and duplication |
+| `POST` | `/workflows/:id/run` | Record a dry-run execution (`output.mode = "dry_run"`; no external side effects) |
+| `GET` | `/workflows/tools` | Tools available to workflow nodes |
+| `GET` | `/workflows/runs` / `/workflows/runs/:id` | Execution history and details |
+| `GET` | `/memory` | Sessions derived from `SUPPORT` conversations, memory records and settings |
+| `GET` | `/memory/export` | CSV export of memory records |
+| `PUT` | `/memory/settings` | Memory retention / enablement settings |
+| `POST` | `/memory/erasure` | Deactivate/delete records for a user or conversation and record the erasure request |
+| `DELETE` | `/memory/sessions/:id` | Delete memory derived from one conversation |
+| `POST` / `PATCH` / `DELETE` | `/memory/records`, `/memory/records/:id` | Create, edit or delete a long-term memory record |
+
+**Testing, security, logs and settings**
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/testing` | Suites, pass rates, recent runs and summary |
+| `GET` / `PUT` | `/testing/settings` | Evaluation settings |
+| `GET` | `/testing/models` / `/testing/versions` | Model and configuration-version comparison sources |
+| `GET` | `/testing/runs` / `/testing/runs/:id` | Evaluation run history and details |
+| `POST` | `/testing/suites/run` | Run enabled suite scenarios against the real assistant |
+| `POST` / `PATCH` / `DELETE` | `/testing/scenarios`, `/testing/scenarios/:id` | Manage evaluation scenarios |
+| `POST` | `/testing/scenarios/:id/run` | Run one scenario and persist `AiEvalRun` |
+| `GET` | `/security` | Security overview, approvals, service accounts and recent events |
+| `GET` / `PUT` | `/security/approval-policy` | Sensitive-action approval policy |
+| `GET` / `PUT` | `/security/auth` | Staff auth / session policy |
+| `GET` | `/security/service-accounts` | List service accounts (token values never returned) |
+| `POST` | `/security/service-accounts` | Create a service account; plaintext token returned once, stored only as SHA-256 hash |
+| `POST` | `/security/service-accounts/:id/revoke` | Revoke a service account token |
+| `POST` | `/security/approvals` / `/security/approvals/:id/decide` | Request or approve/deny a human approval gate |
+| `GET` | `/security/events` / `/security/export` | Security event feed and CSV export |
+| `POST` | `/security/invite` | Invite a staff member to a support role |
+| `GET` | `/logs?q=&category=&severity=&page=&limit=` | Unified activity log across control-plane records |
+| `GET` | `/logs/export` | CSV export of filtered activity logs |
+| `GET` / `PUT` | `/settings` | Workspace settings overview and save |
+| `POST` | `/settings/reset` | Reset a settings section to defaults |
+| `GET` | `/settings/monitoring` | Monitoring summary |
+| `POST` | `/settings/integrations` | Add a workspace integration; `PATCH`/`DELETE /settings/integrations/:id` update or remove one |
+
 ## Admin / Staff (Phase 1 RBAC)
 
 All staged behind `requirePermission(...)` or narrower staff roles. The admin router currently registers **35 routes** (**21 GET**, **13 POST**, **1 DELETE**) behind its canonical **32-key** permission matrix; **13** routes additionally require `requireFreshAuth(300)`. `users.message` is available to `SUPER_ADMIN`, legacy `ADMIN`, `OPERATIONS_ADMIN`, `COMPLIANCE_ADMIN`, legacy `COMPLIANCE_OFFICER` and `SUPPORT`; `users.delete` is held only by `SUPER_ADMIN` and legacy `ADMIN`.

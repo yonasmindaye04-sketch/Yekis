@@ -30,7 +30,7 @@ describe("T0.1 route inventory", () => {
 
     // Mounted under app.use("/api/v1/auth", authRouter).
     expect(paths).toContain("/api/v1/auth/telegram/miniapp");
-    expect(paths).toContain("/api/v1/auth/telegram/web-login/start");
+    expect(paths).toContain("/api/v1/auth/telegram/widget");
     expect(paths).toContain("/api/v1/auth/refresh");
     expect(paths).toContain("/api/v1/auth/me");
 
@@ -55,7 +55,7 @@ describe("T0.1 route inventory", () => {
   it("keeps Express path parameters intact", () => {
     const paths = routes.map((r) => r.path);
     expect(paths, "jobId param").toContain("/api/v1/jobs/:jobId");
-    expect(paths, "sid param").toContain("/api/v1/auth/telegram/web-login/:sid/status");
+    expect(paths, "sid param").toContain("/api/v1/auth/telegram/link/:sid/status");
     // Express wildcard params must survive too, or the audit would replay a
     // path the router would never match.
     expect(paths, "wildcard param").toContain("/api/v1/chat/attachments/:key(*)");

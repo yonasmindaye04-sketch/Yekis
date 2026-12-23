@@ -245,6 +245,7 @@
   --gradient-accent-teal:   linear-gradient(90deg, #0d9488, #0891b2);
 }
 
+@layer base {
 * {
   box-sizing: border-box;
   margin: 0;
@@ -308,6 +309,7 @@ img {
 :focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
+}
 }
 
 .sr-only {
@@ -394,7 +396,6 @@ img {
 ﻿
 
 
-* { box-sizing: border-box; margin: 0; }
 body { min-width: 320px; min-height: 100vh; background: var(--color-bg); color: var(--color-text); line-height: 1.45; }
 button, input { font: inherit; }
 button { cursor: pointer; }

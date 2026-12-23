@@ -183,6 +183,15 @@ chatRouter.get(
         await listMessages({
           conversationId: req.params.conversationId as string,
           userId: req.user!.id,
+          // Only used when the caller turns out to be staff; `listMessages`
+          // records the read itself. A member reading their own thread is not
+          // a staff action and writes nothing.
+          audit: {
+            actorId: req.user!.id,
+            actorRole: req.user!.staffRole ?? null,
+            requestId: String(req.id ?? ""),
+            ipAddress: req.ip ?? null,
+          },
         }),
       );
     } catch (err) {
@@ -471,7 +480,21 @@ chatRouter.get(
         : req.user!.id;
       const effectiveStaffId = assignment === "mine" ? req.user!.id : staffId;
       return res.json(
-        await listStaffConversations({ page, limit, search, status, staffId: effectiveStaffId, assignment, sort }),
+        await listStaffConversations({
+          page,
+          limit,
+          search,
+          status,
+          staffId: effectiveStaffId,
+          assignment,
+          sort,
+          audit: {
+            actorId: req.user!.id,
+            actorRole: req.user!.staffRole ?? null,
+            requestId: String(req.id ?? ""),
+            ipAddress: req.ip ?? null,
+          },
+        }),
       );
     } catch (err) {
       logger.error({ err }, "Failed to list staff chat queue");
@@ -496,6 +519,12 @@ chatRouter.get(
       return res.json(
         await getStaffUserSupportThread({
           userId: req.params.userId as string,
+          audit: {
+            actorId: req.user!.id,
+            actorRole: req.user!.staffRole ?? null,
+            requestId: String(req.id ?? ""),
+            ipAddress: req.ip ?? null,
+          },
         }),
       );
     } catch (err) {

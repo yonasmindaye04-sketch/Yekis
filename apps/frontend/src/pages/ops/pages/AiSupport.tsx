@@ -1,17 +1,21 @@
-/* �"?�"? AI Support Center page mounted inside the Operations Console.
+/* ────────────────────────────────────────────────────────────────────────
+   AI Support Center window mounted by the Operations Console.
 
-   Adopts the Yekis AI Support Center (mode "api") as a console page,
-   scoped under the same shell, theme and permission system as every other
-   console section. Real chat/staff endpoints back conversations, messages,
-   claims and status changes; everything else is unbound and surfaces an
-   honest unavailable state rather than demo data dressed as production.
- */
+   The console nav item opens this full-screen window (portal overlay with a
+   Close button, Escape and backdrop dismiss) instead of navigating to an
+   inline page. Every screen reads and mutates the real control-plane API at
+   /api/v1/ai-support through the signed-in staff session.
+   ──────────────────────────────────────────────────────────────────────── */
 
 import { useOpsUi } from "../opsUiContext";
 import { SupportCenter } from "../../../features/ai-support";
 
-export default function AiSupportPage(_props: {
-  focusId?: string;
+export default function AiSupportWindow({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
 }) {
   const ui = useOpsUi();
 
@@ -23,19 +27,7 @@ export default function AiSupportPage(_props: {
         staffRole: ui.account.staffRole ?? null,
         role: ui.account.staffRole ?? "staff",
       }
-    : {
-        id: "",
-        name: "",
-        email: "",
-        staffRole: null,
-        role: "staff",
-      };
+    : undefined;
 
-  const ops = {
-    toast: ui.toast,
-    hasPermission: ui.hasPermission,
-    account: ui.account,
-  };
-
-  return <SupportCenter user={user} ops={ops} />;
+  return <SupportCenter open={open} onClose={onClose} user={user} />;
 }

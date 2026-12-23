@@ -1,58 +1,183 @@
-.yekis-ai {
-  --ai-bg: #f5f7f6;
-  --ai-surface: #ffffff;
-  --ai-raised: #f0f5f2;
+/* Yekis AI Support Center - scoped tokens for the full-screen window.
+   Ported from the attached yekis-ai-support-center-design.zip. Dark is the
+   base window theme; `data-theme="light"` overrides the same colour tokens.
+   Geometry stays theme-invariant and only colour-family values live here. */
 
-  --ai-border: #dce5e0;
-
-  --ai-text: #14231b;
-  --ai-muted: #52665a;
-
-  --ai-primary: #047857;
-  --ai-primary-hover: #065f46;
-
-  --ai-primary-soft: #dff5eb;
-
-  --ai-success: #047857;
-  --ai-warning: #92400e;
-  --ai-danger: #b91c1c;
-  --ai-info: #1d4ed8;
-
-  --ai-shadow: 0 1px 3px rgb(0 0 0 / 0.04);
-
-  color-scheme: light;
-  background: var(--ai-bg);
-  color: var(--ai-text);
-
-  min-height: 100dvh;
-  font-family: inherit;
-}
-
+.yekis-ai,
 .yekis-ai[data-theme="dark"] {
-  --ai-bg: #090d0c;
-  --ai-surface: #111816;
-  --ai-raised: #17211d;
+  --bg-app: #06090c;
+  --bg-sunken: #04070a;
+  --bg-surface: #0e141b;
+  --bg-raised: #121a22;
+  --bg-overlay: #172029;
+  --bg-inset: #0a0f14;
 
-  --ai-border: #24332c;
+  --bd-subtle: rgba(255, 255, 255, 0.05);
+  --bd-default: rgba(255, 255, 255, 0.085);
+  --bd-strong: rgba(255, 255, 255, 0.14);
 
-  --ai-text: #f1f5f3;
-  --ai-muted: #9baea4;
+  --tx-primary: #e6ecf2;
+  --tx-secondary: #93a4b5;
+  --tx-tertiary: #6b7d90;
+  --tx-disabled: #4d5e70;
 
-  --ai-primary: #34d399;
-  --ai-primary-hover: #6ee7b7;
+  --ac-primary: #31c07d;
+  --ac-primary-hover: #5fd89f;
+  --ac-primary-fg: #04160e;
+  --ac-soft: rgba(49, 192, 125, 0.12);
+  --ac-soft-bd: rgba(49, 192, 125, 0.28);
+  --ac-text: #5fd89f;
 
-  --ai-primary-soft: #103b2d;
+  --st-success: #31c07d;
+  --st-success-soft: rgba(49, 192, 125, 0.12);
+  --st-warning: #e0a33a;
+  --st-warning-soft: rgba(224, 163, 58, 0.12);
+  --st-danger: #ef5f5f;
+  --st-danger-soft: rgba(239, 95, 95, 0.12);
+  --st-info: #55a8f5;
+  --st-info-soft: rgba(85, 168, 245, 0.12);
+  --st-neutral: #6b7d90;
+  --st-neutral-soft: rgba(107, 125, 144, 0.14);
+  --st-purple: #a586f5;
+  --st-purple-soft: rgba(165, 134, 245, 0.12);
 
-  --ai-success: #34d399;
-  --ai-warning: #fbbf24;
-  --ai-danger: #f87171;
-  --ai-info: #60a5fa;
+  --sh-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 1px rgba(0, 0, 0, 0.2);
+  --sh-pop: 0 12px 32px -8px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --sh-focus: 0 0 0 3px rgba(49, 192, 125, 0.22);
 
-  --ai-shadow: 0 2px 6px rgb(0 0 0 / 0.12);
-
-  color-scheme: dark;
+  /* Status token names consumed by the shared Badge component. */
+  --ai-bg: #0a0c0b;
+  --ai-surface: #101311;
+  --ai-surface-2: #151917;
+  --ai-surface-3: #1b201e;
+  --ai-line: #222826;
+  --ai-line-strong: #2f3633;
+  --ai-fg: #e9eeeb;
+  --ai-muted: #93a4b5;
+  --ai-subtle: #6b7d90;
+  --ai-accent: #31c07d;
+  --ai-accent-strong: #5fd89f;
+  --ai-accent-soft: rgba(49, 192, 125, 0.12);
+  --ai-on-accent: #04160e;
+  --ai-success: #31c07d;
+  --ai-success-soft: rgba(49, 192, 125, 0.12);
+  --ai-warning: #e0a33a;
+  --ai-warning-soft: rgba(224, 163, 58, 0.12);
+  --ai-danger: #ef5f5f;
+  --ai-danger-soft: rgba(239, 95, 95, 0.12);
+  --ai-info: #55a8f5;
+  --ai-info-soft: rgba(85, 168, 245, 0.12);
+  --ai-overlay: rgba(0, 0, 0, 0.6);
+  --ai-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  --ai-grid: rgba(255, 255, 255, 0.05);
+  --ai-border: #222826;
 }
 
+.yekis-ai[data-theme="light"] {
+  --bg-app: #f4f6f8;
+  --bg-sunken: #eceff3;
+  --bg-surface: #ffffff;
+  --bg-raised: #ffffff;
+  --bg-overlay: #ffffff;
+  --bg-inset: #f7f9fa;
+
+  --bd-subtle: rgba(16, 24, 40, 0.06);
+  --bd-default: rgba(16, 24, 40, 0.1);
+  --bd-strong: rgba(16, 24, 40, 0.18);
+
+  --tx-primary: #0e141b;
+  --tx-secondary: #52616f;
+  --tx-tertiary: #77869a;
+  --tx-disabled: #a3b0bd;
+
+  --ac-primary: #0a8a51;
+  --ac-primary-hover: #0a6f42;
+  --ac-primary-fg: #ffffff;
+  --ac-soft: rgba(10, 138, 81, 0.09);
+  --ac-soft-bd: rgba(10, 138, 81, 0.24);
+  --ac-text: #0a7a4a;
+
+  --st-success: #0a8a51;
+  --st-success-soft: rgba(10, 138, 81, 0.1);
+  --st-warning: #a86c10;
+  --st-warning-soft: rgba(168, 108, 16, 0.1);
+  --st-danger: #cf3d3d;
+  --st-danger-soft: rgba(207, 61, 61, 0.1);
+  --st-info: #2273c4;
+  --st-info-soft: rgba(34, 115, 196, 0.1);
+  --st-neutral: #64748b;
+  --st-neutral-soft: rgba(100, 116, 139, 0.12);
+  --st-purple: #7357d6;
+  --st-purple-soft: rgba(115, 87, 214, 0.1);
+
+  --sh-card: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.04);
+  --sh-pop: 0 12px 28px -10px rgba(16, 24, 40, 0.2), 0 0 0 1px rgba(16, 24, 40, 0.07);
+  --sh-focus: 0 0 0 3px rgba(10, 138, 81, 0.18);
+
+  --ai-bg: #f4f6f5;
+  --ai-surface: #ffffff;
+  --ai-surface-2: #f6f8f7;
+  --ai-surface-3: #eceff0;
+  --ai-line: #e2e7e4;
+  --ai-line-strong: #cfd6d2;
+  --ai-fg: #101513;
+  --ai-muted: #52616f;
+  --ai-subtle: #77869a;
+  --ai-accent: #0a8a51;
+  --ai-accent-strong: #08703c;
+  --ai-accent-soft: rgba(11, 138, 74, 0.1);
+  --ai-on-accent: #ffffff;
+  --ai-success: #0a8a51;
+  --ai-success-soft: rgba(10, 138, 81, 0.1);
+  --ai-warning: #a86c10;
+  --ai-warning-soft: rgba(168, 108, 16, 0.1);
+  --ai-danger: #cf3d3d;
+  --ai-danger-soft: rgba(207, 61, 61, 0.1);
+  --ai-info: #2273c4;
+  --ai-info-soft: rgba(34, 115, 196, 0.1);
+  --ai-overlay: rgba(16, 21, 19, 0.4);
+  --ai-shadow: 0 8px 30px rgba(16, 21, 19, 0.14);
+  --ai-grid: rgba(16, 21, 19, 0.06);
+  --ai-border: #e2e7e4;
+}
+
+.yekis-ai {
+  background: var(--bg-app);
+  color: var(--tx-primary);
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+@layer base {
+.yekis-ai :where(*, *::before, *::after) {
+  border-color: var(--bd-default);
+}
+
+.yekis-ai ::selection {
+  background: var(--ac-soft-bd);
+  color: var(--tx-primary);
+}
+
+.yekis-ai :focus-visible {
+  outline: none;
+  box-shadow: var(--sh-focus);
+  border-radius: 6px;
+}
+
+.yekis-ai :is(input, textarea, select, button) {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.yekis-ai input::placeholder,
+.yekis-ai textarea::placeholder {
+  color: var(--tx-disabled);
+}
+}
+
+/* Shared primitives retained for the Support Center chrome and tests. */
 .yekis-ai .ai-card {
   background: var(--ai-surface);
   border: 1px solid var(--ai-border);
@@ -60,160 +185,137 @@
   box-shadow: var(--ai-shadow);
 }
 
+.yekis-ai .ai-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  color: var(--ai-fg);
+  background: var(--ai-surface);
+  border: 1px solid var(--ai-border);
+  border-radius: 8px;
+  font-size: 14px;
+}
+
 .yekis-ai .ai-muted {
   color: var(--ai-muted);
 }
 
 .yekis-ai .ai-accent {
-  color: var(--ai-primary);
+  color: var(--ai-accent);
 }
 
 .yekis-ai .ai-divider {
   border-color: var(--ai-border);
 }
 
-.yekis-ai .ai-control {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  min-height: 40px;
-  padding: 8px 12px;
-
-  color: var(--ai-text);
-  background: var(--ai-surface);
-
-  border: 1px solid var(--ai-border);
-  border-radius: 8px;
-
-  font-size: 14px;
+.yekis-ai .scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bd-strong) transparent;
 }
 
-.yekis-ai .ai-control:hover {
-  background: var(--ai-raised);
+.yekis-ai .scroll-thin::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
 }
 
-.yekis-ai .ai-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-
-  padding: 9px 14px;
-  min-height: 40px;
-
-  border: 1px solid transparent;
-  border-radius: 8px;
-
-  background: #047857;
-  color: white;
-
-  font-size: 14px;
-  font-weight: 500;
-
-  transition: background 150ms ease;
+.yekis-ai .scroll-thin::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-.yekis-ai .ai-button:hover {
-  background: #065f46;
+.yekis-ai .scroll-thin::-webkit-scrollbar-thumb {
+  background: var(--bd-strong);
+  border-radius: 99px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
-.yekis-ai button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.yekis-ai .scroll-thin::-webkit-scrollbar-thumb:hover {
+  background: var(--tx-tertiary);
+  background-clip: content-box;
 }
 
-.yekis-ai :is(
-  button,
-  input,
-  textarea,
-  select,
-  a
-):focus-visible {
-  outline: 2px solid var(--ai-primary);
-  outline-offset: 3px;
+.yekis-ai .no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
-.yekis-ai .ai-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-
-  padding: 11px 12px;
-  border-radius: 8px;
-
-  color: var(--ai-muted);
-  font-size: 14px;
-  font-weight: 500;
-
-  transition: background 150ms ease;
+.yekis-ai .no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
-.yekis-ai .ai-nav-item:hover {
-  color: var(--ai-text);
-  background: var(--ai-raised);
+.yekis-ai .grid-lines {
+  background-image:
+    linear-gradient(to right, var(--bd-subtle) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--bd-subtle) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
-.yekis-ai .ai-nav-item[aria-current="page"] {
-  background: var(--ai-primary-soft);
-  color: var(--ai-primary);
-}
-
-.yekis-ai .ai-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-  font-size: 14px;
-}
-
-.yekis-ai .ai-table th {
-  color: var(--ai-muted);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.yekis-ai .ai-table td,
-.yekis-ai .ai-table th {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--ai-border);
-}
-
-.yekis-ai .ai-table tbody tr:hover {
-  background: var(--ai-raised);
-}
-
-.yekis-ai .react-flow__node {
-  background: var(--ai-surface);
-  border-color: var(--ai-border);
-  color: var(--ai-text);
-}
-
-.yekis-ai .react-flow__node.selected {
-  border-color: var(--ai-primary);
-}
-
-.yekis-ai .react-flow__handle {
-  background: var(--ai-primary);
-}
-
-.yekis-ai .react-flow__controls-button {
-  background: var(--ai-surface);
-  fill: var(--ai-text);
-  border-color: var(--ai-border);
-}
-
-@media (max-width: 767px) {
-  .yekis-ai .ai-control,
-  .yekis-ai .ai-button {
-    min-height: 44px;
+@keyframes y1-fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
   }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes y1-slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes y1-drawerIn {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes y1-sheetIn {
+  from {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.yekis-ai .fade-in {
+  animation: y1-fadeIn 0.18s ease-out;
+}
+
+.yekis-ai .slide-up {
+  animation: y1-slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.yekis-ai .drawer-in {
+  animation: y1-drawerIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.yekis-ai .sheet-in {
+  animation: y1-sheetIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .yekis-ai *,
   .yekis-ai *::before,
   .yekis-ai *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
   }
 }
