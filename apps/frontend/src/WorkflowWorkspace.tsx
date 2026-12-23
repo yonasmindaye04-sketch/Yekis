@@ -44,6 +44,7 @@ import { FileUploader } from "@/components/ui/file-upload-1";
 import { ContextualHelpTrigger } from "./components/guide/ContextualHelpTrigger";
 import { ContractReviewPanel } from "./components/reviews/ContractReviewPanel";
 import { saveFundReturnContext } from "./utils/fundReturnContext";
+import { useFocusTargetScroll } from "./utils/focusTargetScroll";
 
 // === INTERFACES & TYPES ===
 type MarketplaceRole = "CLIENT" | "FREELANCER" | "BOTH";
@@ -198,12 +199,15 @@ export function JobsWorkspace({
   onSelectProfile,
   onOpenContract,
   onEditJob,
+  focusJobId,
 }: {
   role: MarketplaceRole;
   openJobs: Job[];
   onChanged: () => Promise<void>;
   categories?: string[];
   categoryLabels?: Record<string, string>;
+  /** Brief opened from the Home attention list; its hiring-pipeline card highlights and scrolls into view. */
+  focusJobId?: string | null;
   /**
    * Which half of the jobs workspace to render.
    *
@@ -308,6 +312,16 @@ export function JobsWorkspace({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const focusedProposalJobReady = Boolean(
+    showProposals &&
+      focusJobId &&
+      ownedJobs.some((job) => job.id === focusJobId),
+  );
+  const focusJobRef = useFocusTargetScroll<HTMLElement>(
+    focusJobId,
+    focusedProposalJobReady,
+  );
 
   /**
    * Runs a workspace action and reports what actually happened.
@@ -572,8 +586,17 @@ export function JobsWorkspace({
         <p className="empty-state">{copy.jobs.yourPublishedJobsEmpty}</p>
       ) : (
         <div className="workflow-stack">
-          {ownedJobs.map((job) => (
-            <article className="workflow-item sh-subcard" key={job.id}>
+          {ownedJobs.map((job) => {
+            const isFocusedJob = focusJobId === job.id;
+            return (
+            <article
+              className={`workflow-item sh-subcard${
+                isFocusedJob ? " sh-focus-target" : ""
+              }`}
+              key={job.id}
+              data-focus-target={isFocusedJob ? job.id : undefined}
+              ref={isFocusedJob ? focusJobRef : undefined}
+            >
               <div className="workflow-item-head">
                 <div>
                   <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
@@ -819,7 +842,8 @@ export function JobsWorkspace({
                 </div>
               )}
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
@@ -1825,6 +1849,17 @@ export function ContractsWorkspace({
     0,
   );
 
+  const focusedContractReady = Boolean(
+    focusContractId &&
+      filteredContractEntries.some(
+        (entry) => entry.contract.id === focusContractId,
+      ),
+  );
+  const focusContractRef = useFocusTargetScroll<HTMLElement>(
+    focusContractId,
+    focusedContractReady,
+  );
+
   const resetContractFilters = () => {
     setSearchQuery("");
     setStatusFilter("ALL");
@@ -2013,18 +2048,11 @@ export function ContractsWorkspace({
 
             return (
               <article
-                className="sh-card"
+                className={`sh-card${isFocused ? " sh-focus-target" : ""}`}
                 key={contract.id}
                 data-tour={contractIdx === 0 ? "contracts-list" : undefined}
-                style={
-                  isFocused
-                    ? {
-                        borderColor: "var(--color-primary)",
-                        boxShadow:
-                          "0 0 0 2px color-mix(in srgb, var(--color-primary) 18%, transparent)",
-                      }
-                    : undefined
-                }
+                data-focus-target={isFocused ? contract.id : undefined}
+                ref={isFocused ? focusContractRef : undefined}
               >
                 <div className="sh-card-header">
                   <div>
@@ -2318,6 +2346,7 @@ export function EscrowWorkspace({
   userId,
   onChanged,
   focusContractId,
+  focusMilestoneId,
   onOpenContract,
   feeConfig,
   walletBalanceMinor,
@@ -2326,6 +2355,8 @@ export function EscrowWorkspace({
   userId: string;
   onChanged: () => Promise<void>;
   focusContractId?: string | null;
+  /** Milestone opened from the Home attention list; its escrow row highlights and scrolls into view. */
+  focusMilestoneId?: string | null;
   onOpenContract?: (contractId: string) => void;
   feeConfig?: EscrowFeeConfig | null;
   walletBalanceMinor?: number;
@@ -2509,6 +2540,15 @@ export function EscrowWorkspace({
       onOpenContract("");
     }
   };
+
+  const focusedMilestoneReady = Boolean(
+    focusMilestoneId &&
+      filteredMilestones.some((m) => m.id === focusMilestoneId),
+  );
+  const focusMilestoneRef = useFocusTargetScroll<HTMLDivElement>(
+    focusMilestoneId,
+    focusedMilestoneReady,
+  );
 
   return (
     <div className="workflow-stack">
@@ -2721,11 +2761,16 @@ export function EscrowWorkspace({
                   "SUBMITTED_FOR_REVIEW",
                 ].includes(item.escrowState);
               const showBreakdown = expandedBreakdownId === item.id;
+              const isFocusedMilestone = focusMilestoneId === item.id;
 
               return (
                 <div
-                  className="milestone-row"
+                  className={`milestone-row${
+                    isFocusedMilestone ? " sh-focus-target" : ""
+                  }`}
                   key={item.id}
+                  data-focus-target={isFocusedMilestone ? item.id : undefined}
+                  ref={isFocusedMilestone ? focusMilestoneRef : undefined}
                   style={{ padding: "16px 20px" }}
                 >
                   <div>

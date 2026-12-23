@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -129,7 +131,13 @@ describe("Add funds (manual transfer) layout", () => {
     // The compact "Selected:" strip repeats the active destination and carries
     // the Copy account action.
     expect(container.textContent).toContain("Selected: CBE Bank (1000300802428)");
-    expect(findByText(container, "button", "Copy account")).toBeDefined();
+    const copyButton = findByText(container, "button", "Copy account");
+    expect(copyButton).toBeDefined();
+    expect(copyButton!.className).toBe("bw-copy-account");
+    const css = fs.readFileSync(path.resolve(__dirname, "../src/index.css"), "utf8");
+    const copyRule = css.match(/\.bw-copy-account\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(copyRule).toContain("background: var(--color-primary-light)");
+    expect(copyRule).toContain("color: var(--color-primary)");
     // The newer selected-account card is gone.
     expect(container.querySelectorAll(".bw-account-card")).toHaveLength(0);
   });

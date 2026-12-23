@@ -1,6 +1,19 @@
 # Yekis_jobs Completeness Checklist
 
-Last reviewed: 2026-12-20
+Last reviewed: 2026-12-23
+
+## Wallet Manual Transfer Copy Action (2026-12-23)
+
+- [x] **Copy account uses the current green primary tint** — `BrowserWallet.tsx` renders **Copy account** with `.bw-copy-account`; `index.css` keeps shape in the base rule and uses `--color-primary-light` background / `--color-primary` text/icon with primary hover border and focus outline, matching the Mini App `.mini-pay-copy` treatment without new colour literals or theme-conditional layout properties. `tests/wallet-add-funds-layout.test.tsx` asserts the class and token-backed rule.
+- [x] **Verification** — `apps/frontend/tests/wallet-add-funds-layout.test.tsx`, `pnpm --filter frontend build`, doc/lockfile parity and secret scan. Not verified: a live browser screenshot.
+
+## Home Attention Destination Focus (2026-12-23)
+
+- [x] **Attention actions carry exact record ids** — Home **Needs your attention** actions route `Review proposals` to the matching hiring-pipeline brief (`focusJobId`), `Sign contract` to its Contracts card (`focusContractId`), `Review delivery`/`View payments`/freelancer `Submit delivery` to the exact Escrow milestone row (`focusMilestoneId` + `focusContractId`), and `Open Messages` to the first unread Chat thread (`initialConversationId`); `Fund milestone` keeps its inline funding modal.
+- [x] **Scroll once after async load, honoring reduced motion** — `apps/frontend/src/utils/focusTargetScroll.ts` exposes `useFocusTargetScroll()` and `scrollFocusTargetIntoView()`, awaiting `scrollIntoView({ behavior, block: "center", inline: "nearest" })` directly (no polling/timers) with `"auto"` under `prefers-reduced-motion: reduce` and `"smooth"` otherwise; each workspace waits until the target id is actually rendered by its loaded/filtered list.
+- [x] **Low-opacity lemon highlight with motion-safe settle** — `.sh-focus-target` + `data-focus-target` use dedicated `--sh-focus-lemon: #d8f36b` `color-mix` tokens in `shadcn-dashboard.css` (20% background light / 14% dark plus border, ring and glow); dark overrides change colours only; `opacity`/`transform` animation is gated behind `@media (prefers-reduced-motion: no-preference)`; existing reduce block and `.sh-attention-strip` remain; no `status-pill` introduced; `--color-lime` semantics unchanged.
+- [x] **Workspace cleanup** — contracts replaced the inline green focus style with the shared classes; Chat resets filter/search and clears highlight on manual thread selection; tab switches clear stale job/milestone focus.
+- [x] **Verification** — `apps/frontend/tests/home-attention-focus.test.tsx` (9 tests), frontend build, backend unit suite, doc parity, lockfile parity and secret scan. Not yet verified: a live browser run of the scroll/highlight animation against a deployed host.
 
 ## Profile Studio (2026-12-20)
 

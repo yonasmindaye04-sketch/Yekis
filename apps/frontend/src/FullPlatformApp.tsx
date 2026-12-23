@@ -872,6 +872,8 @@ function FullPlatformAppInner() {
     hashNavigate(-1);
   }, [hashNavigate, workspacePath]);
   const [focusContractId, setFocusContractId] = useState<string | null>(null);
+  const [focusMilestoneId, setFocusMilestoneId] = useState<string | null>(null);
+  const [focusJobId, setFocusJobId] = useState<string | null>(null);
   /**
    * The order the gig-orders view opens on.
    *
@@ -3621,14 +3623,26 @@ const loadWorkspace = async () => {
                 if (milestoneId) {
                   const found = milestones.find((m) => m.id === milestoneId);
                   setFocusContractId(found?.contractId ?? null);
+                  setFocusMilestoneId(milestoneId);
                 } else {
                   setFocusContractId(null);
+                  setFocusMilestoneId(null);
                 }
                 navigateToView("escrow");
               }}
               onOpenContract={(contractId) => {
                 setFocusContractId(contractId || null);
+                setFocusMilestoneId(null);
                 navigateToView("contracts");
+              }}
+              onOpenProposals={(jobId) => {
+                setFocusJobId(jobId ?? null);
+                navigateToView("proposals");
+              }}
+              onOpenMessages={() => {
+                const unreadConversation = conversations.find((c) => c.unread);
+                setFocusChatConversationId(unreadConversation?.id ?? null);
+                navigateToView("chat");
               }}
               onFundMilestone={async (milestoneId) => {
                 try {
@@ -3659,6 +3673,7 @@ const loadWorkspace = async () => {
             0,
           );
           const selectJobsTab = (nextTab: JobsTabKey) => {
+            setFocusJobId(null);
             setJobsTab(nextTab);
             if (view === "proposals") setView("jobs");
           };
@@ -4040,6 +4055,8 @@ const loadWorkspace = async () => {
                   onSelectProfile={(id) => openProfileOf(id)}
                   onOpenContract={(contractId) => {
                     setFocusContractId(contractId || null);
+                    setFocusMilestoneId(null);
+                    setFocusJobId(null);
                     navigateToView("contracts");
                   }}
                   onEditJob={startEditingJob}
@@ -4058,11 +4075,14 @@ const loadWorkspace = async () => {
                   categories={categories}
                   categoryLabels={localizedCategoryLabels}
                   section="proposals"
+                  focusJobId={focusJobId}
                   onBrowseJobs={() => selectJobsTab("jobs")}
                   onOpenChat={(id, name) => void openChatWithUser(id, name)}
                   onSelectProfile={(id) => openProfileOf(id)}
                   onOpenContract={(contractId) => {
                     setFocusContractId(contractId || null);
+                    setFocusMilestoneId(null);
+                    setFocusJobId(null);
                     navigateToView("contracts");
                   }}
                   onEditJob={startEditingJob}
@@ -4192,6 +4212,7 @@ const loadWorkspace = async () => {
                 ? "disputes"
                 : contractsTab;
           const selectContractsTab = (nextTab: ContractsTabKey) => {
+            setFocusMilestoneId(null);
             setContractsTab(nextTab);
             if (view === "escrow" || view === "cases") {
               setView("contracts");
@@ -4326,6 +4347,7 @@ const loadWorkspace = async () => {
                   feeConfig={feeConfig}
                   onOpenEscrow={(contractId) => {
                     setFocusContractId(contractId || null);
+                    setFocusMilestoneId(null);
                     selectContractsTab("payments");
                   }}
                   onOpenChat={(conversationId) => {
@@ -4346,10 +4368,12 @@ const loadWorkspace = async () => {
                   userId={user.id}
                   onChanged={loadWorkspace}
                   focusContractId={focusContractId}
+                  focusMilestoneId={focusMilestoneId}
                   feeConfig={feeConfig}
                   walletBalanceMinor={wallet.balanceMinor}
                   onNavigateToWallet={() => navigateToView("wallet")}
                   onOpenContract={(contractId) => {
+                    setFocusMilestoneId(null);
                     if (!contractId) {
                       setFocusContractId(null);
                     } else {
@@ -4399,9 +4423,13 @@ const loadWorkspace = async () => {
                 clearFundReturnContext();
                 if (ctx.returnView === "contracts") {
                   if (ctx.contractId) setFocusContractId(ctx.contractId);
+                  setFocusMilestoneId(ctx.milestoneId ?? null);
+                  setFocusJobId(null);
                   setContractsTab(ctx.contractsTab ?? "payments");
                   navigateToView("contracts");
                 } else {
+                  setFocusMilestoneId(null);
+                  setFocusJobId(null);
                   navigateToView("overview");
                 }
               }}

@@ -68,6 +68,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 - **What It Executes**:
   - Refresh calls `loadWorkspace()` (`GET /api/v1/auth/me`, `/escrow/wallet`, `/jobs`, `/jobs/mine`, `/contracts`, `/chat/conversations`, `/escrow/milestones`, `/wallet/topups`, `/escrow/fee-config`, `/users/me/profile-completeness`).
   - Card/button navigation jumps to `wallet`, `contracts`, `escrow`, `jobs`, `proposals`, `profile` (selected freelancer), or `chat` (`openChatWithUser()`).
+  - **Needs your attention destination focus**: each navigation action passes its target id to the destination (`focusJobId`, `focusContractId`, `focusMilestoneId`, or the unread `initialConversationId`). The destination element receives `.sh-focus-target` and `data-focus-target`, is scrolled into view once its data is ready, and is highlighted with a low-opacity lemon (`#d8f36b`) wash, border/ring/glow tokens and a subtle motion-safe settle animation. `prefers-reduced-motion: reduce` uses an instant `behavior: "auto"` jump and leaves the highlight static.
 
 ---
 
@@ -96,7 +97,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 - **Component**: `apps/frontend/src/WorkflowWorkspace.tsx` (`JobsWorkspace` with `section="proposals"`).
 - **For Client (`canHire`)**:
   - **What It Shows**:
-    - **Hiring Pipeline (`hiringPanel`)**: Every brief the client owns (`GET /api/v1/jobs/mine`) paired with all received proposals (`GET /api/v1/jobs/:jobId/proposals`). Each proposal row displays freelancer email, quoted ETB amount, estimated days, status (`SUBMITTED`, `SHORTLISTED`, `ACCEPTED`, `REJECTED`), and full cover letter.
+    - **Hiring Pipeline (`hiringPanel`)**: Every brief the client owns (`GET /api/v1/jobs/mine`) paired with all received proposals (`GET /api/v1/jobs/:jobId/proposals`). Each proposal row displays freelancer email, quoted ETB amount, estimated days, status (`SUBMITTED`, `SHORTLISTED`, `ACCEPTED`, `REJECTED`), and full cover letter. When opened from Home `Review proposals`, the matching brief card (`focusJobId`) gets `.sh-focus-target` + `data-focus-target` and scrolls into view after the jobs/proposals load; switching tabs clears `focusJobId`.
   - **What It Executes**:
     - For proposals in `SUBMITTED` or `SHORTLISTED`:
       - **Shortlist** (`SUBMITTED` only): Calls `POST /api/v1/jobs/proposals/:proposalId/decision` with `"SHORTLISTED"`.
@@ -165,7 +166,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 - **What It Shows**:
   - **4 KPI Cards**: Total Contracts, Awaiting Signatures, Active & Executed, Cancelled / Closed.
   - **Filter & Search Bar**: Status tabs (`All`, `Awaiting Signatures`, `Executed`, `Cancelled`) + live search input filtering by milestone title, contract title, or contract ID (`#...`).
-  - **Contract Cards**: Each card displays execution status (`AWAITING SIGNATURES`, `FULLY EXECUTED`, `CANCELLED`), contract ID, total value in ETB, your party role (`Your Role: Client`, `Your Role: Freelancer`, or `Dual-Role Party`), job title, template version (`AACCSA`), signature verification grid (`Client E-Signature: Verified/Pending`, `Freelancer E-Signature: Verified/Pending`), and the contract's milestone rows.
+  - **Contract Cards**: Each card displays execution status (`AWAITING SIGNATURES`, `FULLY EXECUTED`, `CANCELLED`), contract ID, total value in ETB, your party role (`Your Role: Client`, `Your Role: Freelancer`, or `Dual-Role Party`), job title, template version (`AACCSA`), signature verification grid (`Client E-Signature: Verified/Pending`, `Freelancer E-Signature: Verified/Pending`), and the contract's milestone rows. A contract opened from Home `Sign contract`, Escrow `View Contract`, or another deep link (`focusContractId`) receives the shared `.sh-focus-target` + `data-focus-target` lemon highlight and scrolls into view after contracts load, rather than the old green inline border/shadow style.
   - **Milestone Rows**: Each row displays title, ETB amount, due date, escrow state (`PAYMENT_PENDING`, `ESCROW_HELD`, `WORK_IN_PROGRESS`, `SUBMITTED_FOR_REVIEW`, `RELEASED`, `DISPUTED`, `REFUNDED`, `PARTIAL_REFUND`), and role-appropriate action buttons.
 - **What It Executes**:
   - **Both Roles**:
@@ -187,7 +188,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
 - **What It Shows**:
   - **4 Financial Summary Cards**: Total Held (`ESCROW_HELD` + `WORK_IN_PROGRESS` + `SUBMITTED_FOR_REVIEW` + `ACCEPTED`), Payment Pending (`PAYMENT_PENDING`), Total Released (`RELEASED`), and Frozen in Dispute (`DISPUTED`).
   - **State Filter Bar & Search**: Filter tabs (`All Milestones`, `Payment Pending`, `Escrow Held`, `Submitted for Review`, `Released`, `Disputed`), text search by milestone title, milestone ID, contract ID, or contract title, and a **Clear contract** pill when navigated here from a specific contract.
-  - **Milestone Vault Rows**: Flat list across all contracts showing milestone title, contract ID, contract title, ETB amount, due date, and status label.
+  - **Milestone Vault Rows**: Flat list across all contracts showing milestone title, contract ID, contract title, ETB amount, due date, and status label. When navigated from Home `Review delivery`, `View payments`, or freelancer `Submit delivery` (or from a wallet funding return), `focusMilestoneId` and `focusContractId` land on the exact milestone row, which receives `.sh-focus-target` + `data-focus-target` and scrolls into view after the contract/milestone load.
 - **What It Executes**:
   - **Both Roles**:
     - **Tax & Fee Split / Hide Tax & Fee**: Toggles inline `EscrowFeeBreakdown` for that milestone amount.
@@ -211,7 +212,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
   - **Top Up Your Wallet Panel** (shown to all roles; open by default for hiring roles, collapsible via upload icon):
     - Two tabs: **Instant Checkout** and **Manual Transfer** (default tab: `MANUAL`).
     - *Instant Checkout*: Selects **Telebirr** (Auto C2B checkout; selecting **CBE Birr** or **Safaricom M-Pesa** switches straight to **Manual Transfer** because those rails have no live automated merchant checkout API), Amount (ETB), and **Pay with Telebirr** button, opening a checkout dialog with polling (`GET /api/v1/wallet/topups/:topUpId/status`), sandbox simulate button (when enabled), or manual fallback switch.
-    - *Manual Transfer*: Restored three-card layout. One row of payment-account cards (**Telebirr** `0910 011 818`, **CBE Bank** `1000300802428`, **Safaricom M-Pesa** `0716 356 515` / Till `882199`) states each rail's name, details and account number, with the active card framed and `aria-pressed` set. A compact strip below repeats `Selected: <rail> (<number>)` and carries **Copy account**. The form then shows **Amount sent (ETB)** (`type="text"`, `inputMode="decimal"`, placeholder `e.g. 5000`) and **Transaction/reference number** side by side in a two-column grid, followed by the encrypted receipt uploader (`FileUploader`, JPG/PNG/WebP/PDF up to 10 MB), the reference-format hint and **Submit for staff approval**.
+    - *Manual Transfer*: Restored three-card layout. One row of payment-account cards (**Telebirr** `0910 011 818`, **CBE Bank** `1000300802428`, **Safaricom M-Pesa** `0716 356 515` / Till `882199`) states each rail's name, details and account number, with the active card framed and `aria-pressed` set. A compact strip below repeats `Selected: <rail> (<number>)` and carries **Copy account** styled as a soft green primary-tinted button (`.bw-copy-account`: `--color-primary-light` background, `--color-primary` text/icon and focus border, matching the Mini App's `.mini-pay-copy`). The form then shows **Amount sent (ETB)** (`type="text"`, `inputMode="decimal"`, placeholder `e.g. 5000`) and **Transaction/reference number** side by side in a two-column grid, followed by the encrypted receipt uploader (`FileUploader`, JPG/PNG/WebP/PDF up to 10 MB), the reference-format hint and **Submit for staff approval**.
   - **Recent Top-Ups Audit Log**: Lists submitted/pending top-ups with status (`CHECKOUT_PENDING`, `PENDING`, `APPROVED`, `REJECTED`), **Complete checkout** / inline **Attach receipt** fallback for `CHECKOUT_PENDING` rows, and a factual transaction statement.
   - **Transaction Movement Details (Ledger Statement)**: 4 KPI tiles (Total Inflow, Total Outflow, Pending Settlements, Total Movement Count), search bar, status filter (`ALL`, `COMPLETED`, `PENDING`, `PROCESSING`, `REJECTED`), category tabs (`All`, `Money In`, `Money Out`, `Payouts`, `Top-Ups`, `Escrow`), **Refresh Statement**, factual wallet statements, and owner-authorized uploaded receipt evidence.
 - **What It Executes**:
@@ -232,7 +233,7 @@ The left sidebar (`<aside className="platform-sidebar">`) is sticky (`100vh`) on
   - Subtitle, empty-thread prompts, composer wording, **New Chat** modal placeholders (Client enters Freelancer Email/User ID; Freelancer enters Client Email/User ID), and AI smart-reply framing adapt to `role`.
   - Thread role badges color-code counterparties (`CLIENT`, `FREELANCER`, `SUPPORT`).
 - **What It Shows**:
-  - **Left Thread Sidebar**: **New Chat** button, live search (by subject, participant name/email, or latest message), filter tabs (`All`, `Direct`, `Support`), and conversation list with avatars, role badges, timestamps, message previews, and unread indicators.
+  - **Left Thread Sidebar**: **New Chat** button, live search (by subject, participant name/email, or latest message), filter tabs (`All`, `Direct`, `Support`), and conversation list with avatars, role badges, timestamps, message previews, and unread indicators. Opening Messages from Home `Open Messages` targets the first unread conversation (`initialConversationId`): the list resets to all threads/empty search, highlights that `.chat-thread-item` with `.sh-focus-target` + `data-focus-target`, and scrolls it into view once loaded; selecting a thread clears the highlight.
   - **Right Conversation Pane**:
     - Header: Mobile back button, participant/Support avatar, typing indicator (`typing` socket event), and **YekisBot Co-Pilot** buttons: **Thread Summary** (all threads) and **Extract Deal** (`!isSupport` direct threads only).
     - Messages Feed: Scroll-scoped message bubbles (`mine`/`theirs`), timestamps, read checks, and authenticated `<SecureAttachment>` previews.

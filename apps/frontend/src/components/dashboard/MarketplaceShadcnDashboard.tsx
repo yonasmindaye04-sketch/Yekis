@@ -100,6 +100,10 @@ interface MarketplaceShadcnDashboardProps {
   onNavigateView: (view: string) => void;
   onOpenEscrow?: (milestoneId?: string) => void;
   onOpenContract?: (contractId?: string) => void;
+  /** Opens the Proposals tab and highlights the given hiring brief. */
+  onOpenProposals?: (jobId?: string) => void;
+  /** Opens Messages and highlights the unread thread, when one exists. */
+  onOpenMessages?: () => void;
   onFundMilestone?: (milestoneId: string) => Promise<void> | void;
   onSelectProfile?: (userId: string) => void;
   onOpenChat?: (userId: string, userName?: string) => void;
@@ -186,6 +190,8 @@ export function MarketplaceShadcnDashboard({
   onNavigateView,
   onOpenEscrow,
   onOpenContract,
+  onOpenProposals,
+  onOpenMessages,
   onFundMilestone,
   onSelectProfile,
   onOpenChat,
@@ -368,6 +374,7 @@ export function MarketplaceShadcnDashboard({
     clientFeeMinor?: number;
     clientTotalChargeMinor?: number;
     contractId?: string;
+    jobId?: string;
     countdown?: string | null;
     actionLabel: string;
   };
@@ -392,6 +399,7 @@ export function MarketplaceShadcnDashboard({
           reason: extra.attentionProposalsReason(totalProps),
           tone: "amber",
           kind: "PROPOSALS",
+          jobId: jobsWithProposals[0]?.id,
           actionLabel: extra.attentionReviewProposalsAction,
         });
       }
@@ -1206,7 +1214,11 @@ export function MarketplaceShadcnDashboard({
                           className="sh-row-action-btn"
                           onClick={() => {
                             if (item.kind === "PROPOSALS") {
-                              onNavigateView("proposals");
+                              if (onOpenProposals) {
+                                onOpenProposals(item.jobId);
+                              } else {
+                                onNavigateView("proposals");
+                              }
                             } else if (item.kind === "SIGN") {
                               if (onOpenContract && item.contractId) {
                                 onOpenContract(item.contractId);
@@ -1214,7 +1226,11 @@ export function MarketplaceShadcnDashboard({
                                 onNavigateView("contracts");
                               }
                             } else if (item.kind === "MESSAGE") {
-                              onNavigateView("chat");
+                              if (onOpenMessages) {
+                                onOpenMessages();
+                              } else {
+                                onNavigateView("chat");
+                              }
                             } else if (onOpenEscrow) {
                               onOpenEscrow(item.id);
                             } else {

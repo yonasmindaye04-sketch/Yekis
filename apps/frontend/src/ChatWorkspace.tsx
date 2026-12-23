@@ -41,6 +41,7 @@ import { playSound } from "./lib/soundEffects";
 import { claimNotificationSound } from "./lib/notificationSoundLedger";
 import { useI18n } from "./i18n";
 import { CHAT_WORKSPACE_COPY } from "./chatWorkspaceCopy";
+import { useFocusTargetScroll } from "./utils/focusTargetScroll";
 import "./ChatWorkspace.css";
 import { TbFileAlert } from "react-icons/tb";
 import { Alert, AlertTitle, AlertDescription } from "@/components/base-ui/alert";
@@ -77,6 +78,9 @@ export function ChatWorkspace({
   // Conversation & message state
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(initialConversationId || null);
+  const [highlightedConversationId, setHighlightedConversationId] = useState<string | null>(
+    initialConversationId || null,
+  );
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -186,6 +190,9 @@ export function ChatWorkspace({
   useEffect(() => {
     if (initialConversationId) {
       setActiveConversationId(initialConversationId);
+      setHighlightedConversationId(initialConversationId);
+      setActiveFilter("ALL");
+      setSearchQuery("");
       setShowMobileChatView(true);
     }
   }, [initialConversationId]);
@@ -679,6 +686,15 @@ export function ChatWorkspace({
     });
   }, [conversations, activeFilter, searchQuery]);
 
+  const focusedConversationReady = Boolean(
+    highlightedConversationId &&
+      filteredConversations.some((c) => c.id === highlightedConversationId),
+  );
+  const focusConversationRef = useFocusTargetScroll<HTMLDivElement>(
+    highlightedConversationId,
+    focusedConversationReady,
+  );
+
   return (
     <div className="chat-workspace">
       {/* ── LEFT SIDEBAR: THREADS LIST ── */}
@@ -791,16 +807,22 @@ export function ChatWorkspace({
               const roleBadgeClass = isSupport
                 ? "support"
                 : rawRole.toLowerCase();
+              const isHighlighted = c.id === highlightedConversationId;
 
               return (
                 <div
                   key={c.id}
                   className={`chat-thread-item ${isActive ? "active" : ""} ${
                     c.unread ? "unread" : ""
-                  }`}
+                  }${isHighlighted ? " sh-focus-target" : ""}`}
+                  data-focus-target={isHighlighted ? c.id : undefined}
+                  ref={isHighlighted ? focusConversationRef : undefined}
                   onClick={() => {
                     setActiveConversationId(c.id);
                     setShowMobileChatView(true);
+                    if (highlightedConversationId) {
+                      setHighlightedConversationId(null);
+                    }
                   }}
                 >
                   {isSupport ? (

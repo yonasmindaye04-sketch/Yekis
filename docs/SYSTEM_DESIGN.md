@@ -3188,18 +3188,18 @@ FullPlatformApp.tsx
     ├── NotificationCenter.tsx    — Dropdown notification feed
     ├── FeaturedCarousel.tsx      — Featured freelancer cards
     └── View Content (by view state & merged sub-tabs):
-        ├── "overview"        → Dashboard metrics, featured talent
-        ├── "jobs"            → Tabbed Jobs shell: My jobs / Find work + Proposals tab
+        ├── "overview"        → Dashboard metrics, featured talent; Needs your attention actions carry exact record ids to their destination
+        ├── "jobs"            → Tabbed Jobs shell: My jobs / Find work + Proposals tab (Home Review proposals focuses the matching `focusJobId` brief card)
         ├── "proposals"       → Alias -> resolves to "jobs" + Proposals tab
         ├── "gigs"            → Tabbed Services shell: Services catalog (`GigMarketplace`) + My orders (`GigOrdersPage`)
         ├── "gig-orders"      → Alias -> resolves to "gigs" + My orders tab (`GigOrdersPage`: buyer purchases & seller gig orders, actionable printable receipt)
         ├── "my-gigs"         → GigSellerDashboard (freelancer's own gig listings, live order KPIs & inline delivery book)
         ├── "orders"          → OrdersWorkspace (gig orders bought and sold: receipt, escrow state, delivery trail, review; still reachable at `/app/orders` and from the sidebar)
-        ├── "contracts"       → Tabbed Contracts shell: Overview (`ContractsWorkspace`) + Payments (`EscrowWorkspace`) + Disputes (`DisputesWorkspace`)
+        ├── "contracts"       → Tabbed Contracts shell: Overview (`ContractsWorkspace`, `focusContractId` highlights/scrolls the exact card) + Payments (`EscrowWorkspace`, `focusMilestoneId` highlights/scrolls the exact milestone row) + Disputes (`DisputesWorkspace`)
         ├── "escrow"          → Alias -> resolves to "contracts" + Payments tab (`EscrowWorkspace`)
         ├── "wallet"          → BrowserWallet (top-up, history, withdraw)
         ├── "verification"    → BrowserVerification (KYC doc upload, reachable from the topbar Avatar menu)
-        ├── "chat"            → SupportChat (customer support & direct messaging)
+        ├── "chat"            → SupportChat / `ChatWorkspace` (customer support & direct messaging; Home Open Messages highlights the first unread thread)
         ├── "cases"           → Alias -> resolves to "contracts" + Disputes tab (`DisputesWorkspace`)
         ├── "settings"        → SettingsWorkspace (account, security, notifications; topbar Avatar menu)
         ├── "profile"         → ProfilePage (public view; topbar Avatar menu & sidebar footer chip)
@@ -3895,12 +3895,21 @@ under the heading "Your open jobs". The workspace now loads
 `GET /api/v1/jobs/mine`, `GET /api/v1/contracts`, and `GET /api/v1/chat/conversations` alongside the marketplace feed and gives each role
 the list and action signals that belong to it.
 
+**Home attention actions land on their exact record.** Clicking an action in the **Needs your attention** strip no longer drops the member at the top of a destination page. `MarketplaceShadcnDashboard` carries the target id (`contractId`, `jobId`, or milestone `id`; messages resolve to the first unread conversation in `FullPlatformApp.tsx`), and the workspace stores it in `focusContractId`, `focusMilestoneId`, `focusJobId`, or `initialConversationId`. `ContractsWorkspace`, `EscrowWorkspace`, `JobsWorkspace` (Proposals hiring pipeline), and `ChatWorkspace` mark the matching element with `.sh-focus-target` and `data-focus-target`, then `useFocusTargetScroll()` (`apps/frontend/src/utils/focusTargetScroll.ts`) awaits `scrollFocusTargetIntoView(element)` once the async list renders that id — calling `scrollIntoView({ behavior: "smooth" | "auto", block: "center", inline: "nearest" })` directly with no polling and choosing instant `"auto"` under `prefers-reduced-motion: reduce`. `shadcn-dashboard.css` defines dedicated `--sh-focus-lemon: #d8f36b` tokens (leaving `--color-lime` semantics untouched) and mixes the lemon colour at low opacity (20% light / 14% dark) for background, border, ring and glow; the dark override changes only colour properties, and the `opacity`/`transform` settle animation exists only inside `@media (prefers-reduced-motion: no-preference)`. Chat clears its highlight when a thread is selected, and tab switches clear stale `focusJobId`/`focusMilestoneId`. In the browser wallet's Manual Transfer panel, the `Selected: …` strip's **Copy account** button uses `.bw-copy-account` (`index.css`): base-rule geometry with `--color-primary-light` background and `--color-primary` text/icon, matching the Mini App's `.mini-pay-copy` treatment without theme-conditional shape rules or hardcoded colours.
+
 **The operations console follows the same real-data rule.** `pages/ops/pages/Overview.tsx`, `Reports.tsx`, and `WithholdingReports.tsx` aggregate real payment, payout, escrow, and ERCA period records (syncing with `ShadcnLayoutContext` for `dashboardVariant` and `opsSubTab`) and render `.sh-chart-empty` / empty states when a window has no activity instead of synthetic multipliers, fallback arrays, or mocked contractor splits.
 
 **Regression coverage.** `apps/backend/tests/escrow-milestone-ledger.test.ts`
 pins the API half: an outsider sees nothing, the client sees the freelancer
 as the counterparty and vice versa, a rail-funded milestone reports its rail
 and a wallet-funded milestone reports no rail but a real funding timestamp.
+`apps/frontend/tests/home-attention-focus.test.tsx` pins the attention
+destination half: exact id routing for proposals, signatures, reviews,
+overdue payments, freelancer deliveries and unread messages; scroll promise
+awaiting and reduced-motion `"auto"`; highlight/scroll on the contract card,
+milestone row, hiring brief and chat thread; highlight clearing on thread
+selection; and the lemon tokens, dark colour-only override, motion gating and
+reduced-motion block in `shadcn-dashboard.css`.
 
 ---
 

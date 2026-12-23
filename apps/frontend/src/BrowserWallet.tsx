@@ -1513,8 +1513,7 @@ export function BrowserWallet({
                   </span>
                   <button
                     type="button"
-                    className="btn-secondary"
-                    style={{ fontSize: "0.78rem", padding: "6px 10px", display: "inline-flex", alignItems: "center", gap: 4 }}
+                    className="bw-copy-account"
                     onClick={() =>
                       copyAccountToClipboard(
                         topUpRail === "TELEBIRR" ? "0910011818" : topUpRail === "CBE_BIRR" ? "1000300802428" : "0716356515",
