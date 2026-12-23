@@ -12,6 +12,7 @@ import {
   KNOWLEDGE_BASE,
   applyIntentBoost,
   searchKnowledge,
+  tokenize,
   type KnowledgeArticle,
   type KnowledgeHit,
 } from "./knowledge.js";
@@ -59,6 +60,77 @@ interface VectorRow {
   title: string;
   content: string;
   similarity: number;
+}
+
+/** Normalise a raw lexical score into the 0..1 band vector hits use. */
+export function normalizeRetrievalScore(score: number): number {
+  if (score <= 0) return 0;
+  if (score <= 1) return Number(score.toFixed(4));
+  return Number((score / (score + 10)).toFixed(4));
+}
+
+/**
+ * Lexical search across admin-uploaded / custom documents stored in the
+ * knowledge tables. Built-in corpus articles still come from `knowledge.ts`
+ * (so the golden set is deterministic without a database); this adds the
+ * documents an admin manages in the AI Support Center.
+ */
+export async function searchUploadedKnowledge(
+  query: string,
+  limit: number,
+): Promise<KnowledgeHit[]> {
+  const queryTokens = Array.from(new Set(tokenize(query)));
+  if (queryTokens.length === 0) return [];
+  try {
+    const documents = await prisma.knowledgeDocument.findMany({
+      where: {
+        archivedAt: null,
+        status: { in: ["INDEXED", "PROCESSING"] },
+        sourceType: { not: "kb" },
+      },
+      include: {
+        chunks: { orderBy: { chunkIndex: "asc" }, take: 8 },
+      },
+      take: 250,
+    });
+    const hits: KnowledgeHit[] = [];
+    for (const doc of documents) {
+      const content =
+        doc.content && doc.content.trim().length > 0
+          ? doc.content
+          : doc.chunks.map((chunk) => chunk.content).join("\n");
+      const titleTokens = new Set(tokenize(doc.title));
+      const bodyTokens = new Set(tokenize(`${doc.title}\n${content}`));
+      let matched = 0;
+      let titleMatched = false;
+      for (const token of queryTokens) {
+        if (bodyTokens.has(token)) matched += 1;
+        if (titleTokens.has(token)) titleMatched = true;
+      }
+      if (matched === 0) continue;
+      const coverage = matched / queryTokens.length;
+      const score = Math.min(1, coverage + (titleMatched ? 0.15 : 0));
+      hits.push({
+        article: {
+          id: doc.articleId,
+          title: doc.title,
+          tags: doc.category ? [doc.category] : [],
+          body: content,
+        },
+        score: Number(score.toFixed(4)),
+      });
+    }
+    hits.sort(
+      (left, right) =>
+        right.score - left.score ||
+        left.article.id.localeCompare(right.article.id),
+    );
+    return hits.slice(0, Math.max(1, limit));
+  } catch {
+    // The assistant must never fail because the optional database corpus is
+    // unavailable; tests without a database fall through to the built-ins.
+    return [];
+  }
 }
 
 export function retrievalMode(): RetrievalMode {
@@ -174,12 +246,26 @@ export async function searchKnowledgeForAssistant(
   const mode = modeOverride ?? retrievalMode();
 
   if (mode === "lexical" || query.trim() === "") {
-    const hits = searchKnowledge(query, limit);
+    const lexicalHits = searchKnowledge(query, limit);
+    const uploadedHits = await searchUploadedKnowledge(query, limit);
+    let hits: KnowledgeHit[];
+    if (uploadedHits.length === 0) {
+      hits = lexicalHits;
+    } else {
+      hits = [...lexicalHits, ...uploadedHits]
+        .sort(
+          (left, right) =>
+            normalizeRetrievalScore(right.score) -
+              normalizeRetrievalScore(left.score) ||
+            left.article.id.localeCompare(right.article.id),
+        )
+        .slice(0, Math.max(1, limit));
+    }
     return {
       hits,
       mode,
       used: "lexical",
-      lexicalHits: hits.length,
+      lexicalHits: lexicalHits.length,
       vectorHits: 0,
       latencyMs: Date.now() - startedAt,
     };

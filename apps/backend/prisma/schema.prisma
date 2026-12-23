@@ -1887,7 +1887,7 @@ model KnowledgeDocument {
   id               String   @id @default(cuid())
   /// Stable citation id, e.g. "auto-release" or "faq.escrow.release".
   articleId        String
-  /// "kb" | "faq" | "policy" | "ticket" | "dispute".
+  /// "kb" | "faq" | "policy" | "ticket" | "dispute" | "custom".
   sourceType       String
   /// Provenance for review: a file path or a record id.
   sourceRef        String
@@ -1897,6 +1897,17 @@ model KnowledgeDocument {
   contentHash      String
   embeddingModel   String?
   embeddingVersion String?
+  /// Indexing state surfaced by the AI Support Center knowledge screen.
+  status           String   @default("INDEXED")
+  /// Admin-assigned grouping; NULL is bucketed as "Uncategorised".
+  category         String?
+  /// Full text of admin-created documents, kept alongside chunks for edits.
+  content          String?  @db.Text
+  fileName         String?
+  mimeType         String?
+  byteSize         Int?
+  uploadedById     String?
+  archivedAt       DateTime?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -1904,6 +1915,7 @@ model KnowledgeDocument {
 
   @@unique([articleId, sourceRef, locale])
   @@index([sourceType])
+  @@index([sourceType, status])
 }
 
 model KnowledgeChunk {
@@ -2168,4 +2180,284 @@ model ProofStatSnapshot {
 
   @@unique([statKey, snapshotDate])
   @@index([statKey, asOf])
+}
+
+// ---------- AI Support Center Control Plane ----------
+//
+// Backing store for the staff AI Support Center window. Every screen in
+// apps/frontend/src/features/ai-support/screens reads and mutates these rows
+// through /api/v1/ai-support; there is no sample dataset in the UI.
+//
+// The assistant keeps using the existing Conversation / ChatMessage tables:
+// conversation-scoped control metadata lives beside them in
+// AiConversationMeta so the chat module's own invariants are untouched.
+
+model AiAgentConfig {
+  id                    String   @id @default("default")
+  enabled               Boolean  @default(true)
+  name                  String   @default("Yekis Support Agent")
+  description           String?  @db.Text
+  status                String   @default("ACTIVE")
+  instructions          String   @db.Text
+  behaviorInstructions  String   @db.Text @default("")
+  policyConstraints     String   @db.Text @default("")
+  tone                  String   @default("PROFESSIONAL")
+  provider              String   @default("auto")
+  model                 String   @default("auto")
+  temperature           Float    @default(0.4)
+  topP                  Float    @default(0.9)
+  maxTokens             Int      @default(1200)
+  timeoutMs             Int      @default(20000)
+  retrievalTopK         Int      @default(4)
+  confidenceThreshold   Float    @default(0.55)
+  maxSteps              Int      @default(6)
+  retries               Int      @default(1)
+  memoryEnabled         Boolean  @default(true)
+  memoryRetentionDays   Int      @default(30)
+  escalationEnabled     Boolean  @default(true)
+  escalationThreshold   Float    @default(0.45)
+  escalationKeywords    String[] @default([])
+  escalationNotify      Boolean  @default(true)
+  approvalRefundLimitMinor Int   @default(25000)
+  approvalRequiredRole  String   @default("SUPPORT")
+  approvalTimeoutMinutes Int     @default(30)
+  autoEscalateOnTimeout Boolean  @default(true)
+  locale                String   @default("auto")
+  version               Int      @default(1)
+  updatedById           String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model AiAgentConfigVersion {
+  id            String   @id @default(cuid())
+  version       Int
+  config        Json
+  changeNote    String?  @db.VarChar(400)
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime @default(now())
+
+  @@unique([version])
+  @@index([createdAt])
+}
+
+model AiSetting {
+  key         String   @id
+  category    String   @default("general")
+  value       Json
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category])
+}
+
+model AiToolSetting {
+  id              String   @id @default(cuid())
+  name            String   @unique
+  displayName     String
+  category        String
+  description     String   @db.Text
+  scope           String
+  enabled         Boolean  @default(false)
+  requireApproval Boolean  @default(false)
+  updatedById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([category])
+}
+
+model AiToolExecution {
+  id             String   @id @default(cuid())
+  toolName       String
+  conversationId String?
+  workflowRunId  String?
+  userId         String?
+  status         String   @default("success")
+  latencyMs      Int      @default(0)
+  input          Json?
+  output         Json?
+  error          String?
+  createdAt      DateTime @default(now())
+
+  @@index([toolName, createdAt])
+  @@index([conversationId])
+  @@index([createdAt])
+}
+
+model AiWorkflow {
+  id           String    @id @default(cuid())
+  name         String
+  description  String    @default("") @db.Text
+  category     String    @default("Support")
+  status       String    @default("DRAFT")
+  trigger      String    @default("manual")
+  definition   Json
+  version      Int       @default(1)
+  publishedAt  DateTime?
+  lastRunAt    DateTime?
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  runs AiWorkflowRun[]
+
+  @@index([status])
+  @@index([category])
+}
+
+model AiWorkflowRun {
+  id              String     @id @default(cuid())
+  workflowId      String
+  workflow        AiWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  workflowVersion Int
+  status          String     @default("RUNNING")
+  trigger         String     @default("manual")
+  input           Json?
+  output          Json?
+  steps           Json?
+  error           String?
+  startedAt       DateTime   @default(now())
+  finishedAt      DateTime?
+  durationMs      Int?
+  triggeredById   String?
+
+  @@index([workflowId, startedAt])
+  @@index([startedAt])
+}
+
+model AiMemoryRecord {
+  id             String    @id @default(cuid())
+  userId         String?
+  conversationId String?
+  scope          String    @default("CUSTOMER")
+  key            String    @default("")
+  content        String    @db.Text
+  source         String    @default("manual")
+  isActive       Boolean   @default(true)
+  expiresAt      DateTime?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([userId, isActive])
+  @@index([conversationId])
+  @@index([expiresAt])
+}
+
+model AiEvalScenario {
+  id                 String   @id @default(cuid())
+  name               String
+  suite              String   @default("General")
+  kind               String   @default("answer")
+  question           String   @db.Text
+  expectedOutcome    String?  @db.Text
+  expectedKeywords   String[] @default([])
+  expectedArticleIds String[] @default([])
+  severity           String   @default("normal")
+  isEnabled          Boolean  @default(true)
+  isBuiltIn          Boolean  @default(false)
+  createdById        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  runs AiEvalRun[]
+
+  @@index([suite])
+  @@index([isEnabled])
+}
+
+model AiEvalRun {
+  id             String         @id @default(cuid())
+  scenarioId     String
+  scenario       AiEvalScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  suite          String
+  status         String         @default("COMPLETED")
+  passed         Boolean        @default(false)
+  score          Float          @default(0)
+  model          String?
+  provider       String?
+  answeredBy     String?
+  latencyMs      Int            @default(0)
+  question       String         @db.Text
+  actualAnswer   String?        @db.Text
+  expectedOutcome String?       @db.Text
+  failureReason  String?
+  sources        String[]       @default([])
+  grounding      Json?
+  configVersion  Int?
+  triggeredById  String?
+  createdAt      DateTime       @default(now())
+
+  @@index([scenarioId, createdAt])
+  @@index([suite, createdAt])
+  @@index([createdAt])
+}
+
+model AiConversationMeta {
+  id               String    @id @default(cuid())
+  conversationId   String    @unique
+  status           String    @default("OPEN")
+  priority         String    @default("normal")
+  topic            String?
+  channel          String    @default("chat")
+  aiEnabled        Boolean   @default(true)
+  resolutionSource String?
+  escalationReason String?
+  escalatedAt      DateTime?
+  resolvedAt       DateTime?
+  summary          String?   @db.Text
+  tags             String[]  @default([])
+  lastAiReplyAt    DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([status])
+  @@index([priority])
+}
+
+model AiApprovalRequest {
+  id             String    @id @default(cuid())
+  conversationId String?
+  workflowRunId  String?
+  action         String
+  summary        String    @db.Text
+  amountMinor    Int?
+  status         String    @default("PENDING")
+  requestedById  String?
+  decidedById    String?
+  decisionNote   String?
+  createdAt      DateTime  @default(now())
+  decidedAt      DateTime?
+  expiresAt      DateTime?
+
+  @@index([status, createdAt])
+}
+
+model AiInvocation {
+  id             String   @id @default(cuid())
+  kind           String
+  question       String?  @db.VarChar(600)
+  answer         String?  @db.Text
+  conversationId String?
+  userId         String?
+  provider       String?
+  model          String?
+  intent         String?
+  answeredBy     String   @default("knowledge")
+  outcome        String   @default("ok")
+  grounded       Boolean?
+  confidence     String?
+  actionRequest  Boolean  @default(false)
+  latencyMs      Int      @default(0)
+  sources        String[] @default([])
+  error          String?
+  configVersion  Int?
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([kind, createdAt])
+  @@index([conversationId])
 }

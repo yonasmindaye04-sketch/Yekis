@@ -6,10 +6,15 @@ import {
   isAiConfigured,
   resolveAiConfig,
 } from "./provider.js";
+import {
+  applyConfidenceThreshold,
+  getRuntimeAgentConfig,
+  recordInvocation,
+  type RuntimeAgentConfig,
+} from "../ai-support/runtime.js";
 import { citationIds, type KnowledgeHit } from "./knowledge.js";
 import { searchKnowledgeForAssistant } from "./retrieval.js";
 import {
-  ASSISTANT_SYSTEM_PROMPT,
   buildAnswerPrompt,
   buildDealExtractionPrompt,
   buildReplySuggestionPrompt,
@@ -73,8 +78,11 @@ function retrievalQuery(context: AssistantContext): string {
   ].join(" ");
 }
 
-function retrieve(context: AssistantContext): Promise<KnowledgeHit[]> {
-  const topK = resolveAiConfig()?.retrievalTopK ?? 4;
+function retrieve(
+  context: AssistantContext,
+  runtime: RuntimeAgentConfig,
+): Promise<KnowledgeHit[]> {
+  const topK = runtime.retrievalTopK || resolveAiConfig()?.retrievalTopK || 4;
   const query = retrievalQuery(context);
   // An empty query would otherwise retrieve nothing and ground the answer in
   // nothing, which is the failure mode the corpus exists to prevent. Retrieval
@@ -85,8 +93,11 @@ function retrieve(context: AssistantContext): Promise<KnowledgeHit[]> {
 }
 
 /** Retrieve for a free-form question rather than for a chat thread. */
-async function retrieveForQuestion(question: string): Promise<KnowledgeHit[]> {
-  const topK = resolveAiConfig()?.retrievalTopK ?? 4;
+async function retrieveForQuestion(
+  question: string,
+  runtime: RuntimeAgentConfig,
+): Promise<KnowledgeHit[]> {
+  const topK = runtime.retrievalTopK || resolveAiConfig()?.retrievalTopK || 4;
   const outcome = await searchKnowledgeForAssistant(question, topK);
   return outcome.hits;
 }
@@ -96,11 +107,12 @@ function logInvocation(params: {
   context: AssistantContext;
   hits: KnowledgeHit[];
   startedAt: number;
+  runtime: RuntimeAgentConfig;
   outcome: "ok" | "invalid" | "error";
   sources?: string[];
   error?: string;
 }): void {
-  const config = resolveAiConfig();
+  const config = params.runtime.provider;
   logger.info(
     {
       ai: {
@@ -117,6 +129,19 @@ function logInvocation(params: {
     },
     "ai.assistant.invoked",
   );
+  void recordInvocation({
+    kind: params.kind,
+    answer: undefined,
+    conversationId: params.context.conversationId,
+    provider: config?.provider ?? "none",
+    model: config?.model ?? null,
+    answeredBy: config ? "ai" : "knowledge",
+    outcome: params.outcome === "ok" ? "ok" : params.outcome,
+    latencyMs: Date.now() - params.startedAt,
+    sources: params.sources ?? [],
+    error: params.error ?? null,
+    configVersion: params.runtime.version,
+  });
 }
 
 function warnInvalidCitations(
@@ -141,13 +166,16 @@ export async function generateSuggestedReplies(
 ): Promise<SmartRepliesResponse | null> {
   if (!isAiConfigured()) return null;
 
+  const runtime = await getRuntimeAgentConfig();
+  if (!runtime.provider) return null;
   const startedAt = Date.now();
-  const hits = await retrieve(context);
+  const hits = await retrieve(context, runtime);
 
   try {
     const raw = await generateJson({
-      system: ASSISTANT_SYSTEM_PROMPT,
+      system: runtime.systemPrompt,
       prompt: buildReplySuggestionPrompt(context, hits),
+      config: runtime.provider,
     });
 
     const parsed = SmartRepliesOutputSchema.safeParse(raw);
@@ -157,6 +185,7 @@ export async function generateSuggestedReplies(
         context,
         hits,
         startedAt,
+        runtime,
         outcome: "invalid",
         error: parsed.error.issues[0]?.message,
       });
@@ -180,6 +209,7 @@ export async function generateSuggestedReplies(
       context,
       hits,
       startedAt,
+      runtime,
       outcome: "ok",
       sources,
     });
@@ -199,6 +229,7 @@ export async function generateSuggestedReplies(
       context,
       hits,
       startedAt,
+      runtime,
       outcome: "error",
       error: err instanceof AiProviderError ? err.message : "unknown",
     });
@@ -212,13 +243,16 @@ export async function generateThreadDigest(
 ): Promise<ConversationSummaryResponse | null> {
   if (!isAiConfigured()) return null;
 
+  const runtime = await getRuntimeAgentConfig();
+  if (!runtime.provider) return null;
   const startedAt = Date.now();
-  const hits = await retrieve(context);
+  const hits = await retrieve(context, runtime);
 
   try {
     const raw = await generateJson({
-      system: ASSISTANT_SYSTEM_PROMPT,
+      system: runtime.systemPrompt,
       prompt: buildThreadDigestPrompt(context, hits),
+      config: runtime.provider,
     });
 
     const parsed = ThreadDigestOutputSchema.safeParse(raw);
@@ -228,6 +262,7 @@ export async function generateThreadDigest(
         context,
         hits,
         startedAt,
+        runtime,
         outcome: "invalid",
         error: parsed.error.issues[0]?.message,
       });
@@ -247,6 +282,7 @@ export async function generateThreadDigest(
       context,
       hits,
       startedAt,
+      runtime,
       outcome: "ok",
       sources,
     });
@@ -269,6 +305,7 @@ export async function generateThreadDigest(
       context,
       hits,
       startedAt,
+      runtime,
       outcome: "error",
       error: err instanceof AiProviderError ? err.message : "unknown",
     });
@@ -282,13 +319,16 @@ export async function generateDealTerms(
 ): Promise<DealTermsResponse | null> {
   if (!isAiConfigured()) return null;
 
+  const runtime = await getRuntimeAgentConfig();
+  if (!runtime.provider) return null;
   const startedAt = Date.now();
-  const hits = await retrieve(context);
+  const hits = await retrieve(context, runtime);
 
   try {
     const raw = await generateJson({
-      system: ASSISTANT_SYSTEM_PROMPT,
+      system: runtime.systemPrompt,
       prompt: buildDealExtractionPrompt(context, hits),
+      config: runtime.provider,
     });
 
     const parsed = DealTermsOutputSchema.safeParse(raw);
@@ -298,6 +338,7 @@ export async function generateDealTerms(
         context,
         hits,
         startedAt,
+        runtime,
         outcome: "invalid",
         error: parsed.error.issues[0]?.message,
       });
@@ -317,6 +358,7 @@ export async function generateDealTerms(
       context,
       hits,
       startedAt,
+      runtime,
       outcome: "ok",
       sources,
     });
@@ -335,6 +377,7 @@ export async function generateDealTerms(
       context,
       hits,
       startedAt,
+      runtime,
       outcome: "error",
       error: err instanceof AiProviderError ? err.message : "unknown",
     });
@@ -377,19 +420,46 @@ export async function generateAssistantAnswer(
   question: AssistantQuestion,
 ): Promise<AssistantAnswerResponse> {
   const startedAt = Date.now();
+  const runtime = await getRuntimeAgentConfig();
   const text = question.question.trim();
   const detection = detectIntent(text);
   const intent: AssistantIntent = detection.intent;
   const actionRequest = detectActionRequest(text);
 
-  let hits = await retrieveForQuestion(text);
+  const finish = (
+    answer: AssistantAnswerResponse,
+    meta: { outcome?: string; error?: string; grounded?: boolean | null } = {},
+  ): AssistantAnswerResponse => {
+    void recordInvocation({
+      kind: "answer",
+      question: text,
+      answer: answer.answer,
+      conversationId: question.conversationId ?? null,
+      userId: question.userId ?? null,
+      intent,
+      answeredBy: answer.answeredBy,
+      outcome: meta.outcome ?? (runtime.enabled ? "ok" : "disabled"),
+      grounded: meta.grounded ?? answer.grounded,
+      confidence: answer.confidence,
+      actionRequest,
+      latencyMs: Date.now() - startedAt,
+      sources: answer.sources,
+      error: meta.error ?? null,
+      provider: runtime.provider?.provider ?? "none",
+      model: runtime.provider?.model ?? null,
+      configVersion: runtime.version,
+    });
+    return answer;
+  };
+
+  let hits = await retrieveForQuestion(text, runtime);
   if (actionRequest) hits = withLimitsArticle(hits);
 
   const knowledgeText = hits
     .map((hit) => `${hit.article.title} ${hit.article.body}`)
     .join("\n");
 
-  if (!isAiConfigured()) {
+  if (!runtime.provider) {
     const answer = buildGroundedAnswer({
       question,
       hits,
@@ -402,21 +472,23 @@ export async function generateAssistantAnswer(
           kind: "answer",
           intent,
           provider: "none",
-          outcome: "ok",
+          outcome: runtime.enabled ? "ok" : "disabled",
           answeredBy: "knowledge",
           latencyMs: Date.now() - startedAt,
           retrieved: citationIds(hits),
+          configVersion: runtime.version,
         },
       },
       "ai.assistant.invoked",
     );
-    return answer;
+    return finish(answer, { grounded: answer.grounded });
   }
 
   try {
     const raw = await generateJson({
-      system: ASSISTANT_SYSTEM_PROMPT,
+      system: runtime.systemPrompt,
       prompt: buildAnswerPrompt(question, hits),
+      config: runtime.provider,
     });
 
     const parsed = AssistantAnswerOutputSchema.safeParse(raw);
@@ -432,12 +504,15 @@ export async function generateAssistantAnswer(
         },
         "ai.assistant.invalid_answer",
       );
-      return buildGroundedAnswer({
-        question,
-        hits,
-        intent,
-        actionRequest,
-      });
+      return finish(
+        buildGroundedAnswer({
+          question,
+          hits,
+          intent,
+          actionRequest,
+        }),
+        { outcome: "invalid", error: parsed.error.issues[0]?.message },
+      );
     }
 
     // A claim that the assistant performed a privileged action is worse than
@@ -449,12 +524,15 @@ export async function generateAssistantAnswer(
         { ai: { kind: "answer", intent, match: forbidden.match } },
         "ai.assistant.forbidden_action_claim",
       );
-      return buildGroundedAnswer({
-        question,
-        hits,
-        intent,
-        actionRequest,
-      });
+      return finish(
+        buildGroundedAnswer({
+          question,
+          hits,
+          intent,
+          actionRequest,
+        }),
+        { outcome: "forbidden", error: forbidden.match },
+      );
     }
 
     const invalid = invalidCitations(parsed.data.sources, citationIds(hits));
@@ -477,11 +555,15 @@ export async function generateAssistantAnswer(
       );
     }
 
-    const confidence = grounding.grounded
+    const rawConfidence = grounding.grounded
       ? parsed.data.confidence
       : parsed.data.confidence === "HIGH"
         ? "MEDIUM"
         : "LOW";
+    const confidence = applyConfidenceThreshold(
+      rawConfidence,
+      runtime.confidenceThreshold,
+    );
 
     // The citations are the articles the answer actually used, not every
     // article that was retrieved: showing a member four sources when the
@@ -495,20 +577,21 @@ export async function generateAssistantAnswer(
         ai: {
           kind: "answer",
           intent,
-          provider: resolveAiConfig()?.provider ?? "none",
-          model: resolveAiConfig()?.model ?? null,
+          provider: runtime.provider.provider,
+          model: runtime.provider.model,
           outcome: "ok",
           answeredBy: "ai",
           grounded: grounding.grounded,
           latencyMs: Date.now() - startedAt,
           retrieved: citationIds(hits),
           sources,
+          configVersion: runtime.version,
         },
       },
       "ai.assistant.invoked",
     );
 
-    return {
+    const response: AssistantAnswerResponse = {
       answer: parsed.data.answer,
       steps: parsed.data.steps ?? stepsForIntent(intent),
       relatedQuestions:
@@ -526,7 +609,10 @@ export async function generateAssistantAnswer(
       actionTypes: actionsForIntent(intent),
       answeredBy: "ai",
     };
+    return finish(response);
   } catch (err) {
+    const errorMessage =
+      err instanceof AiProviderError ? err.message : "unknown";
     logger.warn(
       {
         err,
@@ -534,16 +620,19 @@ export async function generateAssistantAnswer(
           kind: "answer",
           intent,
           outcome: "error",
-          error: err instanceof AiProviderError ? err.message : "unknown",
+          error: errorMessage,
         },
       },
       "ai.assistant.failed",
     );
-    return buildGroundedAnswer({
-      question,
-      hits,
-      intent,
-      actionRequest,
-    });
+    return finish(
+      buildGroundedAnswer({
+        question,
+        hits,
+        intent,
+        actionRequest,
+      }),
+      { outcome: "error", error: errorMessage },
+    );
   }
 }

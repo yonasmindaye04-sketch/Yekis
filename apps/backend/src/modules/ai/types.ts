@@ -57,6 +57,8 @@ export interface AssistantQuestion {
   role?: string;
   isStaff?: boolean;
   conversationId?: string;
+  /** Signed-in asker, when available, for invocation attribution. */
+  userId?: string;
 }
 
 export interface AssistantAnswerResponse {
