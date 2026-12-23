@@ -666,7 +666,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `7121c92` (2026-12-15); `main` also carries these records |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `df7809d` (2026-12-23); `main` also carries these records |
 
 > **Redeploy state corrected (2026-12-11, evening).** An earlier note here said
 > the host was serving a build older than `7307ffc` because
@@ -959,6 +959,76 @@ serves `index-CqFa4lNx.js` / `index-Bc_YB6O7.css`, because nothing after
   dispatches nothing; those paths are covered by tests only.
 - Email. Brevo was still blocked on sender and domain verification at this
   point; the 2026-12-15 entry above records the first live delivery.
+
+### The December 23 update batch went live (2026-12-23)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `7121c92`
+to `df7809d` (44 commits, 688 files, 3 new migrations). Live at
+`2026-12-23T20:14:03Z`. Auto-deploy picked up the branch push and the build
+completed on the first attempt. The old pod kept serving until the new one
+passed its checks.
+
+**What changed.** The AI Support Center was added to the Operations Console
+and wired to a new real backend control plane (`/api/v1/ai-support`:
+conversations, handoff, knowledge, workflows, agent config/tools, analytics,
+security, memory and testing). The Profile Studio landed end to end, with new
+`ProfileStudio` tables and `/api/v1/users/me/profile-studio` routes plus its
+frontend editor/revisions/media/moderation UI. Staff surfaces adopted the
+neutral AsellaOrganic design and role-coloured action buttons; the consumer
+app got the wallet/Home attention focus and green copy-account action,
+session-restore and capsule press motion, mobile responsive fixes, and an Ask
+Yekis launcher that stays above the mobile nav. Bot and platform fixes added
+SMS broadcast delivery/opt-out, staff message/close-account audits, chat
+staff-read auditing, non-fabricated AI deal terms, publishing announcements
+(feature-gated **off** by default with `PUBLISH_CHANNEL_ANNOUNCEMENTS`;
+`PUBLISHING_JOB_CHAT_ID` is optional), and branded money receipts. No live
+environment variables were added or changed.
+
+The three migrations applied on boot were:
+
+- `20261214120000_broadcast_sms_delivery` — `BroadcastSmsDelivery`, broadcast
+  `sendToSms`, user SMS opt-out timestamp;
+- `20261220100000_profile_studio` — `ProfileStudio`,
+  `ProfileStudioRevision`, `ProfileStudioMedia`;
+- `20261220110000_ai_support_control_plane` — AI Support control-plane tables
+  and settings.
+
+**Gates.** CI on `df7809d` (run `51358368578`): frontend type-check/build and
+the container image build passed; the backend test step reported 2 failures
+out of 935 tests, both test-only. `route-inventory.test.ts` asserts handler
+names, but `express-async-errors` (imported in `app.ts`) wraps every handler
+as `newFn`; `escrow-wallet-funding-semantics.test.ts` hit a flaky `P2002` on
+`LedgerAccount.code` because test files still run in parallel (`maxForks: 1`
+is at the wrong config level for Vitest 2). CI on `main` had been red since
+2026-12-21; these two are recorded for follow-up rather than papered over.
+
+**Verified against the live host:**
+
+- `/health` 200 on a new pod (`uptimeSec` 142 at check time). The SPA serves
+  the new bundle `index-M06rzBkY.js` (4,046,028 bytes) and
+  `index-Ddn8FYiY.css` (1,023,365 bytes), both 200 with the right content
+  types, and the title `Yekis Jobs`.
+- `/yj-logo.png` answers 200 `image/png`,
+  `Cross-Origin-Resource-Policy: cross-origin`,
+  `Cache-Control: public, max-age=604800`, 6,298 bytes, and its SHA-256
+  (`8a8f2d40…2168c`) matches the committed file byte for byte.
+- `/api/v1/auth/verification/channels` reports `email.available: true` and
+  `phone.available: true` (`SMS via textbee`, `smsConfigured: true`);
+  `/api/v1/auth/oauth/providers` reports Google and Telegram
+  (`@ye_kis_bot`).
+- Protected routes `/api/v1/auth/me`, `/api/v1/gigs/orders`,
+  `/api/v1/gigs/mine/orders`, and the new
+  `/api/v1/ai-support/shell`, `/api/v1/ai-support/overview` and
+  `/api/v1/users/me/profile-studio` all answer **401**; an unknown API path
+  answers 404.
+- Startup logs: **62** migrations found and the three new ones applied, API
+  listening on 8080 in staging, object-store bucket ready, database connected,
+  Telegram webhook set and bot started. No `level:50`/`level:60` entries in the
+  captured startup window or the subsequent 100 log lines.
+
+**Not claimed:** no logged-in walkthrough of the new AI Support Center or
+Profile Studio screens was run against production, and no SMS or test email
+was sent as part of this deployment check.
 
 ### The transactional email redesign went live (2026-12-15)
 
