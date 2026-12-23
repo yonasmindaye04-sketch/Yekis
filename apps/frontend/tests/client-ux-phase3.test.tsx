@@ -61,6 +61,14 @@ async function flushAsync() {
   });
 }
 
+async function settlePressPop() {
+  // The dashboard's attention buttons acknowledge the press for 220ms before
+  // opening their modal or navigating. Let that timer finish inside act.
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 240));
+  });
+}
+
 function makeContract(overrides: Partial<Contract> = {}): Contract {
   return {
     id: "contract-1",
@@ -332,6 +340,7 @@ describe("Phase 3B: Mocked 422 INSUFFICIENT_BALANCE shows stale-balance message 
     await act(async () => {
       fundBtn!.click();
     });
+    await settlePressPop();
 
     const ff = translations.en.workspace.fundingFlow;
     const dialog = container.querySelector("dialog");

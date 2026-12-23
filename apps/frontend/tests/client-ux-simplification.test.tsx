@@ -115,6 +115,8 @@ describe("Client UX simplification Phase 1", () => {
     expect(html).not.toContain("Add funds (before you hire)");
     expect(html).not.toContain(">Updated ");
     expect(html).toContain("sh-pending-banner");
+    expect(html).toContain("sh-pending-banner-action");
+    expect(html).toContain("sh-press-pop");
     expect(html).toContain("waiting for approval");
     expect(html).not.toContain('data-tour="dashboard-kpis"');
   });

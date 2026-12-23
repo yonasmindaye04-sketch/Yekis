@@ -95,6 +95,7 @@ import {
 } from "./components/YekisAvatar";
 import { ProfileCompletionDialog } from "./components/ProfileCompletionDialog";
 import { ReauthGate } from "./components/ReauthGate";
+import { SessionLoader } from "./components/SessionLoader";
 import { useLocation, useNavigate } from "./router/HashRouter";
 import { FAQPage } from "./FAQPage";
 import { FeesPage } from "./FeesPage";
@@ -2040,33 +2041,7 @@ const loadWorkspace = async () => {
   }, [navItems]);
 
   if (!authReady) {
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        aria-busy="true"
-        style={{
-          minHeight: "100vh",
-          display: "grid",
-          placeItems: "center",
-          background: "var(--background)",
-          color: "var(--foreground)",
-        }}
-      >
-        <div style={{ display: "grid", gap: 12, justifyItems: "center" }}>
-          <img
-            src="/svgviewer-output.svg"
-            alt=""
-            width={48}
-            height={48}
-            style={{ borderRadius: 12 }}
-          />
-          <span style={{ fontSize: 14, color: "var(--muted-foreground)" }}>
-            Restoring your session…
-          </span>
-        </div>
-      </div>
-    );
+    return <SessionLoader />;
   }
 
   if (user?.staffRole) {

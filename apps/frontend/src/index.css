@@ -3069,7 +3069,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
 .ft-mini {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--sh-radius-control, 999px);
   border: 1px solid var(--color-border);
   background: var(--color-bg-elevated);
   color: var(--color-text-secondary);
@@ -3077,7 +3077,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
   place-items: center;
   cursor: pointer;
   padding: 0;
-  transition: all 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.15s ease;
 }
 .ft-mini:hover {
   background: var(--color-bg-subtle);
@@ -3176,8 +3180,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
   color: var(--color-neutral-text);
 }
 .ft-view {
-  border: 0;
-  background: transparent;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
   color: var(--color-text);
   font-size: 12px;
   font-weight: 600;
@@ -3185,13 +3189,20 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-primary); 
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 0;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--sh-radius-control, 999px);
   white-space: nowrap;
-  transition: color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.15s ease;
 }
 .ft-view:hover {
-  color: var(--color-info-text);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 .ft-view svg {
   width: 13px;

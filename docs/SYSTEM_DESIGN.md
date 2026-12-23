@@ -3207,6 +3207,8 @@ FullPlatformApp.tsx
         └── "profile-studio"  → ProfileStudioPage (curated profile/portfolio builder with autosave, preview, publish and revision history)
 ```
 
+**Session restore loader (`components/SessionLoader.tsx`, `components/SessionLoader.css`).** While a stored browser token is checked, `FullPlatformApp` gates the first paint on `authReady` and renders `SessionLoader` instead of the marketing landing or sign-in screen. The loader is an inline SVG built from the four `yj-logo.svg` shapes: blueprint guides appear, the J hook and Y arms draw in sequence, the dot closes the mark, the shapes fill, and a short sheen settles — all CSS, all one-shot, finishing in about 1.25 seconds. The animation runs alongside the real `/api/v1/auth/me` request and owns no timers, so it never holds the workspace open; the splash unmounts as soon as the session check settles. The visible caption remains “Restoring your session…”, a native indeterminate `<progress>` announces the busy state, and under `prefers-reduced-motion: reduce` the finished logo and a static progress segment are shown immediately with no animation.
+
 #### Finishing the profile: when the platform asks, and when it waits
 
 A new account has no photo, no name, no bio and no verified identity, and the

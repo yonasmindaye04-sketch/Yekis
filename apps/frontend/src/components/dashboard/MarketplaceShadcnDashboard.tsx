@@ -58,6 +58,7 @@ import {
   getShowGettingStartedGuide,
   setShowGettingStartedGuide,
 } from "../../lib/onboardingGuidePref";
+import { usePressPopAction } from "../../hooks/usePressPopAction";
 
 const LazyCashflowAreaChart = lazy(() =>
   import("./ShadcnCharts").then((m) => ({ default: m.InteractiveCashflowAreaChart })),
@@ -268,6 +269,7 @@ export function MarketplaceShadcnDashboard({
   const [showGettingStarted, setShowGettingStarted] = useState(() =>
     getShowGettingStartedGuide(userId),
   );
+  const { activeKey, triggerPressPop } = usePressPopAction();
 
   useEffect(() => {
     setShowGettingStarted(getShowGettingStartedGuide(userId));
@@ -992,8 +994,8 @@ export function MarketplaceShadcnDashboard({
           </span>
           <button
             type="button"
-            className="sh-row-action-btn"
-            onClick={() => onNavigateView("wallet")}
+            className={`sh-row-action-btn sh-pending-banner-action sh-press-pop${activeKey === "pending-wallet" ? " is-popping" : ""}`}
+            onClick={() => triggerPressPop("pending-wallet", () => onNavigateView("wallet"))}
           >
             {extra.openWalletBtn} <ArrowRight size={12} aria-hidden="true" />
           </button>
@@ -1157,7 +1159,10 @@ export function MarketplaceShadcnDashboard({
                 </div>
               </div>
               <div className="sh-compact-list">
-                {attentionItems.map((item) => (
+                {attentionItems.map((item) => {
+                  const attentionKey = `attention:${item.id}`;
+                  const popping = activeKey === attentionKey;
+                  return (
                   <div key={item.id} className="sh-compact-row">
                     <div className="sh-compact-row-main">
                       <div className="sh-cell-primary">{item.title}</div>
@@ -1193,17 +1198,19 @@ export function MarketplaceShadcnDashboard({
                       {item.kind === "FUND" && onFundMilestone ? (
                         <button
                           type="button"
-                          className="sh-btn sh-btn-primary sh-btn-compact"
+                          className={`sh-btn sh-btn-primary sh-btn-compact sh-press-pop${popping ? " is-popping" : ""}`}
                           onClick={() =>
-                            setFundTarget({
-                              id: item.id,
-                              title: item.title,
-                              counterparty: item.subtitle,
-                              amountMinor: item.amountMinor ?? 0,
-                              clientFeeMinor: item.clientFeeMinor ?? 0,
-                              clientTotalChargeMinor:
-                                item.clientTotalChargeMinor ?? item.amountMinor ?? 0,
-                            })
+                            triggerPressPop(attentionKey, () =>
+                              setFundTarget({
+                                id: item.id,
+                                title: item.title,
+                                counterparty: item.subtitle,
+                                amountMinor: item.amountMinor ?? 0,
+                                clientFeeMinor: item.clientFeeMinor ?? 0,
+                                clientTotalChargeMinor:
+                                  item.clientTotalChargeMinor ?? item.amountMinor ?? 0,
+                              }),
+                            )
                           }
                         >
                           {item.actionLabel}
@@ -1211,39 +1218,42 @@ export function MarketplaceShadcnDashboard({
                       ) : (
                         <button
                           type="button"
-                          className="sh-row-action-btn"
-                          onClick={() => {
-                            if (item.kind === "PROPOSALS") {
-                              if (onOpenProposals) {
-                                onOpenProposals(item.jobId);
+                          className={`sh-row-action-btn sh-press-pop${popping ? " is-popping" : ""}`}
+                          onClick={() =>
+                            triggerPressPop(attentionKey, () => {
+                              if (item.kind === "PROPOSALS") {
+                                if (onOpenProposals) {
+                                  onOpenProposals(item.jobId);
+                                } else {
+                                  onNavigateView("proposals");
+                                }
+                              } else if (item.kind === "SIGN") {
+                                if (onOpenContract && item.contractId) {
+                                  onOpenContract(item.contractId);
+                                } else {
+                                  onNavigateView("contracts");
+                                }
+                              } else if (item.kind === "MESSAGE") {
+                                if (onOpenMessages) {
+                                  onOpenMessages();
+                                } else {
+                                  onNavigateView("chat");
+                                }
+                              } else if (onOpenEscrow) {
+                                onOpenEscrow(item.id);
                               } else {
-                                onNavigateView("proposals");
+                                onNavigateView("escrow");
                               }
-                            } else if (item.kind === "SIGN") {
-                              if (onOpenContract && item.contractId) {
-                                onOpenContract(item.contractId);
-                              } else {
-                                onNavigateView("contracts");
-                              }
-                            } else if (item.kind === "MESSAGE") {
-                              if (onOpenMessages) {
-                                onOpenMessages();
-                              } else {
-                                onNavigateView("chat");
-                              }
-                            } else if (onOpenEscrow) {
-                              onOpenEscrow(item.id);
-                            } else {
-                              onNavigateView("escrow");
-                            }
-                          }}
+                            })
+                          }
                         >
                           {item.actionLabel} <ArrowRight size={12} />
                         </button>
                       )}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
@@ -1493,7 +1503,10 @@ export function MarketplaceShadcnDashboard({
                 </div>
               </div>
               <div className="sh-compact-list">
-                {attentionItems.map((item) => (
+                {attentionItems.map((item) => {
+                  const attentionKey = `freelancer-attention:${item.id}`;
+                  const popping = activeKey === attentionKey;
+                  return (
                   <div key={item.id} className="sh-compact-row">
                     <div className="sh-compact-row-main">
                       <div className="sh-cell-primary">{item.title}</div>
@@ -1511,16 +1524,19 @@ export function MarketplaceShadcnDashboard({
                       )}
                       <button
                         type="button"
-                        className="sh-row-action-btn"
+                        className={`sh-row-action-btn sh-press-pop${popping ? " is-popping" : ""}`}
                         onClick={() =>
-                          onOpenEscrow ? onOpenEscrow(item.id) : onNavigateView("escrow")
+                          triggerPressPop(attentionKey, () =>
+                            onOpenEscrow ? onOpenEscrow(item.id) : onNavigateView("escrow"),
+                          )
                         }
                       >
                         {item.actionLabel} <ArrowRight size={12} />
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}

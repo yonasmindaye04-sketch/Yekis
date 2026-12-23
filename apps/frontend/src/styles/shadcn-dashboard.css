@@ -2697,9 +2697,14 @@
   color: var(--color-text);
   background: var(--color-bg);
   border: 1px solid var(--color-border);
-  border-radius: calc(var(--sh-radius) - 2px);
+  border-radius: var(--sh-radius-control, 999px);
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 140ms ease;
 }
 
 .sh-row-action-btn:hover {
@@ -5813,6 +5818,56 @@ dialog.sh-kanban-dialog::backdrop {
 .sh-pending-banner > span {
   flex: 1 1 200px;
   min-width: 0;
+}
+
+/* The banner's Open Wallet action joins every other dashboard control in the
+   capsule silhouette. */
+.sh-pending-banner > .sh-pending-banner-action {
+  border-radius: var(--sh-radius-control, 999px);
+}
+
+.sh-pending-banner > .sh-pending-banner-action:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+/* Shared click acknowledgement for capsule controls: pressing pops the button
+   and fills it with the primary green before its action runs. Shape lives on
+   each control's base rule; this layer only adds motion and colour. */
+.sh-press-pop {
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 140ms ease;
+}
+
+.sh-press-pop.is-popping,
+:root .sh-press-pop.is-popping {
+  background-color: var(--color-primary-hover, #15803d);
+  border-color: var(--color-primary-hover, #15803d);
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sh-press-pop.is-popping {
+    animation: sh-cta-pop 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+}
+
+@keyframes sh-cta-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(0.92);
+  }
+  70% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .sh-first-run-card {

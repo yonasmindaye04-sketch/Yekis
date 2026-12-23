@@ -18,6 +18,7 @@ import { api } from "./api/client";
 import { useI18n } from "./i18n";
 import { FEATURED_CAROUSEL_COPY } from "./featuredCarouselCopy";
 import { localizeSkillName } from "./lib/skillLabels";
+import { usePressPopAction } from "./hooks/usePressPopAction";
 
 export interface TalentReview {
   id?: string;
@@ -135,6 +136,7 @@ export const FeaturedCarousel = ({
   } | null>(null);
   const [modalReviewsLoading, setModalReviewsLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { activeKey, triggerPressPop } = usePressPopAction();
 
   const modalDialogRef = useRef<HTMLDialogElement | null>(null);
   const modalTitleId = useId();
@@ -271,8 +273,7 @@ export const FeaturedCarousel = ({
   }, []);
 
   // Toggle Shortlist Bookmark (persisted server-side)
-  const toggleSaveTalent = (e: React.MouseEvent, talent: TalentItem) => {
-    e.stopPropagation();
+  const toggleSaveTalent = (talent: TalentItem) => {
     const next = new Set(savedIds);
     const isNowSaved = !next.has(talent.id);
     if (isNowSaved) {
@@ -288,8 +289,7 @@ export const FeaturedCarousel = ({
   };
 
   // Quick share profile link
-  const handleShare = (e: React.MouseEvent, talent: TalentItem) => {
-    e.stopPropagation();
+  const handleShare = (talent: TalentItem) => {
     const firstName = talent.displayName.split(" ")[0];
     const url = typeof window !== "undefined" ? window.location.href : "https://yekis.et";
     if (navigator?.clipboard?.writeText) {
@@ -589,16 +589,22 @@ export const FeaturedCarousel = ({
                   <div className="ft-actions">
                     <button
                       type="button"
-                      className="ft-mini"
-                      onClick={(e) => handleShare(e, talent)}
+                      className={`ft-mini sh-press-pop${activeKey === `share:${talent.id}` ? " is-popping" : ""}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        triggerPressPop(`share:${talent.id}`, () => handleShare(talent));
+                      }}
                       aria-label={copy.shareAria(name)}
                     >
                       <Share2 size={13} strokeWidth={2} />
                     </button>
                     <button
                       type="button"
-                      className="ft-mini"
-                      onClick={(e) => toggleSaveTalent(e, talent)}
+                      className={`ft-mini sh-press-pop${activeKey === `save:${talent.id}` ? " is-popping" : ""}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        triggerPressPop(`save:${talent.id}`, () => toggleSaveTalent(talent));
+                      }}
                       aria-pressed={isSaved}
                       aria-label={copy.saveAria(name)}
                     >
@@ -668,10 +674,10 @@ export const FeaturedCarousel = ({
                     {onOpenChat && (
                       <button
                         type="button"
-                        className="sh-row-action-btn ft-msg-btn"
+                        className={`sh-row-action-btn ft-msg-btn sh-press-pop${activeKey === `message:${talent.id}` ? " is-popping" : ""}`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onOpenChat(talent.id, name);
+                          triggerPressPop(`message:${talent.id}`, () => onOpenChat(talent.id, name));
                         }}
                       >
                         <MessageSquare size={13} aria-hidden="true" /> {copy.messageBtn}
@@ -679,10 +685,10 @@ export const FeaturedCarousel = ({
                     )}
                     <button
                       type="button"
-                      className="ft-view"
+                      className={`ft-view sh-press-pop${activeKey === `view:${talent.id}` ? " is-popping" : ""}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleCardClick(talent);
+                        triggerPressPop(`view:${talent.id}`, () => handleCardClick(talent));
                       }}
                     >
                       {copy.viewProfileBtn} <ArrowRight size={13} strokeWidth={2} />
@@ -824,7 +830,10 @@ export const FeaturedCarousel = ({
                 <button
                   type="button"
                   className={`carousel-circle-btn ${savedIds.has(selectedTalent.id) ? "saved" : ""}`}
-                  onClick={(e) => toggleSaveTalent(e, selectedTalent)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleSaveTalent(selectedTalent);
+                  }}
                   title={savedIds.has(selectedTalent.id) ? copy.removeShortlistTitle : copy.saveShortlistTitle}
                   style={{ width: 44, height: 44 }}
                 >

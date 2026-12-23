@@ -1,0 +1,404 @@
+/* Session restore splash. The static state is the completed logo; motion is
+   opt-in through prefers-reduced-motion so reduced-motion users never see a
+   hidden or half-drawn mark. */
+
+.session-loader {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 24px;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.session-loader__backdrop {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background-image:
+    linear-gradient(to right, var(--color-border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-border) 1px, transparent 1px);
+  background-size: 36px 36px;
+  background-position: center;
+  -webkit-mask-image: radial-gradient(
+    ellipse 42% 36% at 50% 48%,
+    #000 0%,
+    transparent 78%
+  );
+  mask-image: radial-gradient(
+    ellipse 42% 36% at 50% 48%,
+    #000 0%,
+    transparent 78%
+  );
+  opacity: 0;
+  pointer-events: none;
+}
+
+.session-loader__glow {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: min(420px, 88vw);
+  aspect-ratio: 1;
+  margin: auto;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(93, 177, 144, 0.18) 0%,
+    rgba(93, 177, 144, 0.06) 38%,
+    transparent 70%
+  );
+  opacity: 0;
+  pointer-events: none;
+}
+
+.session-loader__content {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  text-align: center;
+}
+
+.session-loader__mark {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid rgba(20, 87, 59, 0.1);
+  border-radius: 19px;
+  background: #fdfdfd;
+  box-shadow:
+    0 14px 36px rgba(15, 23, 42, 0.1),
+    0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+.session-loader__mark::after {
+  content: "";
+  display: none;
+  position: absolute;
+  inset: -35% -65%;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 36%,
+    rgba(93, 177, 144, 0.2) 48%,
+    rgba(255, 255, 255, 0.88) 52%,
+    transparent 64%
+  );
+  transform: translateX(-100%);
+}
+
+.session-loader__logo {
+  display: block;
+  width: 56px;
+  height: 56px;
+  overflow: visible;
+}
+
+.session-loader__guides {
+  display: none;
+  fill: none;
+  stroke: #14573b;
+  stroke-width: 1px;
+  stroke-linecap: round;
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 50% 51%;
+}
+
+.session-loader__guides > * {
+  vector-effect: non-scaling-stroke;
+}
+
+.session-loader__shape {
+  --draw-duration: 0.46s;
+  --fill-duration: 0.22s;
+}
+
+.session-loader__shape--hook {
+  --draw-delay: 0.03s;
+  --draw-duration: 0.5s;
+  --draw-length: 1800;
+  --fill-delay: 0.54s;
+  --shape-fill: #14573b;
+}
+
+.session-loader__shape--left {
+  --draw-delay: 0.14s;
+  --draw-duration: 0.42s;
+  --draw-length: 885;
+  --fill-delay: 0.62s;
+  --shape-fill: #14573b;
+}
+
+.session-loader__shape--right {
+  --draw-delay: 0.26s;
+  --draw-duration: 0.4s;
+  --draw-length: 812;
+  --fill-delay: 0.68s;
+  --shape-fill: #5db190;
+}
+
+.session-loader__shape--dot {
+  --draw-delay: 0.42s;
+  --draw-duration: 0.26s;
+  --draw-length: 386;
+  --fill-delay: 0.68s;
+  --shape-fill: #14573b;
+}
+
+.session-loader__shape > * {
+  fill: var(--shape-fill);
+  fill-opacity: 1;
+  stroke: #14573b;
+  stroke-width: 20px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-opacity: 0;
+}
+
+.session-loader__caption {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  color: var(--muted-foreground);
+}
+
+.session-loader__progress {
+  width: 104px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-border);
+}
+
+.session-loader__progress-segment {
+  display: block;
+  width: 38%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--color-primary) 35%,
+    var(--color-primary) 65%,
+    transparent
+  );
+  opacity: 0.55;
+  transform: translateX(80%);
+}
+
+@media (forced-colors: active) {
+  .session-loader__progress {
+    border: 1px solid CanvasText;
+  }
+
+  .session-loader__progress-segment {
+    background: CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .session-loader__backdrop {
+    display: block;
+    animation: session-blueprint 1.08s ease-out 0.02s both;
+  }
+
+  .session-loader__glow {
+    display: block;
+    animation: session-glow 1.2s ease-out 0.02s both;
+  }
+
+  .session-loader__mark {
+    animation: session-mark 1.08s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .session-loader__mark::after {
+    display: block;
+    animation: session-sheen 0.46s cubic-bezier(0.4, 0, 0.2, 1) 0.78s both;
+  }
+
+  .session-loader__guides {
+    display: block;
+    animation: session-guides 1s cubic-bezier(0.22, 0.7, 0.2, 1) 0.02s both;
+  }
+
+  .session-loader__shape > * {
+    stroke-dasharray: var(--draw-length);
+    stroke-opacity: 1;
+    animation:
+      session-draw var(--draw-duration) cubic-bezier(0.25, 0.75, 0.25, 1)
+        var(--draw-delay) both,
+      session-fill var(--fill-duration) ease-out var(--fill-delay) both,
+      session-stroke-out var(--fill-duration) ease-out var(--fill-delay) both;
+  }
+
+  .session-loader__caption {
+    animation: session-caption 0.4s ease-out 0.18s both;
+  }
+
+  .session-loader__progress {
+    animation: session-progress-in 0.28s ease-out 0.64s both;
+  }
+
+  .session-loader__progress-segment {
+    opacity: 0.9;
+    animation: session-progress 1.4s cubic-bezier(0.45, 0, 0.2, 1) 0.74s
+      infinite;
+  }
+}
+
+@keyframes session-blueprint {
+  0% {
+    opacity: 0;
+    transform: scale(1.035);
+  }
+  26% {
+    opacity: 0.7;
+  }
+  66% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes session-glow {
+  0% {
+    opacity: 0;
+    transform: scale(0.78);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes session-mark {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  18% {
+    opacity: 1;
+  }
+  56% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  78% {
+    transform: scale(1.014);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes session-guides {
+  0% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  24% {
+    opacity: 0.38;
+  }
+  58% {
+    opacity: 0.38;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes session-draw {
+  from {
+    stroke-dashoffset: var(--draw-length);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes session-fill {
+  from {
+    fill-opacity: 0;
+  }
+  to {
+    fill-opacity: 1;
+  }
+}
+
+@keyframes session-stroke-out {
+  from {
+    stroke-opacity: 1;
+  }
+  to {
+    stroke-opacity: 0;
+  }
+}
+
+@keyframes session-caption {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes session-progress-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes session-progress {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(270%);
+  }
+}
+
+@keyframes session-sheen {
+  0% {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  18% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}

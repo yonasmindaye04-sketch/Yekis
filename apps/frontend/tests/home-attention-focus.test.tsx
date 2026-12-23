@@ -61,6 +61,15 @@ async function flushAsync() {
   });
 }
 
+async function settlePressPop() {
+  // Attention buttons play the 220ms press-pop acknowledgement before running
+  // their action. Wait past that beat inside act so the pending timer and state
+  // update settle just as they do in the browser.
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 240));
+  });
+}
+
 function makeContract(overrides: Partial<Contract> = {}): Contract {
   return {
     id: "contract-1",
@@ -346,6 +355,7 @@ describe("Home attention destination focus", () => {
       await act(async () => {
         button!.click();
       });
+      await settlePressPop();
     };
 
     await click(extra.attentionReviewProposalsAction);
@@ -403,6 +413,7 @@ describe("Home attention destination focus", () => {
     await act(async () => {
       button!.click();
     });
+    await settlePressPop();
     expect(onOpenEscrow).toHaveBeenCalledWith("ms-deliver-1");
   });
 
