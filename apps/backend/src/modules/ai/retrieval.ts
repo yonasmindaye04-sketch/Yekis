@@ -17,6 +17,13 @@ import {
   type KnowledgeHit,
 } from "./knowledge.js";
 import { evaluateAiSurface } from "./data-policy.js";
+import {
+  applyCollectionWeight,
+  collectionNameOf,
+  collectionWeight,
+  resolveCollectionScopes,
+  type KnowledgeScopeSettings,
+} from "./knowledgePolicy.js";
 
 /**
  * Retrieval for the assistant.
@@ -51,6 +58,8 @@ export interface RetrievalOutcome {
   vectorHits: number;
   latencyMs: number;
   error?: string;
+  /** Uploaded documents that contributed to this result (they are lexical-only). */
+  uploadedHits?: number;
 }
 
 /** Candidates pulled from each signal before the merge. */
@@ -70,19 +79,129 @@ export function normalizeRetrievalScore(score: number): number {
   return Number((score / (score + 10)).toFixed(4));
 }
 
+interface RetrievalConstraints {
+  archivedArticleIds: Set<string>;
+  uploadedCollections: Map<string, string>;
+  collectionScopes: Map<string, boolean>;
+  settings: KnowledgeScopeSettings;
+}
+
+function emptyConstraints(): RetrievalConstraints {
+  return {
+    archivedArticleIds: new Set(),
+    uploadedCollections: new Map(),
+    collectionScopes: new Map(),
+    settings: {},
+  };
+}
+
+/**
+ * Load the admin-managed scope/staleness/weight rules and archived ids in one
+ * pass. A database failure returns empty constraints so the checked-in KB
+ * remains usable (the old fail-open behaviour for the optional corpus).
+ */
+async function loadRetrievalConstraints(
+  now = new Date(),
+): Promise<RetrievalConstraints> {
+  try {
+    const [setting, documents] = await Promise.all([
+      prisma.aiSetting.findUnique({
+        where: { key: "knowledge.settings" },
+        select: { value: true },
+      }),
+      prisma.knowledgeDocument.findMany({
+        select: {
+          articleId: true,
+          sourceType: true,
+          category: true,
+          updatedAt: true,
+          archivedAt: true,
+        },
+      }),
+    ]);
+    const settings = (setting?.value ?? {}) as KnowledgeScopeSettings;
+    const archivedArticleIds = new Set<string>();
+    const uploads: Array<{
+      articleId: string;
+      category: string | null;
+      updatedAt: Date;
+    }> = [];
+    const uploadedCollections = new Map<string, string>();
+    for (const doc of documents) {
+      if (doc.archivedAt) {
+        archivedArticleIds.add(doc.articleId);
+        continue;
+      }
+      if (doc.sourceType !== "kb") {
+        uploads.push({
+          articleId: doc.articleId,
+          category: doc.category,
+          updatedAt: doc.updatedAt,
+        });
+        uploadedCollections.set(doc.articleId, collectionNameOf(doc.category));
+      }
+    }
+    return {
+      archivedArticleIds,
+      uploadedCollections,
+      collectionScopes: resolveCollectionScopes(uploads, settings, now),
+      settings,
+    };
+  } catch {
+    return emptyConstraints();
+  }
+}
+
+/**
+ * Remove archived articles and collections explicitly/exclusively out of scope
+ * from any candidate list (built-in lexical, uploaded lexical, or vector).
+ */
+function filterRetrievableHits(
+  hits: KnowledgeHit[],
+  constraints: RetrievalConstraints,
+): KnowledgeHit[] {
+  return hits.filter((hit) => {
+    if (constraints.archivedArticleIds.has(hit.article.id)) return false;
+    const collection = constraints.uploadedCollections.get(hit.article.id);
+    if (collection && constraints.collectionScopes.get(collection) === false) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function combineLexicalHits(
+  builtIn: KnowledgeHit[],
+  uploaded: KnowledgeHit[],
+  limit: number,
+): KnowledgeHit[] {
+  if (uploaded.length === 0) return builtIn.slice(0, Math.max(1, limit));
+  return [...builtIn, ...uploaded]
+    .sort(
+      (left, right) =>
+        normalizeRetrievalScore(right.score) -
+          normalizeRetrievalScore(left.score) ||
+        left.article.id.localeCompare(right.article.id),
+    )
+    .slice(0, Math.max(1, limit));
+}
+
 /**
  * Lexical search across admin-uploaded / custom documents stored in the
  * knowledge tables. Built-in corpus articles still come from `knowledge.ts`
  * (so the golden set is deterministic without a database); this adds the
- * documents an admin manages in the AI Support Center.
+ * documents an admin manages in the AI Support Center, honouring collection
+ * scope, staleness and weights from `knowledge.settings`.
  */
 export async function searchUploadedKnowledge(
   query: string,
   limit: number,
+  loadedConstraints?: RetrievalConstraints,
 ): Promise<KnowledgeHit[]> {
   const queryTokens = Array.from(new Set(tokenize(query)));
   if (queryTokens.length === 0) return [];
   try {
+    const constraints = loadedConstraints ?? (await loadRetrievalConstraints());
     const documents = await prisma.knowledgeDocument.findMany({
       where: {
         archivedAt: null,
@@ -109,8 +228,14 @@ export async function searchUploadedKnowledge(
         if (titleTokens.has(token)) titleMatched = true;
       }
       if (matched === 0) continue;
+      const collection = collectionNameOf(doc.category);
+      if (constraints.collectionScopes.get(collection) === false) continue;
       const coverage = matched / queryTokens.length;
-      const score = Math.min(1, coverage + (titleMatched ? 0.15 : 0));
+      const rawScore = Math.min(1, coverage + (titleMatched ? 0.15 : 0));
+      const score = applyCollectionWeight(
+        rawScore,
+        collectionWeight(constraints.settings, doc.category),
+      );
       hits.push({
         article: {
           id: doc.articleId,
@@ -262,6 +387,8 @@ async function searchVectors(
       JOIN "KnowledgeChunk" c ON c."id" = e."chunkId"
       JOIN "KnowledgeDocument" d ON d."id" = c."documentId"
       WHERE e."model" = $3 AND e."dimensions" = $4
+        AND d."archivedAt" IS NULL
+        AND d."status" IN ('INDEXED', 'PROCESSING')
       ORDER BY e."embedding" <=> $1::halfvec
       LIMIT $2
     `,
@@ -302,29 +429,28 @@ export async function searchKnowledgeForAssistant(
   const policy = evaluateAiSurface("query_embedding");
   const policyBlocked = requested !== "lexical" && !policy.allowed;
   const mode: RetrievalMode = policyBlocked ? "lexical" : requested;
+  const constraints = await loadRetrievalConstraints();
+  const uploadedCount = (hits: KnowledgeHit[]) =>
+    hits.filter((hit) => constraints.uploadedCollections.has(hit.article.id)).length;
+
+  const lexicalSearch = async (limit: number) => {
+    const uploaded = await searchUploadedKnowledge(query, limit, constraints);
+    const builtIn = filterRetrievableHits(searchKnowledge(query, limit), constraints);
+    return {
+      hits: combineLexicalHits(builtIn, uploaded, limit),
+      uploaded,
+    };
+  };
 
   if (mode === "lexical" || query.trim() === "") {
-    const lexicalHits = searchKnowledge(query, limit);
-    const uploadedHits = await searchUploadedKnowledge(query, limit);
-    let hits: KnowledgeHit[];
-    if (uploadedHits.length === 0) {
-      hits = lexicalHits;
-    } else {
-      hits = [...lexicalHits, ...uploadedHits]
-        .sort(
-          (left, right) =>
-            normalizeRetrievalScore(right.score) -
-              normalizeRetrievalScore(left.score) ||
-            left.article.id.localeCompare(right.article.id),
-        )
-        .slice(0, Math.max(1, limit));
-    }
+    const { hits } = await lexicalSearch(Math.max(1, limit));
     return {
       hits,
       mode,
       used: "lexical",
-      lexicalHits: lexicalHits.length,
+      lexicalHits: hits.length,
       vectorHits: 0,
+      uploadedHits: uploadedCount(hits),
       latencyMs: Date.now() - startedAt,
       ...(policyBlocked ? { error: policy.reason ?? "query embeddings blocked" } : {}),
     };
@@ -332,16 +458,17 @@ export async function searchKnowledgeForAssistant(
 
   const config = resolveEmbeddingConfig();
   if (!config) {
+    const { hits } = await lexicalSearch(Math.max(1, limit));
     const outcome: RetrievalOutcome = {
-      hits: searchKnowledge(query, limit),
+      hits,
       mode,
       used: "lexical",
-      lexicalHits: 0,
+      lexicalHits: hits.length,
       vectorHits: 0,
+      uploadedHits: uploadedCount(hits),
       latencyMs: Date.now() - startedAt,
       error: "embeddings not configured",
     };
-    outcome.lexicalHits = outcome.hits.length;
     logRetrieval(outcome);
     return outcome;
   }
@@ -349,22 +476,47 @@ export async function searchKnowledgeForAssistant(
   let vectorHits: KnowledgeHit[] = [];
   let error: string | undefined;
   try {
-    vectorHits = await searchVectors(query, CANDIDATES_PER_SIGNAL, config);
+    vectorHits = filterRetrievableHits(
+      await searchVectors(query, CANDIDATES_PER_SIGNAL, config),
+      constraints,
+    );
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
   }
 
-  const lexicalHits = searchKnowledge(query, CANDIDATES_PER_SIGNAL);
+  const uploadedAll = await searchUploadedKnowledge(
+    query,
+    CANDIDATES_PER_SIGNAL,
+    constraints,
+  );
+  const builtInLexical = filterRetrievableHits(
+    searchKnowledge(query, CANDIDATES_PER_SIGNAL),
+    constraints,
+  );
+  const lexicalHits = combineLexicalHits(
+    builtInLexical,
+    uploadedAll,
+    CANDIDATES_PER_SIGNAL,
+  );
 
   let hits: KnowledgeHit[];
   if (mode === "vector") {
     // A vector-only run that returns nothing is not an answer: fall back so an
     // unbuilt index cannot silence the assistant.
-    hits =
-      vectorHits.length > 0
-        ? vectorHits.slice(0, limit)
-        : lexicalHits.slice(0, limit);
-    hits = applyIntentBoost(hits, query).slice(0, limit);
+    if (vectorHits.length > 0) {
+      // Uploaded documents are lexical-only until they are embedded by an
+      // explicit indexing run. Reserve room so a relevant uploaded document is
+      // still reachable in vector mode, then fill the rest from the vectors.
+      const reserved = Math.min(uploadedAll.length, Math.floor(limit / 2));
+      const primary = vectorHits.slice(0, Math.max(1, limit - reserved));
+      const seen = new Set(primary.map((hit) => hit.article.id));
+      const uploadedExtras = uploadedAll
+        .filter((hit) => !seen.has(hit.article.id))
+        .slice(0, Math.max(0, limit - primary.length));
+      hits = applyIntentBoost([...primary, ...uploadedExtras], query).slice(0, limit);
+    } else {
+      hits = applyIntentBoost(lexicalHits.slice(0, limit), query).slice(0, limit);
+    }
   } else {
     // The keyword ranking already carries the intent boost and the diversity
     // pass, so the merge must not re-sort it: a second boost can only disturb
@@ -382,6 +534,7 @@ export async function searchKnowledgeForAssistant(
     used: vectorHits.length > 0 ? mode : "lexical",
     lexicalHits: lexicalHits.length,
     vectorHits: vectorHits.length,
+    uploadedHits: uploadedCount(hits),
     latencyMs: Date.now() - startedAt,
     ...(error ? { error } : {}),
   };

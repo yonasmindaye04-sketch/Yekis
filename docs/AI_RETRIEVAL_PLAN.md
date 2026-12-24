@@ -30,6 +30,8 @@ contract.
 
 ## 0.1 What is built today (verified) and what is not
 
+**Retrieval policy enforcement (PR-7, 2026-12-24).** `searchKnowledgeForAssistant()` now loads `knowledge.settings` and enforces collection scope/staleness/weights for uploaded documents: a collection is stale when its newest document is older than 180 days; stale collections are out of scope by default; `collectionScopes[name]` overrides the default; `restrictToBusinessCollections=false` relaxes the default; `collectionWeights[name]` multiplies the lexical score (bounded). Archived `KnowledgeDocument` rows are removed from lexical candidates and from vector SQL (`archivedAt IS NULL`, `status IN ('INDEXED', 'PROCESSING')`), so archiving an indexed built-in or uploaded article removes it on the next request. Uploaded documents remain lexical-only (no chunk embeddings) but are now included in lexical, hybrid and vector modes; `retrieval-test` reports `uploadedHits` and `uploadedLexicalOnly`. The golden built-in corpus has no collection metadata and is controlled only by the archived-id filter.
+
 | Piece | State | Where |
 |---|---|---|
 | `KnowledgeDocument` / `KnowledgeChunk` tables + migration | **Built** | `prisma/schema.prisma`, `migrations/20261206140000_pgvector_knowledge_index` |

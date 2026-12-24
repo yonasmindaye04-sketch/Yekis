@@ -2,6 +2,13 @@
 
 Last reviewed: 2026-12-23
 
+## PR-7: Knowledge Retrieval Policy Enforcement (2026-12-24)
+
+- [x] **Collection scope + staleness + weights are live** — `knowledgePolicy.ts` implements the 180-day newest-document staleness rule, default-out stale collections, explicit `collectionScopes` overrides, `restrictToBusinessCollections=false` relaxation and bounded positive `collectionWeights`; `searchUploadedKnowledge` applies them and `updateKnowledgeSettings` validates them.
+- [x] **Archived documents filtered everywhere** — archived `KnowledgeDocument.articleId`s are removed from built-in lexical, uploaded lexical and vector candidates; vector SQL requires `d."archivedAt" IS NULL AND d."status" IN ('INDEXED', 'PROCESSING')`; an archived indexed `fees` article no longer appears in answers.
+- [x] **Uploaded docs reachable in every mode** — uploaded/curated documents remain lexical-only (no chunk embeddings) but are combined into lexical and hybrid results and reserve a slot in vector mode; `retrieval-test` reports `uploadedHits` and `uploadedLexicalOnly: true`.
+- [x] **Tests + docs** — new `tests/knowledge-retrieval-policy.unit.test.ts` covers pure scope/weight helpers, uploaded retrieval, stale default/override, collection opt-out, archived built-in filtering, vector SQL archived filter and uploaded-doc backfill in vector mode. `AI_RETRIEVAL_PLAN.md`, `API.md`, `SYSTEM_DESIGN.md`, `ARCHITECTURE.md`, `AI_AGENTS_PLAN.md` updated.
+- [x] **Verification** — backend/frontend type-checks, `pnpm --filter frontend build`, `pnpm --filter backend test:unit` (101 files, 994 tests including 7 new knowledge-policy tests), `pnpm --filter frontend test` (51 files, 278 tests), `route-audit:check`, API collection parity (359/359), doc/lockfile parity and secret scan passed. Not run: Postgres-backed integration suite and Docker build.
 ## PR-6: Confirmed Support-Ticket Creation (2026-12-24)
 
 - [x] **Ticket preview** — support-ticket wording routes to `support.ticket.prepare` (pure; sixth read-only tool) and returns `status: "confirmation_required"` with editable `subject`, `body`, `category`, `urgency`; no conversation/message is created at preview time.

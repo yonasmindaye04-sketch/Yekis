@@ -50,6 +50,7 @@ harness. It does **not** give the assistant the ability to act.
 | The assistant panel in the member workspace and the operations console | `apps/frontend/src/components/assistant/` | browser check in four languages |
 | Retrieval index: `KnowledgeDocument`/`KnowledgeChunk`, chunking, embedding client, `ai:index` | `chunking.ts`, `embeddings.ts`, `indexer.ts`, `scripts/index-knowledge.ts` | unit tests; `db:check-fresh`; `ai:index --dry-run` |
 | Hybrid/vector retrieval behind `AI_RETRIEVAL_MODE`, keyword-spine merge with vector backfill, lexical fallback | `retrieval.ts` | unit tests (mode fallback, merge, metrics); live index run verified against local pgvector |
+| Retrieval policy enforcement: collection scope, staleness (>180 days), weights and archived ids; uploaded docs lexical-only but included in every mode | `modules/ai/{retrieval,knowledgePolicy}.ts`, `tests/knowledge-retrieval-policy.unit.test.ts` | unit tests (scope/override/staleness/archived/vector SQL/uploaded in vector mode) |
 | Three prompt builders carrying the guardrails | `apps/backend/src/modules/ai/prompts.ts` | prompt assertions |
 | Zod output schemas + anti-hallucination citation validator | `apps/backend/src/modules/ai/schemas.ts` | output golden set |
 | Orchestration with structured logging and deterministic fallback | `apps/backend/src/modules/ai/service.ts` | `type-check`; exercised only with a key |

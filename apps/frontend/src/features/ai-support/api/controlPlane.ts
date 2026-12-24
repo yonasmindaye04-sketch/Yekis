@@ -426,6 +426,8 @@ export interface RetrievalTestResponse {
   latencyMs: number;
   vectorHits: number;
   lexicalHits: number;
+  uploadedHits?: number;
+  uploadedLexicalOnly?: boolean;
   error: string | null;
   results: Array<{
     id: string;

@@ -883,6 +883,8 @@ The staff control plane behind the full-screen **AI Support Center** window (`ap
 
 **Stored configuration is not automatically runtime capability.** Only the agent config fields the AI runtime actually reads are live. The control plane's workflows are dry-run definitions, memory records are not consulted by the assistant, and approvals/service accounts do not gate any AI action yet. The tool list is code-registry backed (`account.verification_status`, `finance.fees.calculate`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts`, `support.ticket.prepare`, all read-only); legacy `AiToolSetting` rows are ignored and there is no create/update/delete tool endpoint. Do not read a control-plane row as proof that an agent can act.
 
+**Knowledge settings are live for retrieval.** `scopeRules` (stale collections out of scope by default; >180 days since the newest document), explicit `collectionScopes` overrides and bounded `collectionWeights` are read by `modules/ai/retrieval.ts` for uploaded/curated documents on every lexical, hybrid and vector query. Archived `KnowledgeDocument` ids are filtered from lexical candidates and the vector SQL; uploaded documents remain lexical-only (no embeddings) but are included in all retrieval modes. `POST /knowledge/retrieval-test` reports `uploadedHits` and `uploadedLexicalOnly: true`.
+
 **Shell, overview and analytics**
 
 | Method | Path | Purpose |
@@ -919,13 +921,13 @@ The staff control plane behind the full-screen **AI Support Center** window (`ap
 | `POST` | `/agent-config/versions/:id/restore` | Restore a snapshot as a new version |
 | `GET` | `/agent-tools` | List code-registered read-only tools (`account.verification_status`, `finance.fees.calculate`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts`, `support.ticket.prepare`) with live execution metrics; the arbitrary tool create/update/delete routes were removed. New agent turns are at `/api/v1/agent/turn` |
 | `GET` | `/knowledge` | Knowledge documents with collection filters and diagnostics summary |
-| `GET` / `PUT` | `/knowledge/settings` | Retrieval, chunking and collection settings |
+| `GET` / `PUT` | `/knowledge/settings` | Retrieval, chunking and collection settings; `scopeRules`, `collectionScopes` and `collectionWeights` are enforced by retrieval |
 | `GET` | `/knowledge/diagnostics` | Corpus/index health |
 | `POST` | `/knowledge/upload` | Upload a knowledge document (`title`, `content`, collection/meta) |
 | `POST` | `/knowledge/reindex` | Reindex the corpus; `POST /knowledge/reindex/:id` reindexes one document |
-| `POST` | `/knowledge/retrieval-test` | Run a retrieval query against the corpus |
+| `POST` | `/knowledge/retrieval-test` | Run a retrieval query against the corpus; result includes `mode`, `used`, `lexicalHits`, `vectorHits`, `uploadedHits`, `uploadedLexicalOnly` and per-hit `sourceType` |
 | `GET` / `PATCH` / `DELETE` | `/knowledge/docs/:id` | Read, edit metadata or delete a document |
-| `PATCH` | `/knowledge/collections/:name/scope` | Toggle a collection in/out of retrieval scope |
+| `PATCH` | `/knowledge/collections/:name/scope` | Toggle a collection in/out of retrieval scope (applies to the next retrieval; explicit values override the 180-day staleness default) |
 | `GET` / `POST` | `/workflows` | List or create workflows; `GET/PUT/DELETE /workflows/:id` read, edit or delete one |
 | `POST` | `/workflows/:id/publish` / `archive` / `duplicate` | Lifecycle transitions and duplication |
 | `POST` | `/workflows/:id/run` | Record a dry-run execution (`output.mode = "dry_run"`; no external side effects) |

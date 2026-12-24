@@ -1149,6 +1149,11 @@ export async function retrievalTest(params: {
     latencyMs: outcome.latencyMs,
     vectorHits: outcome.vectorHits,
     lexicalHits: outcome.lexicalHits,
+    uploadedHits: outcome.uploadedHits ?? 0,
+    // Uploaded KnowledgeDocuments are currently scored lexically; they are
+    // included in every retrieval mode, but only indexed built-in articles
+    // have embeddings until an upload-embedding pass exists.
+    uploadedLexicalOnly: true,
     error: outcome.error ?? null,
     results: outcome.hits.map((hit) => {
       const uploaded = uploadedById.get(hit.article.id);
@@ -1213,6 +1218,35 @@ export async function updateKnowledgeSettings(
     const value = processing.overlapPercent;
     if (typeof value !== "number" || value < 0 || value > 50) {
       throw new SupportValidationError("overlapPercent must be between 0 and 50");
+    }
+  }
+  if (next.collectionScopes !== undefined) {
+    const scopes = next.collectionScopes;
+    if (
+      !scopes ||
+      typeof scopes !== "object" ||
+      Array.isArray(scopes) ||
+      Object.values(scopes).some((value) => typeof value !== "boolean")
+    ) {
+      throw new SupportValidationError(
+        "collectionScopes must map collection names to booleans",
+      );
+    }
+  }
+  if (next.collectionWeights !== undefined) {
+    const weights = next.collectionWeights;
+    if (
+      !weights ||
+      typeof weights !== "object" ||
+      Array.isArray(weights) ||
+      Object.values(weights).some(
+        (value) =>
+          typeof value !== "number" || !Number.isFinite(value) || value <= 0,
+      )
+    ) {
+      throw new SupportValidationError(
+        "collectionWeights must map collection names to positive numbers",
+      );
     }
   }
   await setSetting("knowledge.settings", "knowledge", next, req.user!.id);
