@@ -17,9 +17,55 @@
 }
 
 @media (max-width: 1024px) {
-  .chat-workspace {
+  /* The Messages screen is a full-bleed workspace below 1024px: the shell
+     reserves only the fixed bottom nav, the topbar takes its intrinsic height
+     (one or two rows), and the chat card flexes to fill everything between
+     them with no side gutters or bottom padding. */
+  /* `.sh-workspace-shell` keeps this selector more specific than the generic
+     `<=1024px` block in shadcn-dashboard.css, which comes later in the bundle
+     and switches every shell to `display: block` with bottom padding. */
+  .platform-shell.sh-shell.sh-workspace-shell:has(.chat-page-container) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 0;
+    padding: 0 0 calc(61px + env(safe-area-inset-bottom, 0px));
+    overflow: hidden;
+  }
+
+  .platform-shell.sh-shell.sh-workspace-shell:has(.chat-page-container) .platform-main {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .platform-shell.sh-shell.sh-workspace-shell:has(.chat-page-container) .platform-topbar.sh-topbar {
+    flex-shrink: 0;
+  }
+
+  .sh-dashboard-wrap.chat-page-container {
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+  }
+
+  .chat-page-container .chat-workspace {
     grid-template-columns: 1fr;
-    height: calc(100dvh - 156px);
+    grid-template-rows: minmax(0, 1fr);
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
   .chat-sidebar-hidden-mobile {
     display: none !important;
@@ -1556,13 +1602,6 @@
 }
 
 @media (max-width: 768px) {
-  /* Fill the space between the shell topbar and the fixed bottom nav instead
-     of capping the card 24px short and leaving a dead gap above the nav. */
-  .chat-workspace {
-    height: calc(100dvh - 156px);
-    min-height: 400px;
-  }
-
   .chat-mobile-back {
     min-width: 44px;
     min-height: 44px;
@@ -1764,8 +1803,8 @@
 
 @media (max-height: 520px) and (orientation: landscape) {
   .chat-workspace {
-    height: calc(100dvh - 120px);
-    min-height: 300px;
+    height: auto;
+    min-height: 0;
   }
 }
 

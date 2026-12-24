@@ -26,6 +26,26 @@ describe("platform responsiveness guards", () => {
     );
   });
 
+  it("scales Home attention actions from the card width and keeps their touch target", () => {
+    const css = read("styles/shadcn-dashboard.css");
+
+    expect(css).toMatch(
+      /\.sh-attention-strip \{\s*margin-bottom: 16px;\s*container-name: attention-strip;\s*container-type: inline-size;\s*\}/,
+    );
+    expect(css).toMatch(
+      /@container attention-strip \(max-width: 680px\) \{[\s\S]*?\.sh-attention-strip \.sh-row-action-btn,[\s\S]*?\.sh-attention-strip \.sh-btn\.sh-btn-compact \{[\s\S]*?--attention-action-height: clamp\(28px, 9\.5cqi, 40px\);[\s\S]*?height: auto;[\s\S]*?min-height: var\(--attention-action-height\);[\s\S]*?padding: 0 clamp\(9px, 3\.2cqi, 14px\);[\s\S]*?gap: clamp\(3px, 1\.2cqi, 5px\);[\s\S]*?font-size: clamp\(0\.72rem, 3\.2cqi, 0\.8rem\);/,
+    );
+    expect(css).toMatch(
+      /@container attention-strip \(max-width: 680px\) \{[\s\S]*?\.sh-row-action-btn > svg \{[\s\S]*?width: clamp\(10px, 2\.8cqi, 12px\);[\s\S]*?height: clamp\(10px, 2\.8cqi, 12px\);/,
+    );
+    expect(css).toMatch(
+      /@container attention-strip \(max-width: 680px\) \{[\s\S]*?\.sh-compact-row-right \{[\s\S]*?margin-left: auto;[\s\S]*?justify-content: flex-end;/,
+    );
+    expect(css).toMatch(
+      /@media \(pointer: coarse\) \{\s*@container attention-strip \(max-width: 680px\) \{[\s\S]*?\.sh-attention-strip \.sh-row-action-btn::after,[\s\S]*?\.sh-attention-strip \.sh-btn\.sh-btn-compact::after \{[\s\S]*?content: "";[\s\S]*?inset-block: calc\(\(44px - var\(--attention-action-height\)\) \/ -2\);/,
+    );
+  });
+
   it("keeps wallet movements fluid and readable on small phones", () => {
     const css = read("index.css");
 
@@ -65,7 +85,7 @@ describe("platform responsiveness guards", () => {
       /\.chat-messages-container \{[\s\S]*?min-height: 0;[\s\S]*?overscroll-behavior: contain;/,
     );
     expect(css).toMatch(
-      /@media \(max-width: 768px\) \{[\s\S]*?\.chat-workspace \{[\s\S]*?height: calc\(100dvh - 156px\);[\s\S]*?min-height: 400px;/,
+      /@media \(max-width: 1024px\) \{[\s\S]*?\.platform-shell\.sh-shell\.sh-workspace-shell:has\(\.chat-page-container\) \{[\s\S]*?height: 100dvh;[\s\S]*?padding: 0 0 calc\(61px \+ env\(safe-area-inset-bottom, 0px\)\);[\s\S]*?\.platform-main \{[\s\S]*?flex: 1 1 0;[\s\S]*?\.sh-dashboard-wrap\.chat-page-container \{[\s\S]*?flex: 1 1 0;[\s\S]*?padding: 0;[\s\S]*?\.chat-page-container \.chat-workspace \{[\s\S]*?flex: 1 1 0;[\s\S]*?height: auto;[\s\S]*?min-height: 0;[\s\S]*?max-height: none;[\s\S]*?width: 100%;[\s\S]*?border: 0;[\s\S]*?border-radius: 0;[\s\S]*?box-shadow: none;/,
     );
     expect(css).toMatch(
       /@media \(max-width: 640px\) \{[\s\S]*?\.chat-copilot-btn \{[\s\S]*?width: 44px;[\s\S]*?height: 44px;[\s\S]*?\.chat-copilot-btn-label \{\s*display: none;/,

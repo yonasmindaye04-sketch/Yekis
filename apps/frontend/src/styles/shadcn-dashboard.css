@@ -6403,6 +6403,64 @@ dialog.sh-kanban-dialog::backdrop {
 
 .sh-attention-strip {
   margin-bottom: 16px;
+  container-name: attention-strip;
+  container-type: inline-size;
+}
+
+/*
+ * Home's attention list is the one card whose actions sit beside a title and
+ * an amount on desktop, then fold underneath on a phone. Size those actions
+ * from the card's own content width rather than the viewport: a fixed 44px
+ * phone pill was nearly as tall as the whole title/meta block and left a large
+ * empty gap once the action wrapped onto its own line. The `cqi` based height,
+ * padding, gap, glyph and type all scale down smoothly with the card.
+ */
+@container attention-strip (max-width: 680px) {
+  .sh-attention-strip .sh-row-action-btn,
+  .sh-attention-strip .sh-btn.sh-btn-compact {
+    --attention-action-height: clamp(28px, 9.5cqi, 40px);
+    height: auto;
+    min-height: var(--attention-action-height);
+    padding: 0 clamp(9px, 3.2cqi, 14px);
+    gap: clamp(3px, 1.2cqi, 5px);
+    font-size: clamp(0.72rem, 3.2cqi, 0.8rem);
+  }
+
+  .sh-attention-strip .sh-row-action-btn > svg {
+    width: clamp(10px, 2.8cqi, 12px);
+    height: clamp(10px, 2.8cqi, 12px);
+    flex-shrink: 0;
+  }
+
+  /* When the action wraps below the title, keep the amount/action group on
+     the trailing edge instead of leaving it stranded at the left. */
+  .sh-attention-strip .sh-compact-row-right {
+    margin-left: auto;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    max-width: 100%;
+    row-gap: 6px;
+  }
+}
+
+/* Keep the full 44px fingertip target without forcing the visible pill to
+   that height. The transparent overlay expands only the wrapped phone size,
+   and never overlaps the neighbouring row's own action. */
+@media (pointer: coarse) {
+  @container attention-strip (max-width: 680px) {
+    .sh-attention-strip .sh-row-action-btn,
+    .sh-attention-strip .sh-btn.sh-btn-compact {
+      position: relative;
+    }
+
+    .sh-attention-strip .sh-row-action-btn::after,
+    .sh-attention-strip .sh-btn.sh-btn-compact::after {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      inset-block: calc((44px - var(--attention-action-height)) / -2);
+    }
+  }
 }
 
 /* Destination highlight for a Home "Needs your attention" action: the exact
