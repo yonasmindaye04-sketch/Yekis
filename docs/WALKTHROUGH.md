@@ -2,6 +2,12 @@
 
 Last validated: 2026-12-23
 
+> **Ask Yekis dark-theme softening and grid removal (`components/assistant/yekisBotAssistant.css`) (2026-12-24)**:
+> - **Why**: the dark theme used the saturated neon accent (`#5ee08a`) and full-strength semantic colours for glows, suggestion icons, related chips and feedback controls, which looked harsh against the dark panel; a decorative grid pseudo-element also added lines behind the content.
+> - **What changed**: the dark theme now uses a muted sage palette (`#171c19` base, `#e7ede8` text, `#a9b5ad` muted, `#8ec3a2` accent) plus scoped soft tones (`warning #c7a574`, `success #7db694`, `info #86a1c2`, `teal #7bb0aa`, `error #c78f93`, logo `#7db694`) resolved through `--yekis-bot-tone-*` variables for every glow, card, chip, feedback button, shadow and border; the light palette is unchanged. Removed the `.yekis-bot-panel::before` grid overlay so the panel is a plain solid base with only faint glows.
+> - **What it means**: dark mode is softer and calmer while keeping readable contrast, and the panel no longer shows gridlines.
+> - **Verified**: `pnpm --filter frontend build`, frontend tests, headless Chrome light/dark checks, doc/lockfile parity and secret scan.
+
 > **PR-6: confirmed support-ticket creation from the agent (`modules/agent/{ticketPreview,tickets,tools/support}.ts`, `agent.routes.ts`, `YekisBotAssistant.tsx`) (2026-12-24)**:
 > - **Why**: the agent could not hand a member to the Support Desk, and there was no explicit preview/confirm gate for a write.
 > - **What changed**: added the pure `support.ticket.prepare` tool and `confirmation_required` turn response with an editable ticket preview. New `/api/v1/agent/tickets/preview` issues a one-time Redis confirmation bound to the user/session/tool/preview hash (10-minute TTL); `/tickets/confirm` consumes it only on exact preview match, calls existing `createConversation()`/`sendMessage()` with `AI_PREPARED_CONFIRMED` origin and `ai-prepared` meta tag, audits issue/consume/create, and remembers success for 24h so replay returns the same ticket. Changed preview → `409 PREVIEW_CHANGED` (original still usable); expired/missing → `409 EXPIRED`. Panel renders editable subject/details/category with Confirm and Cancel buttons.

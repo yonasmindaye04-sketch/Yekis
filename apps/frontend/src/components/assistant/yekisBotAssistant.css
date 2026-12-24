@@ -1,13 +1,14 @@
 /* === YekisBot, the platform-wide assistant ================================
  *
  * READABLE SOLID PANEL
- * The panel sits on a solid light/dark base (`--yekis-bot-bg`) with three
- * palette roles for every piece of text: `--yekis-bot-text` (body and titles),
- * `--yekis-bot-muted` (subtitle, section labels, disclaimer, placeholders)
- * and `--yekis-bot-accent` (citations, confidence, actions, emphasis). No
- * text uses a translucent colour or a reduced opacity. The glow orbs stay
- * faint on top of the solid base so text contrast never depends on what is
- * behind them.
+ * The panel sits on a plain solid light/dark base (`--yekis-bot-bg`) with no
+ * grid overlay. Three palette roles drive every piece of text:
+ * `--yekis-bot-text` (body and titles), `--yekis-bot-muted` (subtitle, section
+ * labels, disclaimer, placeholders) and `--yekis-bot-accent` (citations,
+ * confidence, actions, emphasis). No text uses a translucent colour or a
+ * reduced opacity. The glow orbs stay faint on top of the solid base so text
+ * contrast never depends on what is behind them; the dark theme swaps in a
+ * muted sage palette and soft semantic tones instead of saturated neon hues.
  *
  * BUTTONS
  * Every button gets an opaque, tinted background derived from the palette or
@@ -33,16 +34,28 @@
   --yekis-bot-text: #0d1b12;
   --yekis-bot-muted: #3d4f43;
   --yekis-bot-accent: #0f6b32;
+  --yekis-bot-tone-warning: var(--color-warning);
+  --yekis-bot-tone-success: var(--color-success);
+  --yekis-bot-tone-info: var(--color-info);
+  --yekis-bot-tone-teal: var(--color-teal);
+  --yekis-bot-tone-error: var(--color-error);
+  --yekis-bot-logo-tone: var(--color-success-text);
 }
 
 :root[data-theme="dark"] .yekis-bot-launcher,
 :root[data-theme="dark"] .yekis-bot-panel,
 .dark .yekis-bot-launcher,
 .dark .yekis-bot-panel {
-  --yekis-bot-bg: #0e1712;
-  --yekis-bot-text: #f1f7f3;
-  --yekis-bot-muted: #bccdc2;
-  --yekis-bot-accent: #5ee08a;
+  --yekis-bot-bg: #171c19;
+  --yekis-bot-text: #e7ede8;
+  --yekis-bot-muted: #a9b5ad;
+  --yekis-bot-accent: #8ec3a2;
+  --yekis-bot-tone-warning: #c7a574;
+  --yekis-bot-tone-success: #7db694;
+  --yekis-bot-tone-info: #86a1c2;
+  --yekis-bot-tone-teal: #7bb0aa;
+  --yekis-bot-tone-error: #c78f93;
+  --yekis-bot-logo-tone: #7db694;
 }
 
 .yekis-bot-launcher {
@@ -137,30 +150,6 @@
     visibility 0s;
 }
 
-/* Decorative grid behind the content, softly masked so the solid base and
- * text stay the focus. */
-.yekis-bot-panel::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image:
-    linear-gradient(
-      color-mix(in srgb, var(--yekis-bot-accent) 10%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--yekis-bot-accent) 10%, transparent) 1px,
-      transparent 1px
-    );
-  background-size: 60px 60px;
-  background-position: center;
-  -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent);
-  mask-image: radial-gradient(closest-side, #000 30%, transparent);
-}
-
 .yekis-bot-glow {
   position: absolute;
   z-index: -1;
@@ -190,7 +179,7 @@
   top: 240px;
   width: 320px;
   height: 320px;
-  background: color-mix(in srgb, var(--color-teal) 30%, transparent);
+  background: color-mix(in srgb, var(--yekis-bot-tone-teal) 30%, transparent);
   --yekis-bot-glow-x: -220px;
   --yekis-bot-glow-y: 90px;
 }
@@ -200,7 +189,7 @@
   bottom: -100px;
   width: 360px;
   height: 360px;
-  background: color-mix(in srgb, var(--color-success) 32%, transparent);
+  background: color-mix(in srgb, var(--yekis-bot-tone-success) 32%, transparent);
   --yekis-bot-glow-x: 170px;
   --yekis-bot-glow-y: -190px;
 }
@@ -240,7 +229,7 @@
 }
 
 .yekis-bot-logo-main {
-  fill: var(--color-success-text);
+  fill: var(--yekis-bot-logo-tone);
 }
 
 .yekis-bot-logo-accent {
@@ -449,11 +438,11 @@
 .yekis-bot-related-chip {
   padding: 8px 10px;
   border: 1px solid
-    color-mix(in srgb, var(--color-info) 28%, var(--yekis-bot-bg));
+    color-mix(in srgb, var(--yekis-bot-tone-info) 28%, var(--yekis-bot-bg));
   border-radius: 12px;
   background-color: color-mix(
     in srgb,
-    var(--color-info) 12%,
+    var(--yekis-bot-tone-info) 12%,
     var(--yekis-bot-bg)
   );
   color: var(--yekis-bot-text);
@@ -522,12 +511,12 @@
 .yekis-bot-feedback-btn-yes {
   border-color: color-mix(
     in srgb,
-    var(--color-success) 38%,
+    var(--yekis-bot-tone-success) 38%,
     var(--yekis-bot-bg)
   );
   background-color: color-mix(
     in srgb,
-    var(--color-success) 16%,
+    var(--yekis-bot-tone-success) 16%,
     var(--yekis-bot-bg)
   );
   color: var(--yekis-bot-text);
@@ -536,12 +525,12 @@
 .yekis-bot-feedback-btn-no {
   border-color: color-mix(
     in srgb,
-    var(--color-error) 36%,
+    var(--yekis-bot-tone-error) 36%,
     var(--yekis-bot-bg)
   );
   background-color: color-mix(
     in srgb,
-    var(--color-error) 12%,
+    var(--yekis-bot-tone-error) 12%,
     var(--yekis-bot-bg)
   );
   color: var(--yekis-bot-text);
@@ -621,19 +610,19 @@
 }
 
 .yekis-bot-suggestion-tone-0 {
-  --yekis-bot-suggestion-tone: var(--color-warning);
+  --yekis-bot-suggestion-tone: var(--yekis-bot-tone-warning);
 }
 
 .yekis-bot-suggestion-tone-1 {
-  --yekis-bot-suggestion-tone: var(--color-success);
+  --yekis-bot-suggestion-tone: var(--yekis-bot-tone-success);
 }
 
 .yekis-bot-suggestion-tone-2 {
-  --yekis-bot-suggestion-tone: var(--color-info);
+  --yekis-bot-suggestion-tone: var(--yekis-bot-tone-info);
 }
 
 .yekis-bot-suggestion-tone-3 {
-  --yekis-bot-suggestion-tone: var(--color-teal);
+  --yekis-bot-suggestion-tone: var(--yekis-bot-tone-teal);
 }
 
 .yekis-bot-suggestion-icon {
@@ -655,7 +644,7 @@
 }
 
 .yekis-bot-suggestion-icon-0 {
-  background-color: var(--color-warning);
+  background-color: var(--yekis-bot-tone-warning);
 }
 
 .yekis-bot-suggestion-icon-1 {
@@ -663,11 +652,11 @@
 }
 
 .yekis-bot-suggestion-icon-2 {
-  background-color: var(--color-info);
+  background-color: var(--yekis-bot-tone-info);
 }
 
 .yekis-bot-suggestion-icon-3 {
-  background-color: var(--color-teal);
+  background-color: var(--yekis-bot-tone-teal);
 }
 
 .yekis-bot-suggestion-label {
@@ -867,12 +856,12 @@
   .yekis-bot-related-chip:hover {
     background-color: color-mix(
       in srgb,
-      var(--color-info) 20%,
+      var(--yekis-bot-tone-info) 20%,
       var(--yekis-bot-bg)
     );
     border-color: color-mix(
       in srgb,
-      var(--color-info) 42%,
+      var(--yekis-bot-tone-info) 42%,
       var(--yekis-bot-bg)
     );
   }
@@ -906,12 +895,12 @@
   .yekis-bot-feedback-btn-yes:hover {
     background-color: color-mix(
       in srgb,
-      var(--color-success) 24%,
+      var(--yekis-bot-tone-success) 24%,
       var(--yekis-bot-bg)
     );
     border-color: color-mix(
       in srgb,
-      var(--color-success) 50%,
+      var(--yekis-bot-tone-success) 50%,
       var(--yekis-bot-bg)
     );
   }
@@ -919,12 +908,12 @@
   .yekis-bot-feedback-btn-no:hover {
     background-color: color-mix(
       in srgb,
-      var(--color-error) 20%,
+      var(--yekis-bot-tone-error) 20%,
       var(--yekis-bot-bg)
     );
     border-color: color-mix(
       in srgb,
-      var(--color-error) 48%,
+      var(--yekis-bot-tone-error) 48%,
       var(--yekis-bot-bg)
     );
   }
