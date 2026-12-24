@@ -1,0 +1,42 @@
+meta {
+  name: AI Support PATCH /settings/integrations/:id
+  type: http
+  seq: 86
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/ai-support/settings/integrations/:id
+  body: json
+  auth: bearer
+}
+
+params:path {
+  id: sample-id
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,201,400,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `PATCH /api/v1/ai-support/settings/integrations/:id`
+  Auth: `staff`
+  Permission: `settings.manage`
+
+  AI Support Center control plane: PATCH /settings/integrations/:id (requires settings.manage).
+}

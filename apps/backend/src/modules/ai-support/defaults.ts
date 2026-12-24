@@ -50,99 +50,6 @@ export const DEFAULT_AGENT_CONFIG = {
   "id" | "createdAt" | "updatedAt"
 >;
 
-export const DEFAULT_TOOLS = [
-  {
-    name: "knowledge.search",
-    displayName: "Search knowledge",
-    category: "Retrieval",
-    description: "Search approved knowledge articles and uploaded documents.",
-    scope: "kb:read",
-    enabled: true,
-    requireApproval: false,
-  },
-  {
-    name: "workspace.get_sso_config",
-    displayName: "Read SSO configuration",
-    category: "Account",
-    description: "Read the workspace SSO / identity provider configuration.",
-    scope: "workspace:read",
-    enabled: true,
-    requireApproval: false,
-  },
-  {
-    name: "billing.get_invoice",
-    displayName: "Read invoice",
-    category: "Billing",
-    description: "Read an invoice or receipt record for the customer.",
-    scope: "billing:read",
-    enabled: true,
-    requireApproval: false,
-  },
-  {
-    name: "crm.upsert_ticket",
-    displayName: "Create or update ticket",
-    category: "Support",
-    description: "Create or update a support ticket record.",
-    scope: "tickets:write",
-    enabled: true,
-    requireApproval: false,
-  },
-  {
-    name: "usage.get_totals",
-    displayName: "Read usage totals",
-    category: "Reporting",
-    description: "Read aggregated workspace usage totals.",
-    scope: "usage:read",
-    enabled: true,
-    requireApproval: false,
-  },
-  {
-    name: "workflow.execute",
-    displayName: "Execute workflow",
-    category: "Automation",
-    description: "Run a published support workflow.",
-    scope: "workflow:run",
-    enabled: true,
-    requireApproval: false,
-  },
-  {
-    name: "billing.issue_refund",
-    displayName: "Issue refund",
-    category: "Billing",
-    description: "Issue a refund against an invoice within the approval policy.",
-    scope: "billing:write",
-    enabled: true,
-    requireApproval: true,
-  },
-  {
-    name: "webhooks.list_deliveries",
-    displayName: "List webhook deliveries",
-    category: "Integration",
-    description: "List recent outbound webhook delivery attempts.",
-    scope: "events:read",
-    enabled: true,
-    requireApproval: false,
-  },
-  {
-    name: "webhooks.check_endpoint",
-    displayName: "Check webhook endpoint",
-    category: "Integration",
-    description: "Probe an outbound webhook endpoint for reachability.",
-    scope: "events:read",
-    enabled: true,
-    requireApproval: false,
-  },
-  {
-    name: "crm.delete_contact",
-    displayName: "Delete contact",
-    category: "Support",
-    description: "Delete a CRM contact record. Destructive; disabled by default.",
-    scope: "crm:write",
-    enabled: false,
-    requireApproval: true,
-  },
-];
-
 export const DEFAULT_BEHAVIOR = {
   responseBehavior: {
     suggestActions: true,
@@ -453,14 +360,6 @@ export async function ensureAiSupportDefaults(): Promise<void> {
     })),
     skipDuplicates: true,
   });
-
-  const toolCount = await prisma.aiToolSetting.count();
-  if (toolCount === 0) {
-    await prisma.aiToolSetting.createMany({
-      data: DEFAULT_TOOLS,
-      skipDuplicates: true,
-    });
-  }
 
   const builtInCount = await prisma.aiEvalScenario.count({ where: { isBuiltIn: true } });
   if (builtInCount === 0) {

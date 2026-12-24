@@ -13,10 +13,20 @@ export type YekisBotCopy = {
   launcherLabel: string;
   panelTitle: string;
   panelSubtitle: string;
+  heroTitle: string;
   inputLabel: string;
   inputPlaceholder: string;
   sendBtn: string;
   closeBtn: string;
+  newChat: string;
+  ticketReviewTitle: string;
+  ticketSubjectLabel: string;
+  ticketDetailsLabel: string;
+  ticketCategoryLabel: string;
+  ticketConfirmBtn: string;
+  ticketCancelBtn: string;
+  ticketCreatedMessage: string;
+  ticketPreparedHint: string;
   thinking: string;
   groundedIn: string;
   nextSteps: string;
@@ -28,6 +38,7 @@ export type YekisBotCopy = {
   disclaimer: string;
   knowledgeMode: string;
   aiMode: string;
+  recordsMode: string;
   unverifiedClaims: string;
   confidenceHigh: string;
   confidenceMedium: string;
@@ -51,10 +62,20 @@ export const YEKIS_BOT_ASSISTANT_COPY: Record<Language, YekisBotCopy> = {
     launcherLabel: "Ask YekisBot",
     panelTitle: "YekisBot",
     panelSubtitle: "Answers from Yekis's own policy articles",
+    heroTitle: "How can we help?",
     inputLabel: "Ask about Yekis",
     inputPlaceholder: "e.g. how do I withdraw my money?",
     sendBtn: "Send",
     closeBtn: "Close",
+    newChat: "New chat",
+    ticketReviewTitle: "Review before creating",
+    ticketSubjectLabel: "Subject",
+    ticketDetailsLabel: "Details",
+    ticketCategoryLabel: "Category",
+    ticketConfirmBtn: "Confirm and create ticket",
+    ticketCancelBtn: "Cancel",
+    ticketCreatedMessage: "Support ticket created. The Support Desk will follow up in your Support thread.",
+    ticketPreparedHint: "Nothing is sent until you confirm.",
     thinking: "YekisBot is reading Yekis's policy…",
     groundedIn: "Grounded in",
     nextSteps: "Next steps",
@@ -67,6 +88,7 @@ export const YEKIS_BOT_ASSISTANT_COPY: Record<Language, YekisBotCopy> = {
       "YekisBot explains and drafts. It cannot move money, approve verification or rule on a dispute.",
     knowledgeMode: "Answered from Yekis's policy articles.",
     aiMode: "Answered by YekisBot, grounded in Yekis's policy articles.",
+    recordsMode: "Answered from your Yekis records.",
     unverifiedClaims:
       "Some details are not in the policy articles — a human at support can confirm them.",
     confidenceHigh: "High confidence",
@@ -117,10 +139,20 @@ export const YEKIS_BOT_ASSISTANT_COPY: Record<Language, YekisBotCopy> = {
     launcherLabel: "YekisBotን ጠይቅ",
     panelTitle: "YekisBot",
     panelSubtitle: "ከYekis የመድበት ፖሊሲ ጽሑፎች የተመለከተ መልስ",
+    heroTitle: "እንዴት እንርዳዎት?",
     inputLabel: "ስለ Yekis ጠይቅ",
     inputPlaceholder: "ለምሳሌ ገንዘቤን እንዴት አውጣለሁ?",
     sendBtn: "ላክ",
     closeBtn: "ዝጋ",
+    newChat: "አዲስ ውይይት",
+    ticketReviewTitle: "ከመፍጠር በፊት ይመልከቱ",
+    ticketSubjectLabel: "ርዕስ",
+    ticketDetailsLabel: "ዝርዝር",
+    ticketCategoryLabel: "ምድብ",
+    ticketConfirmBtn: "አረጋግጥና ቲኬት ፍጠር",
+    ticketCancelBtn: "ሰርዝ",
+    ticketCreatedMessage: "የድጋፍ ቲኬት ተፈጥሯል። የድጋፍ ቡድኑ በድጋፍ ውይይትዎ ምላሽ ይሰጣል።",
+    ticketPreparedHint: "እስኪያረጋግጡ ድረስ ምንም አይላክም።",
     thinking: "YekisBot Yekis ካብራዮ እየተከታተለ ነው…",
     groundedIn: "የተመለከተበት",
     nextSteps: "ቀጣይ እርምጃዎች",
@@ -133,6 +165,7 @@ export const YEKIS_BOT_ASSISTANT_COPY: Record<Language, YekisBotCopy> = {
       "YekisBot ያስረዳልና ጽሑፍ ይጠቅማል። ገንዘብ ማዛዣት፣ ማረጋግጥ መቀበል ወይም ግጭት መፍታት አይችልም።",
     knowledgeMode: "ከYekis የመድበት ፖሊሲ ጽሑፎች ተመልሷል።",
     aiMode: "በYekisBot ተመልሷል — ከYekis የመድበት ፖሊሲ ጽሑፎች ጋር።",
+    recordsMode: "ከእርስዎ የYekis መዝገቦች ተመልሷል።",
     unverifiedClaims:
       "ከፖሊሲ ጽሑፎች ውጭ ያሉ ዝርዝሮች አሉ — ድጋፍ ቢሆን በሰው ሰራሽ ይረጋገጣል።",
     confidenceHigh: "ከፍተኛ እርግጠኝነት",
@@ -209,10 +242,20 @@ export const YEKIS_BOT_ASSISTANT_COPY: Record<Language, YekisBotCopy> = {
     launcherLabel: "YekisBot gaafadhu",
     panelTitle: "YekisBot",
     panelSubtitle: "Yekis manaa dhimmichaa barreeffamaa irraa deeraa",
+    heroTitle: "Akkamittan isin gargaaruu dandeenya?",
     inputLabel: "Yekis ilallana gaafadhu",
     inputPlaceholder: "f.e. baajata koo akkooseen?",
     sendBtn: "Ergeessi",
     closeBtn: "Cufi",
+    newChat: "Marii haaraa",
+    ticketReviewTitle: "Dursa uumuu dura ilaali",
+    ticketSubjectLabel: "Mata duree",
+    ticketDetailsLabel: "Bal'ina",
+    ticketCategoryLabel: "Ramaddii",
+    ticketConfirmBtn: "Mirkaneessii tikkeetii uumi",
+    ticketCancelBtn: "Haqi",
+    ticketCreatedMessage: "Tikeetiin deeggarsaa uumameera. Deeggarsi haasaa keessan keessatti deebii kenna.",
+    ticketPreparedHint: "Yeroo mirkaneessitan malee hommaan hin ergamu.",
     thinking: "YekisBot seeraan Yekisa barbaa jira…",
     groundedIn: "Kan hundaa'u",
     nextSteps: "Tarreeffama itti aanu",
@@ -225,6 +268,7 @@ export const YEKIS_BOT_ASSISTANT_COPY: Record<Language, YekisBotCopy> = {
       "YekisBot ibsaa, barreeffama qophaa. Kaffaltii sochuu, mirgaa galmeessuu yookaan adal qofaa hin danda'u.",
     knowledgeMode: "Yekis manaa dhimmichaa barreeffamaa irraa deeraa.",
     aiMode: "YekisBot deebii deeraa — Yekis seeraa barreeffamaa waliin.",
+    recordsMode: "Ragaa Yekis keessan irraa deebi'eera.",
     unverifiedClaims:
       "Barreeffamaan keessaa hin jirratan qabiyyee tokko jira — gargaa dhuguu namaa qofaaf.",
     confidenceHigh: "AamAnte dhaabbata",
@@ -301,10 +345,20 @@ export const YEKIS_BOT_ASSISTANT_COPY: Record<Language, YekisBotCopy> = {
     launcherLabel: "YekisBot ጠይቅ",
     panelTitle: "YekisBot",
     panelSubtitle: "ከYekis የመድበት ፖሊሲ ጽሑፎች የተመለከተ መልስ",
+    heroTitle: "ከመይ ክንሕግዘኩም ንኽእል?",
     inputLabel: "ስለ Yekis ጠይቅ",
     inputPlaceholder: "ለምሳሌ ካሽክ በእንገት?",
     sendBtn: "ላክ",
     closeBtn: "ዝጋ",
+    newChat: "ሓድሽ ውይይት",
+    ticketReviewTitle: "ከመፍጠር በፊት ይመልከቱ",
+    ticketSubjectLabel: "ርዕስ",
+    ticketDetailsLabel: "ዝርዝር",
+    ticketCategoryLabel: "ምድብ",
+    ticketConfirmBtn: "አረጋግጥና ቲኬት ፍጠር",
+    ticketCancelBtn: "ሰርዝ",
+    ticketCreatedMessage: "የድጋፍ ቲኬት ተፈጥሯል። የድጋፍ ቡድኑ በድጋፍ ውይይትዎ ምላሽ ይሰጣል።",
+    ticketPreparedHint: "እስኪያረጋግጡ ድረስ ምንም አይላክም።",
     thinking: "YekisBot Yekis ፖሊሲ እየመነበረ ነው…",
     groundedIn: "የተመለከተበት",
     nextSteps: "ቀጣይ እርምጃዎች",
@@ -317,6 +371,7 @@ export const YEKIS_BOT_ASSISTANT_COPY: Record<Language, YekisBotCopy> = {
       "YekisBot ያስረዳልና ጽሑፍ ይጠቅማል። ካሽ ማዛዣት፣ ማረጋግጥ መቀበል ወይም ግጭት መፍታት አይችልም።",
     knowledgeMode: "ከYekis የመድበት ፖሊሲ ጽሑፎች ተመልሷል።",
     aiMode: "በYekisBot ተመልሷል — ከYekis የመድበት ፖሊሲ ጽሑፎች ጋር።",
+    recordsMode: "ካብ ናይ የኪስ መዝገብካ ተመሊሱ።",
     unverifiedClaims:
       "ከፖሊሲ ጽሑፎች ውጭ ያሉ ዝርዝሮች አሉ — ድጋፍ ቢሆን በሰው ሰራሽ ይረጋገጣል።",
     confidenceHigh: "ከፍተኛ እርግጠኝነት",

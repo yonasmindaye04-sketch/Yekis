@@ -13,7 +13,9 @@ import {
 } from "../src/modules/ai/embeddings.js";
 import {
   mergeRankings,
+  requestedRetrievalMode,
   retrievalMode,
+  retrievalStatus,
 } from "../src/modules/ai/retrieval.js";
 import { searchKnowledgeForAssistant } from "../src/modules/ai/retrieval.js";
 import { env } from "../src/config/env.js";
@@ -214,18 +216,60 @@ describe("embedding transport", () => {
 describe("retrieval mode", () => {
   it("resolves only the three known modes and treats anything else as lexical", () => {
     const original = env.AI_RETRIEVAL_MODE;
+    const originalAllowance = env.AI_ALLOW_QUERY_EMBEDDINGS;
+    const originalEmbeddingProvider = env.AI_EMBEDDING_PROVIDER;
+    const originalEmbeddingModel = env.AI_EMBEDDING_MODEL;
+    const originalApiKey = env.AI_API_KEY;
     try {
       env.AI_RETRIEVAL_MODE = "hybrid";
-      expect(retrievalMode()).toBe("hybrid");
+      expect(requestedRetrievalMode()).toBe("hybrid");
       env.AI_RETRIEVAL_MODE = "vector";
-      expect(retrievalMode()).toBe("vector");
+      expect(requestedRetrievalMode()).toBe("vector");
       env.AI_RETRIEVAL_MODE = "lexical";
-      expect(retrievalMode()).toBe("lexical");
+      expect(requestedRetrievalMode()).toBe("lexical");
       // The schema rejects unknown values at boot; the resolver stays defensive.
       (env as { AI_RETRIEVAL_MODE: string }).AI_RETRIEVAL_MODE = "bogus";
+      expect(requestedRetrievalMode()).toBe("lexical");
+
+      // Asking for hybrid does not mean it runs: query embeddings are an
+      // external transmission and need their own approval.
+      env.AI_RETRIEVAL_MODE = "hybrid";
+      env.AI_ALLOW_QUERY_EMBEDDINGS = false;
       expect(retrievalMode()).toBe("lexical");
+      expect(retrievalStatus().blockedReason).toMatch(/query embeddings/i);
+      // With the approval but no embedding model, the requested hybrid mode
+      // still cannot run and must be reported as lexical, not claimed.
+      env.AI_ALLOW_QUERY_EMBEDDINGS = true;
+      env.AI_EMBEDDING_MODEL = undefined;
+      expect(retrievalMode()).toBe("lexical");
+      expect(retrievalStatus().blockedReason).toMatch(/embeddings are not configured/i);
+      env.AI_EMBEDDING_PROVIDER = "nvidia";
+      env.AI_EMBEDDING_MODEL = "nvidia/nemotron-3.5-embed-1b";
+      env.AI_API_KEY = "test-key";
+      expect(retrievalMode()).toBe("hybrid");
     } finally {
       env.AI_RETRIEVAL_MODE = original;
+      env.AI_ALLOW_QUERY_EMBEDDINGS = originalAllowance;
+      env.AI_EMBEDDING_PROVIDER = originalEmbeddingProvider;
+      env.AI_EMBEDDING_MODEL = originalEmbeddingModel;
+      env.AI_API_KEY = originalApiKey;
+    }
+  });
+
+  it("does not let an explicit hybrid override bypass the query-embedding gate", async () => {
+    const original = env.AI_ALLOW_QUERY_EMBEDDINGS;
+    try {
+      env.AI_ALLOW_QUERY_EMBEDDINGS = false;
+      const outcome = await searchKnowledgeForAssistant(
+        "when does escrow release automatically",
+        4,
+        "hybrid",
+      );
+      expect(outcome.mode).toBe("lexical");
+      expect(outcome.used).toBe("lexical");
+      expect(outcome.error).toMatch(/query embeddings/i);
+    } finally {
+      env.AI_ALLOW_QUERY_EMBEDDINGS = original;
     }
   });
 

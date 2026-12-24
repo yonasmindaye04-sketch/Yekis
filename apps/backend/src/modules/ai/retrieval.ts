@@ -16,6 +16,7 @@ import {
   type KnowledgeArticle,
   type KnowledgeHit,
 } from "./knowledge.js";
+import { evaluateAiSurface } from "./data-policy.js";
 
 /**
  * Retrieval for the assistant.
@@ -133,9 +134,63 @@ export async function searchUploadedKnowledge(
   }
 }
 
-export function retrievalMode(): RetrievalMode {
+/** The mode the operator asked for, before the external-data policy is applied. */
+export function requestedRetrievalMode(): RetrievalMode {
   const mode = env.AI_RETRIEVAL_MODE;
   return mode === "hybrid" || mode === "vector" ? mode : "lexical";
+}
+
+/**
+ * The mode that may actually run. Hybrid/vector query embedding is an external
+ * transmission of member text, so it stays off until explicitly approved.
+ */
+export function retrievalMode(): RetrievalMode {
+  return retrievalStatus().effective;
+}
+
+export function retrievalStatus(): {
+  requested: RetrievalMode;
+  effective: RetrievalMode;
+  blockedReason: string | null;
+} {
+  const requested = requestedRetrievalMode();
+  if (requested === "lexical") {
+    return { requested, effective: "lexical", blockedReason: null };
+  }
+  const policy = evaluateAiSurface("query_embedding");
+  if (!policy.allowed) {
+    return { requested, effective: "lexical", blockedReason: policy.reason };
+  }
+  if (!resolveEmbeddingConfig()) {
+    return {
+      requested,
+      effective: "lexical",
+      blockedReason:
+        "embeddings are not configured (AI_EMBEDDING_MODEL or the embedding provider key is missing)",
+    };
+  }
+  return { requested, effective: requested, blockedReason: null };
+}
+
+/**
+ * Startup visibility for a requested retrieval mode that cannot actually run.
+ * Lexical is the documented fallback, so this is a warning, not a crash (the
+ * production safety check remains the boot-time failure).
+ */
+export function logRetrievalPreflight(): void {
+  const status = retrievalStatus();
+  if (status.requested !== "lexical" && status.effective === "lexical") {
+    logger.warn(
+      {
+        ai: {
+          requested: status.requested,
+          effective: status.effective,
+          reason: status.blockedReason,
+        },
+      },
+      "ai.retrieval.degraded",
+    );
+  }
 }
 
 function articleFor(
@@ -243,7 +298,10 @@ export async function searchKnowledgeForAssistant(
   modeOverride?: RetrievalMode,
 ): Promise<RetrievalOutcome> {
   const startedAt = Date.now();
-  const mode = modeOverride ?? retrievalMode();
+  const requested = modeOverride ?? requestedRetrievalMode();
+  const policy = evaluateAiSurface("query_embedding");
+  const policyBlocked = requested !== "lexical" && !policy.allowed;
+  const mode: RetrievalMode = policyBlocked ? "lexical" : requested;
 
   if (mode === "lexical" || query.trim() === "") {
     const lexicalHits = searchKnowledge(query, limit);
@@ -268,6 +326,7 @@ export async function searchKnowledgeForAssistant(
       lexicalHits: lexicalHits.length,
       vectorHits: 0,
       latencyMs: Date.now() - startedAt,
+      ...(policyBlocked ? { error: policy.reason ?? "query embeddings blocked" } : {}),
     };
   }
 

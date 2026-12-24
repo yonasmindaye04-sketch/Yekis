@@ -208,10 +208,23 @@ describe("T0.2 fail-closed production configuration", () => {
           AI_EMBEDDING_PROVIDER: "nvidia",
           AI_EMBEDDING_MODEL: "nvidia/nemotron-3.5-embed-1b",
           AI_API_KEY: "test-key",
+          AI_ALLOW_QUERY_EMBEDDINGS: true,
           AI_RETRIEVAL_MODE: "hybrid",
         }),
       ),
     ).toEqual([]);
+  });
+
+  it("refuses hybrid retrieval without the explicit query-embedding approval", () => {
+    const v = assertProductionSafety(
+      validProd({
+        AI_EMBEDDING_PROVIDER: "nvidia",
+        AI_EMBEDDING_MODEL: "nvidia/nemotron-3.5-embed-1b",
+        AI_API_KEY: "test-key",
+        AI_RETRIEVAL_MODE: "hybrid",
+      }),
+    );
+    expect(v.join(" ")).toMatch(/AI_ALLOW_QUERY_EMBEDDINGS is not true/);
   });
 
   it("reports every violation at once rather than only the first", () => {

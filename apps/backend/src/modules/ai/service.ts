@@ -52,6 +52,12 @@ import type {
   DealTermsResponse,
   SmartRepliesResponse,
 } from "./types.js";
+import { aiSurfaceAllowed } from "./data-policy.js";
+import {
+  containsPii,
+  redactAssistantContext,
+  redactPii,
+} from "./redaction.js";
 
 /**
  * Orchestration for the three YekisBot endpoints.
@@ -165,16 +171,19 @@ export async function generateSuggestedReplies(
   context: AssistantContext,
 ): Promise<SmartRepliesResponse | null> {
   if (!isAiConfigured()) return null;
+  if (!aiSurfaceAllowed("thread_suggest_replies")) return null;
 
   const runtime = await getRuntimeAgentConfig();
   if (!runtime.provider) return null;
   const startedAt = Date.now();
   const hits = await retrieve(context, runtime);
+  const modelContext = redactAssistantContext(context);
 
   try {
     const raw = await generateJson({
       system: runtime.systemPrompt,
-      prompt: buildReplySuggestionPrompt(context, hits),
+      prompt: buildReplySuggestionPrompt(modelContext, hits),
+      surface: "thread_suggest_replies",
       config: runtime.provider,
     });
 
@@ -188,6 +197,25 @@ export async function generateSuggestedReplies(
         runtime,
         outcome: "invalid",
         error: parsed.error.issues[0]?.message,
+      });
+      return null;
+    }
+
+    if (
+      containsPii(
+        parsed.data.items
+          .map((item) => `${item.label} ${item.text} ${item.rationale ?? ""}`)
+          .join("\n"),
+      )
+    ) {
+      logInvocation({
+        kind: "suggest-replies",
+        context,
+        hits,
+        startedAt,
+        runtime,
+        outcome: "invalid",
+        error: "model output contained PII",
       });
       return null;
     }
@@ -242,16 +270,19 @@ export async function generateThreadDigest(
   context: AssistantContext,
 ): Promise<ConversationSummaryResponse | null> {
   if (!isAiConfigured()) return null;
+  if (!aiSurfaceAllowed("thread_digest")) return null;
 
   const runtime = await getRuntimeAgentConfig();
   if (!runtime.provider) return null;
   const startedAt = Date.now();
   const hits = await retrieve(context, runtime);
+  const modelContext = redactAssistantContext(context);
 
   try {
     const raw = await generateJson({
       system: runtime.systemPrompt,
-      prompt: buildThreadDigestPrompt(context, hits),
+      prompt: buildThreadDigestPrompt(modelContext, hits),
+      surface: "thread_digest",
       config: runtime.provider,
     });
 
@@ -265,6 +296,28 @@ export async function generateThreadDigest(
         runtime,
         outcome: "invalid",
         error: parsed.error.issues[0]?.message,
+      });
+      return null;
+    }
+
+    if (
+      containsPii(
+        [
+          parsed.data.topic,
+          ...parsed.data.keyPoints,
+          parsed.data.detectedTimeline,
+          parsed.data.nextStep,
+        ].join("\n"),
+      )
+    ) {
+      logInvocation({
+        kind: "summarize",
+        context,
+        hits,
+        startedAt,
+        runtime,
+        outcome: "invalid",
+        error: "model output contained PII",
       });
       return null;
     }
@@ -318,16 +371,19 @@ export async function generateDealTerms(
   context: AssistantContext,
 ): Promise<DealTermsResponse | null> {
   if (!isAiConfigured()) return null;
+  if (!aiSurfaceAllowed("thread_extract_deal")) return null;
 
   const runtime = await getRuntimeAgentConfig();
   if (!runtime.provider) return null;
   const startedAt = Date.now();
   const hits = await retrieve(context, runtime);
+  const modelContext = redactAssistantContext(context);
 
   try {
     const raw = await generateJson({
       system: runtime.systemPrompt,
-      prompt: buildDealExtractionPrompt(context, hits),
+      prompt: buildDealExtractionPrompt(modelContext, hits),
+      surface: "thread_extract_deal",
       config: runtime.provider,
     });
 
@@ -341,6 +397,23 @@ export async function generateDealTerms(
         runtime,
         outcome: "invalid",
         error: parsed.error.issues[0]?.message,
+      });
+      return null;
+    }
+
+    if (
+      containsPii(
+        [parsed.data.suggestedTitle, parsed.data.confidence].join("\n"),
+      )
+    ) {
+      logInvocation({
+        kind: "extract-deal",
+        context,
+        hits,
+        startedAt,
+        runtime,
+        outcome: "invalid",
+        error: "model output contained PII",
       });
       return null;
     }
@@ -487,7 +560,11 @@ export async function generateAssistantAnswer(
   try {
     const raw = await generateJson({
       system: runtime.systemPrompt,
-      prompt: buildAnswerPrompt(question, hits),
+      prompt: buildAnswerPrompt(
+        { ...question, question: redactPii(question.question) },
+        hits,
+      ),
+      surface: "policy_answer",
       config: runtime.provider,
     });
 
@@ -512,6 +589,29 @@ export async function generateAssistantAnswer(
           actionRequest,
         }),
         { outcome: "invalid", error: parsed.error.issues[0]?.message },
+      );
+    }
+
+    // Never forward output that contains an identifier the model was never
+    // meant to see. The deterministic policy answer is safe instead.
+    if (
+      containsPii(
+        [
+          parsed.data.answer,
+          ...(parsed.data.steps ?? []),
+          ...(parsed.data.relatedQuestions ?? []),
+        ].join("\n"),
+      )
+    ) {
+      logger.warn({ ai: { kind: "answer", intent } }, "ai.assistant.output_pii");
+      return finish(
+        buildGroundedAnswer({
+          question,
+          hits,
+          intent,
+          actionRequest,
+        }),
+        { outcome: "pii", error: "model output contained PII" },
       );
     }
 

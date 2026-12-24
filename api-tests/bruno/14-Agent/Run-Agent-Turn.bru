@@ -1,0 +1,39 @@
+meta {
+  name: Run Agent Turn
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/agent/turn
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "question": "When does escrow release automatically?"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,429]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/agent/turn`
+  Auth: `member`
+
+  Run one bounded read-only agent turn: deterministic router, code-registered tools, typed evidence.
+}

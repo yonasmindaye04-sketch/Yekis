@@ -744,6 +744,18 @@ OPENSEARCH_URL: z.string().url().optional(),
   AI_PROVIDER: blankToUndefined(
     z.enum(["none", "gemini", "openai", "nvidia"]).default("none"),
   ),
+  // Default-deny content transfer. A provider key alone is not consent to send
+  // member content to a third party. The surface decisions are described in
+  // modules/ai/data-policy.ts. Set either to true only after the privacy
+  // decision for that surface is recorded.
+  AI_ALLOW_THREAD_CONTENT: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  AI_ALLOW_QUERY_EMBEDDINGS: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   AI_API_KEY: blankToUndefined(z.string().optional()),
   /** Model id. Defaults per provider when unset. */
   AI_MODEL: blankToUndefined(z.string().optional()),
@@ -757,6 +769,42 @@ OPENSEARCH_URL: z.string().url().optional(),
   ),
   AI_TEMPERATURE: blankToUndefined(
     z.coerce.number().min(0).max(2).default(0.4),
+  ),
+  // Hosted-AI budgets (PR-2). Counted per authenticated user and per
+  // conversation in Redis; RATE_LIMIT_DISABLED skips them in tests.
+  AI_USER_REQUESTS_PER_MINUTE: blankToUndefined(
+    z.coerce.number().int().min(1).max(120).default(12),
+  ),
+  AI_USER_REQUESTS_PER_DAY: blankToUndefined(
+    z.coerce.number().int().min(1).max(100_000).default(200),
+  ),
+  AI_CONVERSATION_REQUESTS_PER_HOUR: blankToUndefined(
+    z.coerce.number().int().min(1).max(10_000).default(60),
+  ),
+  // How long AIInvocation telemetry (which can include question/answer
+  // excerpts) is kept before the daily retention worker deletes it.
+  AI_TELEMETRY_RETENTION_DAYS: blankToUndefined(
+    z.coerce.number().int().min(1).max(3650).default(30),
+  ),
+  // Circuit breaker for the generation provider: after this many consecutive
+  // transient failures, open for the cooldown instead of paying every
+  // request's timeout.
+  AI_CIRCUIT_FAILURE_THRESHOLD: blankToUndefined(
+    z.coerce.number().int().min(1).max(100).default(5),
+  ),
+  AI_CIRCUIT_COOLDOWN_MS: blankToUndefined(
+    z.coerce.number().int().min(1_000).max(3_600_000).default(60_000),
+  ),
+  // Sliding expiry for the agent's short-lived multi-turn Redis session. The
+  // session holds only recent text turns and a pending-clarification marker,
+  // never tool facts or raw records.
+  AGENT_SESSION_TTL_MINUTES: blankToUndefined(
+    z.coerce.number().int().min(1).max(1440).default(30),
+  ),
+  // How long a support-ticket preview confirmation stays valid. Short on
+  // purpose: the member must confirm the exact preview, not a stale draft.
+  AGENT_TICKET_CONFIRMATION_TTL_MINUTES: blankToUndefined(
+    z.coerce.number().int().min(1).max(120).default(10),
   ),
   /** Knowledge-base articles retrieved per request. */
   AI_RETRIEVAL_TOP_K: blankToUndefined(
@@ -1057,6 +1105,11 @@ export function assertProductionSafety(
     // load-bearing. Require the full triple rather than booting a process that
     // would silently answer from lexical while claiming hybrid retrieval.
     if (cfg.AI_RETRIEVAL_MODE && cfg.AI_RETRIEVAL_MODE !== "lexical") {
+      if (cfg.AI_ALLOW_QUERY_EMBEDDINGS !== true) {
+        violations.push(
+          `AI_RETRIEVAL_MODE="${cfg.AI_RETRIEVAL_MODE}" but AI_ALLOW_QUERY_EMBEDDINGS is not true. The server would fall back to lexical retrieval. Set the explicit privacy approval flag, or use AI_RETRIEVAL_MODE=lexical.`,
+        );
+      }
       const embeddingProvider =
         cfg.AI_EMBEDDING_PROVIDER ??
         (cfg.AI_PROVIDER && cfg.AI_PROVIDER !== "none"

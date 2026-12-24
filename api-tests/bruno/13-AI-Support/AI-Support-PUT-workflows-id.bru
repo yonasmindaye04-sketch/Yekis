@@ -1,0 +1,42 @@
+meta {
+  name: AI Support PUT /workflows/:id
+  type: http
+  seq: 40
+}
+
+put {
+  url: {{baseUrl}}/api/v1/ai-support/workflows/:id
+  body: json
+  auth: bearer
+}
+
+params:path {
+  id: sample-id
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,201,400,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `PUT /api/v1/ai-support/workflows/:id`
+  Auth: `staff`
+  Permission: `settings.manage`
+
+  AI Support Center control plane: PUT /workflows/:id (requires settings.manage).
+}

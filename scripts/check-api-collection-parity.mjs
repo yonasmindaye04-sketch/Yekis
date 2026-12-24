@@ -1,6 +1,6 @@
 /**
  * Verifies 100% parity between:
- *   1. `docs/hardening/route-baseline.json` (committed 258-route inventory)
+ *   1. `docs/hardening/route-baseline.json` (committed 359-route inventory)
  *   2. `api-tests/route-catalog.mjs`
  *   3. `api-tests/postman/Yekis.postman_collection.json`
  *   4. `api-tests/bruno/` (.bru files)

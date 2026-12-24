@@ -26,6 +26,7 @@ import {
   type TeamMemberView,
 } from "./shared.js";
 import { supportSla } from "../sla/sla.service.js";
+import { listAgentTools } from "../agent/registry.js";
 import {
   ConversationAccessError,
   ConversationNotFoundError,
@@ -544,10 +545,7 @@ export async function getConversationDetail(params: {
     }
   }
 
-  const [assignees, tools_] = await Promise.all([
-    listSupportTeam(),
-    prisma.aiToolSetting.findMany({ orderBy: { name: "asc" } }),
-  ]);
+  const assignees = await listSupportTeam();
 
   // Reading a conversation marks it read for the staff member.
   try {
@@ -573,7 +571,23 @@ export async function getConversationDetail(params: {
     conversation: view,
     messages,
     assignees,
-    tools: tools_,
+    // Only code-registered read-only capabilities appear here. A stored
+    // AiToolSetting row grants nothing.
+    tools: listAgentTools().map((tool) => ({
+      id: `registry:${tool.name}`,
+      name: tool.name,
+      displayName: tool.displayName,
+      category: tool.category,
+      description: tool.description,
+      scope: tool.scope,
+      enabled: true,
+      requireApproval: false,
+      readOnly: tool.readOnly,
+      updatedAt: new Date(0).toISOString(),
+      calls: 0,
+      success: 0,
+      avgMs: 0,
+    })),
     sla: supportSla(conversation),
   };
 }

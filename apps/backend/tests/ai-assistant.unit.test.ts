@@ -28,6 +28,21 @@ import {
   evaluateOutputCase,
   evaluateRetrieval,
 } from "../src/modules/ai/evals/harness.js";
+import {
+  aiSurfaceAllowed,
+  evaluateAiSurface,
+} from "../src/modules/ai/data-policy.js";
+import {
+  containsPii,
+  findPii,
+  redactAssistantContext,
+  redactPii,
+} from "../src/modules/ai/redaction.js";
+import {
+  providerCircuitStatus,
+  resetProviderCircuits,
+} from "../src/modules/ai/circuit.js";
+import { aiTelemetryRetentionCutoff } from "../src/modules/ai-support/telemetryRetention.js";
 
 /**
  * Assistant contract + golden-set tests.
@@ -174,6 +189,7 @@ describe("assistant configuration", () => {
 describe("provider transport", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    resetProviderCircuits();
   });
 
   /** Captures every request the module makes and answers with valid JSON. */
@@ -202,7 +218,12 @@ describe("provider transport", () => {
     });
     const calls = captureFetch();
 
-    const result = await generateJson({ system: "sys", prompt: "hi", config });
+    const result = await generateJson({
+      system: "sys",
+      prompt: "hi",
+      surface: "policy_answer",
+      config,
+    });
 
     expect(result).toEqual({ ok: true });
     expect(calls[0]?.url).toBe(
@@ -219,12 +240,159 @@ describe("provider transport", () => {
     });
     const calls = captureFetch();
 
-    await generateJson({ system: "sys", prompt: "hi", config });
+    await generateJson({
+      system: "sys",
+      prompt: "hi",
+      surface: "policy_answer",
+      config,
+    });
 
     expect(calls[0]?.url).toBe("https://api.openai.com/v1/chat/completions");
     expect(calls[0]?.body).toHaveProperty("response_format", {
       type: "json_object",
     });
+  });
+
+  it("retries a 429 once, honouring Retry-After", async () => {
+    const config = resolveAiConfigFrom({
+      AI_PROVIDER: "openai",
+      AI_API_KEY: "test-key",
+      AI_MODEL: "retry-model",
+    });
+    const responses = [
+      new Response("rate limited", { status: 429, headers: { "retry-after": "0" } }),
+      new Response(
+        JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    ];
+    const fetchMock = vi.fn(async () => responses.shift()!);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      generateJson({ system: "sys", prompt: "hi", surface: "policy_answer", config }),
+    ).resolves.toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens the circuit after repeated provider failures and skips further fetches", async () => {
+    const config = resolveAiConfigFrom({
+      AI_PROVIDER: "openai",
+      AI_API_KEY: "test-key",
+      AI_MODEL: "circuit-model",
+    });
+    const fetchMock = vi.fn(async () => new Response("upstream down", { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await expect(
+        generateJson({ system: "sys", prompt: "hi", surface: "policy_answer", config }),
+      ).rejects.toThrow(/HTTP 503/);
+    }
+    expect(providerCircuitStatus().open).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+
+    await expect(
+      generateJson({ system: "sys", prompt: "hi", surface: "policy_answer", config }),
+    ).rejects.toThrow(/circuit open/);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe("PII redaction", () => {
+  it("redacts emails, Ethiopian phone numbers and long references", () => {
+    const input =
+      "Email hanna@example.com, call +251 911 234 567 or 0912-345-678, ref 123456789012.";
+    const redacted = redactPii(input);
+    expect(redacted).toContain("[EMAIL]");
+    expect(redacted).toContain("[PHONE]");
+    expect(redacted).toContain("[REFERENCE]");
+    expect(redacted).not.toContain("hanna@example.com");
+    expect(redacted).not.toContain("234 567");
+    expect(findPii(input)).toEqual(["email", "phone", "long_number"]);
+    expect(containsPii(input)).toBe(true);
+  });
+
+  it("leaves ordinary policy questions and amounts alone", () => {
+    const question = "When does escrow auto-release a 12,000 ETB milestone after 14 days?";
+    expect(redactPii(question)).toBe(question);
+    expect(containsPii(question)).toBe(false);
+  });
+
+  it("drops sender names and redacts thread bodies without mutating the original", () => {
+    const original = {
+      ...context,
+      subject: "Contract for hanna@example.com",
+      messages: [
+        {
+          senderRole: "CLIENT",
+          senderName: "Hanna",
+          body: "Call me on 0912345678 about the milestone.",
+          createdAt: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+    };
+    const redacted = redactAssistantContext(original);
+    expect(redacted.messages[0]?.senderName).toBe("");
+    expect(redacted.messages[0]?.body).not.toContain("0912345678");
+    expect(redacted.subject).not.toContain("hanna@example.com");
+    expect(original.messages[0]?.senderName).toBe("Hanna");
+    expect(original.messages[0]?.body).toContain("0912345678");
+  });
+});
+
+describe("AI telemetry retention", () => {
+  it("computes the cutoff from the configured retention window", () => {
+    const cutoff = aiTelemetryRetentionCutoff(
+      new Date("2026-12-23T00:00:00.000Z"),
+      30,
+    );
+    expect(cutoff.toISOString()).toBe("2026-11-23T00:00:00.000Z");
+  });
+});
+
+describe("external AI data policy", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("allows public policy answers but blocks member content and query embeddings by default", () => {
+    expect(evaluateAiSurface("policy_answer", {}).allowed).toBe(true);
+    expect(aiSurfaceAllowed("thread_suggest_replies", {})).toBe(false);
+    expect(aiSurfaceAllowed("thread_digest", {})).toBe(false);
+    expect(aiSurfaceAllowed("thread_extract_deal", {})).toBe(false);
+    expect(aiSurfaceAllowed("query_embedding", {})).toBe(false);
+  });
+
+  it("opens only the surface with the explicit approval flag", () => {
+    expect(
+      aiSurfaceAllowed("thread_digest", { AI_ALLOW_THREAD_CONTENT: true }),
+    ).toBe(true);
+    expect(
+      aiSurfaceAllowed("thread_digest", { AI_ALLOW_QUERY_EMBEDDINGS: true }),
+    ).toBe(false);
+    expect(
+      aiSurfaceAllowed("query_embedding", { AI_ALLOW_QUERY_EMBEDDINGS: true }),
+    ).toBe(true);
+  });
+
+  it("refuses a blocked provider call before any network request", async () => {
+    const config = resolveAiConfigFrom({
+      AI_PROVIDER: "nvidia",
+      AI_API_KEY: "nvapi-test",
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      generateJson({
+        system: "sys",
+        prompt: "a private support message",
+        surface: "thread_digest",
+        config,
+      }),
+    ).rejects.toThrow(/disabled/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

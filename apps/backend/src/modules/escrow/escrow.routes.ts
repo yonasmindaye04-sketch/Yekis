@@ -28,6 +28,7 @@ import {
   PayoutRailRejectedError,
 } from "./escrow.service.js";
 import { getEscrowFeeConfig } from "./fees.js";
+import { getWalletSummary, WalletNotFoundError } from "./wallet.service.js";
 import { resolveMoneyStampsForUser } from "../finance/moneyMovements.js";
 import { formatReceiptNumber } from "../finance/receiptNumber.js";
 import { WithdrawalHeldForReviewError } from "../tms/tms.service.js";
@@ -48,37 +49,15 @@ export const escrowRouter = Router();
 // frontend call had no matching route, so its error path silently displayed
 // the initial zero value instead of the account balance.
 escrowRouter.get("/wallet", requireAuth, async (req: AuthedRequest, res) => {
-  const wallet = await prisma.wallet.findUnique({
-    where: { userId: req.user!.id },
-    select: { balanceMinor: true },
-  });
-  if (!wallet) return res.status(404).json({ error: "WALLET_NOT_FOUND" });
-
-  const [pendingTopUps, pendingPayouts] = await Promise.all([
-    prisma.walletTopUp.aggregate({
-      where: {
-        userId: req.user!.id,
-        status: { in: ["PENDING", "CHECKOUT_PENDING"] },
-      },
-      _sum: { amountMinor: true },
-    }),
-    prisma.payoutTransaction.aggregate({
-      where: {
-        userId: req.user!.id,
-        status: { in: ["PENDING", "PROCESSING"] },
-      },
-      _sum: { amountMinor: true },
-    }),
-  ]);
-
-  const pendingMinor =
-    (pendingTopUps._sum.amountMinor ?? 0) +
-    (pendingPayouts._sum.amountMinor ?? 0);
-  return res.json({
-    balanceMinor: wallet.balanceMinor,
-    pendingMinor,
-    availableMinor: Math.max(0, wallet.balanceMinor - (pendingPayouts._sum.amountMinor ?? 0)),
-  });
+  try {
+    return res.json(await getWalletSummary(req.user!.id));
+  } catch (err) {
+    if (err instanceof WalletNotFoundError) {
+      return res.status(404).json({ error: "WALLET_NOT_FOUND" });
+    }
+    logger.error({ err }, "Failed to read wallet summary");
+    return res.status(500).json({ error: "INTERNAL_ERROR" });
+  }
 });
 
 // === MAIN FUNCTIONS ===

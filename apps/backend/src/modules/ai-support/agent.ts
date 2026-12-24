@@ -25,6 +25,7 @@ import { getRuntimeAgentConfig } from "./runtime.js";
 import { chunkDocument, sha256 } from "../ai/chunking.js";
 import { searchKnowledgeForAssistant, retrievalMode } from "../ai/retrieval.js";
 import { buildToolExecutionMetrics } from "./analytics.js";
+import { listAgentTools } from "../agent/registry.js";
 
 // === AGENT CONFIG ===
 
@@ -164,29 +165,36 @@ export interface ToolView {
   calls: number;
   success: number;
   avgMs: number;
+  readOnly: boolean;
 }
 
 export async function listToolsWithMetrics(
   start = new Date(Date.now() - 30 * 86_400_000),
   end = new Date(),
 ): Promise<ToolView[]> {
-  const [tools, metrics] = await Promise.all([
+  const [stored, metrics] = await Promise.all([
     prisma.aiToolSetting.findMany({ orderBy: [{ category: "asc" }, { name: "asc" }] }),
     buildToolExecutionMetrics(start, end),
   ]);
   const metricByName = new Map(metrics.map((row) => [row.name, row]));
-  return tools.map((tool) => {
+  const storedByName = new Map(stored.map((row) => [row.name, row]));
+  return listAgentTools().map((tool) => {
     const metric = metricByName.get(tool.name);
+    const storedRow = storedByName.get(tool.name);
     return {
-      id: tool.id,
+      id: storedRow?.id ?? `registry:${tool.name}`,
       name: tool.name,
       displayName: tool.displayName,
       category: tool.category,
       description: tool.description,
       scope: tool.scope,
-      enabled: tool.enabled,
-      requireApproval: tool.requireApproval,
-      updatedAt: tool.updatedAt.toISOString(),
+      // Code is authoritative now: only registry tools are listed, and every
+      // registered tool in PR-3 is a read-only capability. A database row
+      // cannot enable a tool outside the registry.
+      enabled: true,
+      requireApproval: false,
+      readOnly: tool.readOnly,
+      updatedAt: storedRow?.updatedAt.toISOString() ?? new Date(0).toISOString(),
       calls: metric?.calls ?? 0,
       success: metric?.success ?? 0,
       avgMs: metric?.avgMs ?? 0,
@@ -581,118 +589,6 @@ export async function getAgentConfigVersions() {
 }
 
 // === TOOLS ===
-
-export interface ToolInput {
-  name: string;
-  displayName: string;
-  category: string;
-  description?: string;
-  scope: string;
-  enabled?: boolean;
-  requireApproval?: boolean;
-}
-
-export async function patchTool(
-  req: AuthedRequest,
-  idOrName: string,
-  patch: {
-    enabled?: boolean;
-    requireApproval?: boolean;
-    description?: string;
-    scope?: string;
-    displayName?: string;
-    category?: string;
-  },
-) {
-  const tool = await prisma.aiToolSetting.findFirst({
-    where: { OR: [{ id: idOrName }, { name: idOrName }] },
-  });
-  if (!tool) throw new SupportNotFoundError("Tool not found");
-  const data: Prisma.AiToolSettingUpdateInput = { updatedById: req.user!.id };
-  if (patch.enabled !== undefined) data.enabled = patch.enabled;
-  if (patch.requireApproval !== undefined) data.requireApproval = patch.requireApproval;
-  if (patch.description !== undefined) data.description = patch.description.trim().slice(0, 1000);
-  if (patch.scope !== undefined) data.scope = patch.scope.trim().slice(0, 100);
-  if (patch.displayName !== undefined) data.displayName = patch.displayName.trim().slice(0, 120);
-  if (patch.category !== undefined) data.category = patch.category.trim().slice(0, 80);
-  if (Object.keys(data).length === 1) {
-    throw new SupportValidationError("No tool changes supplied");
-  }
-  const updated = await prisma.aiToolSetting.update({
-    where: { id: tool.id },
-    data,
-  });
-  await auditAction(req, {
-    eventType: "AI_SUPPORT_TOOL_UPDATED",
-    entityType: "AiToolSetting",
-    entityId: tool.id,
-    action: "tool.permission.update",
-    metadata: { tool: tool.name, patch },
-    previousState: {
-      enabled: tool.enabled,
-      requireApproval: tool.requireApproval,
-      scope: tool.scope,
-      description: tool.description,
-    },
-    newState: {
-      enabled: updated.enabled,
-      requireApproval: updated.requireApproval,
-      scope: updated.scope,
-      description: updated.description,
-    },
-  });
-  const tools = await listToolsWithMetrics();
-  return { tool: tools.find((item) => item.id === updated.id) ?? updated };
-}
-
-export async function createTool(req: AuthedRequest, input: ToolInput) {
-  const name = input.name.trim().toLowerCase();
-  if (!/^[a-z][a-z0-9_.-]{2,79}$/.test(name)) {
-    throw new SupportValidationError(
-      "Tool name must start with a letter and contain lowercase letters, digits, dots, underscores or dashes",
-    );
-  }
-  const existing = await prisma.aiToolSetting.findUnique({ where: { name } });
-  if (existing) throw new SupportValidationError("A tool with this name already exists");
-  const created = await prisma.aiToolSetting.create({
-    data: {
-      name,
-      displayName: input.displayName.trim().slice(0, 120) || name,
-      category: input.category.trim().slice(0, 80) || "Custom",
-      description: input.description?.trim().slice(0, 1000) ?? "",
-      scope: input.scope.trim().slice(0, 100) || "custom:read",
-      enabled: input.enabled ?? false,
-      requireApproval: input.requireApproval ?? false,
-      updatedById: req.user!.id,
-    },
-  });
-  await auditAction(req, {
-    eventType: "AI_SUPPORT_TOOL_CREATED",
-    entityType: "AiToolSetting",
-    entityId: created.id,
-    action: "tool.register",
-    metadata: { tool: created.name, scope: created.scope },
-  });
-  const tools = await listToolsWithMetrics();
-  return { tool: tools.find((item) => item.id === created.id) ?? created };
-}
-
-export async function deleteTool(req: AuthedRequest, idOrName: string) {
-  const tool = await prisma.aiToolSetting.findFirst({
-    where: { OR: [{ id: idOrName }, { name: idOrName }] },
-  });
-  if (!tool) throw new SupportNotFoundError("Tool not found");
-  await prisma.aiToolSetting.delete({ where: { id: tool.id } });
-  await auditAction(req, {
-    eventType: "AI_SUPPORT_TOOL_DELETED",
-    entityType: "AiToolSetting",
-    entityId: tool.id,
-    action: "tool.delete",
-    metadata: { tool: tool.name },
-    previousState: { name: tool.name, enabled: tool.enabled, scope: tool.scope },
-  });
-  return { ok: true };
-}
 
 export async function getAgentTools() {
   return { tools: await listToolsWithMetrics() };

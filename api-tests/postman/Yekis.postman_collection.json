@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "yekis-api-route-suite-v1",
     "name": "Yekis API & Route Suite",
-    "description": "Complete API and route verification collection for Yekis (267 canonical routes across 13 modules).",
+    "description": "Complete API and route verification collection for Yekis (359 canonical routes across 15 modules).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -15712,6 +15712,5465 @@
                 "exec": [
                   "pm.test(\"Status is within expected contract\", function () {",
                   "  pm.expect([200,400,401]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "13 - AI Support Center",
+      "item": [
+        {
+          "name": "AI Support GET /shell",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/shell",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "shell"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/shell`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /shell (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /overview",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/overview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "overview"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/overview`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /overview (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /analytics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/analytics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "analytics"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/analytics`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /analytics (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /analytics/export",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/analytics/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "analytics",
+                "export"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/analytics/export`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /analytics/export (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /conversations/meta",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/conversations/meta",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "conversations",
+                "meta"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/conversations/meta`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /conversations/meta (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /conversations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/conversations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "conversations"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/conversations`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /conversations (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /conversations/:id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/conversations/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "conversations",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/conversations/:id`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /conversations/:id (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /conversations/:id/messages",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/conversations/:id/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "conversations",
+                ":id",
+                "messages"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/conversations/:id/messages`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: POST /conversations/:id/messages (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,403,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PATCH /conversations/:id/status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/conversations/:id/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "conversations",
+                ":id",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `PATCH /api/v1/ai-support/conversations/:id/status`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: PATCH /conversations/:id/status (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,403,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PATCH /conversations/:id/assign",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/conversations/:id/assign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "conversations",
+                ":id",
+                "assign"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `PATCH /api/v1/ai-support/conversations/:id/assign`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: PATCH /conversations/:id/assign (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,403,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PATCH /conversations/:id/meta",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/conversations/:id/meta",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "conversations",
+                ":id",
+                "meta"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `PATCH /api/v1/ai-support/conversations/:id/meta`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: PATCH /conversations/:id/meta (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,403,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /handoff",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/handoff",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "handoff"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/handoff`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /handoff (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /handoff/claim-next",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/handoff/claim-next",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "handoff",
+                "claim-next"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/handoff/claim-next`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: POST /handoff/claim-next (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,403,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /handoff/:id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/handoff/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "handoff",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/handoff/:id`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /handoff/:id (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /handoff/:id/assign",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/handoff/:id/assign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "handoff",
+                ":id",
+                "assign"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/handoff/:id/assign`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: POST /handoff/:id/assign (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,403,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /handoff/:id/resolve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/handoff/:id/resolve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "handoff",
+                ":id",
+                "resolve"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/handoff/:id/resolve`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: POST /handoff/:id/resolve (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,403,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /handoff/:id/notes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/handoff/:id/notes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "handoff",
+                ":id",
+                "notes"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/handoff/:id/notes`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: POST /handoff/:id/notes (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,403,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /agent-config",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/agent-config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "agent-config"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/agent-config`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /agent-config (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PUT /agent-config",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/agent-config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "agent-config"
+              ]
+            },
+            "description": "Route: `PUT /api/v1/ai-support/agent-config`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: PUT /agent-config (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /agent-config/versions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/agent-config/versions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "agent-config",
+                "versions"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/agent-config/versions`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /agent-config/versions (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /agent-config/versions/:id/restore",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/agent-config/versions/:id/restore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "agent-config",
+                "versions",
+                ":id",
+                "restore"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/agent-config/versions/:id/restore`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /agent-config/versions/:id/restore (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /agent-tools",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/agent-tools",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "agent-tools"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/agent-tools`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /agent-tools (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /knowledge",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/knowledge`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /knowledge (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /knowledge/diagnostics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/diagnostics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "diagnostics"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/knowledge/diagnostics`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /knowledge/diagnostics (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /knowledge/settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "settings"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/knowledge/settings`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /knowledge/settings (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PUT /knowledge/settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "settings"
+              ]
+            },
+            "description": "Route: `PUT /api/v1/ai-support/knowledge/settings`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: PUT /knowledge/settings (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /knowledge/upload",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/upload",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "upload"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/knowledge/upload`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /knowledge/upload (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /knowledge/reindex",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/reindex",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "reindex"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/knowledge/reindex`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /knowledge/reindex (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /knowledge/reindex/:id",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/reindex/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "reindex",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/knowledge/reindex/:id`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /knowledge/reindex/:id (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /knowledge/retrieval-test",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/retrieval-test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "retrieval-test"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/knowledge/retrieval-test`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: POST /knowledge/retrieval-test (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,403,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /knowledge/docs/:id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/docs/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "docs",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/knowledge/docs/:id`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /knowledge/docs/:id (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support DELETE /knowledge/docs/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/docs/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "docs",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `DELETE /api/v1/ai-support/knowledge/docs/:id`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: DELETE /knowledge/docs/:id (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PATCH /knowledge/collections/:name/scope",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/collections/:name/scope",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "collections",
+                ":name",
+                "scope"
+              ],
+              "variable": [
+                {
+                  "key": "name",
+                  "value": "sample-name"
+                }
+              ]
+            },
+            "description": "Route: `PATCH /api/v1/ai-support/knowledge/collections/:name/scope`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: PATCH /knowledge/collections/:name/scope (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /workflows",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/workflows",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "workflows"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/workflows`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /workflows (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /workflows",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/workflows",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "workflows"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/workflows`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /workflows (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /workflows/tools",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/workflows/tools",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "workflows",
+                "tools"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/workflows/tools`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /workflows/tools (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /workflows/runs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/workflows/runs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "workflows",
+                "runs"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/workflows/runs`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /workflows/runs (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /workflows/runs/:id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/workflows/runs/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "workflows",
+                "runs",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/workflows/runs/:id`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /workflows/runs/:id (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /workflows/:id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/workflows/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "workflows",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/workflows/:id`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /workflows/:id (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PUT /workflows/:id",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/workflows/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "workflows",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `PUT /api/v1/ai-support/workflows/:id`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: PUT /workflows/:id (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support DELETE /workflows/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/workflows/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "workflows",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `DELETE /api/v1/ai-support/workflows/:id`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: DELETE /workflows/:id (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /workflows/:id/publish",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/workflows/:id/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "workflows",
+                ":id",
+                "publish"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/workflows/:id/publish`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /workflows/:id/publish (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /workflows/:id/archive",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/workflows/:id/archive",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "workflows",
+                ":id",
+                "archive"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/workflows/:id/archive`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /workflows/:id/archive (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /workflows/:id/duplicate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/workflows/:id/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "workflows",
+                ":id",
+                "duplicate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/workflows/:id/duplicate`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /workflows/:id/duplicate (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /workflows/:id/run",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/workflows/:id/run",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "workflows",
+                ":id",
+                "run"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/workflows/:id/run`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /workflows/:id/run (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /memory",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/memory",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "memory"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/memory`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /memory (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /memory/export",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/memory/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "memory",
+                "export"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/memory/export`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /memory/export (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PUT /memory/settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/memory/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "memory",
+                "settings"
+              ]
+            },
+            "description": "Route: `PUT /api/v1/ai-support/memory/settings`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: PUT /memory/settings (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /memory/erasure",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/memory/erasure",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "memory",
+                "erasure"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/memory/erasure`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /memory/erasure (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support DELETE /memory/sessions/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/memory/sessions/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "memory",
+                "sessions",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `DELETE /api/v1/ai-support/memory/sessions/:id`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: DELETE /memory/sessions/:id (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /memory/records",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/memory/records",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "memory",
+                "records"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/memory/records`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /memory/records (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PATCH /memory/records/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/memory/records/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "memory",
+                "records",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `PATCH /api/v1/ai-support/memory/records/:id`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: PATCH /memory/records/:id (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support DELETE /memory/records/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/memory/records/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "memory",
+                "records",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `DELETE /api/v1/ai-support/memory/records/:id`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: DELETE /memory/records/:id (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /testing",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/testing",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "testing"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/testing`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /testing (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /testing/settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/testing/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "testing",
+                "settings"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/testing/settings`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /testing/settings (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PUT /testing/settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/testing/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "testing",
+                "settings"
+              ]
+            },
+            "description": "Route: `PUT /api/v1/ai-support/testing/settings`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: PUT /testing/settings (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /testing/models",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/testing/models",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "testing",
+                "models"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/testing/models`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /testing/models (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /testing/versions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/testing/versions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "testing",
+                "versions"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/testing/versions`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /testing/versions (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /testing/runs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/testing/runs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "testing",
+                "runs"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/testing/runs`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /testing/runs (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /testing/runs/:id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/testing/runs/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "testing",
+                "runs",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/testing/runs/:id`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /testing/runs/:id (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /testing/suites/run",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/testing/suites/run",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "testing",
+                "suites",
+                "run"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/testing/suites/run`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /testing/suites/run (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /testing/scenarios",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/testing/scenarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "testing",
+                "scenarios"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/testing/scenarios`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /testing/scenarios (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PATCH /testing/scenarios/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/testing/scenarios/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "testing",
+                "scenarios",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `PATCH /api/v1/ai-support/testing/scenarios/:id`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: PATCH /testing/scenarios/:id (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support DELETE /testing/scenarios/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/testing/scenarios/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "testing",
+                "scenarios",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `DELETE /api/v1/ai-support/testing/scenarios/:id`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: DELETE /testing/scenarios/:id (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /testing/scenarios/:id/run",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/testing/scenarios/:id/run",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "testing",
+                "scenarios",
+                ":id",
+                "run"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/testing/scenarios/:id/run`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /testing/scenarios/:id/run (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /security",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/security",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "security"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/security`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /security (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /security/approval-policy",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/security/approval-policy",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "security",
+                "approval-policy"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/security/approval-policy`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /security/approval-policy (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PUT /security/approval-policy",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/security/approval-policy",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "security",
+                "approval-policy"
+              ]
+            },
+            "description": "Route: `PUT /api/v1/ai-support/security/approval-policy`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: PUT /security/approval-policy (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /security/auth",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/security/auth",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "security",
+                "auth"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/security/auth`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /security/auth (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PUT /security/auth",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/security/auth",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "security",
+                "auth"
+              ]
+            },
+            "description": "Route: `PUT /api/v1/ai-support/security/auth`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: PUT /security/auth (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /security/service-accounts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/security/service-accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "security",
+                "service-accounts"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/security/service-accounts`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /security/service-accounts (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /security/service-accounts",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/security/service-accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "security",
+                "service-accounts"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/security/service-accounts`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /security/service-accounts (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /security/service-accounts/:id/revoke",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/security/service-accounts/:id/revoke",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "security",
+                "service-accounts",
+                ":id",
+                "revoke"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/security/service-accounts/:id/revoke`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /security/service-accounts/:id/revoke (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /security/approvals",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/security/approvals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "security",
+                "approvals"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/security/approvals`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /security/approvals (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /security/approvals/:id/decide",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/security/approvals/:id/decide",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "security",
+                "approvals",
+                ":id",
+                "decide"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/security/approvals/:id/decide`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /security/approvals/:id/decide (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /security/events",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/security/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "security",
+                "events"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/security/events`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /security/events (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /security/export",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/security/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "security",
+                "export"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/security/export`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /security/export (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /security/invite",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/security/invite",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "security",
+                "invite"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/security/invite`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /security/invite (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /logs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/logs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "logs"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/logs`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /logs (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /logs/export",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/logs/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "logs",
+                "export"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/logs/export`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /logs/export (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "settings"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/settings`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /settings (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PUT /settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "settings"
+              ]
+            },
+            "description": "Route: `PUT /api/v1/ai-support/settings`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: PUT /settings (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /settings/reset",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/settings/reset",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "settings",
+                "reset"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/settings/reset`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /settings/reset (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /settings/monitoring",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/settings/monitoring",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "settings",
+                "monitoring"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/settings/monitoring`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /settings/monitoring (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /settings/integrations",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/settings/integrations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "settings",
+                "integrations"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/settings/integrations`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /settings/integrations (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support PATCH /settings/integrations/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/settings/integrations/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "settings",
+                "integrations",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `PATCH /api/v1/ai-support/settings/integrations/:id`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: PATCH /settings/integrations/:id (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support DELETE /settings/integrations/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/settings/integrations/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "settings",
+                "integrations",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `DELETE /api/v1/ai-support/settings/integrations/:id`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: DELETE /settings/integrations/:id (requires settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,404,409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "14 - Yekis AI Agent",
+      "item": [
+        {
+          "name": "List Registered Agent Tools",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/agent/tools",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "agent",
+                "tools"
+              ]
+            },
+            "description": "Route: `GET /api/v1/agent/tools`\nAuth: `member`\n\nRead-only tools registered in the backend agent registry (PR-3).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Run Agent Turn",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/agent/turn",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "agent",
+                "turn"
+              ]
+            },
+            "description": "Route: `POST /api/v1/agent/turn`\nAuth: `member`\n\nRun one bounded read-only agent turn: deterministic router, code-registered tools, typed evidence.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"When does escrow release automatically?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,429]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Reset Agent Session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/agent/session/reset",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "agent",
+                "session",
+                "reset"
+              ]
+            },
+            "description": "Route: `POST /api/v1/agent/session/reset`\nAuth: `member`\n\nClear the authenticated user's short-lived agent conversation session (New chat).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"11111111-1111-4111-8111-111111111111\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Prepare Support Ticket Preview",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/agent/tickets/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "agent",
+                "tickets",
+                "preview"
+              ]
+            },
+            "description": "Route: `POST /api/v1/agent/tickets/preview`\nAuth: `member`\n\nBuild an editable support-ticket preview and issue a one-time preview-bound confirmation. Does not create a ticket.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Please open a support ticket about my failed payout\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Confirm and Create Support Ticket",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/agent/tickets/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "agent",
+                "tickets",
+                "confirm"
+              ]
+            },
+            "description": "Route: `POST /api/v1/agent/tickets/confirm`\nAuth: `member`\n\nConsume a one-time confirmation for the exact preview and create the SUPPORT conversation + approved first message; replay returns the same ticket.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"confirmationId\": \"11111111-1111-4111-8111-111111111111\",\n  \"subject\": \"Failed payout\",\n  \"body\": \"My payout did not arrive.\",\n  \"category\": \"PAYMENT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([201,400,409]).to.include(pm.response.code);",
                   "});",
                   "pm.test(\"API response sets Cache-Control: no-store\", function () {",
                   "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",

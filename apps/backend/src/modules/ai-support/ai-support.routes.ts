@@ -35,8 +35,6 @@ import {
   getOverview,
 } from "./analytics.js";
 import {
-  createTool,
-  deleteTool,
   deleteKnowledgeDocument,
   getAgentConfigVersions,
   getAgentConfigView,
@@ -45,7 +43,6 @@ import {
   getKnowledgeSettings,
   knowledgeDiagnostics,
   listKnowledge,
-  patchTool,
   reindexAllKnowledge,
   reindexKnowledgeDocument,
   restoreAgentConfigVersion,
@@ -235,25 +232,6 @@ const AgentConfigInput = z
     escalation: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
-
-const ToolCreateInput = z.object({
-  name: z.string().trim().min(3).max(80),
-  displayName: z.string().trim().min(1).max(120),
-  category: z.string().trim().min(1).max(80),
-  description: z.string().trim().max(1000).optional(),
-  scope: z.string().trim().min(1).max(100),
-  enabled: z.boolean().optional(),
-  requireApproval: z.boolean().optional(),
-});
-
-const ToolPatchInput = z.object({
-  enabled: z.boolean().optional(),
-  requireApproval: z.boolean().optional(),
-  description: z.string().max(1000).optional(),
-  scope: z.string().trim().min(1).max(100).optional(),
-  displayName: z.string().trim().min(1).max(120).optional(),
-  category: z.string().trim().min(1).max(80).optional(),
-});
 
 const KnowledgeUploadInput = z.object({
   title: z.string().trim().min(2).max(200),
@@ -550,20 +528,6 @@ aiSupportRouter.post(
 
 aiSupportRouter.get("/agent-tools", async (_req: AuthedRequest, res) => {
   res.json(await getAgentTools());
-});
-
-aiSupportRouter.post("/agent-tools", requireManage, async (req: AuthedRequest, res) => {
-  const input = parseBody(ToolCreateInput, req.body);
-  res.status(201).json(await createTool(req, input));
-});
-
-aiSupportRouter.patch("/agent-tools/:id", requireManage, async (req: AuthedRequest, res) => {
-  const input = parseBody(ToolPatchInput, req.body);
-  res.json(await patchTool(req, param(req, "id"), input));
-});
-
-aiSupportRouter.delete("/agent-tools/:id", requireManage, async (req: AuthedRequest, res) => {
-  res.json(await deleteTool(req, param(req, "id")));
 });
 
 // === KNOWLEDGE ===

@@ -38,6 +38,7 @@ import {
   retrievalMode,
   searchKnowledgeForAssistant,
 } from "../src/modules/ai/retrieval.js";
+import { aiSurfaceAllowed } from "../src/modules/ai/data-policy.js";
 
 const CASES: AssistantContext[] = [
   {
@@ -165,6 +166,12 @@ async function main(): Promise<number> {
   if (!isAiConfigured()) {
     console.error(
       "AI_PROVIDER is not configured. Set AI_PROVIDER=gemini|openai|nvidia and AI_API_KEY in apps/backend/.env, then rerun.",
+    );
+    return 2;
+  }
+  if (!aiSurfaceAllowed("thread_suggest_replies")) {
+    console.error(
+      "Member conversation content is blocked from external AI by default. Set AI_ALLOW_THREAD_CONTENT=true only after the privacy decision for that surface is recorded, then rerun.",
     );
     return 2;
   }

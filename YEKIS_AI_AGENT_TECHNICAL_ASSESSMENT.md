@@ -8,6 +8,12 @@ works through the website and, later, Telegram; can retrieve authorised marketpl
 perform deterministic calculations, explain status, and prepare a support ticket that the
 customer must confirm before it is created.
 
+> **2026-12-23 update:** the current working tree now also contains the staff AI Support
+> Center control plane, and deal-terms fabrication (G13) has already been fixed with a
+> regression test. See `YEKIS_AI_AGENT_IMPLEMENTATION_PLAN.md` for the corrected findings,
+> control-plane disposition and sequenced work packages. That plan supersedes stale details
+> here where they conflict.
+
 **Evidence convention**
 
 - **[Verified]** — read directly in the current working tree at the cited file and line.
@@ -185,7 +191,7 @@ Severity is about risk to the requested agent, not about code quality in isolati
 | G10 | No per-user or per-conversation AI budget | Only `/ai/ask` has 40/15 min/IP (`ai.routes.ts:37-47`); thread AI routes have no AI-specific limiter (`chat.routes.ts:371-435`) | High | A tool-using agent multiplies provider calls. Cost/abuse control is insufficient. |
 | G11 | No document extraction, OCR, CSV/Excel parsing or AI attachment access | No parser/OCR dependency; uploads exist but no text extraction ([Verified] dependency and route inventory) | Deferred blocker | Cannot analyse PDFs, contracts, invoices, statements or scans in the first release. |
 | G12 | No Telegram AI entry point | Bot commands/callbacks/scenes exist; no assistant handler | Medium | Channel parity is not available yet. |
-| G13 | Deal-terms fallback still invents numbers | `chat.service.ts:1404` (`estimatedDays = 7`) and `:1415` (`budgetETB ?? 5000`) | High quality/safety | A deterministic fallback can present a fabricated budget or duration as if it came from the thread. This must not be carried into the agent. |
+| G13 | Deal-terms fallback had invented numbers — **fixed in the current tree** | `chat.service.ts` now returns `null` for an unstated budget/timeline; guard: `tests/deal-terms-no-fabrication.unit.test.ts` | Resolved | Keep the regression test. Do not re-fix; do not carry invented defaults into the agent. |
 | G14 | Feedback is captured but not mined | `AiAssistantFeedback` rows exist (`schema.prisma:1806-1834`); no review queue or golden-set promotion | Medium | The agent cannot improve from real failures systematically. |
 | G15 | Some marketplace reads are route-inline, not service functions | Wallet summary (`escrow.routes.ts:48-80`), contract list (`contracts.routes.ts:115-129`), payouts (`escrow.routes.ts:321-357`) | Medium | A tool cannot call an Express handler. Thin read services must be extracted without changing semantics before tools depend on them. |
 | G16 | Knowledge corpus is English-body with multilingual keywords | 74 articles, English text, Amharic/Oromo/Tigrinya keywords (`knowledge.ts:30-42`, `:49+`) | Medium | Retrieval works multilingually; answer accuracy in three languages is not proven by output evals. |

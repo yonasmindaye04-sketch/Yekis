@@ -1,6 +1,31 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Sparkles, Send, X, ThumbsUp, ThumbsDown } from "lucide-react";
-import { api } from "../../api/client";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import {
+  ChevronRight,
+  Clock,
+  CreditCard,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  ThumbsDown,
+  ThumbsUp,
+  X,
+  Zap,
+} from "lucide-react";
+import {
+  api,
+  type AgentTurnResponse,
+  type AssistantAnswerResponse,
+  type ConfirmedTicket,
+  type TicketCategory,
+  type TicketPreviewData,
+} from "../../api/client";
 import { useI18n } from "../../i18n";
 import { YEKIS_BOT_ASSISTANT_COPY } from "./yekisBotCopy";
 import "./yekisBotAssistant.css";
@@ -59,7 +84,63 @@ const ACTION_VIEWS: Record<string, string> = {
   OPEN_NOTIFICATIONS: "overview",
 };
 
-type Answer = Awaited<ReturnType<typeof api.askAssistant>>;
+/** Per-tab short-lived agent session id; the server scopes it by user id. */
+const BOT_SESSION_STORAGE_KEY = "yekis-bot-session-id";
+
+/** One icon per starter-question slot; the copy holds four per audience. */
+const SUGGESTION_ICONS = [Clock, CreditCard, Zap, ShieldCheck] as const;
+
+type Answer = AgentTurnResponse;
+
+/** Keep the old policy endpoint usable as a fallback for an older agent API. */
+function legacyToAgent(legacy: AssistantAnswerResponse): AgentTurnResponse {
+  return {
+    status: "answered",
+    answer: legacy.answer,
+    steps: legacy.steps,
+    relatedQuestions: legacy.relatedQuestions,
+    confidence: legacy.confidence,
+    grounded: legacy.grounded,
+    answeredBy: legacy.answeredBy,
+    intent: legacy.intent,
+    evidence: legacy.citations.map((citation, index) => ({
+      ref: `E${index + 1}`,
+      type: "policy" as const,
+      key: `policy:${citation.id}`,
+      title: citation.title,
+      facts: { articleId: citation.id, title: citation.title },
+      articleId: citation.id,
+    })),
+    sources: legacy.sources,
+    toolsUsed: [],
+    actionTypes: legacy.actionTypes,
+    limitations: legacy.actionRequest
+      ? [
+          "The assistant can explain the platform but cannot move money, approve verification or rule on a dispute.",
+        ]
+      : [],
+    unsupportedClaims: legacy.unsupportedClaims,
+  };
+}
+
+/** The Yekis mark, drawn in the current theme's status and brand colours. */
+function YekisBotMark() {
+  return (
+    <span className="yekis-bot-logo" aria-hidden="true">
+      <svg viewBox="0 0 1024 1024" focusable="false">
+        <g className="yekis-bot-logo-main">
+          <circle cx="737.39" cy="216.75" r="61.3" />
+          <path d="M201.72 194.61H314.11A14.55 14.55 0 0 1 326.05 200.85L469.22 406.5A14.03 14.03 0 0 1 468.81 423.1L412.98 495.38A16.1 16.1 0 0 1 387 494.71L191.95 213.26A11.88 11.88 0 0 1 201.72 194.61Z" />
+          <path d="M673.38 324.54A13.95 13.95 0 0 1 687.33 310.59H781.18A13.95 13.95 0 0 1 795.13 324.54V622.17A203.5 212.27 0 0 1 388.14 622.17V611.18A13.85 13.85 0 0 1 401.99 597.33H494.94A13.85 13.85 0 0 1 508.79 611.18V617.64A82.29 86.73 0 0 0 673.38 617.64Z" />
+        </g>
+        <path
+          className="yekis-bot-logo-accent"
+          d="M393.18 544.2L546.85 344.24A81.17 81.17 0 0 1 611.2 312.53L642.28 312.52A9.51 9.51 0 0 1 651.79 322.03L651.8 410.67A9.97 9.97 0 0 1 641.83 420.64H637.46A32.48 32.48 0 0 0 611.98 432.98L512.14 559.36A15.5 15.5 0 0 1 499.97 565.25L403.54 565.23A13.07 13.07 0 0 1 393.18 544.2Z"
+        />
+      </svg>
+    </span>
+  );
+}
 
 export function YekisBotAssistant({
   currentView,
@@ -83,9 +164,24 @@ export function YekisBotAssistant({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedbackState, setFeedbackState] = useState<"yes" | "no" | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      return window.sessionStorage.getItem(BOT_SESSION_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const [ticketDraft, setTicketDraft] = useState<TicketPreviewData | null>(null);
+  const [ticketState, setTicketState] = useState<
+    "editing" | "submitting" | "created" | "cancelled" | "error"
+  >("editing");
+  const [ticketError, setTicketError] = useState<string | null>(null);
+  const [ticketResult, setTicketResult] = useState<ConfirmedTicket | null>(null);
 
   const panelRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
 
   const suggestions = useMemo(
     () => copy.suggestions[audience] ?? copy.suggestions.client,
@@ -96,15 +192,15 @@ export function YekisBotAssistant({
    * Prepare the panel as a popover.
    *
    * The attributes are set imperatively rather than through JSX: React
-   * renders `popover` as an over-loaded boolean, and `popover="true"` is an
-   * invalid popover value — the browser then refuses to show the element at
-   * all. `closedby="any"` adds click-outside dismissal on top of Escape.
+   * renders `popover` as an over-loaded boolean in some versions, and
+   * `popover="true"` is an invalid popover value — the browser then refuses
+   * to show the element at all. `closedby="any"` adds click-outside dismissal
+   * on top of Escape.
    *
-   * The visible state is React's `open` attribute, which is exactly what a
-   * popover reflects: React sets it, the browser mirrors it into the top
-   * layer, and the browser's own `close` event is what tells React the
-   * member dismissed the panel with Escape or a click outside. There is no
-   * imperative show/hide to keep in step with the state.
+   * Native toggle events are the source of truth for light dismiss (Escape,
+   * outside click, or the launcher `popovertarget`), so React state follows
+   * the browser instead of trying to keep the `open` attribute in step. The
+   * imperative show/hide effect below promotes the panel into the top layer.
    */
   useEffect(() => {
     const panel = panelRef.current;
@@ -115,24 +211,79 @@ export function YekisBotAssistant({
     if (!panel.hasAttribute("closedby")) {
       panel.setAttribute("closedby", "any");
     }
+
+    const onToggle = (event: Event) => {
+      const state = (event as Event & { newState?: string }).newState;
+      if (state === "open") setOpen(true);
+      else if (state === "closed") setOpen(false);
+    };
+    panel.addEventListener("toggle", onToggle);
+    return () => panel.removeEventListener("toggle", onToggle);
   }, []);
 
-  /** Move the caret to the question box when the panel opens. */
-  useEffect(() => {
-    if (!open) return;
-    window.setTimeout(() => inputRef.current?.focus(), 30);
-  }, [open]);
-
   /**
-   * Light dismiss for browsers without `closedby` support.
-   *
-   * The press AND the release have to land outside the panel, so a text
-   * selection that ends on the backdrop does not close the answer the member
-   * was reading.
+   * Keep the native popover state in step with React. `showPopover()` is what
+   * actually promotes the dialog into the top layer and enables light dismiss;
+   * browsers without the Popover API fall back to the dialog `open` attribute.
    */
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel) return;
+    const supportsPopover = typeof panel.showPopover === "function";
+    const usePopover = supportsPopover && panel.hasAttribute("popover");
+
+    if (open) {
+      if (usePopover) {
+        try {
+          if (!panel.matches(":popover-open")) panel.showPopover();
+        } catch {
+          panel.setAttribute("open", "");
+        }
+      } else {
+        panel.setAttribute("open", "");
+      }
+      return;
+    }
+
+    if (usePopover) {
+      try {
+        if (panel.matches(":popover-open")) panel.hidePopover();
+      } catch {
+        // The dialog's open attribute is still cleared below.
+      }
+    }
+    panel.removeAttribute("open");
+  }, [open]);
+
+  /** Move the caret to the question box when the panel opens. */
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus({ preventScroll: true });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  /**
+   * Light dismiss and Escape fallback.
+   *
+   * Auto popovers dismiss natively in browsers that support them. Browsers
+   * without `closedby` (and without the Popover API) still need the outside
+   * press-and-release check, using pointer coordinates rather than
+   * `event.target` — the panel can be the target for its own padding and gaps.
+   * A press that lands on the launcher is ignored so its native toggle closes
+   * the panel instead of closing and reopening it in the same click.
+   */
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+
+    const supportsPopover = typeof panel.showPopover === "function";
+    const supportsClosedBy =
+      typeof HTMLDialogElement !== "undefined" &&
+      "closedBy" in HTMLDialogElement.prototype;
+    if (supportsPopover && supportsClosedBy) return;
 
     const outside = (event: PointerEvent) => {
       const rect = panel.getBoundingClientRect();
@@ -146,19 +297,36 @@ export function YekisBotAssistant({
 
     let pressedOutside = false;
     const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (launcherRef.current?.contains(target)) {
+        pressedOutside = false;
+        return;
+      }
       pressedOutside = outside(event);
     };
     const onPointerUp = (event: PointerEvent) => {
-      if (pressedOutside && outside(event)) setOpen(false);
+      if (pressedOutside && outside(event)) {
+        setOpen(false);
+      }
       pressedOutside = false;
     };
-
-    panel.addEventListener("pointerdown", onPointerDown);
-    panel.addEventListener("pointerup", onPointerUp);
-    return () => {
-      panel.removeEventListener("pointerdown", onPointerDown);
-      panel.removeEventListener("pointerup", onPointerUp);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!supportsPopover && event.key === "Escape") setOpen(false);
     };
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("pointerup", onPointerUp);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("pointerup", onPointerUp);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const closePanel = useCallback(() => {
+    setOpen(false);
+    launcherRef.current?.focus({ preventScroll: true });
   }, []);
 
   const ask = useCallback(
@@ -169,18 +337,113 @@ export function YekisBotAssistant({
       setError(null);
       setFeedbackState(null);
       try {
-        const response = await api.askAssistant(trimmed, currentView);
+        let response: AgentTurnResponse;
+        try {
+          response = await api.turnAgent(trimmed, currentView, sessionId ?? undefined);
+        } catch (agentError) {
+          const status = (agentError as { status?: number }).status;
+          const code = (agentError as { code?: string }).code;
+          if (status === 429 || code === "AI_BUDGET_EXCEEDED") {
+            throw agentError;
+          }
+          // An older backend without /api/v1/agent/turn (or a transient agent
+          // failure) still gets the member the grounded policy answer.
+          try {
+            response = legacyToAgent(
+              await api.askAssistant(trimmed, currentView),
+            );
+          } catch {
+            throw agentError;
+          }
+        }
         setAnswer(response);
+        if (response.sessionId) {
+          setSessionId(response.sessionId);
+          try {
+            window.sessionStorage.setItem(
+              BOT_SESSION_STORAGE_KEY,
+              response.sessionId,
+            );
+          } catch {
+            // Storage can be unavailable in private contexts; the in-memory
+            // sessionId still carries follow-up turns for this panel.
+          }
+        }
+        setTicketDraft(response.ticket?.preview ?? null);
+        setTicketResult(null);
+        setTicketError(null);
+        setTicketState(response.ticket ? "editing" : "editing");
         setLastQuestion(trimmed);
         setQuestion("");
-      } catch {
-        setError(copy.errorMessage);
+      } catch (err) {
+        const status = (err as { status?: number }).status;
+        setError(
+          status === 429 && err instanceof Error ? err.message : copy.errorMessage,
+        );
       } finally {
         setLoading(false);
       }
     },
-    [copy.errorMessage, currentView],
+    [copy.errorMessage, currentView, sessionId],
   );
+
+  const newChat = useCallback(() => {
+    const previous = sessionId;
+    setAnswer(null);
+    setError(null);
+    setFeedbackState(null);
+    setLastQuestion("");
+    setQuestion("");
+    setSessionId(null);
+    setTicketDraft(null);
+    setTicketResult(null);
+    setTicketError(null);
+    setTicketState("editing");
+    try {
+      window.sessionStorage.removeItem(BOT_SESSION_STORAGE_KEY);
+    } catch {
+      // Nothing else to clear when storage is unavailable.
+    }
+    if (previous) {
+      void api.resetAgentSession(previous).catch(() => {
+        // The session expires by itself; a failed clear must not block a new chat.
+      });
+    }
+    inputRef.current?.focus({ preventScroll: true });
+  }, [sessionId]);
+
+  const confirmTicketDraft = useCallback(async () => {
+    if (!ticketDraft) return;
+    setTicketState("submitting");
+    setTicketError(null);
+    try {
+      // Always refresh the confirmation from the current editable fields so
+      // edits made after the initial preview are bound to a new preview hash.
+      const issued = await api.previewAgentTicket({
+        subject: ticketDraft.subject.trim(),
+        body: ticketDraft.body.trim(),
+        category: ticketDraft.category,
+        ...(sessionId ? { sessionId } : {}),
+      });
+      const result = await api.confirmAgentTicket({
+        confirmationId: issued.confirmationId,
+        subject: issued.preview.subject.trim(),
+        body: issued.preview.body.trim(),
+        category: issued.preview.category,
+      });
+      setTicketResult(result);
+      setTicketState("created");
+    } catch (err) {
+      setTicketState("error");
+      setTicketError(err instanceof Error ? err.message : copy.errorMessage);
+    }
+  }, [copy.errorMessage, sessionId, ticketDraft]);
+
+  const cancelTicketDraft = useCallback(() => {
+    setTicketState("cancelled");
+    setTicketDraft(null);
+    setTicketError(null);
+  }, []);
 
   const sendFeedback = useCallback(
     async (helpful: boolean) => {
@@ -211,13 +474,26 @@ export function YekisBotAssistant({
   return (
     <>
       <button
+        ref={launcherRef}
         type="button"
         className="yekis-bot-launcher"
         aria-expanded={open}
         aria-controls="yekis-bot-panel"
-        onClick={() => setOpen((value) => !value)}
+        popoverTarget="yekis-bot-panel"
+        onClick={() => {
+          const panel = panelRef.current;
+          const nativePopover =
+            panel !== null &&
+            typeof panel.showPopover === "function" &&
+            panel.hasAttribute("popover");
+          // Native `popoverTarget` toggles the panel and emits a toggle event;
+          // only older browsers need React to flip the state here.
+          if (!nativePopover) {
+            setOpen((value) => !value);
+          }
+        }}
       >
-        <Sparkles size={16} aria-hidden="true" />
+        <Sparkles size={18} aria-hidden="true" />
         <span>{copy.launcherLabel}</span>
       </button>
 
@@ -225,12 +501,16 @@ export function YekisBotAssistant({
         id="yekis-bot-panel"
         ref={panelRef}
         className="yekis-bot-panel"
-        open={open}
         aria-labelledby="yekis-bot-panel-title"
         onClose={() => setOpen(false)}
       >
+        <span className="yekis-bot-glow yekis-bot-glow-1" aria-hidden="true" />
+        <span className="yekis-bot-glow yekis-bot-glow-2" aria-hidden="true" />
+        <span className="yekis-bot-glow yekis-bot-glow-3" aria-hidden="true" />
+
         <header className="yekis-bot-panel-header">
-          <div>
+          <YekisBotMark />
+          <div className="yekis-bot-panel-heading">
             <h2 id="yekis-bot-panel-title" className="yekis-bot-panel-title">
               {copy.panelTitle}
             </h2>
@@ -238,8 +518,15 @@ export function YekisBotAssistant({
           </div>
           <button
             type="button"
+            className="yekis-bot-feedback-btn"
+            onClick={newChat}
+          >
+            {copy.newChat}
+          </button>
+          <button
+            type="button"
             className="yekis-bot-panel-close"
-            onClick={() => setOpen(false)}
+            onClick={closePanel}
             aria-label={copy.closeBtn}
           >
             <X size={16} aria-hidden="true" />
@@ -274,11 +561,15 @@ export function YekisBotAssistant({
                   {confidenceLabel}
                 </span>
                 <span className="yekis-bot-meta-source">
-                  {answer.answeredBy === "ai" ? copy.aiMode : copy.knowledgeMode}
+                  {answer.answeredBy === "ai"
+                    ? copy.aiMode
+                    : answer.answeredBy === "knowledge"
+                      ? copy.knowledgeMode
+                      : copy.recordsMode}
                 </span>
               </p>
 
-              {!answer.grounded && answer.unsupportedClaims.length > 0 && (
+              {!answer.grounded && (answer.unsupportedClaims?.length ?? 0) > 0 && (
                 <p className="yekis-bot-status yekis-bot-status-warning">
                   {copy.unverifiedClaims}
                 </p>
@@ -295,37 +586,177 @@ export function YekisBotAssistant({
                 </section>
               )}
 
-              {answer.answeredBy === "ai" && answer.relatedQuestions.length > 0 && (
+              {(answer.answeredBy === "ai" ||
+                answer.answeredBy === "deterministic") &&
+                answer.relatedQuestions.length > 0 && (
                 <section className="yekis-bot-section">
                   <h3 className="yekis-bot-section-title">{copy.relatedQuestions}</h3>
                   <div className="yekis-bot-related">
-                    {answer.relatedQuestions.map((question) => (
+                    {answer.relatedQuestions.map((related) => (
                       <button
-                        key={question}
+                        key={related}
                         type="button"
                         className="yekis-bot-related-chip"
                         onClick={() => {
-                          setQuestion(question);
-                          void ask(question);
+                          setQuestion(related);
+                          void ask(related);
                         }}
                       >
-                        {question}
+                        {related}
                       </button>
                     ))}
                   </div>
                 </section>
               )}
 
-              {answer.citations.length > 0 && (
+              {answer.evidence.length > 0 && (
                 <section className="yekis-bot-section">
                   <h3 className="yekis-bot-section-title">{copy.groundedIn}</h3>
                   <ul className="yekis-bot-citations">
-                    {answer.citations.map((citation) => (
-                      <li key={citation.id}>
-                        {copy.sourceTitles?.[citation.id] ?? citation.title}
+                    {answer.evidence.map((item) => (
+                      <li key={item.ref}>
+                        {item.type === "policy"
+                          ? (copy.sourceTitles?.[item.articleId ?? ""] ?? item.title)
+                          : item.title}
                       </li>
                     ))}
                   </ul>
+                </section>
+              )}
+
+              {answer.limitations.length > 0 && (
+                <section className="yekis-bot-section">
+                  <p className="yekis-bot-status yekis-bot-status-warning">
+                    {answer.limitations.join(" ")}
+                  </p>
+                </section>
+              )}
+
+              {ticketDraft && ticketState !== "cancelled" && (
+                <section className="yekis-bot-section">
+                  {ticketState === "created" && ticketResult ? (
+                    <p className="yekis-bot-status" role="status">
+                      {copy.ticketCreatedMessage}
+                    </p>
+                  ) : (
+                    <>
+                      <h3 className="yekis-bot-section-title">
+                        {copy.ticketReviewTitle}
+                      </h3>
+                      <p className="yekis-bot-status">{copy.ticketPreparedHint}</p>
+                      <label className="yekis-bot-status" htmlFor="yekis-ticket-subject">
+                        {copy.ticketSubjectLabel}
+                      </label>
+                      <input
+                        id="yekis-ticket-subject"
+                        className="yekis-bot-input"
+                        style={{
+                          border: "1px solid var(--color-border)",
+                          borderRadius: "10px",
+                          padding: "8px 10px",
+                          background: "var(--color-bg-elevated)",
+                          marginBottom: "8px",
+                        }}
+                        value={ticketDraft.subject}
+                        maxLength={160}
+                        disabled={ticketState === "submitting"}
+                        onChange={(event) =>
+                          setTicketDraft((draft) =>
+                            draft ? { ...draft, subject: event.target.value } : draft,
+                          )
+                        }
+                      />
+                      <label className="yekis-bot-status" htmlFor="yekis-ticket-details">
+                        {copy.ticketDetailsLabel}
+                      </label>
+                      <textarea
+                        id="yekis-ticket-details"
+                        className="yekis-bot-input"
+                        style={{
+                          border: "1px solid var(--color-border)",
+                          borderRadius: "10px",
+                          padding: "8px 10px",
+                          background: "var(--color-bg-elevated)",
+                          minHeight: "84px",
+                          resize: "vertical",
+                          marginBottom: "8px",
+                        }}
+                        value={ticketDraft.body}
+                        maxLength={4000}
+                        disabled={ticketState === "submitting"}
+                        onChange={(event) =>
+                          setTicketDraft((draft) =>
+                            draft ? { ...draft, body: event.target.value } : draft,
+                          )
+                        }
+                      />
+                      <label className="yekis-bot-status" htmlFor="yekis-ticket-category">
+                        {copy.ticketCategoryLabel}
+                      </label>
+                      <select
+                        id="yekis-ticket-category"
+                        className="yekis-bot-input"
+                        style={{
+                          border: "1px solid var(--color-border)",
+                          borderRadius: "10px",
+                          padding: "8px 10px",
+                          background: "var(--color-bg-elevated)",
+                          marginBottom: "8px",
+                        }}
+                        value={ticketDraft.category}
+                        disabled={ticketState === "submitting"}
+                        onChange={(event) =>
+                          setTicketDraft((draft) =>
+                            draft
+                              ? {
+                                  ...draft,
+                                  category: event.target.value as TicketCategory,
+                                }
+                              : draft,
+                          )
+                        }
+                      >
+                        {(
+                          [
+                            "GENERAL",
+                            "PAYMENT",
+                            "CONTRACT",
+                            "KYC",
+                            "ACCOUNT",
+                            "DISPUTE",
+                            "OTHER",
+                          ] as TicketCategory[]
+                        ).map((category) => (
+                          <option key={category} value={category}>
+                            {category}
+                          </option>
+                        ))}
+                      </select>
+                      {ticketError && (
+                        <p className="yekis-bot-status yekis-bot-status-error" role="alert">
+                          {ticketError}
+                        </p>
+                      )}
+                      <div className="yekis-bot-feedback-buttons">
+                        <button
+                          type="button"
+                          className="yekis-bot-feedback-btn"
+                          disabled={ticketState === "submitting"}
+                          onClick={() => void confirmTicketDraft()}
+                        >
+                          {copy.ticketConfirmBtn}
+                        </button>
+                        <button
+                          type="button"
+                          className="yekis-bot-feedback-btn"
+                          disabled={ticketState === "submitting"}
+                          onClick={cancelTicketDraft}
+                        >
+                          {copy.ticketCancelBtn}
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </section>
               )}
 
@@ -380,52 +811,80 @@ export function YekisBotAssistant({
           )}
 
           {!answer && !loading && !error && (
-            <div className="yekis-bot-suggestions">
-              {suggestions.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  className="yekis-bot-suggestion"
-                  onClick={() => void ask(suggestion)}
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
+            <>
+              <h3 className="yekis-bot-hero-title yekis-bot-rise">
+                {copy.heroTitle}
+              </h3>
+              <div className="yekis-bot-suggestions">
+                {suggestions.map((suggestion, index) => {
+                  const SuggestionIcon =
+                    SUGGESTION_ICONS[index % SUGGESTION_ICONS.length];
+                  return (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      className="yekis-bot-suggestion yekis-bot-rise"
+                      style={
+                        {
+                          "--yekis-bot-delay": `${0.15 + index * 0.07}s`,
+                        } as CSSProperties
+                      }
+                      onClick={() => void ask(suggestion)}
+                    >
+                      <span
+                        className={`yekis-bot-suggestion-icon yekis-bot-suggestion-icon-${index % SUGGESTION_ICONS.length}`}
+                        aria-hidden="true"
+                      >
+                        <SuggestionIcon size={14} aria-hidden="true" />
+                      </span>
+                      <span className="yekis-bot-suggestion-label">
+                        {suggestion}
+                      </span>
+                      <ChevronRight
+                        className="yekis-bot-suggestion-chevron"
+                        size={14}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
 
-        <form
-          className="yekis-bot-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void ask(question);
-          }}
-        >
-          <label className="yekis-bot-visually-hidden" htmlFor="yekis-bot-question">
-            {copy.inputLabel}
-          </label>
-          <input
-            id="yekis-bot-question"
-            ref={inputRef}
-            className="yekis-bot-input"
-            type="text"
-            value={question}
-            placeholder={copy.inputPlaceholder}
-            maxLength={600}
-            onChange={(event) => setQuestion(event.target.value)}
-          />
-          <button
-            type="submit"
-            className="yekis-bot-send"
-            disabled={loading || question.trim().length < 3}
-            aria-label={copy.sendBtn}
+        <footer className="yekis-bot-footer">
+          <form
+            className="yekis-bot-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void ask(question);
+            }}
           >
-            <Send size={16} aria-hidden="true" />
-          </button>
-        </form>
-
-        <p className="yekis-bot-disclaimer">{copy.disclaimer}</p>
+            <label className="yekis-bot-visually-hidden" htmlFor="yekis-bot-question">
+              {copy.inputLabel}
+            </label>
+            <input
+              id="yekis-bot-question"
+              ref={inputRef}
+              className="yekis-bot-input"
+              type="text"
+              value={question}
+              placeholder={copy.inputPlaceholder}
+              maxLength={600}
+              onChange={(event) => setQuestion(event.target.value)}
+            />
+            <button
+              type="submit"
+              className="yekis-bot-send"
+              disabled={loading || question.trim().length < 3}
+              aria-label={copy.sendBtn}
+            >
+              <Send size={16} aria-hidden="true" />
+            </button>
+          </form>
+          <p className="yekis-bot-disclaimer">{copy.disclaimer}</p>
+        </footer>
       </dialog>
     </>
   );

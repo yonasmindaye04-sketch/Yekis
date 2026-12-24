@@ -12,8 +12,6 @@ import {
   ChevronRight,
   CheckCircle2,
   Sparkles,
-  Plus,
-  Trash2,
   Clock,
   Zap,
 } from "lucide-react";
@@ -43,7 +41,6 @@ import { supportApi } from "../api/controlPlane";
 import type {
   AgentConfigVersion,
   AgentConfigView,
-  ToolView,
 } from "../api/controlPlane";
 import { formatDateTime } from "../utils/format";
 
@@ -428,26 +425,6 @@ function buildConfigPatch(
   return patch;
 }
 
-interface ToolFormState {
-  name: string;
-  displayName: string;
-  category: string;
-  scope: string;
-  description: string;
-  enabled: boolean;
-  requireApproval: boolean;
-}
-
-const EMPTY_TOOL_FORM: ToolFormState = {
-  name: "",
-  displayName: "",
-  category: "",
-  scope: "",
-  description: "",
-  enabled: false,
-  requireApproval: false,
-};
-
 export function AgentConfigScreen() {
   const [tab, setTab] = useState("general");
   const [advanced, setAdvanced] = useState(false);
@@ -456,9 +433,6 @@ export function AgentConfigScreen() {
   const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
 
   const [draft, setDraft] = useState<AgentDraft | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [toolForm, setToolForm] = useState<ToolFormState>(EMPTY_TOOL_FORM);
-  const [toolFormError, setToolFormError] = useState<string | null>(null);
 
   const resource = useSupportResource(() => supportApi.agentConfig(), []);
   const data = resource.data;
@@ -479,16 +453,6 @@ export function AgentConfigScreen() {
   const restoreAction = useSupportAction((id: string) =>
     supportApi.restoreAgentConfigVersion(id),
   );
-  const patchToolAction = useSupportAction(
-    (id: string, patch: Record<string, unknown>) => supportApi.patchTool(id, patch),
-  );
-  const createToolAction = useSupportAction((input: Record<string, unknown>) =>
-    supportApi.createTool(input),
-  );
-  const deleteToolAction = useSupportAction((id: string) =>
-    supportApi.deleteTool(id),
-  );
-
   const patch = useMemo(
     () => (serverDraft && draft ? buildConfigPatch(serverDraft, draft) : {}),
     [serverDraft, draft],
@@ -564,13 +528,6 @@ export function AgentConfigScreen() {
     setSaveNotice(null);
   };
 
-  const updateToolPolicy = (next: Partial<ToolPolicyDraft>) => {
-    setDraft((prev) =>
-      prev ? { ...prev, toolPolicy: { ...prev.toolPolicy, ...next } } : prev,
-    );
-    setSaveNotice(null);
-  };
-
   const updateHandoff = (next: Partial<HandoffPayloadDraft>) => {
     setDraft((prev) => {
       if (!prev) return prev;
@@ -636,108 +593,6 @@ export function AgentConfigScreen() {
       setChangeNote("");
       setSaveNotice(null);
       setRestoreNotice(`Restored ${version.label}. A new version was recorded.`);
-    }
-  };
-
-  const handlePatchTool = async (
-    tool: ToolView,
-    toolPatch: { enabled?: boolean; requireApproval?: boolean },
-  ) => {
-    const result = await patchToolAction.run(tool.id, toolPatch);
-    if (result) {
-      resource.setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              tools: prev.tools.map((item) =>
-                item.id === result.tool.id ? result.tool : item,
-              ),
-            }
-          : prev,
-      );
-    }
-  };
-
-  const openCreateTool = () => {
-    setToolForm(EMPTY_TOOL_FORM);
-    setToolFormError(null);
-    createToolAction.clearError();
-    setCreateOpen(true);
-  };
-
-  const closeCreateTool = () => {
-    setCreateOpen(false);
-    setToolFormError(null);
-    createToolAction.clearError();
-  };
-
-  const handleCreateTool = async () => {
-    const name = toolForm.name.trim();
-    const displayName = toolForm.displayName.trim();
-    const category = toolForm.category.trim();
-    const scope = toolForm.scope.trim();
-    const description = toolForm.description.trim();
-    if (name.length < 3 || name.length > 80) {
-      setToolFormError("Tool name must be 3-80 characters.");
-      return;
-    }
-    if (!/^[a-z][a-z0-9_.-]{2,79}$/.test(name)) {
-      setToolFormError(
-        "Tool name must start with a letter and contain lowercase letters, digits, dots, underscores or dashes.",
-      );
-      return;
-    }
-    if (displayName.length < 1 || displayName.length > 120) {
-      setToolFormError("Display name must be 1-120 characters.");
-      return;
-    }
-    if (category.length < 1 || category.length > 80) {
-      setToolFormError("Category must be 1-80 characters.");
-      return;
-    }
-    if (scope.length < 1 || scope.length > 100) {
-      setToolFormError("Scope must be 1-100 characters.");
-      return;
-    }
-    if (description.length > 1000) {
-      setToolFormError("Description must be at most 1000 characters.");
-      return;
-    }
-    setToolFormError(null);
-    const result = await createToolAction.run({
-      name,
-      displayName,
-      category,
-      scope,
-      ...(description ? { description } : {}),
-      enabled: toolForm.enabled,
-      requireApproval: toolForm.requireApproval,
-    });
-    if (result) {
-      resource.setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              tools: [...prev.tools, result.tool].sort(
-                (left, right) =>
-                  left.category.localeCompare(right.category) ||
-                  left.name.localeCompare(right.name),
-              ),
-            }
-          : prev,
-      );
-      setCreateOpen(false);
-      setToolForm(EMPTY_TOOL_FORM);
-    }
-  };
-
-  const handleDeleteTool = async (tool: ToolView) => {
-    if (!window.confirm(`Delete tool "${tool.name}"?`)) return;
-    const result = await deleteToolAction.run(tool.id);
-    if (result?.ok) {
-      resource.setData((prev) =>
-        prev ? { ...prev, tools: prev.tools.filter((item) => item.id !== tool.id) } : prev,
-      );
     }
   };
 
@@ -1703,52 +1558,25 @@ export function AgentConfigScreen() {
           )}
 
           {tab === "tools" && (
-            <>
-              <Card padded={false}>
-                <CardHeader
-                  title="Tool permissions"
-                  description="Each tool has a scope, an approval rule and live usage metrics"
-                  action={
-                    <Button
-                      variant="secondary"
-                      size="xs"
-                      icon={<Plus className="h-3 w-3" />}
-                      onClick={openCreateTool}
-                    >
-                      Grant tool
-                    </Button>
-                  }
-                />
-                {(patchToolAction.error || deleteToolAction.error) && (
-                  <div className="px-4 pt-3">
-                    <InlineError
-                      message={patchToolAction.error ?? deleteToolAction.error}
-                    />
-                  </div>
-                )}
+            <Card>
+              <CardHeader
+                title="Tool permissions"
+                description="Read-only tools registered in backend code. A database row cannot grant a tool outside this registry."
+              />
+              <div className="p-4">
                 {data.tools.length === 0 ? (
                   <EmptyState
                     compact
                     icon={<Zap className="h-5 w-5" />}
-                    title="No tools configured"
-                    description="Grant a tool to let the agent call it during conversations."
-                    action={
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        icon={<Plus className="h-3.5 w-3.5" />}
-                        onClick={openCreateTool}
-                      >
-                        Grant tool
-                      </Button>
-                    }
+                    title="No read-only tools are registered"
+                    description="The agent has no executable tools right now. A saved permission row would not grant access to a backend capability."
                   />
                 ) : (
                   <div className="overflow-x-auto scroll-thin">
                     <table className="w-full border-collapse text-left">
                       <thead>
                         <tr>
-                          {["Tool", "Scope", "Limit", "Approval", "Status", ""].map(
+                          {["Tool", "Scope", "Access", "Calls (30d)", "Success"].map(
                             (heading) => (
                               <th
                                 key={heading}
@@ -1761,158 +1589,41 @@ export function AgentConfigScreen() {
                         </tr>
                       </thead>
                       <tbody>
-                        {data.tools.map((tool) => {
-                          const grant = draft.toolPolicy.grants.find(
-                            (item) => readString(item.tool) === tool.name,
-                          );
-                          const limit = grant ? readString(grant.limit) : "";
-                          return (
-                            <tr key={tool.id} className="hover:bg-[var(--bd-subtle)]">
-                              <td className="border-b border-[var(--bd-subtle)] px-3 py-2.5">
-                                <code className="font-mono text-[11.5px] text-[var(--tx-primary)]">
-                                  {tool.name}
-                                </code>
-                                <p className="mt-0.5 text-[10.5px] text-[var(--tx-tertiary)]">
-                                  {tool.displayName || "-"}
-                                  {tool.category ? ` · ${tool.category}` : ""}
-                                </p>
-                              </td>
-                              <td className="border-b border-[var(--bd-subtle)] px-3 py-2.5">
-                                <code className="rounded bg-[var(--bd-subtle)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--tx-secondary)]">
-                                  {tool.scope || "-"}
-                                </code>
-                              </td>
-                              <td className="border-b border-[var(--bd-subtle)] px-3 py-2.5 text-[12px] tabular-nums text-[var(--tx-secondary)]">
-                                {limit || "-"}
-                              </td>
-                              <td className="border-b border-[var(--bd-subtle)] px-3 py-2.5">
-                                <div className="flex items-center gap-2">
-                                  <Badge
-                                    tone={tool.requireApproval ? "warning" : "neutral"}
-                                  >
-                                    {tool.requireApproval ? "Required" : "None"}
-                                  </Badge>
-                                  <Switch
-                                    checked={tool.requireApproval}
-                                    onChange={(value) =>
-                                      void handlePatchTool(tool, {
-                                        requireApproval: value,
-                                      })
-                                    }
-                                    size="sm"
-                                    label={`Require approval for ${tool.name}`}
-                                    disabled={patchToolAction.pending}
-                                  />
-                                </div>
-                              </td>
-                              <td className="border-b border-[var(--bd-subtle)] px-3 py-2.5">
-                                <Switch
-                                  checked={tool.enabled}
-                                  onChange={(value) =>
-                                    void handlePatchTool(tool, { enabled: value })
-                                  }
-                                  size="sm"
-                                  label={tool.name}
-                                  disabled={patchToolAction.pending}
-                                />
-                              </td>
-                              <td className="border-b border-[var(--bd-subtle)] px-3 py-2.5 text-right">
-                                <Button
-                                  variant="ghost"
-                                  size="xs"
-                                  icon={<Trash2 className="h-3 w-3" />}
-                                  onClick={() => void handleDeleteTool(tool)}
-                                  disabled={deleteToolAction.pending}
-                                >
-                                  Delete
-                                </Button>
-                              </td>
-                            </tr>
-                          );
-                        })}
+                        {data.tools.map((tool) => (
+                          <tr key={tool.id} className="hover:bg-[var(--bd-subtle)]">
+                            <td className="border-b border-[var(--bd-subtle)] px-3 py-2.5">
+                              <code className="font-mono text-[11.5px] text-[var(--tx-primary)]">
+                                {tool.name}
+                              </code>
+                              <p className="mt-0.5 text-[10.5px] text-[var(--tx-tertiary)]">
+                                {tool.displayName || "-"}
+                                {tool.category ? ` · ${tool.category}` : ""}
+                              </p>
+                            </td>
+                            <td className="border-b border-[var(--bd-subtle)] px-3 py-2.5">
+                              <code className="rounded bg-[var(--bd-subtle)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--tx-secondary)]">
+                                {tool.scope || "-"}
+                              </code>
+                            </td>
+                            <td className="border-b border-[var(--bd-subtle)] px-3 py-2.5">
+                              <Badge tone="accent">
+                                {tool.readOnly === false ? "Write" : "Read only"}
+                              </Badge>
+                            </td>
+                            <td className="border-b border-[var(--bd-subtle)] px-3 py-2.5 text-[12px] tabular-nums text-[var(--tx-secondary)]">
+                              {tool.calls ?? 0}
+                            </td>
+                            <td className="border-b border-[var(--bd-subtle)] px-3 py-2.5 text-[12px] tabular-nums text-[var(--tx-secondary)]">
+                              {tool.calls ? `${tool.success ?? 0}%` : "-"}
+                            </td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   </div>
                 )}
-              </Card>
-
-              <Card>
-                <CardHeader
-                  title="Approval policy"
-                  description="Tool policy applied when the agent requests sensitive actions"
-                />
-                <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
-                  <Field
-                    label="Refund auto-approval limit (USD)"
-                    htmlFor="refund"
-                  >
-                    <Input
-                      id="refund"
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={draft.toolPolicy.refundAutoApprovalLimitMinor / 100}
-                      onChange={(e) =>
-                        updateToolPolicy({
-                          refundAutoApprovalLimitMinor: Math.round(
-                            Number(e.target.value) * 100,
-                          ),
-                        })
-                      }
-                    />
-                  </Field>
-                  <Field label="Requires approver role" htmlFor="approver">
-                    <Select
-                      id="approver"
-                      value={draft.toolPolicy.approverRole}
-                      onChange={(e) =>
-                        updateToolPolicy({ approverRole: e.target.value })
-                      }
-                    >
-                      {roleOptions.map((role) => (
-                        <option key={role} value={role}>
-                          {role}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field
-                    label="Approval timeout (minutes)"
-                    hint="Escalate to a human if nobody responds"
-                    htmlFor="apptimeout"
-                  >
-                    <Input
-                      id="apptimeout"
-                      type="number"
-                      min={1}
-                      max={1440}
-                      value={draft.toolPolicy.approvalTimeoutMinutes}
-                      onChange={(e) =>
-                        updateToolPolicy({
-                          approvalTimeoutMinutes: Number(e.target.value),
-                        })
-                      }
-                    />
-                  </Field>
-                  <Field label="Auto-escalate on timeout" htmlFor="autoesc">
-                    <Select
-                      id="autoesc"
-                      value={
-                        draft.toolPolicy.autoEscalateOnTimeout ? "yes" : "no"
-                      }
-                      onChange={(e) =>
-                        updateToolPolicy({
-                          autoEscalateOnTimeout: e.target.value === "yes",
-                        })
-                      }
-                    >
-                      <option value="yes">Yes — route to Support Lead</option>
-                      <option value="no">No — leave pending</option>
-                    </Select>
-                  </Field>
-                </div>
-              </Card>
-            </>
+              </div>
+            </Card>
           )}
 
           {tab === "memory" && (
@@ -2295,128 +2006,6 @@ export function AgentConfigScreen() {
         </div>
       </div>
 
-      {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/55 backdrop-blur-[2px]"
-            onClick={closeCreateTool}
-          />
-          <div className="sheet-in relative w-full max-w-lg overflow-hidden rounded-xl border border-[var(--bd-default)] bg-[var(--bg-overlay)] shadow-[var(--sh-pop)]">
-            <div className="flex items-center justify-between border-b border-[var(--bd-subtle)] px-4 py-3">
-              <h3 className="text-[14px] font-semibold text-[var(--tx-primary)]">
-                Grant tool
-              </h3>
-              <button
-                onClick={closeCreateTool}
-                className="text-[12px] text-[var(--tx-tertiary)] hover:text-[var(--tx-primary)]"
-              >
-                Cancel
-              </button>
-            </div>
-            <div className="space-y-4 p-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field
-                  label="Name"
-                  required
-                  htmlFor="toolName"
-                  hint="Lowercase; starts with a letter; letters, digits, dots, underscores, dashes"
-                >
-                  <Input
-                    id="toolName"
-                    value={toolForm.name}
-                    onChange={(e) =>
-                      setToolForm((form) => ({ ...form, name: e.target.value }))
-                    }
-                    placeholder="billing.get_invoice"
-                    className="font-mono"
-                  />
-                </Field>
-                <Field label="Display name" required htmlFor="toolDisplayName">
-                  <Input
-                    id="toolDisplayName"
-                    value={toolForm.displayName}
-                    onChange={(e) =>
-                      setToolForm((form) => ({
-                        ...form,
-                        displayName: e.target.value,
-                      }))
-                    }
-                    placeholder="Read invoice"
-                  />
-                </Field>
-                <Field label="Category" required htmlFor="toolCategory">
-                  <Input
-                    id="toolCategory"
-                    value={toolForm.category}
-                    onChange={(e) =>
-                      setToolForm((form) => ({ ...form, category: e.target.value }))
-                    }
-                    placeholder="Billing"
-                  />
-                </Field>
-                <Field label="Scope" required htmlFor="toolScope">
-                  <Input
-                    id="toolScope"
-                    value={toolForm.scope}
-                    onChange={(e) =>
-                      setToolForm((form) => ({ ...form, scope: e.target.value }))
-                    }
-                    placeholder="billing:read"
-                    className="font-mono"
-                  />
-                </Field>
-                <Field label="Description" htmlFor="toolDescription" className="sm:col-span-2">
-                  <Textarea
-                    id="toolDescription"
-                    value={toolForm.description}
-                    onChange={(e) =>
-                      setToolForm((form) => ({
-                        ...form,
-                        description: e.target.value,
-                      }))
-                    }
-                    className="min-h-[72px]"
-                  />
-                </Field>
-              </div>
-              <div className="divide-y divide-[var(--bd-subtle)] rounded-lg border border-[var(--bd-default)] bg-[var(--bg-inset)] px-3">
-                <ToggleRow
-                  label="Enabled"
-                  description="Allow the agent to call this tool."
-                  checked={toolForm.enabled}
-                  onChange={(value) =>
-                    setToolForm((form) => ({ ...form, enabled: value }))
-                  }
-                />
-                <ToggleRow
-                  label="Require approval"
-                  description="Ask a human to approve each call."
-                  checked={toolForm.requireApproval}
-                  onChange={(value) =>
-                    setToolForm((form) => ({ ...form, requireApproval: value }))
-                  }
-                />
-              </div>
-              <InlineError message={toolFormError ?? createToolAction.error} />
-            </div>
-            <div className="flex items-center justify-end gap-2 border-t border-[var(--bd-subtle)] px-4 py-3">
-              <Button variant="ghost" size="md" onClick={closeCreateTool}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                size="md"
-                icon={<Plus className="h-3.5 w-3.5" />}
-                loading={createToolAction.pending}
-                disabled={createToolAction.pending}
-                onClick={() => void handleCreateTool()}
-              >
-                Create tool
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

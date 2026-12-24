@@ -1,0 +1,42 @@
+meta {
+  name: AI Support DELETE /testing/scenarios/:id
+  type: http
+  seq: 64
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/ai-support/testing/scenarios/:id
+  body: json
+  auth: bearer
+}
+
+params:path {
+  id: sample-id
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,201,400,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `DELETE /api/v1/ai-support/testing/scenarios/:id`
+  Auth: `staff`
+  Permission: `settings.manage`
+
+  AI Support Center control plane: DELETE /testing/scenarios/:id (requires settings.manage).
+}

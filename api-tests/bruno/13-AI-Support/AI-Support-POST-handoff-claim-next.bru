@@ -1,0 +1,38 @@
+meta {
+  name: AI Support POST /handoff/claim-next
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/api/v1/ai-support/handoff/claim-next
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,201,400,403,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/ai-support/handoff/claim-next`
+  Auth: `staff`
+  Permission: `support.handle`
+
+  AI Support Center control plane: POST /handoff/claim-next (support.handle).
+}

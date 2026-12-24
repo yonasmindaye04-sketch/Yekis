@@ -18,6 +18,9 @@ import {
   generateSuggestedReplies,
   generateThreadDigest,
 } from "../ai/service.js";
+import { aiSurfaceAllowed, type AiExternalSurface } from "../ai/data-policy.js";
+import { isAiConfigured } from "../ai/provider.js";
+import { consumeAiBudget } from "../ai/budget.js";
 
 // === MAIN FUNCTIONS ===
 export class ConversationNotFoundError extends Error {}
@@ -41,6 +44,28 @@ async function tryAssistant<T>(
     logger.warn({ err, label }, "ai.assistant.failed");
     return null;
   }
+}
+
+/**
+ * Thread assistance is optional, so an exhausted budget silently uses the
+ * deterministic path rather than failing the member's request. No budget is
+ * consumed when the provider is off or the surface is blocked by data policy.
+ */
+async function allowThreadAiBudget(
+  userId: string,
+  conversationId: string,
+  surface: AiExternalSurface,
+): Promise<boolean> {
+  if (!isAiConfigured() || !aiSurfaceAllowed(surface)) return false;
+  const budget = await consumeAiBudget({ userId, conversationId });
+  if (!budget.allowed) {
+    logger.info(
+      { ai: { budget: budget.scope, window: budget.window } },
+      "ai.budget.exhausted; using deterministic thread fallback",
+    );
+    return false;
+  }
+  return true;
 }
 
 const STAFF_SELECT = { id: true, email: true, staffRole: true, role: true };
@@ -801,6 +826,8 @@ export async function sendMessage(params: {
   body: string;
   attachmentUrl?: string;
   internal?: boolean;
+  /** Provenance for the confirmed AI-prepared ticket summary; never set by a route. */
+  origin?: "AI_PREPARED_CONFIRMED";
 }) {
   const body = params.body.trim();
   if (body.length < 1 || body.length > 5000)
@@ -825,7 +852,12 @@ export async function sendMessage(params: {
     params.conversationId,
     params.userId,
   );
-  const origin = params.internal && isStaff ? "STAFF_INTERNAL" : "INTERNAL";
+  const origin =
+    params.origin === "AI_PREPARED_CONFIRMED"
+      ? "AI_PREPARED_CONFIRMED"
+      : params.internal && isStaff
+        ? "STAFF_INTERNAL"
+        : "INTERNAL";
 
   const createdMessageId = await prisma.$transaction(async (tx) => {
     if (
@@ -1032,8 +1064,13 @@ export async function generateSmartReplies(params: {
   // The configured assistant, when there is one. It receives only rows the
   // access check above already authorised, and returns `null` on any failure so
   // the deterministic implementation below still answers.
-  const aiReplies = await tryAssistant("suggest-replies", () =>
-    generateSuggestedReplies({
+  const aiReplies = (await allowThreadAiBudget(
+    params.userId,
+    params.conversationId,
+    "thread_suggest_replies",
+  ))
+    ? await tryAssistant("suggest-replies", () =>
+        generateSuggestedReplies({
       conversationId: conversation.id,
       subject: conversation.subject,
       role: userRole,
@@ -1068,8 +1105,9 @@ export async function generateSmartReplies(params: {
       })),
       messageCount: messages.length,
       lastActivity: conversation.updatedAt.toISOString(),
-    }),
-  );
+        }),
+      )
+    : null;
   if (aiReplies) return aiReplies;
 
   const styleTransform = (baseText: string): string => {
@@ -1363,8 +1401,13 @@ export async function summarizeConversation(params: {
     };
   }
 
-  const aiDigest = await tryAssistant("summarize", () =>
-    generateThreadDigest({
+  const aiDigest = (await allowThreadAiBudget(
+    params.userId,
+    params.conversationId,
+    "thread_digest",
+  ))
+    ? await tryAssistant("summarize", () =>
+        generateThreadDigest({
       conversationId: conversation.id,
       subject: conversation.subject,
       role: isStaff ? "STAFF" : "MEMBER",
@@ -1383,8 +1426,9 @@ export async function summarizeConversation(params: {
       gigs: [],
       messageCount: conversation.messages.length,
       lastActivity: conversation.updatedAt.toISOString(),
-    }),
-  );
+        }),
+      )
+    : null;
   if (aiDigest) return aiDigest;
 
   const allText = conversation.messages.map((m) => m.body).join(" ");
@@ -1442,8 +1486,13 @@ export async function extractDealTerms(params: {
     },
   });
 
-  const aiDeal = await tryAssistant("extract-deal", () =>
-    generateDealTerms({
+  const aiDeal = (await allowThreadAiBudget(
+    params.userId,
+    params.conversationId,
+    "thread_extract_deal",
+  ))
+    ? await tryAssistant("extract-deal", () =>
+        generateDealTerms({
       conversationId: conversation.id,
       subject: conversation.subject,
       role: isStaff ? "STAFF" : "MEMBER",
@@ -1462,8 +1511,9 @@ export async function extractDealTerms(params: {
       gigs: [],
       messageCount: conversation.messages.length,
       lastActivity: conversation.updatedAt.toISOString(),
-    }),
-  );
+        }),
+      )
+    : null;
   if (aiDeal) return aiDeal;
 
   const fullText = conversation.messages.map((m) => m.body).join("\n");

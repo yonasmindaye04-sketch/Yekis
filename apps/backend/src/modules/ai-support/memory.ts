@@ -615,6 +615,15 @@ export async function requestMemoryErasure(
       ...(conversationId ? { conversationId } : {}),
     },
   });
+  // Invocation telemetry can contain the member's question and an answer
+  // excerpt. It is not surfaced as "memory", but an erasure request must not
+  // leave that copy behind until the retention window expires.
+  const telemetryDeleted = await prisma.aiInvocation.deleteMany({
+    where: {
+      ...(userId ? { userId } : {}),
+      ...(conversationId ? { conversationId } : {}),
+    },
+  });
   const settings = await getMemorySettings();
   const request = {
     id: `ER-${Date.now().toString(36).toUpperCase()}`,
@@ -625,6 +634,7 @@ export async function requestMemoryErasure(
     reason: input.reason?.trim().slice(0, 300) || null,
     status: "completed",
     recordsRemoved: deleted.count,
+    telemetryRemoved: telemetryDeleted.count,
     requestedAt: new Date().toISOString(),
     requestedBy: user.id,
   };
@@ -642,11 +652,13 @@ export async function requestMemoryErasure(
       conversationId,
       scope,
       recordsRemoved: deleted.count,
+      telemetryRemoved: telemetryDeleted.count,
     },
   });
   return {
     request,
     recordsRemoved: deleted.count,
+    telemetryRemoved: telemetryDeleted.count,
     erasureRequests,
   };
 }

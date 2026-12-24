@@ -190,7 +190,10 @@ export async function recordInvocation(record: InvocationRecord): Promise<void> 
       data: {
         kind: record.kind,
         question: record.question ? record.question.slice(0, 600) : null,
-        answer: record.answer ?? null,
+        // Staff analytics only shows an excerpt (240 chars in logs.ts); full
+        // answers are not needed in telemetry and would be member content kept
+        // for the whole retention window.
+        answer: record.answer ? record.answer.slice(0, 500) : null,
         conversationId: record.conversationId ?? null,
         userId: record.userId ?? null,
         provider: record.provider ?? null,

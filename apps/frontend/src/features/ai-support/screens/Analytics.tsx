@@ -276,10 +276,11 @@ export function AnalyticsScreen() {
               <button
                 key={p.value}
                 onClick={() => setPeriod(p.value)}
+                aria-pressed={period === p.value}
                 className={cn(
-                  "h-7 rounded-[6px] px-2.5 text-[12px] font-medium transition-colors",
+                  "h-8 rounded-[6px] px-3 text-[12px] font-semibold transition-colors",
                   period === p.value
-                    ? "bg-[var(--bg-raised)] text-[var(--tx-primary)] shadow-[var(--sh-card)]"
+                    ? "bg-[var(--bg-surface)] text-[var(--tx-primary)] shadow-[var(--sh-card)]"
                     : "text-[var(--tx-tertiary)] hover:text-[var(--tx-secondary)]",
                 )}
               >
@@ -289,27 +290,35 @@ export function AnalyticsScreen() {
           </div>
           <Divider />
           <button
+            type="button"
             onClick={() => setCompare((v) => !v)}
+            aria-pressed={compare}
             className={cn(
-              "inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium transition-colors",
+              "inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-[12px] font-semibold shadow-[var(--sh-card)] transition-colors",
               compare
-                ? "border-[var(--ac-primary)] bg-[var(--ac-soft)] text-[var(--ac-text)]"
-                : "border-[var(--bd-default)] bg-[var(--bg-inset)] text-[var(--tx-tertiary)]",
+                ? "border-[var(--bd-strong)] bg-[var(--bg-inset)] text-[var(--tx-primary)]"
+                : "border-[var(--bd-default)] bg-[var(--bg-surface)] text-[var(--tx-secondary)] hover:border-[var(--bd-strong)] hover:text-[var(--tx-primary)]",
             )}
           >
             <span
               className={cn(
-                "h-3 w-3 rounded-sm border transition-colors",
+                "flex h-3.5 w-3.5 items-center justify-center rounded-[4px] border transition-colors",
                 compare
-                  ? "border-[var(--ac-primary)] bg-[var(--ac-primary)]"
-                  : "border-[var(--bd-strong)]",
+                  ? "border-[var(--ac-primary)] bg-[var(--ac-primary)] text-[var(--ac-primary-fg)]"
+                  : "border-[var(--bd-strong)] bg-[var(--bg-surface)]",
               )}
-            />
+            >
+              {compare && (
+                <svg viewBox="0 0 24 24" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="m5 12 5 5 9-9" />
+                </svg>
+              )}
+            </span>
             Compare to previous period
           </button>
           <Button
-            variant="ghost"
-            size="xs"
+            variant="secondary"
+            size="md"
             className="ml-auto"
             iconRight={<ChevronDown className="h-3 w-3" />}
             disabled
@@ -318,8 +327,8 @@ export function AnalyticsScreen() {
             All channels
           </Button>
           <Button
-            variant="ghost"
-            size="xs"
+            variant="secondary"
+            size="md"
             iconRight={<ChevronDown className="h-3 w-3" />}
             disabled
             title="Agent filtering is not supported by the analytics endpoint."

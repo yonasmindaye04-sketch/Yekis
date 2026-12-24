@@ -151,7 +151,7 @@ export function AppShell({
   return (
     <div className="bg-[var(--bg-app)] text-[var(--tx-primary)] flex h-full min-h-screen w-full overflow-hidden">
       {/* ------------------------------ Sidebar ------------------------------ */}
-      <aside className="hidden w-[248px] shrink-0 flex-col border-r border-[var(--bd-default)] bg-[var(--bg-surface)] lg:flex">
+      <aside className="hidden w-[260px] shrink-0 flex-col border-r border-[var(--sb-border)] bg-[var(--sb-bg)] text-[var(--sb-text)] lg:flex">
         <SidebarContent
           route={route}
           onNavigate={onNavigate}
@@ -170,12 +170,12 @@ export function AppShell({
             className="absolute inset-0 bg-black/60 backdrop-blur-[2px]"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="drawer-in absolute inset-y-0 left-0 flex w-[268px] flex-col border-r border-[var(--bd-default)] bg-[var(--bg-surface)] shadow-[var(--sh-pop)]">
-            <div className="flex items-center justify-between border-b border-[var(--bd-subtle)] px-3 py-3">
+          <aside className="drawer-in absolute inset-y-0 left-0 flex w-[272px] flex-col border-r border-[var(--sb-border)] bg-[var(--sb-bg)] text-[var(--sb-text)] shadow-[var(--sh-pop)]">
+            <div className="flex items-center justify-between border-b border-[var(--sb-divider)] pr-3">
               <Brand />
               <button
                 onClick={() => setMobileOpen(false)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--tx-tertiary)] hover:bg-[var(--bd-subtle)]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-white"
                 aria-label="Close navigation"
               >
                 <X className="h-4 w-4" />
@@ -198,62 +198,60 @@ export function AppShell({
 
       {/* ------------------------------ Main -------------------------------- */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--bd-default)] bg-[var(--bg-surface)] px-3 sm:px-4">
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--bd-default)] bg-[var(--bg-surface)] px-3 sm:px-6">
           <button
             onClick={() => setMobileOpen(true)}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--tx-secondary)] hover:bg-[var(--bd-subtle)] lg:hidden"
+            className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] text-[var(--tx-secondary)] shadow-[var(--sh-card)] transition-colors hover:border-[var(--bd-strong)] hover:bg-[var(--bg-inset)] hover:text-[var(--tx-primary)] lg:hidden"
             aria-label="Open navigation"
           >
-            <Menu className="h-[18px] w-[18px]" />
+            <Menu className="h-[17px] w-[17px]" />
           </button>
 
-          <div className="hidden min-w-0 items-center gap-2 md:flex">
-            <h1 className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[var(--tx-primary)]">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex min-w-0 items-center gap-2 text-[13px]"
+          >
+            <span className="hidden shrink-0 font-medium text-[var(--tx-tertiary)] sm:inline">
+              Ops Console
+            </span>
+            <span className="hidden shrink-0 text-[var(--bd-strong)] sm:inline">/</span>
+            <strong className="truncate font-semibold tracking-[-0.01em] text-[var(--tx-primary)]">
               {meta.title}
-            </h1>
-            <span className="text-[var(--tx-disabled)]">/</span>
-            <span className="truncate text-[12.5px] text-[var(--tx-tertiary)]">
+            </strong>
+            <span className="hidden shrink-0 text-[var(--bd-strong)] xl:inline">/</span>
+            <span className="hidden truncate text-[12.5px] text-[var(--tx-tertiary)] xl:inline">
               {meta.subtitle}
             </span>
-            <span
-              title={shell.error ?? undefined}
-              className={cn(
-                "ml-1 inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--bd-default)] px-1.5 py-0.5 text-[10.5px] font-semibold",
-                shell.error
-                  ? "text-[var(--st-danger)]"
-                  : shell.loading && !shellData
-                    ? "text-[var(--st-warning)]"
-                    : "text-[var(--st-success)]",
-              )}
-            >
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  shell.error
-                    ? "bg-[var(--st-danger)]"
-                    : shell.loading && !shellData
-                      ? "bg-[var(--st-warning)]"
-                      : "bg-[var(--st-success)]",
-                )}
-              />
-              {shell.error ? "API error" : shell.loading && !shellData ? "Connecting" : "Live data"}
-            </span>
-          </div>
+          </nav>
+          <span
+            title={shell.error ?? undefined}
+            className={cn(
+              "hidden shrink-0 items-center gap-1.5 text-[11.5px] font-semibold lg:inline-flex",
+              shell.error
+                ? "text-[var(--st-danger)]"
+                : shell.loading && !shellData
+                  ? "text-[var(--st-warning)]"
+                  : "text-[var(--st-success)]",
+            )}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-current" />
+            {shell.error ? "API error" : shell.loading && !shellData ? "Connecting" : "Live data"}
+          </span>
 
           <div className="ml-auto flex items-center gap-1.5">
             <button
               onClick={() => setCmdOpen(true)}
-              className="hidden h-8 items-center gap-2 rounded-lg border border-[var(--bd-default)] bg-[var(--bg-inset)] pl-2.5 pr-1.5 text-[12.5px] text-[var(--tx-tertiary)] transition-colors hover:border-[var(--bd-strong)] sm:flex"
+              className="hidden h-[34px] items-center gap-2 rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] px-3 text-[12px] font-semibold text-[var(--tx-secondary)] shadow-[var(--sh-card)] transition-colors hover:border-[var(--bd-strong)] hover:bg-[var(--bg-inset)] hover:text-[var(--tx-primary)] sm:flex"
             >
               <Search className="h-3.5 w-3.5" />
-              <span className="pr-6">Search…</span>
+              <span>Search…</span>
               <Kbd>
                 <Command className="h-2.5 w-2.5" />K
               </Kbd>
             </button>
             <button
               onClick={() => setCmdOpen(true)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--tx-tertiary)] hover:bg-[var(--bd-subtle)] sm:hidden"
+              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] text-[var(--tx-secondary)] shadow-[var(--sh-card)] transition-colors hover:border-[var(--bd-strong)] hover:bg-[var(--bg-inset)] hover:text-[var(--tx-primary)] sm:hidden"
               aria-label="Search"
             >
               <Search className="h-[17px] w-[17px]" />
@@ -262,7 +260,7 @@ export function AppShell({
             <div className="relative" ref={notifRef}>
               <button
                 onClick={() => setNotifOpen((v) => !v)}
-                className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--tx-tertiary)] transition-colors hover:bg-[var(--bd-subtle)] hover:text-[var(--tx-primary)]"
+                className="relative inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] text-[var(--tx-secondary)] shadow-[var(--sh-card)] transition-colors hover:border-[var(--bd-strong)] hover:bg-[var(--bg-inset)] hover:text-[var(--tx-primary)]"
                 aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
                 aria-expanded={notifOpen}
               >
@@ -273,7 +271,7 @@ export function AppShell({
               </button>
 
               {notifOpen && (
-                <div className="slide-up absolute right-0 top-10 z-50 w-[320px] overflow-hidden rounded-xl border border-[var(--bd-default)] bg-[var(--bg-overlay)] shadow-[var(--sh-pop)]">
+                <div className="slide-up absolute right-0 top-[42px] z-50 w-[340px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-[var(--bd-default)] bg-[var(--bg-overlay)] shadow-[var(--sh-pop)]">
                   <div className="flex items-center justify-between border-b border-[var(--bd-subtle)] px-3.5 py-2.5">
                     <span className="text-[13px] font-semibold text-[var(--tx-primary)]">
                       Notifications
@@ -320,16 +318,8 @@ export function AppShell({
                               className="flex w-full gap-2.5 border-b border-[var(--bd-subtle)] px-3.5 py-2.5 text-left transition-colors last:border-0 hover:bg-[var(--bd-subtle)]"
                             >
                               <span
-                                className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
+                                className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--bg-inset)]"
                                 style={{
-                                  background:
-                                    n.tone === "danger"
-                                      ? "var(--st-danger-soft)"
-                                      : n.tone === "warning"
-                                        ? "var(--st-warning-soft)"
-                                        : n.tone === "success"
-                                          ? "var(--st-success-soft)"
-                                          : "var(--st-info-soft)",
                                   color:
                                     n.tone === "danger"
                                       ? "var(--st-danger)"
@@ -394,7 +384,7 @@ export function AppShell({
                 onClick={onClose}
                 title="Close AI Support Center"
                 aria-label="Close AI Support Center"
-                className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--tx-secondary)] transition-colors hover:border-[var(--bd-strong)] hover:bg-[var(--bd-subtle)] hover:text-[var(--tx-primary)]"
+                className="inline-flex h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-semibold text-[var(--tx-secondary)] shadow-[var(--sh-card)] transition-colors hover:border-[var(--bd-strong)] hover:bg-[var(--bg-inset)] hover:text-[var(--tx-primary)]"
               >
                 <X className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Close</span>
@@ -473,19 +463,19 @@ export function AppShell({
 
 function Brand() {
   return (
-    <div className="flex items-center gap-2.5 px-3 py-3.5">
-      <span className="relative flex h-8 w-8 items-center justify-center rounded-[9px] bg-[var(--ac-primary)] text-[var(--ac-primary-fg)]">
+    <div className="flex min-w-0 items-center gap-2.5 px-4 pb-2 pt-3.5">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.12] bg-white text-[#1a1a1a] shadow-[0_1px_2px_rgba(0,0,0,0.25)]">
         <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 3 4 7v6c0 4.4 3.4 7.6 8 8 4.6-.4 8-3.6 8-8V7l-8-4Z" />
           <path d="m9 12 2 2 4-4" />
         </svg>
       </span>
       <span className="min-w-0">
-        <span className="block text-[13px] font-semibold leading-4 tracking-[-0.01em] text-[var(--tx-primary)]">
+        <span className="block text-[16px] font-extrabold leading-5 tracking-[-0.02em] text-white">
           Yekis
         </span>
-        <span className="block text-[10.5px] leading-3.5 text-[var(--tx-tertiary)]">
-          AI Support Center
+        <span className="block text-[9.5px] font-extrabold uppercase leading-3 tracking-[0.08em] text-[#4ade80]">
+          AI Support
         </span>
       </span>
     </div>
@@ -512,10 +502,13 @@ function SidebarContent({
   return (
     <>
       <Brand />
-      <nav className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+      <nav aria-label="AI Support Center" className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-1">
         {navGroups.map((group) => (
-          <div key={group.title} className="mb-4 last:mb-0">
-            <p className="px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--tx-disabled)]">
+          <div
+            key={group.title}
+            className="mb-2 [&+&]:mt-2 [&+&]:border-t [&+&]:border-[var(--sb-divider)] [&+&]:pt-2"
+          >
+            <p className="px-3.5 pb-1.5 pt-2.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--sb-muted)]">
               {group.title}
             </p>
             <ul className="space-y-0.5">
@@ -528,31 +521,16 @@ function SidebarContent({
                       onClick={() => onNavigate(item.id)}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[13px] transition-colors",
+                        "group flex min-h-11 w-full items-center gap-3.5 rounded-[10px] px-3.5 py-2.5 text-left text-[13px] transition-colors",
                         active
-                          ? "bg-[var(--ac-soft)] font-medium text-[var(--ac-text)]"
-                          : "text-[var(--tx-secondary)] hover:bg-[var(--bd-subtle)] hover:text-[var(--tx-primary)]",
+                          ? "bg-[var(--sb-active)] font-semibold text-white"
+                          : "font-medium text-[var(--sb-text)] hover:bg-[var(--sb-hover)] hover:text-white",
                       )}
                     >
-                      {active && (
-                        <span className="absolute left-0 top-1/2 h-4 w-[2.5px] -translate-y-1/2 rounded-r-full bg-[var(--ac-primary)]" />
-                      )}
-                      <item.icon
-                        className={cn(
-                          "h-[15px] w-[15px] shrink-0",
-                          active ? "text-[var(--ac-text)]" : "text-[var(--tx-tertiary)] group-hover:text-[var(--tx-secondary)]",
-                        )}
-                      />
-                      <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
+                      <item.icon className="h-[18px] w-[18px] shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       {badge && (
-                        <span
-                          className={cn(
-                            "shrink-0 rounded px-1.5 py-px text-[10.5px] font-semibold tabular-nums",
-                            active
-                              ? "bg-[var(--ac-primary)] text-[var(--ac-primary-fg)]"
-                              : "bg-[var(--bd-subtle)] text-[var(--tx-tertiary)]",
-                          )}
-                        >
+                        <span className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-[10px] bg-[#d97706] px-[7px] py-0.5 text-[10px] font-bold leading-[1.4] tabular-nums text-white">
                           {badge}
                         </span>
                       )}
@@ -564,49 +542,53 @@ function SidebarContent({
           </div>
         ))}
       </nav>
-      <div className="border-t border-[var(--bd-subtle)] p-2.5">
-        <div className="rounded-lg border border-[var(--bd-default)] bg-[var(--bg-inset)] p-2.5">
+      <div className="mx-3 mb-1 shrink-0 border-t border-[var(--sb-divider)] pt-2.5">
+        <div className="rounded-xl border border-white/[0.08] bg-white/[0.05] p-3">
           {error ? (
             <div role="alert">
               <div className="flex items-center gap-1.5">
-                <CircleAlert className="h-3.5 w-3.5 shrink-0 text-[var(--st-danger)]" />
-                <span className="text-[11.5px] font-semibold text-[var(--st-danger)]">
+                <CircleAlert className="h-3.5 w-3.5 shrink-0 text-[#fb7185]" />
+                <span className="text-[11.5px] font-semibold text-[#fb7185]">
                   Control plane offline
                 </span>
               </div>
-              <p className="mt-1 break-words text-[11px] leading-4 text-[var(--tx-tertiary)]">
+              <p className="mt-1 break-words text-[11px] leading-4 text-white/50">
                 {error}
               </p>
-              <Button
-                variant="ghost"
-                size="xs"
-                className="mt-1.5"
-                loading={loading}
-                icon={<RefreshCw className="h-3 w-3" />}
+              <button
+                type="button"
                 onClick={onRetry}
+                className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 text-[11.5px] font-semibold text-white transition-colors hover:border-white/25 hover:bg-white/15"
               >
+                <RefreshCw className={cn("h-3 w-3", loading && "animate-spin")} />
                 Retry
-              </Button>
+              </button>
             </div>
           ) : !agent ? (
-            <p className="text-[11.5px] text-[var(--tx-tertiary)]" role="status">
+            <p className="text-[11.5px] text-white/50" role="status">
               Loading agent status…
             </p>
           ) : (
             <>
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-[11.5px] font-medium text-[var(--tx-secondary)]">
+                <span className="truncate text-[12.5px] font-semibold text-white">
                   {agent.name}
                 </span>
-                <Badge tone={agent.enabled ? "success" : "neutral"} dot>
+                <span
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold",
+                    agent.enabled ? "text-[#4ade80]" : "text-white/50",
+                  )}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
                   {agent.enabled ? "Enabled" : "Disabled"}
-                </Badge>
+                </span>
               </div>
-              <p className="mt-1.5 break-words text-[11px] leading-4 text-[var(--tx-tertiary)]">
+              <p className="mt-1.5 break-words text-[11px] leading-4 text-white/50">
                 {agent.versionLabel} · {agent.provider}
                 {agent.model ? ` · ${agent.model}` : ""}
               </p>
-              <p className="mt-1.5 text-[11px] leading-4 text-[var(--tx-tertiary)]">
+              <p className="mt-1.5 text-[11px] leading-4 text-white/40">
                 {loading ? "Refreshing live status…" : "Live control-plane data"}
               </p>
             </>

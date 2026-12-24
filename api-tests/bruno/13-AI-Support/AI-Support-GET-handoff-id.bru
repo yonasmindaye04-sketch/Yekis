@@ -1,0 +1,38 @@
+meta {
+  name: AI Support GET /handoff/:id
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/api/v1/ai-support/handoff/:id
+  body: none
+  auth: bearer
+}
+
+params:path {
+  id: sample-id
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `GET /api/v1/ai-support/handoff/:id`
+  Auth: `staff`
+  Permission: `support.handle`
+
+  AI Support Center control plane: GET /handoff/:id (support.handle).
+}

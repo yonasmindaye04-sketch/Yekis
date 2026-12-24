@@ -53,6 +53,7 @@ import {
   type Tone,
 } from "../components/Shared";
 import { ErrorState, InlineError, InlineNotice, LoadingState } from "../components/DataState";
+import { PageHeader } from "../components/layout/Primitives";
 import { useSupportAction, useSupportResource } from "../api/hooks";
 import {
   supportApi,
@@ -277,7 +278,25 @@ export function ConversationsScreen() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] min-h-0">
+    <div className="flex h-[calc(100vh-3.5rem)] min-h-0 flex-col">
+      <PageHeader
+        className="shrink-0"
+        title="Conversations"
+        description="Read, reply and resolve every AI and human support thread, with full customer context."
+      >
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--tx-tertiary)]">
+          <span className="tabular-nums">
+            {activeCount !== null ? `${activeCount} active` : "-"}
+          </span>
+          <span className="text-[var(--bd-strong)]">·</span>
+          <span className="tabular-nums">
+            {counts?.escalated ?? 0} escalated
+          </span>
+          <span className="text-[var(--bd-strong)]">·</span>
+          <span>Replies are reviewed against policy before sending</span>
+        </div>
+      </PageHeader>
+      <div className="flex min-h-0 flex-1 border-t border-[var(--bd-default)]">
       {/* --------------------------- LEFT: INBOX --------------------------- */}
       <aside
         className={cn(
@@ -901,6 +920,7 @@ export function ConversationsScreen() {
           )}
         </aside>
       )}
+      </div>
     </div>
   );
 }

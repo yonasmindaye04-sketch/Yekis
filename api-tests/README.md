@@ -1,14 +1,14 @@
 # Yekis API & Route Test Suite
 
-This directory provides both **interactive/CLI API collections** (Bruno and Postman v2.1) and an **automated live HTTP verification suite** covering all **232 routes** in `docs/hardening/route-baseline.json`.
+This directory provides both **interactive/CLI API collections** (Bruno and Postman v2.1) and an **automated live HTTP verification suite** covering all **359 routes** in `docs/hardening/route-baseline.json`.
 
 ## Contents
 
 | Path | Purpose |
 |---|---|
-| `route-catalog.mjs` | Single source of truth for all 232 routes, auth rules, sample payloads, and status contracts. |
+| `route-catalog.mjs` | Single source of truth for all 359 routes, auth rules, sample payloads, and status contracts. |
 | `generate-collections.mjs` | Regenerates `bruno/` and `postman/` from `route-catalog.mjs` so they never drift. |
-| `verify-routes.mjs` | Automated live HTTP runner: security headers, 232-route fail-closed matrix, granular staff RBAC, step-up auth, and end-to-end workflows. |
+| `verify-routes.mjs` | Automated live HTTP runner: security headers, 359-route fail-closed matrix, granular staff RBAC, step-up auth, and end-to-end workflows. |
 | `bruno/` | Bruno collection (`.bru` files + `Local` / `Staging` environments). |
 | `postman/` | Postman Collection v2.1 (`Yekis.postman_collection.json`) + `Local` / `Staging` environments (works in Postman and Newman). |
 | `reports/` | Generated JSON and Markdown test reports (gitignored). |
@@ -16,7 +16,7 @@ This directory provides both **interactive/CLI API collections** (Bruno and Post
 ## 1. Automated Live Verification (`verify-routes.mjs`)
 
 ### Self-contained local mode (recommended)
-Starts an ephemeral `buildApp()` instance on `127.0.0.1:0` against the dedicated `_test` database (`DATABASE_URL_TEST`), creates isolated temporary role accounts, tests all 232 routes + granular staff RBAC + step-up auth + full end-to-end marketplace workflows, and cleans up all test rows afterwards:
+Starts an ephemeral `buildApp()` instance on `127.0.0.1:0` against the dedicated `_test` database (`DATABASE_URL_TEST`), creates isolated temporary role accounts, tests all 359 routes + granular staff RBAC + step-up auth + full end-to-end marketplace workflows, and cleans up all test rows afterwards:
 
 ```powershell
 pnpm api:verify:ephemeral

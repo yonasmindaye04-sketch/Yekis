@@ -1,5 +1,14 @@
 // === IMPORTS ===
 import { env } from "../../config/env.js";
+import { evaluateAiSurface, type AiExternalSurface } from "./data-policy.js";
+import {
+  circuitRetryAfterMs,
+  isCircuitOpen,
+  isTransientProviderFailure,
+  providerCircuitKey,
+  recordProviderFailure,
+  recordProviderSuccess,
+} from "./circuit.js";
 
 /**
  * Provider abstraction for the AI assistant.
@@ -42,12 +51,34 @@ export interface AiConfig {
 /** Raised for any provider-side failure: network, HTTP, timeout or bad JSON. */
 export class AiProviderError extends Error {
   public readonly detail?: string;
+  /** HTTP status for a provider response, when there was one. */
+  public readonly status?: number;
+  /** Seconds requested by a `Retry-After` header, when present. */
+  public readonly retryAfterSec?: number;
 
-  constructor(message: string, detail?: string) {
+  constructor(
+    message: string,
+    detail?: string,
+    status?: number,
+    retryAfterSec?: number,
+  ) {
     super(message);
     this.name = "AiProviderError";
     this.detail = detail;
+    this.status = status;
+    this.retryAfterSec = retryAfterSec;
   }
+}
+
+/** Seconds from a Retry-After header (delta-seconds or HTTP date). */
+function retryAfterSeconds(response: Response): number | undefined {
+  const raw = response.headers?.get?.("retry-after");
+  if (!raw) return undefined;
+  const value = raw.trim();
+  if (/^\d+$/.test(value)) return Math.max(0, Number(value));
+  const at = Date.parse(value);
+  if (!Number.isFinite(at)) return undefined;
+  return Math.max(0, Math.ceil((at - Date.now()) / 1000));
 }
 
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
@@ -212,10 +243,15 @@ async function callGemini(
   params: GenerateJsonParams,
   signal: AbortSignal,
 ): Promise<string> {
-  const url = `${config.baseUrl}/models/${encodeURIComponent(config.model)}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
+  // Authenticate with a header rather than a query parameter so the key
+  // cannot leak through a proxy access log.
+  const url = `${config.baseUrl}/models/${encodeURIComponent(config.model)}:generateContent`;
   const response = await fetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      "x-goog-api-key": config.apiKey,
+    },
     signal,
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: params.system }] },
@@ -231,7 +267,9 @@ async function callGemini(
   if (!response.ok) {
     throw new AiProviderError(
       `Gemini returned HTTP ${response.status}`,
-      await safeText(response),
+      undefined,
+      response.status,
+      retryAfterSeconds(response),
     );
   }
 
@@ -276,7 +314,9 @@ async function callOpenAiCompatible(
   if (!response.ok) {
     throw new AiProviderError(
       `AI provider returned HTTP ${response.status}`,
-      await safeText(response),
+      undefined,
+      response.status,
+      retryAfterSeconds(response),
     );
   }
 
@@ -286,18 +326,15 @@ async function callOpenAiCompatible(
   return text;
 }
 
-async function safeText(response: Response): Promise<string> {
-  try {
-    return (await response.text()).slice(0, 500);
-  } catch {
-    return "";
-  }
-}
-
 export interface GenerateJsonParams {
   system: string;
   prompt: string;
   maxOutputTokens?: number;
+  /**
+   * Data-policy surface for this call. Required so a new call site cannot
+   * accidentally bypass the default-deny gate.
+   */
+  surface: AiExternalSurface;
   /** Injected by tests; production uses the process configuration. */
   config?: AiConfig | null;
 }
@@ -309,12 +346,14 @@ export interface GenerateJsonParams {
  * normal outcome (models drift), so it raises `AiProviderError` and the chat
  * service falls back rather than returning half an answer.
  */
-export async function generateJson(
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function generateJsonOnce(
+  config: AiConfig,
   params: GenerateJsonParams,
 ): Promise<unknown> {
-  const config = params.config ?? resolveAiConfig();
-  if (!config) throw new AiProviderError("AI_PROVIDER is not configured");
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), config.timeoutMs);
   try {
@@ -334,13 +373,63 @@ export async function generateJson(
     if (err instanceof AiProviderError) throw err;
     const detail = err instanceof Error ? err.message : String(err);
     if (detail.includes("aborted")) {
-      throw new AiProviderError(
-        `AI provider timed out after ${config.timeoutMs}ms`,
-        detail,
-      );
+      throw new AiProviderError(`AI provider timed out after ${config.timeoutMs}ms`);
     }
-    throw new AiProviderError("AI provider request failed", detail);
+    throw new AiProviderError("AI provider request failed");
   } finally {
     clearTimeout(timer);
+  }
+}
+
+export async function generateJson(
+  params: GenerateJsonParams,
+): Promise<unknown> {
+  const policy = evaluateAiSurface(params.surface);
+  if (!policy.allowed) {
+    throw new AiProviderError(
+      `AI surface "${params.surface}" is disabled: ${policy.reason}`,
+    );
+  }
+  const config = params.config ?? resolveAiConfig();
+  if (!config) throw new AiProviderError("AI_PROVIDER is not configured");
+
+  const key = providerCircuitKey(config);
+  if (isCircuitOpen(key)) {
+    const retryAfterSec = Math.ceil(circuitRetryAfterMs(key) / 1000);
+    throw new AiProviderError(
+      "AI provider is temporarily unavailable (circuit open)",
+      undefined,
+      503,
+      retryAfterSec,
+    );
+  }
+
+  try {
+    let outcome: unknown;
+    try {
+      outcome = await generateJsonOnce(config, params);
+    } catch (err) {
+      // One retry on 429 only, honouring Retry-After up to a short cap so a
+      // large value cannot turn the request into a long hang.
+      if (
+        err instanceof AiProviderError &&
+        err.status === 429 &&
+        err.retryAfterSec !== undefined
+      ) {
+        const waitMs = Math.min(5_000, Math.max(0, err.retryAfterSec * 1000));
+        if (waitMs > 0) await sleep(waitMs);
+        outcome = await generateJsonOnce(config, params);
+      } else if (err instanceof AiProviderError && err.status === 429) {
+        // A 429 without Retry-After gets one immediate retry as well.
+        outcome = await generateJsonOnce(config, params);
+      } else {
+        throw err;
+      }
+    }
+    recordProviderSuccess(key);
+    return outcome;
+  } catch (err) {
+    if (isTransientProviderFailure(err)) recordProviderFailure(key);
+    throw err;
   }
 }

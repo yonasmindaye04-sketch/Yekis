@@ -48,6 +48,7 @@ import "./queue/chatReminder.worker.js";
 import "./queue/lifecycle.worker.js";
 import "./queue/engagementRetention.worker.js";
 import "./queue/proofStats.worker.js";
+import "./queue/aiTelemetryRetention.worker.js";
 import { scheduleRecurringJobs } from "./queue/kycRefresh.worker.js";
 import { scheduleWithholdingRemittanceJob } from "./queue/withholdingRemittance.worker.js";
 import { schedulePaymentReconcileJob } from "./queue/paymentReconcile.worker.js";
@@ -61,6 +62,8 @@ import { getSmsConfig } from "./modules/notifications/sms.client.js";
 import { scheduleLifecycleJob } from "./queue/lifecycle.worker.js";
 import { scheduleEngagementRetentionJob } from "./queue/engagementRetention.worker.js";
 import { scheduleProofStatsJob } from "./queue/proofStats.worker.js";
+import { scheduleAiTelemetryRetentionJob } from "./queue/aiTelemetryRetention.worker.js";
+import { logRetrievalPreflight } from "./modules/ai/retrieval.js";
 
 // T2-K: PEP stub safety guard — structurally impossible to run production with the mock.
 // A silent mock PEP check in production is a real AML/CTF regulatory violation, not
@@ -92,6 +95,7 @@ if (env.NODE_ENV === "production" && env.FAYDA_SIMULATE_UNAVAILABLE) {
 }
 
 const app = buildApp();
+logRetrievalPreflight();
 
 // NOTE ON THE BIND ADDRESS
 // ------------------------
@@ -296,6 +300,9 @@ scheduleEngagementRetentionJob().catch((err) =>
 );
 scheduleProofStatsJob().catch((err) =>
   logger.error({ err }, "Failed to schedule proof stat snapshot job"),
+);
+scheduleAiTelemetryRetentionJob().catch((err) =>
+  logger.error({ err }, "Failed to schedule AI telemetry retention job"),
 );
 
 // === MAIN FUNCTIONS ===

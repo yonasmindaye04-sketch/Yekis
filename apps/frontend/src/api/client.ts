@@ -630,6 +630,78 @@ export interface AssistantAnswerResponse {
   answeredBy: "ai" | "knowledge";
 }
 
+/** Typed, member-safe facts behind an agent answer. */
+export interface AgentEvidenceItem {
+  ref: string;
+  type: "policy" | "account" | "calculation" | "contract" | "finance";
+  key: string;
+  title: string;
+  facts: Record<string, unknown>;
+  asOf?: string | null;
+  articleId?: string;
+}
+
+/** Response from `POST /api/v1/agent/turn` (PR-3 read-only agent). */
+export interface AgentTurnResponse {
+  status:
+    | "answered"
+    | "clarification"
+    | "confirmation_required"
+    | "limited"
+    | "refused";
+  answer: string;
+  steps: string[];
+  relatedQuestions: string[];
+  confidence: "HIGH" | "MEDIUM" | "LOW";
+  grounded: boolean;
+  answeredBy: "ai" | "knowledge" | "deterministic";
+  intent: string;
+  evidence: AgentEvidenceItem[];
+  sources: string[];
+  toolsUsed: string[];
+  actionTypes: AssistantActionType[];
+  limitations: string[];
+  clarification?: { question: string; reason: string };
+  asOf?: string;
+  /** Short-lived Redis session id for follow-up turns. */
+  sessionId?: string;
+  /** Present when a policy answer was mapped from the legacy assistant. */
+  unsupportedClaims?: string[];
+  /** Present when the member asked to prepare a support ticket. */
+  ticket?: {
+    confirmationId: string;
+    expiresAt: string;
+    preview: TicketPreviewData;
+  };
+}
+
+export type TicketCategory =
+  | "GENERAL"
+  | "PAYMENT"
+  | "CONTRACT"
+  | "KYC"
+  | "ACCOUNT"
+  | "DISPUTE"
+  | "OTHER";
+
+export interface TicketPreviewData {
+  subject: string;
+  body: string;
+  category: TicketCategory;
+  urgency: "NORMAL" | "HIGH";
+}
+
+export interface ConfirmedTicket {
+  ticketId: string;
+  conversationId: string;
+  messageId: string;
+  subject: string;
+  category: TicketCategory;
+  urgency: "NORMAL" | "HIGH";
+  createdAt: string;
+  alreadyConfirmed: boolean;
+}
+
 export interface AssistantFeedbackPayload {
   kind: "answer" | "suggest-replies" | "digest" | "deal";
   helpful: boolean;
@@ -2203,6 +2275,73 @@ export class ApiClient {
     });
   }
 
+  /**
+   * Ask the Yekis AI Agent (read-only tools + grounded policy fallback).
+   *
+   * strictHttpErrors keeps a missing/old agent endpoint from being answered by
+   * the offline mock store; the caller may fall back to `askAssistant`.
+   */
+  async turnAgent(
+    question: string,
+    view?: string,
+    sessionId?: string,
+  ): Promise<AgentTurnResponse> {
+    return this.request<AgentTurnResponse>(
+      "/api/v1/agent/turn",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          question,
+          ...(view ? { view } : {}),
+          ...(sessionId ? { sessionId } : {}),
+        }),
+      },
+      { strictHttpErrors: true },
+    );
+  }
+
+  /** Clear the short-lived agent conversation session (New chat). */
+  async resetAgentSession(sessionId: string): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>(
+      "/api/v1/agent/session/reset",
+      { method: "POST", body: JSON.stringify({ sessionId }) },
+      { strictHttpErrors: true },
+    );
+  }
+
+  /** Refresh a ticket preview and issue a fresh one-time confirmation. */
+  async previewAgentTicket(input: {
+    question?: string;
+    subject?: string;
+    body?: string;
+    category?: TicketCategory;
+    sessionId?: string;
+  }): Promise<{
+    confirmationId: string;
+    expiresAt: string;
+    preview: TicketPreviewData;
+  }> {
+    return this.request(
+      "/api/v1/agent/tickets/preview",
+      { method: "POST", body: JSON.stringify(input) },
+      { strictHttpErrors: true },
+    );
+  }
+
+  /** Create the ticket only after the member confirms this exact preview. */
+  async confirmAgentTicket(input: {
+    confirmationId: string;
+    subject: string;
+    body: string;
+    category: TicketCategory;
+  }): Promise<ConfirmedTicket> {
+    return this.request<ConfirmedTicket>(
+      "/api/v1/agent/tickets/confirm",
+      { method: "POST", body: JSON.stringify(input) },
+      { strictHttpErrors: true },
+    );
+  }
+
   /** Tell the assistant whether its answer helped. This is the eval flywheel. */
   async sendAssistantFeedback(payload: AssistantFeedbackPayload): Promise<{ ok: boolean }> {
     return this.request("/api/v1/ai/feedback", {
@@ -2216,6 +2355,16 @@ export class ApiClient {
     enabled: boolean;
     mode: "ai" | "knowledge";
     articles: number;
+    surfaces: {
+      policyAnswer: boolean;
+      threadContent: boolean;
+      queryEmbeddings: boolean;
+    };
+    retrieval: {
+      requested: "lexical" | "hybrid" | "vector";
+      effective: "lexical" | "hybrid" | "vector";
+      blockedReason: string | null;
+    };
   }> {
     return this.request("/api/v1/ai/status");
   }

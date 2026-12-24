@@ -1,0 +1,42 @@
+meta {
+  name: AI Support PATCH /conversations/:id/status
+  type: http
+  seq: 9
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/ai-support/conversations/:id/status
+  body: json
+  auth: bearer
+}
+
+params:path {
+  id: sample-id
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,201,400,403,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `PATCH /api/v1/ai-support/conversations/:id/status`
+  Auth: `staff`
+  Permission: `support.handle`
+
+  AI Support Center control plane: PATCH /conversations/:id/status (support.handle).
+}

@@ -3,8 +3,13 @@
 Date: 2026-12-06
 Status: **Phase 1 (grounded assistant core) implemented. Phase 2's pgvector index
 and hybrid retrieval path are implemented and verified live on a local pgvector
-host, but hybrid remains off by default; corpus expansion, tickets, tools and
-everything later are not built.**
+host, but hybrid remains off by default. PR-3/PR-4/PR-5 (2026-12-24) added the bounded,
+read-only tool-using agent layer (`modules/agent`, `/api/v1/agent/turn`): six
+code-registered read-only tools (wallet, fees, contracts, verification, policy,
+ticket preview), deterministic answers, short-lived Redis sessions for a pending
+fee clarification, and one confirmed write (support-ticket creation after an
+explicit preview-bound confirmation). Other write tools, model-chosen plans,
+Telegram and everything later are not built.**
 Scope: the AI-assisted surfaces of Yekis — the member-facing YekisBot co-pilot, a
 support-desk assistant, and the staff/ops agents that may follow. This document is
 the reference for what is live, what is deliberately deferred, and why.
@@ -51,10 +56,40 @@ harness. It does **not** give the assistant the ability to act.
 | Replay eval harness (no key, no network) | `apps/backend/src/modules/ai/evals/` | `test:unit` |
 | Live eval runner against the configured provider | `apps/backend/scripts/eval-assistant.ts` | `pnpm --filter backend eval:assistant` |
 | The three existing YekisBot endpoints now use the grounded path | `apps/backend/src/modules/chat/chat.service.ts` | route surface unchanged (pinned by `tests/chat-routes.test.ts`); AI branch covered by `type-check` |
+| Agent layer: deterministic router, code registry + Zod-validated executor, typed evidence, `POST /api/v1/agent/turn`, Redis sessions, confirmed ticket creation | `apps/backend/src/modules/agent/` (`router.ts`, `registry.ts`, `executor.ts`, `session.ts`, `ticketPreview.ts`, `tickets.ts`, `tools/`, `service.ts`, `agent.routes.ts`) | `tests/agent.unit.test.ts` (ticket confirmation/hash/idempotency); route baseline/API parity; read registry has six tools, only the confirmed ticket path writes |
+| Default-deny external data policy: only public policy answers are sent to a hosted model by default | `apps/backend/src/modules/ai/data-policy.ts`, `provider.ts` (`generateJson` requires a surface), `config/env.ts` | unit tests: blocked surface throws before `fetch`; thread flags only open their own surface |
 
 **Behaviour when `AI_PROVIDER=none`:** identical to before Phase 1. The three
 endpoints run their deterministic implementations (templates and regex). No key is
 required, no outbound call is made, and CI is unaffected.
+
+**Behaviour with a key but no data-policy approval:** the member-facing policy Q&A
+still runs. The three thread-scoped operations (smart replies, digest, deal
+extraction) return `null` and the deterministic implementation answers, because
+they carry member conversation and contract context. They stay off until
+`AI_ALLOW_THREAD_CONTENT=true` is set after the privacy decision for that surface
+is recorded. Hybrid/vector query embeddings are separately off until
+`AI_ALLOW_QUERY_EMBEDDINGS=true`; lexical retrieval needs no outbound call.
+
+**Implemented runtime limits (2026-12-24).** `modules/ai/redaction.ts` removes
+emails, Ethiopian mobile numbers and long digit references from model-bound text
+and drops sender names from thread prompts; generated output is scanned and a
+model answer containing PII is discarded for the deterministic fallback.
+`modules/ai/budget.ts` enforces per-user minute/day and per-conversation hourly
+Redis budgets on `/api/v1/ai/ask` (429 `AI_BUDGET_EXCEEDED` with `Retry-After`)
+and bounds approved thread assistance (which falls back to deterministic text
+when exhausted). `modules/ai/circuit.ts` opens a small provider circuit after
+consecutive transient failures and `generateJson` retries a 429 once using
+`Retry-After`. Provider response bodies are never retained on errors.
+`GET /api/v1/ai/status` reports `provider.circuit`; a requested hybrid/vector
+mode that cannot run because embeddings are unconfigured is reported as
+effective lexical with a `blockedReason`, and startup logs
+`ai.retrieval.degraded`. `/api/v1/ai/ask` emits content-free
+`AI_AGENT_TURN_COMPLETED`, `AI_AGENT_TURN_FAILED` and `AI_AGENT_BUDGET_DENIED`
+audit events. `AiInvocation.answer` is a 500-character excerpt; a daily
+`ai-telemetry-retention` worker deletes invocations older than
+`AI_TELEMETRY_RETENTION_DAYS` (default 30, audited as `AI_TELEMETRY_PURGED`) and
+memory erasure also deletes the user's/conversation's invocation rows.
 
 **Verified live on 2026-12-08:** `pnpm --filter backend eval:assistant` ran all
 three operations against NVIDIA NIM (`nvidia/nemotron-3.5-bolt-e4b`) and every case
@@ -306,6 +341,16 @@ restates the implementation is worthless.
 | `AI_MAX_OUTPUT_TOKENS` | `1200` | Caps cost per suggestion. |
 | `AI_TEMPERATURE` | `0.4` | Low: suggestions should be predictable. |
 | `AI_RETRIEVAL_TOP_K` | `4` | Articles retrieved per request. |
+| `AI_ALLOW_THREAD_CONTENT` | `false` | Explicit privacy approval for sending thread messages/contract context to a hosted provider (smart replies, digest, deal extraction). |
+| `AI_ALLOW_QUERY_EMBEDDINGS` | `false` | Explicit privacy approval for sending retrieval queries to the embedding provider in hybrid/vector mode. |
+| `AI_USER_REQUESTS_PER_MINUTE` | `12` | Per-authenticated-user hosted-AI requests per fixed minute. |
+| `AI_USER_REQUESTS_PER_DAY` | `200` | Per-authenticated-user hosted-AI requests per day. |
+| `AI_CONVERSATION_REQUESTS_PER_HOUR` | `60` | Per-conversation thread-assistance requests per hour (when supplied/approved). |
+| `AI_TELEMETRY_RETENTION_DAYS` | `30` | Age after which the daily worker deletes `AiInvocation` rows. |
+| `AI_CIRCUIT_FAILURE_THRESHOLD` | `5` | Consecutive transient provider failures that open the generation circuit. |
+| `AI_CIRCUIT_COOLDOWN_MS` | `60000` | How long an open circuit skips provider calls. |
+| `AGENT_SESSION_TTL_MINUTES` | `30` | Sliding Redis TTL for the platform-wide agent session (sessionId + user-scoped key). |
+| `AGENT_TICKET_CONFIRMATION_TTL_MINUTES` | `10` | Lifetime of a one-time support-ticket preview confirmation in Redis. |
 | `AI_RETRIEVAL_MODE` | `lexical` | `lexical` \| `hybrid` \| `vector`. Kill switch for the index. |
 | `AI_EMBEDDING_PROVIDER` | follows `AI_PROVIDER` | Embedding provider for `ai:index`. |
 | `AI_EMBEDDING_MODEL` | **required with the index** | No safe default: widths differ per model. |
@@ -364,7 +409,7 @@ turn the assistant on — `AI_PROVIDER` must say `nvidia`.
   host, but it holds only the 74 reviewed KB articles; `AI_RETRIEVAL_MODE` defaults
   to `lexical` and hybrid has not been cleared for production use.)
 - Ingestion of the FAQ and policy documents (Stage 4).
-- Any assistant **tool** or write action.
+- Write tools for money, KYC, disputes, roles or other records. The only write built is confirmed support-ticket creation (`POST /api/v1/agent/tickets/preview` + `/confirm`, reusing `createConversation()`/`sendMessage()`); the read-only registry contains `account.verification_status`, `finance.fees.calculate`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts` and `support.ticket.prepare`.
 - Ops-console copilot, dispute analyst, KYC reviewer, moderation agent. (The
   assistant panel *is* mounted in the ops console, but it is the same
   read-and-explain agent as everywhere else, not a console-specific agent.)

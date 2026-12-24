@@ -29,6 +29,7 @@ import { topupsRouter } from "./modules/topups/topup.routes.js";
 import { chatRouter } from "./modules/chat/chat.routes.js";
 import { aiRouter } from "./modules/ai/ai.routes.js";
 import { aiSupportRouter } from "./modules/ai-support/ai-support.routes.js";
+import { agentRouter } from "./modules/agent/agent.routes.js";
 import { profileRouter } from "./modules/profiles/profile.routes.js";
 import { profileStudioRouter } from "./modules/profiles/studio.routes.js";
 import { skillsRouter } from "./modules/skills/skills.routes.js";
@@ -251,6 +252,7 @@ export function buildApp() {
   app.use("/api/v1/chat", chatRouter);
   app.use("/api/v1/ai", aiRouter);
   app.use("/api/v1/ai-support", aiSupportRouter);
+  app.use("/api/v1/agent", agentRouter);
   app.use("/api/v1/users", profileRouter);
   app.use("/api/v1/users", profileStudioRouter);
   app.use("/api/v1/skills", skillsRouter);

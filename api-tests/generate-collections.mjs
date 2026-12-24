@@ -523,7 +523,7 @@ function main() {
     info: {
       _postman_id: "yekis-api-route-suite-v1",
       name: "Yekis API & Route Suite",
-      description: `Complete API and route verification collection for Yekis (${ROUTE_CATALOG.length} canonical routes across 13 modules).`,
+      description: `Complete API and route verification collection for Yekis (${ROUTE_CATALOG.length} canonical routes across ${FOLDERS.length} modules).`,
       schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     },
     item: postmanFolders,

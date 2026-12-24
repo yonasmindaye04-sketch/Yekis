@@ -14,9 +14,10 @@ import { redis } from "../../lib/redis.js";
 import { track } from "../../lib/engagement/events.js";
 import * as esignet from "./esignet.client.js";
 import { env } from "../../config/env.js";
+import { KycNotFoundError } from "./kycStatus.service.js";
+export { getKycStatus, KycNotFoundError } from "./kycStatus.service.js";
 
 export class DuplicateIdentityError extends Error {}
-export class KycNotFoundError extends Error {}
 export class InvalidTierTransitionError extends Error {}
 export class InvalidKycReviewStateError extends Error {}
 
@@ -671,37 +672,6 @@ export async function reviewKycRecord(params: {
   );
 
   return updated;
-}
-
-export async function getKycStatus(userId: string) {
-  const kyc = await prisma.kycRecord.findUnique({
-    where: { userId },
-    include: { documents: true },
-  });
-  if (!kyc) {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true },
-    });
-    if (!user) throw new KycNotFoundError();
-    return {
-      tier: "TIER_1" as const,
-      status: "PENDING" as const,
-      nextReviewDueAt: null,
-      rejectionReason: null,
-      documentsSubmitted: [] as KycDocumentType[],
-      periodicReviewPending: false,
-    };
-  }
-
-  return {
-    tier: kyc.tier,
-    status: kyc.status,
-    nextReviewDueAt: kyc.nextReviewDueAt?.toISOString() ?? null,
-    rejectionReason: kyc.rejectionReason,
-    documentsSubmitted: kyc.documents.map((d) => d.documentType),
-    periodicReviewPending: kyc.periodicReviewPending,
-  };
 }
 
 export async function getReviewQueue(filters?: {

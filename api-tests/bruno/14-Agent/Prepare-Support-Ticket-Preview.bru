@@ -1,0 +1,39 @@
+meta {
+  name: Prepare Support Ticket Preview
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/agent/tickets/preview
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{clientToken}}
+}
+
+body:json {
+  {
+    "question": "Please open a support ticket about my failed payout"
+  }
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/agent/tickets/preview`
+  Auth: `member`
+
+  Build an editable support-ticket preview and issue a one-time preview-bound confirmation. Does not create a ticket.
+}

@@ -1,0 +1,38 @@
+meta {
+  name: AI Support POST /settings/integrations
+  type: http
+  seq: 85
+}
+
+post {
+  url: {{baseUrl}}/api/v1/ai-support/settings/integrations
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,201,400,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/ai-support/settings/integrations`
+  Auth: `staff`
+  Permission: `settings.manage`
+
+  AI Support Center control plane: POST /settings/integrations (requires settings.manage).
+}

@@ -1,0 +1,116 @@
+/**
+ * Deterministic router for the agent's first release.
+ *
+ * The model does not choose tools yet. These regexes pick one of three
+ * read-only flows; anything that is not clearly a member-data question goes
+ * through the existing grounded policy answer. When data is missing (for
+ * example, a fee question with no amount) the router asks one focused
+ * clarification instead of guessing.
+ */
+
+export type AgentRoute =
+  | { kind: "wallet_summary" }
+  | { kind: "contract_status" }
+  | { kind: "verification_status" }
+  | { kind: "support_ticket" }
+  | { kind: "fee_calculation"; amountMinor: number }
+  | { kind: "fee_clarification" }
+  | { kind: "policy" };
+
+const WALLET_BALANCE_RE =
+  /\b(?:my|the)\s+(?:wallet\s+)?balance\b|\b(?:wallet|available|pending)\s+balance\b|\bhow much (?:money\s+|funds\s+)?(?:do i have|is in (?:my|the) wallet)\b|\bbalance (?:in|of) (?:my|the) wallet\b|\bwhat(?:'s| is) (?:left )?(?:in|on) my wallet\b/i;
+
+const CONTRACT_STATUS_RE =
+  /\b(?:my|mine|our)\s+(?:contracts?|milestones?)\b|\b(?:contract|milestone)\s+(?:status|progress|state)\b|\bwhat(?:'s| is) the status of (?:my|the) (?:contract|milestone)\b|\bwhere (?:is|does) my (?:contract|milestone)\b/i;
+
+const VERIFICATION_STATUS_RE =
+  /\b(?:verification|kyc)\s+(?:status|tier|review)\b|\b(?:my|the)\s+(?:verification|kyc)\b|\bam i verified\b|\b(?:is|are) my (?:documents|verification)\b/i;
+
+const TICKET_REQUEST_RE =
+  /\b(?:open|create|raise|file|start|submit)\s+(?:a\s+)?(?:support\s+|new\s+)?ticket\b|\b(?:talk|speak)\s+to\s+(?:a\s+)?(?:human|support|agent)\b|\b(?:contact|reach)\s+(?:a\s+)?support\b/i;
+
+const HOW_TO_QUESTION_RE = /^\s*(?:how|what|when|where|why)\b/i;
+
+const FEE_INTENT_RE =
+  /\b(?:fees?|commission|charges?|take[- ]home|net\s+(?:payout|amount)|withholding(?:\s+tax)?)\b/i;
+
+const CALCULATION_CUE_RE =
+  /\b(?:calc(?:ulate)?|compute|what (?:would|will) i (?:get|receive|pay)|how much (?:will|would|do) i (?:get|receive|pay)|how much (?:will|would) i (?:be paid|keep)|if i (?:earn|charge|bill|invoice|release|receive))\b/i;
+
+const AMOUNT_RE =
+  /(?:ETB|Birr)\s*([\d][\d,]*(?:\.\d{1,2})?)|([\d][\d,]*(?:\.\d{1,2})?)\s*(?:ETB|Birr)/i;
+
+const MAX_AMOUNT_MINOR = 1_000_000_000;
+
+export function parseEtbAmountMinor(question: string): number | null {
+  const match = question.match(AMOUNT_RE);
+  if (!match) return null;
+  const raw = (match[1] ?? match[2] ?? "").replaceAll(",", "");
+  if (!raw) return null;
+  const amount = Number(raw);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const minor = Math.round(amount * 100);
+  if (!Number.isSafeInteger(minor) || minor <= 0 || minor > MAX_AMOUNT_MINOR) {
+    return null;
+  }
+  return minor;
+}
+
+const BARE_AMOUNT_RE =
+  /^\s*(?:ETB|Birr)?\s*([\d][\d,]*(?:\.\d{1,2})?)\s*(?:ETB|Birr)?\s*$/i;
+
+/**
+ * Amount answered to a pending fee clarification. A bare number is accepted
+ * only when the previous assistant turn explicitly asked for the ETB amount,
+ * so unrelated numbers in normal questions are never treated as money.
+ */
+export function parsePendingFeeAmount(question: string): number | null {
+  const fromEtb = parseEtbAmountMinor(question);
+  if (fromEtb !== null) return fromEtb;
+  const match = question.match(BARE_AMOUNT_RE);
+  if (!match) return null;
+  const amount = Number((match[1] ?? "").replaceAll(",", ""));
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const minor = Math.round(amount * 100);
+  if (!Number.isSafeInteger(minor) || minor <= 0 || minor > MAX_AMOUNT_MINOR) {
+    return null;
+  }
+  return minor;
+}
+
+export function classifyAgentQuestion(
+  question: string,
+  context?: { pendingFeeAmount?: boolean },
+): AgentRoute {
+  const text = question.trim();
+  if (context?.pendingFeeAmount) {
+    const amountMinor = parsePendingFeeAmount(text);
+    if (amountMinor !== null) {
+      return { kind: "fee_calculation", amountMinor };
+    }
+  }
+  if (TICKET_REQUEST_RE.test(text) && !HOW_TO_QUESTION_RE.test(text)) {
+    return { kind: "support_ticket" };
+  }
+  if (WALLET_BALANCE_RE.test(text)) {
+    return { kind: "wallet_summary" };
+  }
+  if (CONTRACT_STATUS_RE.test(text)) {
+    return { kind: "contract_status" };
+  }
+  if (VERIFICATION_STATUS_RE.test(text)) {
+    return { kind: "verification_status" };
+  }
+
+  if (FEE_INTENT_RE.test(text)) {
+    const amountMinor = parseEtbAmountMinor(text);
+    if (amountMinor !== null) {
+      return { kind: "fee_calculation", amountMinor };
+    }
+    if (CALCULATION_CUE_RE.test(text)) {
+      return { kind: "fee_clarification" };
+    }
+  }
+
+  return { kind: "policy" };
+}

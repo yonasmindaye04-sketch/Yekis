@@ -1,0 +1,38 @@
+meta {
+  name: AI Support POST /security/approvals
+  type: http
+  seq: 74
+}
+
+post {
+  url: {{baseUrl}}/api/v1/ai-support/security/approvals
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,201,400,404,409]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/ai-support/security/approvals`
+  Auth: `staff`
+  Permission: `settings.manage`
+
+  AI Support Center control plane: POST /security/approvals (requires settings.manage).
+}

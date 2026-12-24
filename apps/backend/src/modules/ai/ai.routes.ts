@@ -9,6 +9,10 @@ import { recordAuditEvent } from "../../lib/audit.js";
 import { KNOWLEDGE_BASE } from "./knowledge.js";
 import { isAiConfigured } from "./provider.js";
 import { generateAssistantAnswer } from "./service.js";
+import { aiSurfaceAllowed } from "./data-policy.js";
+import { retrievalStatus } from "./retrieval.js";
+import { consumeAiBudget } from "./budget.js";
+import { providerCircuitStatus } from "./circuit.js";
 
 /**
  * The platform-wide assistant API.
@@ -66,6 +70,28 @@ const FeedbackInput = z.object({
 
 // === MAIN FUNCTIONS ===
 
+/** Audit a turn without question text, answer text or other member content. */
+async function auditAgentTurn(
+  req: AuthedRequest,
+  eventType: string,
+  metadata: Record<string, unknown>,
+): Promise<void> {
+  try {
+    await recordAuditEvent({
+      userId: req.user?.id,
+      eventType,
+      entityType: "AiAgentTurn",
+      entityId: String(req.id ?? `${eventType}-${Date.now()}`),
+      metadata,
+      actorRole: req.user?.staffRole ?? null,
+      requestId: String(req.id ?? ""),
+      ipAddress: req.ip ?? null,
+    });
+  } catch (err) {
+    logger.debug({ err }, "ai.audit.turn.failed");
+  }
+}
+
 /**
  * Ask the assistant a question about the platform.
  *
@@ -83,6 +109,30 @@ aiRouter.post("/ask", requireAuth, askLimiter, async (req: AuthedRequest, res) =
       .json({ error: "VALIDATION_ERROR", details: parsed.error.flatten() });
   }
 
+  const budget = await consumeAiBudget({
+    userId: req.user!.id,
+    conversationId: parsed.data.conversationId,
+  });
+  if (!budget.allowed) {
+    if (budget.retryAfterSec !== undefined) {
+      res.setHeader("Retry-After", String(budget.retryAfterSec));
+    }
+    await auditAgentTurn(req, "AI_AGENT_BUDGET_DENIED", {
+      kind: "answer",
+      scope: budget.scope ?? null,
+      window: budget.window ?? null,
+      limit: budget.limit ?? null,
+    });
+    return res.status(429).json({
+      error: "AI_BUDGET_EXCEEDED",
+      code: "AI_BUDGET_EXCEEDED",
+      message: "You have reached the assistant usage limit for now. Please try again later.",
+      scope: budget.scope,
+      window: budget.window,
+      retryAfterSec: budget.retryAfterSec,
+    });
+  }
+
   try {
     const answer = await generateAssistantAnswer({
       question: parsed.data.question,
@@ -94,9 +144,22 @@ aiRouter.post("/ask", requireAuth, askLimiter, async (req: AuthedRequest, res) =
       isStaff: Boolean(req.user?.staffRole),
       userId: req.user?.id,
     });
+    await auditAgentTurn(req, "AI_AGENT_TURN_COMPLETED", {
+      kind: "answer",
+      intent: answer.intent,
+      answeredBy: answer.answeredBy,
+      grounded: answer.grounded,
+      confidence: answer.confidence,
+      actionRequest: answer.actionRequest,
+      sourceCount: answer.sources.length,
+    });
     return res.json(answer);
   } catch (err) {
     logger.error({ err }, "Failed to answer an assistant question");
+    await auditAgentTurn(req, "AI_AGENT_TURN_FAILED", {
+      kind: "answer",
+      error: err instanceof Error ? err.name : "unknown",
+    });
     return res.status(500).json({ error: "INTERNAL_ERROR" });
   }
 });
@@ -160,9 +223,20 @@ aiRouter.post("/feedback", requireAuth, async (req: AuthedRequest, res) => {
  * knows.
  */
 aiRouter.get("/status", requireAuth, async (_req: AuthedRequest, res) => {
+  const retrieval = retrievalStatus();
   return res.json({
     enabled: isAiConfigured(),
     mode: isAiConfigured() ? "ai" : "knowledge",
     articles: KNOWLEDGE_BASE.length,
+    // What may actually leave the server, not just whether a provider exists.
+    surfaces: {
+      policyAnswer: true,
+      threadContent: aiSurfaceAllowed("thread_suggest_replies"),
+      queryEmbeddings: aiSurfaceAllowed("query_embedding"),
+    },
+    retrieval,
+    provider: {
+      circuit: providerCircuitStatus(),
+    },
   });
 });

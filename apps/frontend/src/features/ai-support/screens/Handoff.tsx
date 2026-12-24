@@ -300,6 +300,7 @@ export function HandoffScreen() {
             label="Pending escalations"
             value={stats ? stats.pending : "-"}
             tone="danger"
+            icon={<AlertTriangle className="h-3.5 w-3.5" />}
             footnote={stats ? `${stats.breached} SLA breached` : undefined}
           />
           <StatCard
@@ -307,6 +308,7 @@ export function HandoffScreen() {
             value={stats?.medianWaitMinutes ?? "-"}
             unit={stats?.medianWaitMinutes != null ? "min" : undefined}
             tone="warning"
+            icon={<Timer className="h-3.5 w-3.5" />}
             footnote="Across pending escalations"
           />
           <StatCard
@@ -316,12 +318,14 @@ export function HandoffScreen() {
             }
             unit={stats?.slaCompliancePct != null ? "%" : undefined}
             tone="success"
+            icon={<ShieldCheck className="h-3.5 w-3.5" />}
             footnote={stats ? `${stats.breached} breached` : undefined}
           />
           <StatCard
             label="Agent capacity"
             value={stats ? `${stats.onlineStaff} / ${stats.totalStaff}` : "-"}
             tone="accent"
+            icon={<UserRoundCheck className="h-3.5 w-3.5" />}
             footnote="Support staff online now"
           />
         </div>

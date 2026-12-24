@@ -682,9 +682,9 @@ The rules are enforced on the server:
 | `GET` | `/api/v1/chat/conversations/:conversationId/messages` | Participant | List messages in thread |
 | `POST` | `/api/v1/chat/conversations/:conversationId/messages` | Participant | Send message (broadcasts real-time to channel & recipient) |
 | `POST` | `/api/v1/chat/conversations/:conversationId/read` | Participant | Update read marker. Also ends the conversation's "waiting for your reply" email streak |
-| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/suggest-replies` | Participant / Staff | YekisBot reply suggestions. Grounded in the knowledge base when `AI_PROVIDER` is configured; deterministic otherwise. Responses may carry `sources` |
-| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/summarize` | Participant / Staff | YekisBot thread digest (topic, key points, budget, timeline, next step). Same fallback rule |
-| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/extract-deal` | Participant / Staff | YekisBot draft milestone terms (title, budget ETB, days, confidence). Same fallback rule |
+| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/suggest-replies` | Participant / Staff | YekisBot reply suggestions. Grounded only when `AI_PROVIDER` is configured **and** `AI_ALLOW_THREAD_CONTENT=true`; deterministic otherwise. Responses may carry `sources` |
+| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/summarize` | Participant / Staff | YekisBot thread digest (topic, key points, budget, timeline, next step). Same fallback and thread-content gate |
+| `POST` | `/api/v1/chat/conversations/:conversationId/assistant/extract-deal` | Participant / Staff | YekisBot draft milestone terms (title, budget ETB, days, confidence). Same fallback and thread-content gate; unstated terms are `null` |
 | `GET` | `/api/v1/chat/admin/conversations` | Staff | List `type: "SUPPORT"` queue (excludes private `DIRECT` member chats; scoped by `assignedStaffId` for non-admins). Each row carries a server-computed `sla` object |
 | `POST` | `/api/v1/chat/admin/conversations/:id/claim` | Staff | Claim an unassigned `SUPPORT` conversation (`403 FORBIDDEN` on `DIRECT` chats) |
 | `GET` | `/api/v1/chat/admin/users/:userId/thread` | Staff | The member's newest `SUPPORT` thread plus its visible messages (`conversation` is `null` when they have never written in). Case workspaces use it to read the existing exchange before asking the member to confirm a detail |
@@ -713,9 +713,12 @@ to non-staff), so replies arrive live.
 The three `assistant/*` routes are participant-scoped (staff may use them on a
 `SUPPORT` thread they are allowed to see). With `AI_PROVIDER=none` — the default —
 they return the deterministic implementations that predate the AI module: no
-outbound call is made and no key is needed. With a provider configured they build
-a bounded context from rows the caller is already authorised to read, retrieve
-knowledge-base articles, and validate the model reply against a Zod schema.
+outbound call is made and no key is needed. A configured provider is not enough:
+these routes carry conversation and contract context, so they stay deterministic
+unless `AI_ALLOW_THREAD_CONTENT=true` records the privacy approval for that
+surface. With both, they build a bounded context from rows the caller is already
+authorised to read, retrieve knowledge-base articles, and validate the model reply
+against a Zod schema.
 On timeout, HTTP error, malformed JSON, schema failure or a fabricated citation,
 the route falls back to the deterministic answer rather than returning an error.
 
@@ -735,7 +738,7 @@ it reads no conversation and no personal record.
 |---|---|---|---|
 | `POST` | `/api/v1/ai/ask` | Authenticated | Ask a question about Yekis. Rate limited to 40 per 15 minutes per IP |
 | `POST` | `/api/v1/ai/feedback` | Authenticated | Record whether an answer helped (the eval flywheel) |
-| `GET` | `/api/v1/ai/status` | Authenticated | Whether answers are generated (`ai`) or quoted from the corpus (`knowledge`), and the corpus size |
+| `GET` | `/api/v1/ai/status` | Authenticated | Whether answers are generated (`ai`) or quoted (`knowledge`), the corpus size, which external surfaces are allowed, and the requested/effective retrieval mode with any `blockedReason` |
 
 **`POST /api/v1/ai/ask`** takes `{ question: string (3–600 chars), view?: string, conversationId?: string }`
 and always returns an answer — there is no "assistant unavailable" state:
@@ -766,6 +769,94 @@ and always returns an answer — there is no "assistant unavailable" state:
   something. The answer then refuses and names what the platform does.
 * `answeredBy` is `knowledge` when no provider is configured (or the provider
   failed): the platform quotes its own policy articles instead of silence.
+* Before a hosted call, emails, Ethiopian phone numbers and long digit
+  references are redacted from the question; sender names and identifiers are
+  removed from model-bound thread prompts. A generated answer that contains
+  such PII is discarded and replaced by the deterministic policy answer.
+* Hosted calls consume a per-user minute/day budget and (when a
+  `conversationId` is supplied) a per-conversation hourly budget. Exceeding a
+  budget returns `429 { "error": "AI_BUDGET_EXCEEDED", "code":
+  "AI_BUDGET_EXCEEDED", "scope": "user" | "conversation", "window":
+  "minute" | "day" | "hour", "retryAfterSec": n }` with a `Retry-After`
+  header. The deterministic answer is still available once the window resets.
+* One 429 from the provider is retried once honoring `Retry-After` (capped at
+  5s). After `AI_CIRCUIT_FAILURE_THRESHOLD` consecutive transient failures the
+  generation circuit opens for `AI_CIRCUIT_COOLDOWN_MS` and the request uses
+  the deterministic answer instead of waiting on the provider.
+
+`GET /api/v1/ai/status` returns, in addition to `enabled`, `mode` and `articles`:
+
+```json
+{
+  "surfaces": { "policyAnswer": true, "threadContent": false, "queryEmbeddings": false },
+  "retrieval": { "requested": "hybrid", "effective": "lexical", "blockedReason": "query embeddings are blocked from external AI until an approved privacy decision; lexical retrieval remains available" },
+  "provider": { "circuit": { "open": false, "openUntil": null } }
+}
+```
+
+`surfaces.policyAnswer` is the only surface allowed by default. The two `false`
+values require the server-side flags `AI_ALLOW_THREAD_CONTENT=true` and
+`AI_ALLOW_QUERY_EMBEDDINGS=true` respectively, after the privacy decision is
+recorded. A request for hybrid/vector without the latter, or with embeddings
+unconfigured, runs lexical and reports the reason (`effective` is the real
+mode, not the requested one). `provider.circuit.open` is true while transient
+provider failures have opened the breaker; `openUntil` is its ISO expiry.
+
+## Yekis AI Agent (`/api/v1/agent`)
+
+The first bounded, tool-using agent surface (PR-3; expanded with contract and
+verification reads and wired into the website panel in PR-4). It is separate
+from the existing `/api/v1/ai/ask`; the old endpoint remains as the grounded
+policy fallback.
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/agent/tools` | Authenticated | List the read-only tools declared in backend code: `account.verification_status`, `finance.fees.calculate`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts`, `support.ticket.prepare`. A database row cannot add a tool |
+| `POST` | `/api/v1/agent/turn` | Authenticated | Run one bounded agent turn (`{ question: string (3–600), view?: string, conversationId?: string, sessionId?: uuid }`); returns the `sessionId` used |
+| `POST` | `/api/v1/agent/session/reset` | Authenticated | Clear the caller's short-lived session (`{ sessionId: uuid }`); the key includes the authenticated user id, so another member's session id clears nothing |
+| `POST` | `/api/v1/agent/tickets/preview` | Authenticated | Build/refresh an editable support-ticket preview and issue a one-time confirmation (`{ question?, subject?, body?, category?, sessionId? }`); does not create a ticket |
+| `POST` | `/api/v1/agent/tickets/confirm` | Authenticated | Consume the exact-preview confirmation and create the support ticket (`{ confirmationId, subject, body, category }`); replay returns the same ticket |
+
+`POST /api/v1/agent/turn` uses a deterministic router and consumes the same per-user/per-conversation AI budget as `/ai/ask` (429 `AI_BUDGET_EXCEEDED` with `Retry-After`). A first turn without `sessionId` gets a server-generated UUID in the response; sending it back continues a short-lived Redis session (sliding `AGENT_SESSION_TTL_MINUTES`, default 30). The session is keyed by the authenticated user id plus the session UUID and stores only the last six text turns (500 chars each), the last intent and a pending-clarification marker — no tool results, raw records or evidence facts. A fee question without an amount leaves a pending `fee_amount` marker; the next turn answering with an amount (for example `10,000` or `10,000 ETB`) completes that fee calculation even without repeating “fees”. `POST /api/v1/agent/session/reset` (the panel's **New chat**) deletes the session. In this release:
+
+* wallet-balance wording calls the self-only `finance.wallet_summary` tool and returns a deterministic answer built from integer ETB minor units;
+* a fee question with an ETB amount calls the pure `finance.fees.calculate` tool (the same `calculateFees()` engine as real funding/release) plus `knowledge.search` for policy evidence; a fee question without an amount returns a clarification instead of guessing;
+* contract/milestone-status wording calls the self-only `marketplace.contracts` tool (party-scoped, minimal projection — no counterparty names or free-text contract content) and lists recent contracts with milestone amounts, escrow states and due dates;
+* verification/KYC-status wording calls the self-only `account.verification_status` tool (`getKycStatus()`), returning tier, status, document types and review metadata, never document contents;
+* support-ticket wording (e.g. “open a support ticket about…”, excluding how-to questions) calls the pure `support.ticket.prepare` tool and returns `status: "confirmation_required"` with an editable `ticket.preview` (`subject`, `body`, `category`, `urgency`) plus a one-time `confirmationId`; nothing is created at this point;
+* all other questions delegate to the existing grounded policy answer, inheriting its data-policy gate, PII redaction and output checks.
+
+Tool arguments never include a `userId`; the executor injects the session actor. Tool results are not sent to a hosted model in this release — wallet, fee, contract and verification answers are deterministic server-side templates. The website YekisBot panel calls `POST /api/v1/agent/turn` first and falls back to the legacy `/api/v1/ai/ask` when the agent endpoint is unavailable (an agent 429 is surfaced instead of retried). For a prepared ticket it renders an editable card (subject, details, category) and **Confirm and create ticket** / **Cancel** buttons. The response shape is:
+
+```json
+{
+  "status": "answered",
+  "answer": "Your wallet balance is ETB 1,250.50. ...",
+  "steps": ["Open Wallet to review your balance or request a payout."],
+  "relatedQuestions": ["..."],
+  "confidence": "HIGH",
+  "grounded": true,
+  "answeredBy": "deterministic",
+  "intent": "WALLET_SUMMARY",
+  "evidence": [{ "ref": "E1", "type": "account", "key": "account:wallet.summary", "title": "Wallet summary", "facts": { "balanceMinor": 125050, "pendingMinor": 3000, "availableMinor": 123050 }, "asOf": "..." }],
+  "sources": [],
+  "toolsUsed": ["finance.wallet_summary"],
+  "actionTypes": ["OPEN_WALLET"],
+  "limitations": ["The assistant can explain your wallet but cannot withdraw, transfer or move money."],
+  "asOf": "...",
+  "sessionId": "11111111-1111-4111-8111-111111111111"
+}
+```
+
+`status` is one of `answered`, `clarification`, `confirmation_required`, `limited`, `refused`; `answeredBy` is `ai`, `knowledge` or `deterministic`. `evidence[].type` is one of `policy`, `account`, `calculation`, `contract`, `finance`. A tool failure returns `status: "limited"` with a safe message and no fabricated facts. `GET /api/v1/agent/tools` returns descriptors (`name`, `displayName`, `category`, `description`, `scope`, `readOnly`). The panel renders evidence titles under “Grounded in”, shows per-answer limitations, handles deterministic answers with the “Answered from your Yekis records” mode label, preserves the prior response contract for policy-only answers, keeps the returned `sessionId` in per-tab `sessionStorage`, offers **New chat** (calling the reset endpoint and clearing the in-memory conversation), and renders the ticket confirmation card.
+
+### Confirmed support-ticket creation
+
+`support.ticket.create` is the only write the agent can perform, and it is **not** in the read-only tool registry or reachable from `/turn`. The member must confirm the exact preview through two authenticated endpoints:
+
+1. `POST /api/v1/agent/tickets/preview` builds/normalizes the preview (or accepts the edited subject/body/category) and stores a one-time Redis confirmation bound to the authenticated user, optional session, tool name and a SHA-256 hash of the exact subject/body/category. It returns `{ confirmationId, expiresAt, preview }`; TTL is `AGENT_TICKET_CONFIRMATION_TTL_MINUTES` (default 10). No conversation or message is created.
+2. `POST /api/v1/agent/tickets/confirm` loads and atomically deletes that record only when the user and preview hash match. A changed preview returns `409 PREVIEW_CHANGED` without consuming the original confirmation; an expired/used/missing confirmation returns `409 EXPIRED`; Redis unavailability returns `503 UNAVAILABLE` (fail closed — no ticket). On success it calls the existing `createConversation()` and `sendMessage()` services: the new `SUPPORT` conversation goes through normal staff assignment, participants, notification, sockets and audit; the first message is the member's approved text prefixed “AI-prepared summary — confirmed by the member:” with `origin: "AI_PREPARED_CONFIRMED"`, and the `AiConversationMeta` row is tagged `ai-prepared` with the preview summary. Audit events: `AI_AGENT_CONFIRMATION_ISSUED`, `AI_AGENT_CONFIRMATION_CONSUMED`, `AI_SUPPORT_TICKET_CREATED` (plus the existing support-conversation audit). It responds `201` with `{ ticketId, conversationId, messageId, subject, category, urgency, createdAt, alreadyConfirmed: false }`.
+3. A successful confirmation is remembered for 24 hours under a user-scoped idempotency key: replaying the same `confirmationId` and exact preview returns `200` with `alreadyConfirmed: true` and the same ticket, never a second conversation. A failed creation after the record is consumed does not reuse that confirmation; the member must preview/confirm again.
 
 **`POST /api/v1/ai/feedback`** takes `{ kind, helpful, comment?, prompt?, answerExcerpt?, sources?, conversationId? }`
 and writes one `AiAssistantFeedback` row plus one `AI_ASSISTANT_FEEDBACK` audit
@@ -789,6 +880,8 @@ conversation they came from.
 ## AI Support Center control plane (`/api/v1/ai-support`)
 
 The staff control plane behind the full-screen **AI Support Center** window (`apps/frontend/src/features/ai-support/`). Every route is mounted under `/api/v1/ai-support` with router-level `requireAuth`, lazy idempotent default seeding (`ensureAiSupportDefaults()`) and `requirePermission("support.handle")`. Every write additionally requires `settings.manage`. Errors use the standard envelope `{ error: "VALIDATION_ERROR" | "NOT_FOUND" | "FORBIDDEN", message }`; nothing is fabricated from a sample dataset.
+
+**Stored configuration is not automatically runtime capability.** Only the agent config fields the AI runtime actually reads are live. The control plane's workflows are dry-run definitions, memory records are not consulted by the assistant, and approvals/service accounts do not gate any AI action yet. The tool list is code-registry backed (`account.verification_status`, `finance.fees.calculate`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts`, `support.ticket.prepare`, all read-only); legacy `AiToolSetting` rows are ignored and there is no create/update/delete tool endpoint. Do not read a control-plane row as proof that an agent can act.
 
 **Shell, overview and analytics**
 
@@ -824,7 +917,7 @@ The staff control plane behind the full-screen **AI Support Center** window (`ap
 | `GET` / `PUT` | `/agent-config` | Read or save the active `AiAgentConfig` (write creates a version snapshot) |
 | `GET` | `/agent-config/versions` | Configuration version history |
 | `POST` | `/agent-config/versions/:id/restore` | Restore a snapshot as a new version |
-| `GET` / `POST` | `/agent-tools` | List or create tool permissions; `PATCH`/`DELETE /agent-tools/:id` update or remove custom tools |
+| `GET` | `/agent-tools` | List code-registered read-only tools (`account.verification_status`, `finance.fees.calculate`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts`, `support.ticket.prepare`) with live execution metrics; the arbitrary tool create/update/delete routes were removed. New agent turns are at `/api/v1/agent/turn` |
 | `GET` | `/knowledge` | Knowledge documents with collection filters and diagnostics summary |
 | `GET` / `PUT` | `/knowledge/settings` | Retrieval, chunking and collection settings |
 | `GET` | `/knowledge/diagnostics` | Corpus/index health |
@@ -841,7 +934,7 @@ The staff control plane behind the full-screen **AI Support Center** window (`ap
 | `GET` | `/memory` | Sessions derived from `SUPPORT` conversations, memory records and settings |
 | `GET` | `/memory/export` | CSV export of memory records |
 | `PUT` | `/memory/settings` | Memory retention / enablement settings |
-| `POST` | `/memory/erasure` | Deactivate/delete records for a user or conversation and record the erasure request |
+| `POST` | `/memory/erasure` | Deactivate/delete records for a user or conversation, also delete that user's/conversation's `AiInvocation` telemetry (`telemetryRemoved`), and record the erasure request |
 | `DELETE` | `/memory/sessions/:id` | Delete memory derived from one conversation |
 | `POST` / `PATCH` / `DELETE` | `/memory/records`, `/memory/records/:id` | Create, edit or delete a long-term memory record |
 
@@ -1349,5 +1442,3 @@ Interactive collections and an automated live HTTP verification suite covering a
 - **Postman v2.1 & Newman (`api-tests/postman/`)**: Import `api-tests/postman/Yekis.postman_collection.json` with `Yekis.Local.postman_environment.json` or `Yekis.Staging.postman_environment.json`.
 - **Automated live HTTP verification (`api-tests/verify-routes.mjs`)**: Run `pnpm api:verify:ephemeral` (local `_test` database) or `node api-tests/verify-routes.mjs --target <base-url>` to verify security headers, fail-closed auth across the current **259-route** source inventory, granular staff RBAC, step-up auth (`requireFreshAuth`), and end-to-end marketplace workflows.
 - **Collection parity gate**: `pnpm api:parity` (`node scripts/check-api-collection-parity.mjs`) ensures `api-tests/route-catalog.mjs`, `api-tests/bruno/`, and `api-tests/postman/` stay in 1-to-1 sync with `docs/hardening/route-baseline.json`. Regenerate collections with `pnpm api:generate`.
-
-

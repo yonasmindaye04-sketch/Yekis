@@ -10,7 +10,7 @@ export function LoadingState({
   rows?: number;
 }) {
   return (
-    <div className="px-4 py-5 sm:px-6" role="status" aria-live="polite" aria-busy="true">
+    <div className="px-4 pt-4 pb-5 sm:px-6" role="status" aria-live="polite" aria-busy="true">
       <div className="mb-3 flex items-center gap-2 text-[12px] font-medium text-[var(--tx-tertiary)]">
         <RefreshCw className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
         <span>{label}</span>
@@ -38,8 +38,8 @@ export function ErrorState({
   title?: string;
 }) {
   return (
-    <div className="px-4 py-5 sm:px-6" role="alert">
-      <div className="flex flex-col gap-3 rounded-xl border border-[var(--bd-default)] bg-[var(--bg-surface)] p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="px-4 pt-4 pb-5 sm:px-6" role="alert">
+      <div className="flex flex-col gap-3 rounded-xl border border-[var(--bd-default)] bg-[var(--bg-surface)] p-4 shadow-[var(--sh-card)] sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-start gap-2.5">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--st-danger)]" />
           <div className="min-w-0">

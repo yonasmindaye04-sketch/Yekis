@@ -76,3 +76,8 @@ export const engagementRetentionQueue = new Queue("engagement-retention", {
 // publishable statistic, computed from the double-entry ledger. Its own queue
 // because it is a full ledger read, not a per-event task.
 export const proofStatsQueue = new Queue("proof-stats", { connection: redis });
+// AI invocation telemetry retention (PR-2). Its rows may contain question and
+// answer excerpts, so they are deleted after AI_TELEMETRY_RETENTION_DAYS.
+export const aiTelemetryRetentionQueue = new Queue("ai-telemetry-retention", {
+  connection: redis,
+});

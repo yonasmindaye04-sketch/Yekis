@@ -17,23 +17,23 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("px-4 pt-6 sm:px-6 sm:pt-6", className)}>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className={cn("px-4 pt-5 sm:px-6", className)}>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h2 className="text-[20px] font-bold tracking-[-0.02em] text-[var(--tx-primary)]">
+          <h2 className="text-[22px] font-bold leading-[1.2] tracking-[-0.025em] text-[var(--tx-primary)]">
             {title}
           </h2>
           {description && (
-            <p className="mt-1 max-w-2xl text-[13px] leading-[18px] text-[var(--tx-secondary)]">
+            <p className="mt-1 max-w-2xl text-[13px] leading-[19px] text-[var(--tx-tertiary)]">
               {description}
             </p>
           )}
         </div>
         {actions && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2 sm:pt-1">{actions}</div>
         )}
       </div>
-      {children && <div className="mt-5">{children}</div>}
+      {children && <div className="mt-4">{children}</div>}
     </div>
   );
 }
@@ -59,7 +59,7 @@ export function Section({
         <div className="mb-3 flex items-end justify-between gap-3">
           <div className="min-w-0">
             {title && (
-              <h3 className="text-[15px] font-bold tracking-[-0.01em] text-[var(--tx-primary)]">
+              <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-[var(--tx-primary)]">
                 {title}
               </h3>
             )}
@@ -106,20 +106,20 @@ export function StatCard({
   className?: string;
   onClick?: () => void;
 }) {
-  const toneColor =
-    tone === "accent"
-      ? "var(--ac-text)"
-      : tone === "success"
-        ? "var(--st-success)"
-        : tone === "danger"
-          ? "var(--st-danger)"
-          : tone === "warning"
-            ? "var(--st-warning)"
-            : tone === "info"
-              ? "var(--st-info)"
-              : tone === "purple"
-                ? "var(--st-purple)"
-                : "var(--tx-tertiary)";
+  // Ops Console KPI icon tiles keep a saturated background + white glyph in
+  // both themes; geometry and tile colour are theme-invariant.
+  const tileColor =
+    tone === "accent" || tone === "success"
+      ? "#059669"
+      : tone === "danger"
+        ? "#e11d48"
+        : tone === "warning"
+          ? "#d97706"
+          : tone === "info"
+            ? "#0284c7"
+            : tone === "purple"
+              ? "#7c3aed"
+              : "#3f3f46";
 
   const DeltaIcon = trend === "up" ? ArrowUpRight : trend === "down" ? ArrowDownRight : Minus;
   const deltaColor =
@@ -128,42 +128,34 @@ export function StatCard({
       : trend === "up"
         ? "var(--st-success)"
         : "var(--st-danger)";
+  const hasFooter = delta !== undefined || Boolean(deltaLabel) || Boolean(footnote);
 
   const Comp: any = onClick ? "button" : "div";
   return (
     <Comp
       onClick={onClick}
       className={cn(
-        "bg-[var(--bg-surface)] border-[var(--bd-default)] shadow-[var(--sh-card)] group relative flex flex-col overflow-hidden rounded-xl border p-5 text-left transition-colors",
+        "group relative flex min-h-[136px] flex-col overflow-hidden rounded-xl border border-[var(--bd-default)] bg-[var(--bg-surface)] p-5 text-left shadow-[var(--sh-card)] transition-colors",
         onClick && "hover:border-[var(--bd-strong)] hover:bg-[var(--bg-raised)]",
-        spark && sparkKey && "pb-[48px]",
         className,
       )}
     >
-      <div className="flex items-start justify-between gap-1.5">
-        <div className="flex min-w-0 items-start gap-1.5">
-          {icon && (
-            <span className="mt-px shrink-0" style={{ color: toneColor }}>
-              {icon}
-            </span>
-          )}
-          <span className="text-[11.5px] font-medium leading-[15px] text-[var(--tx-secondary)]">
-            {label}
-          </span>
-        </div>
-        {delta !== undefined && (
+      <div className="flex items-start justify-between gap-3">
+        <span className="pt-0.5 text-[12px] font-medium leading-[1.35] text-[var(--tx-tertiary)]">
+          {label}
+        </span>
+        {icon && (
           <span
-            className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold tabular-nums"
-            style={{ color: deltaColor }}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-white [&_svg]:h-[18px] [&_svg]:w-[18px]"
+            style={{ background: tileColor }}
           >
-            <DeltaIcon className="h-3.5 w-3.5" />
-            {Math.abs(delta)}%
+            {icon}
           </span>
         )}
       </div>
 
-      <div className="mt-2 flex items-baseline gap-1">
-        <span className="text-[24px] font-semibold leading-none tracking-[-0.025em] tabular-nums text-[var(--tx-primary)]">
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
+        <span className="text-[24px] font-bold leading-[1.2] tracking-[-0.025em] tabular-nums text-[var(--tx-primary)]">
           {value}
         </span>
         {unit && (
@@ -171,17 +163,29 @@ export function StatCard({
         )}
       </div>
 
-      {(deltaLabel || footnote) && (
-        <p className="mt-1.5 truncate text-[11.5px] text-[var(--tx-tertiary)]">
-          {deltaLabel ?? footnote}
-        </p>
+      {spark && sparkKey && (
+        <div className="pointer-events-none -mb-1 mt-2 h-6 w-full opacity-70">
+          <MiniSparkline
+            data={spark}
+            dataKey={sparkKey}
+            color={sparkColor ?? "var(--ac-primary)"}
+            height={24}
+          />
+        </div>
       )}
 
-      {spark && sparkKey && (
-        // Bottom padding keeps the KPI value/footnote from colliding with the
-        // absolutely positioned sparkline that sits at the card's bottom edge.
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-9 opacity-70">
-          <MiniSparkline data={spark} dataKey={sparkKey} color={sparkColor ?? "var(--ac-primary)"} height={36} />
+      {hasFooter && (
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-x-2 gap-y-1 border-t border-[var(--bd-subtle)] pt-3 text-[11.5px] leading-[1.4] text-[var(--tx-tertiary)]">
+          <span className="min-w-0">{deltaLabel ?? footnote ?? ""}</span>
+          {delta !== undefined && (
+            <span
+              className="inline-flex shrink-0 items-center gap-0.5 font-semibold tabular-nums"
+              style={{ color: deltaColor }}
+            >
+              <DeltaIcon className="h-3.5 w-3.5" />
+              {Math.abs(delta)}%
+            </span>
+          )}
         </div>
       )}
     </Comp>
@@ -235,12 +239,12 @@ export function FilterBar({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-2 rounded-xl border border-[var(--bd-default)] bg-[var(--bg-surface)] p-2",
+        "flex flex-wrap items-center gap-2 rounded-xl border border-[var(--bd-default)] bg-[var(--bg-surface)] p-2 shadow-[var(--sh-card)]",
         className,
       )}
     >
-      <div className="flex flex-1 flex-wrap items-center gap-2">{children}</div>
-      {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{children}</div>
+      {right && <div className="flex shrink-0 flex-wrap items-center gap-2">{right}</div>}
     </div>
   );
 }

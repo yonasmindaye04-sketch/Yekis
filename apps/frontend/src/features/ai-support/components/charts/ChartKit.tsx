@@ -28,13 +28,13 @@ export const chartColors = {
 };
 
 export const toneHex = {
-  accent: "#31c07d",
-  info: "#55a8f5",
-  warning: "#e0a33a",
-  danger: "#ef5f5f",
-  success: "#31c07d",
-  purple: "#a586f5",
-  neutral: "#6b7d90",
+  accent: "#059669",
+  info: "#0284c7",
+  warning: "#d97706",
+  danger: "#e11d48",
+  success: "#059669",
+  purple: "#7c3aed",
+  neutral: "#71717a",
 };
 
 const axisStyle = {

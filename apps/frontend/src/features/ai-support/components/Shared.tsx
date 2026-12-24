@@ -104,10 +104,10 @@ type BtnVariant = "primary" | "secondary" | "ghost" | "danger" | "subtle";
 type BtnSize = "xs" | "sm" | "md" | "lg";
 
 const btnSize: Record<BtnSize, string> = {
-  xs: "h-7 px-2.5 text-[12px] gap-1.5 rounded-md",
-  sm: "h-8 px-3 text-[13px] gap-1.5 rounded-lg",
-  md: "h-9 px-3.5 text-[13px] gap-2 rounded-lg",
-  lg: "h-10 px-4 text-sm gap-2 rounded-lg",
+  xs: "h-[26px] px-2 text-[11.5px] gap-1 rounded-md",
+  sm: "h-[30px] px-2.5 text-[12px] gap-1.5 rounded-lg",
+  md: "h-[34px] px-3 text-[12px] gap-1.5 rounded-lg",
+  lg: "h-[38px] px-3.5 text-[13px] gap-2 rounded-lg",
 };
 
 export function Button({
@@ -131,15 +131,15 @@ export function Button({
 } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   const styles: Record<BtnVariant, string> = {
     primary:
-      "bg-[var(--ac-primary)] text-[var(--ac-primary-fg)] hover:bg-[var(--ac-primary-hover)] text-[var(--ac-primary-fg)] font-medium hover:brightness-110 active:brightness-95",
+      "border border-transparent bg-[var(--ac-primary)] text-[var(--ac-primary-fg)] font-semibold hover:bg-[var(--ac-primary-hover)] active:brightness-95",
     secondary:
-      "bg-[var(--bg-raised)] border-[var(--bd-default)] border text-[var(--tx-primary)] hover:border-[var(--bd-strong)] hover:bg-[var(--bg-overlay)]",
+      "border border-[var(--bd-default)] bg-[var(--bg-surface)] font-semibold text-[var(--tx-secondary)] shadow-[var(--sh-card)] hover:border-[var(--bd-strong)] hover:bg-[var(--bg-inset)] hover:text-[var(--tx-primary)]",
     ghost:
-      "text-[var(--tx-secondary)] hover:bg-[var(--bd-subtle)] hover:text-[var(--tx-primary)]",
+      "font-medium text-[var(--tx-secondary)] hover:bg-[var(--bd-subtle)] hover:text-[var(--tx-primary)]",
     subtle:
-      "bg-[var(--bd-subtle)] text-[var(--tx-secondary)] hover:bg-[var(--bd-default)] hover:text-[var(--tx-primary)]",
+      "border border-transparent bg-[var(--bg-inset)] font-medium text-[var(--tx-secondary)] hover:border-[var(--bd-default)] hover:text-[var(--tx-primary)]",
     danger:
-      "text-[var(--st-danger)] hover:bg-[var(--st-danger-soft)] border border-[var(--bd-default)]",
+      "border border-[var(--bd-default)] bg-[var(--bg-surface)] font-semibold text-[var(--st-danger)] shadow-[var(--sh-card)] hover:border-[var(--st-danger)] hover:bg-[var(--st-danger-soft)]",
   };
 
   return (
@@ -244,7 +244,7 @@ export function CardHeader({
           <span className="mt-0.5 shrink-0 text-[var(--tx-tertiary)]">{icon}</span>
         )}
         <div className="min-w-0">
-          <h3 className="truncate text-[13px] font-semibold tracking-[-0.01em] text-[var(--tx-primary)]">
+          <h3 className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[var(--tx-primary)]">
             {title}
           </h3>
           {description && (
@@ -300,7 +300,7 @@ export function Field({
 }
 
 export const inputBase =
-  "w-full rounded-lg border border-[var(--bd-default)] bg-[var(--bg-inset)] px-3 text-[13px] text-[var(--tx-primary)] transition-colors placeholder:text-[var(--tx-disabled)] hover:border-[var(--bd-strong)] focus:border-[var(--ac-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ac-soft)] disabled:opacity-50";
+  "w-full rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] text-[13px] text-[var(--tx-primary)] transition-colors placeholder:text-[var(--tx-disabled)] hover:border-[var(--bd-strong)] focus:border-[var(--ac-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ac-soft)] disabled:cursor-not-allowed disabled:opacity-55";
 
 export function Input({
   className,
@@ -311,7 +311,7 @@ export function Input({
     <input
       className={cn(
         inputBase,
-        "h-9",
+        "h-9 px-3",
         invalid && "border-[var(--st-danger)] focus:border-[var(--st-danger)] focus:ring-[var(--st-danger-soft)]",
         className,
       )}
@@ -329,7 +329,7 @@ export function Textarea({
     <textarea
       className={cn(
         inputBase,
-        "scroll-thin min-h-[80px] resize-y py-2 leading-5",
+        "scroll-thin min-h-[80px] resize-y px-3 py-2 leading-5",
         invalid && "border-[var(--st-danger)]",
         className,
       )}
@@ -348,7 +348,7 @@ export function Select({
       <select
         className={cn(
           inputBase,
-          "h-9 appearance-none pr-8",
+          "h-9 appearance-none px-3 pr-8",
           className,
         )}
         {...rest}
@@ -378,7 +378,7 @@ export function SearchInput({
   return (
     <div className={cn("relative", className)}>
       <svg
-        className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--tx-tertiary)]"
+        className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--tx-tertiary)]"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -392,7 +392,7 @@ export function SearchInput({
       </svg>
       <input
         type="search"
-        className={cn(inputBase, "h-9 pl-8")}
+        className={cn(inputBase, "h-9 pl-9 pr-3")}
         {...rest}
       />
     </div>
@@ -514,18 +514,16 @@ export function Tabs({
               "relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors",
               size === "sm" ? "h-7 px-2.5 text-[12px]" : "h-8 px-3 text-[13px]",
               active
-                ? "bg-[var(--bg-overlay)] text-[var(--tx-primary)]"
-                : "text-[var(--tx-tertiary)] hover:text-[var(--tx-secondary)]",
+                ? "bg-[var(--bg-surface)] font-semibold text-[var(--tx-primary)] shadow-[var(--sh-card)] ring-1 ring-inset ring-[var(--bd-default)]"
+                : "text-[var(--tx-tertiary)] hover:bg-[var(--bg-inset)] hover:text-[var(--tx-secondary)]",
             )}
           >
             {t.label}
             {t.count !== undefined && (
               <span
                 className={cn(
-                  "rounded px-1 py-px text-[10.5px] font-semibold tabular-nums",
-                  active
-                    ? "bg-[var(--ac-soft)] text-[var(--ac-text)]"
-                    : "bg-[var(--bd-subtle)] text-[var(--tx-tertiary)]",
+                  "text-[10.5px] font-bold tabular-nums",
+                  active ? "text-[var(--ac-text)]" : "text-[var(--tx-tertiary)]",
                 )}
               >
                 {t.count}
@@ -565,9 +563,9 @@ export function Segmented<T extends string>({
             key={o.value}
             onClick={() => onChange(o.value)}
             className={cn(
-              "inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-medium transition-colors",
+              "inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] font-semibold transition-colors",
               active
-                ? "bg-[var(--bg-raised)] text-[var(--tx-primary)] shadow-[var(--sh-card)]"
+                ? "bg-[var(--bg-surface)] text-[var(--tx-primary)] shadow-[var(--sh-card)]"
                 : "text-[var(--tx-tertiary)] hover:text-[var(--tx-secondary)]",
             )}
           >
@@ -614,7 +612,7 @@ export function Th({
     <th
       scope="col"
       className={cn(
-        "border-b border-[var(--bd-subtle)] bg-[var(--bg-inset)] px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--tx-tertiary)]",
+        "border-b border-[var(--bd-default)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[var(--tx-tertiary)]",
         align === "right" && "text-right",
         align === "center" && "text-center",
         align === "left" && "text-left",
@@ -665,7 +663,7 @@ export function Td({
   return (
     <td
       className={cn(
-        "border-b border-[var(--bd-subtle)] px-3 py-2.5 text-[13px] text-[var(--tx-secondary)]",
+        "border-b border-[var(--bd-subtle)] px-3.5 py-2.5 text-[12.5px] text-[var(--tx-secondary)]",
         align === "right" && "text-right",
         align === "center" && "text-center",
         className,
@@ -912,8 +910,10 @@ export function Callout({
   const t = toneVar[tone];
   return (
     <div
-      className={cn("flex gap-2.5 rounded-lg border p-3", className)}
-      style={{ background: t.soft, borderColor: t.color + "40" }}
+      className={cn(
+        "flex gap-2.5 rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] p-3 shadow-[var(--sh-card)]",
+        className,
+      )}
     >
       {icon && (
         <span className="mt-px shrink-0" style={{ color: t.color }}>
@@ -922,7 +922,7 @@ export function Callout({
       )}
       <div className="min-w-0 flex-1">
         {title && (
-          <p className="text-[12.5px] font-semibold" style={{ color: t.color }}>
+          <p className="text-[12.5px] font-semibold text-[var(--tx-primary)]">
             {title}
           </p>
         )}
@@ -943,7 +943,7 @@ export function ThemeToggleButton({ className }: { className?: string }) {
       onClick={toggle}
       aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
       className={cn(
-        "inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--tx-tertiary)] transition-colors hover:bg-[var(--bd-subtle)] hover:text-[var(--tx-primary)]",
+        "inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] text-[var(--tx-secondary)] shadow-[var(--sh-card)] transition-colors hover:border-[var(--bd-strong)] hover:bg-[var(--bg-inset)] hover:text-[var(--tx-primary)]",
         className,
       )}
     >
