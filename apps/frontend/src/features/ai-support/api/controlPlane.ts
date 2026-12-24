@@ -284,6 +284,7 @@ export interface ToolView {
   scope: string;
   enabled: boolean;
   requireApproval: boolean;
+  readOnly?: boolean;
   updatedAt: string;
   calls: number;
   success: number;
@@ -1068,21 +1069,6 @@ export const supportApi = {
     ),
   agentTools: () =>
     api.aiSupportRequest<{ tools: ToolView[] }>("/agent-tools"),
-  createTool: (input: Record<string, unknown>) =>
-    api.aiSupportRequest<{ tool: ToolView }>("/agent-tools", {
-      method: "POST",
-      body: input,
-    }),
-  patchTool: (id: string, patch: Record<string, unknown>) =>
-    api.aiSupportRequest<{ tool: ToolView }>(
-      `/agent-tools/${encodeURIComponent(id)}`,
-      { method: "PATCH", body: patch },
-    ),
-  deleteTool: (id: string) =>
-    api.aiSupportRequest<{ ok: boolean }>(
-      `/agent-tools/${encodeURIComponent(id)}`,
-      { method: "DELETE" },
-    ),
 
   // knowledge
   knowledge: (params: { q?: string; collection?: string } = {}) =>

@@ -500,7 +500,7 @@ export function YekisBotAssistant({
       <dialog
         id="yekis-bot-panel"
         ref={panelRef}
-        className="yekis-bot-panel"
+        className={`yekis-bot-panel${open ? " is-open" : ""}`}
         aria-labelledby="yekis-bot-panel-title"
         onClose={() => setOpen(false)}
       >
@@ -518,7 +518,7 @@ export function YekisBotAssistant({
           </div>
           <button
             type="button"
-            className="yekis-bot-feedback-btn"
+            className="yekis-bot-new-chat"
             onClick={newChat}
           >
             {copy.newChat}
@@ -651,10 +651,11 @@ export function YekisBotAssistant({
                         id="yekis-ticket-subject"
                         className="yekis-bot-input"
                         style={{
-                          border: "1px solid var(--color-border)",
+                          border:
+                            "1px solid color-mix(in srgb, var(--yekis-bot-muted) 30%, var(--yekis-bot-bg))",
                           borderRadius: "10px",
                           padding: "8px 10px",
-                          background: "var(--color-bg-elevated)",
+                          background: "var(--yekis-bot-bg)",
                           marginBottom: "8px",
                         }}
                         value={ticketDraft.subject}
@@ -673,10 +674,11 @@ export function YekisBotAssistant({
                         id="yekis-ticket-details"
                         className="yekis-bot-input"
                         style={{
-                          border: "1px solid var(--color-border)",
+                          border:
+                            "1px solid color-mix(in srgb, var(--yekis-bot-muted) 30%, var(--yekis-bot-bg))",
                           borderRadius: "10px",
                           padding: "8px 10px",
-                          background: "var(--color-bg-elevated)",
+                          background: "var(--yekis-bot-bg)",
                           minHeight: "84px",
                           resize: "vertical",
                           marginBottom: "8px",
@@ -697,10 +699,11 @@ export function YekisBotAssistant({
                         id="yekis-ticket-category"
                         className="yekis-bot-input"
                         style={{
-                          border: "1px solid var(--color-border)",
+                          border:
+                            "1px solid color-mix(in srgb, var(--yekis-bot-muted) 30%, var(--yekis-bot-bg))",
                           borderRadius: "10px",
                           padding: "8px 10px",
-                          background: "var(--color-bg-elevated)",
+                          background: "var(--yekis-bot-bg)",
                           marginBottom: "8px",
                         }}
                         value={ticketDraft.category}
@@ -740,7 +743,7 @@ export function YekisBotAssistant({
                       <div className="yekis-bot-feedback-buttons">
                         <button
                           type="button"
-                          className="yekis-bot-feedback-btn"
+                          className="yekis-bot-feedback-btn yekis-bot-feedback-btn-confirm"
                           disabled={ticketState === "submitting"}
                           onClick={() => void confirmTicketDraft()}
                         >
@@ -790,7 +793,7 @@ export function YekisBotAssistant({
                   <div className="yekis-bot-feedback-buttons">
                     <button
                       type="button"
-                      className="yekis-bot-feedback-btn"
+                      className="yekis-bot-feedback-btn yekis-bot-feedback-btn-yes"
                       onClick={() => void sendFeedback(true)}
                     >
                       <ThumbsUp size={14} aria-hidden="true" />
@@ -798,7 +801,7 @@ export function YekisBotAssistant({
                     </button>
                     <button
                       type="button"
-                      className="yekis-bot-feedback-btn"
+                      className="yekis-bot-feedback-btn yekis-bot-feedback-btn-no"
                       onClick={() => void sendFeedback(false)}
                     >
                       <ThumbsDown size={14} aria-hidden="true" />
@@ -823,7 +826,7 @@ export function YekisBotAssistant({
                     <button
                       key={suggestion}
                       type="button"
-                      className="yekis-bot-suggestion yekis-bot-rise"
+                      className={`yekis-bot-suggestion yekis-bot-rise yekis-bot-suggestion-tone-${index % SUGGESTION_ICONS.length}`}
                       style={
                         {
                           "--yekis-bot-delay": `${0.15 + index * 0.07}s`,

@@ -266,75 +266,78 @@ export function AnalyticsScreen() {
           </>
         }
       >
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--bd-default)] bg-[var(--bg-surface)] p-2">
-          <div className="flex items-center gap-1.5 px-1.5 text-[12px] text-[var(--tx-tertiary)]">
-            <CalendarDays className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Period</span>
-          </div>
-          <div className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--bd-default)] bg-[var(--bg-inset)] p-0.5">
-            {periods.map((p) => (
-              <button
-                key={p.value}
-                onClick={() => setPeriod(p.value)}
-                aria-pressed={period === p.value}
-                className={cn(
-                  "h-8 rounded-[6px] px-3 text-[12px] font-semibold transition-colors",
-                  period === p.value
-                    ? "bg-[var(--bg-surface)] text-[var(--tx-primary)] shadow-[var(--sh-card)]"
-                    : "text-[var(--tx-tertiary)] hover:text-[var(--tx-secondary)]",
-                )}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <Divider />
-          <button
-            type="button"
-            onClick={() => setCompare((v) => !v)}
-            aria-pressed={compare}
-            className={cn(
-              "inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-[12px] font-semibold shadow-[var(--sh-card)] transition-colors",
-              compare
-                ? "border-[var(--bd-strong)] bg-[var(--bg-inset)] text-[var(--tx-primary)]"
-                : "border-[var(--bd-default)] bg-[var(--bg-surface)] text-[var(--tx-secondary)] hover:border-[var(--bd-strong)] hover:text-[var(--tx-primary)]",
-            )}
-          >
-            <span
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--bd-default)] bg-[var(--bg-surface)] p-2 shadow-[var(--sh-card)]">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 px-1.5 text-[12px] font-medium text-[var(--tx-tertiary)]">
+              <CalendarDays className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Period</span>
+            </div>
+            <div className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--bd-default)] bg-[var(--bg-inset)] p-0.5">
+              {periods.map((p) => (
+                <button
+                  key={p.value}
+                  onClick={() => setPeriod(p.value)}
+                  aria-pressed={period === p.value}
+                  className={cn(
+                    "h-7 rounded-[6px] px-2.5 text-[12px] font-semibold transition-colors",
+                    period === p.value
+                      ? "bg-[var(--bg-surface)] text-[var(--tx-primary)] shadow-[var(--sh-card)]"
+                      : "text-[var(--tx-tertiary)] hover:text-[var(--tx-secondary)]",
+                  )}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <Divider />
+            <button
+              type="button"
+              onClick={() => setCompare((v) => !v)}
+              aria-pressed={compare}
               className={cn(
-                "flex h-3.5 w-3.5 items-center justify-center rounded-[4px] border transition-colors",
+                "inline-flex h-8 items-center gap-2 rounded-lg border px-2.5 text-[12px] font-semibold shadow-[var(--sh-card)] transition-colors",
                 compare
-                  ? "border-[var(--ac-primary)] bg-[var(--ac-primary)] text-[var(--ac-primary-fg)]"
-                  : "border-[var(--bd-strong)] bg-[var(--bg-surface)]",
+                  ? "border-[var(--bd-strong)] bg-[var(--bg-inset)] text-[var(--tx-primary)]"
+                  : "border-[var(--bd-default)] bg-[var(--bg-surface)] text-[var(--tx-secondary)] hover:border-[var(--bd-strong)] hover:text-[var(--tx-primary)]",
               )}
             >
-              {compare && (
-                <svg viewBox="0 0 24 24" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="m5 12 5 5 9-9" />
-                </svg>
-              )}
-            </span>
-            Compare to previous period
-          </button>
-          <Button
-            variant="secondary"
-            size="md"
-            className="ml-auto"
-            iconRight={<ChevronDown className="h-3 w-3" />}
-            disabled
-            title="Channel filtering is not supported by the analytics endpoint."
-          >
-            All channels
-          </Button>
-          <Button
-            variant="secondary"
-            size="md"
-            iconRight={<ChevronDown className="h-3 w-3" />}
-            disabled
-            title="Agent filtering is not supported by the analytics endpoint."
-          >
-            All agents
-          </Button>
+              <span
+                className={cn(
+                  "flex h-3.5 w-3.5 items-center justify-center rounded-[4px] border transition-colors",
+                  compare
+                    ? "border-[var(--ac-primary)] bg-[var(--ac-primary)] text-[var(--ac-primary-fg)]"
+                    : "border-[var(--bd-strong)] bg-[var(--bg-surface)]",
+                )}
+              >
+                {compare && (
+                  <svg viewBox="0 0 24 24" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="m5 12 5 5 9-9" />
+                  </svg>
+                )}
+              </span>
+              Compare to previous period
+            </button>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              iconRight={<ChevronDown className="h-3 w-3" />}
+              disabled
+              title="Channel filtering is not supported by the analytics endpoint."
+            >
+              All channels
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              iconRight={<ChevronDown className="h-3 w-3" />}
+              disabled
+              title="Agent filtering is not supported by the analytics endpoint."
+            >
+              All agents
+            </Button>
+          </div>
         </div>
       </PageHeader>
 
@@ -1050,5 +1053,5 @@ export function AnalyticsScreen() {
 }
 
 function Divider() {
-  return <div className="hidden h-5 w-px bg-[var(--bd-subtle)] sm:block" />;
+  return <div className="hidden h-5 w-px shrink-0 bg-[var(--bd-default)] sm:block" />;
 }
