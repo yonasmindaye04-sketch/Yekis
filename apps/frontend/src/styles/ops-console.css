@@ -1745,108 +1745,112 @@
 .ops-root .case-detail-main { min-width: 0; }
 .ops-root .case-message {
   min-width: 0;
-  padding: 14px 16px;
+  width: 100%;
+  min-height: 560px;
+  padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  background: var(--ops-kv);
-  border: 1px solid var(--ops-border);
-  border-radius: var(--ops-radius);
+  gap: 14px;
+  background: var(--risk-message-surface);
+  border: 1px solid var(--risk-message-border);
+  border-radius: 14px;
 }
 .ops-root .case-message-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
-.ops-root .case-message-head > svg {
-  color: var(--ops-blue);
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-.ops-root .case-message-head-text {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.ops-root .case-message-head-text h3 {
+.ops-root .case-message-head h3 {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 15px;
   font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  letter-spacing: -0.01em;
   color: var(--ops-text);
-}
-.ops-root .case-message-head-text p {
-  margin: 1px 0 0;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--ops-text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .ops-root .case-thread {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-height: 260px;
+  gap: 10px;
+  max-height: 380px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 2px;
+  padding: 2px 2px 2px 0;
 }
 .ops-root .case-bubble {
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid var(--ops-border-soft);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--ops-panel);
+}
+.ops-root .case-bubble.member {
+  align-self: flex-start;
   width: fit-content;
-  max-width: 94%;
-  border: 1px solid var(--ops-border);
-  border-radius: 12px;
-  padding: 8px 10px;
-  background: var(--ops-kv);
+  max-width: 88%;
+  border-color: var(--ops-border);
 }
-.ops-root .case-bubble.member { align-self: flex-start; }
-.ops-root .case-bubble.staff {
-  align-self: flex-end;
-  border-color: var(--ops-primary);
-  background: var(--ops-head-bg);
-}
+.ops-root .case-bubble.staff { align-self: stretch; }
 .ops-root .case-bubble.internal {
-  align-self: flex-end;
-  border-color: var(--ops-amber);
-  background: var(--ops-head-bg);
+  align-self: stretch;
+  border-color: var(--ops-border);
+  border-style: dashed;
 }
 .ops-root .case-bubble-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 3px;
-  font-size: 10.5px;
+  gap: 4px;
+  margin-bottom: 5px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--ops-text-3);
 }
-.ops-root .case-bubble-meta strong { font-weight: 800; }
-.ops-root .case-bubble.member .case-bubble-meta strong { color: var(--ops-blue); }
-.ops-root .case-bubble.staff .case-bubble-meta strong { color: var(--ops-primary); }
-.ops-root .case-bubble.internal .case-bubble-meta strong { color: var(--ops-amber); }
+.ops-root .case-bubble-meta strong {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ops-text);
+}
+.ops-root .case-bubble.member .case-bubble-meta strong { color: var(--tone-info-ink); }
+.ops-root .case-bubble.internal .case-bubble-meta strong { color: var(--tone-warning-ink); }
 .ops-root .case-bubble p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  color: var(--ops-text);
+}
+.ops-root .case-message-status {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ops-text-3);
 }
 .ops-root .case-message-form {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-top: auto;
+}
+.ops-root .case-message-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ops-text);
 }
 .ops-root .case-message-form textarea {
   width: 100%;
-  min-height: 72px;
+  min-height: 104px;
   border: 1px solid var(--ops-border);
-  border-radius: calc(var(--ops-radius) - 1px);
-  background: var(--ops-input);
+  border-radius: 10px;
+  background: var(--ops-panel);
   color: var(--ops-text);
-  padding: 9px 11px;
-  font-size: 12.5px;
+  padding: 12px 14px;
+  font-size: 13px;
   line-height: 1.5;
   outline: none;
 }
@@ -1861,6 +1865,8 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+.ops-root .case-message-support { margin-right: auto; }
+.ops-root .case-message-send { min-width: 128px; }
 .ops-root .case-message-state {
   margin: 0;
   font-size: 12px;
@@ -1869,13 +1875,17 @@
   color: var(--ops-text-3);
 }
 .ops-root .case-message-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   margin: 0;
   font-size: 12px;
   font-weight: 700;
   line-height: 1.4;
-  color: var(--ops-red);
+  color: var(--tone-danger-ink);
 }
-:root[data-theme="dark"] .ops-root .case-message-error { color: #f87171; }
+.ops-root .case-message-error p { margin: 0; }
 
 .ops-root .matrix th,
 .ops-root .matrix td { padding: 9px 10px; border-bottom: 1px solid var(--ops-border-soft); font-size: 12px; }
@@ -6647,4 +6657,670 @@
     font-size: 10px;
     line-height: 12px;
   }
+}
+
+/* ── Risk & Fraud: compliance queue and case workspace ────────────────────
+   The queue keeps the console's button, select and table primitives; these
+   rules add the four clickable KPI cards and the evidence-to-conversation
+   workspace. Breakpoints are container queries because the console content
+   rail, not the window, is what the cards and case columns have to fit. */
+
+.ops-root {
+  --risk-message-surface: color-mix(in srgb, var(--tone-info-edge) 8%, var(--ops-panel));
+  --risk-message-border: color-mix(in srgb, var(--tone-info-edge) 22%, var(--ops-border));
+}
+
+.ops-root .risk-page {
+  container-type: inline-size;
+  container-name: risk-page;
+  min-width: 0;
+}
+
+.ops-root .risk-head { margin-bottom: 16px; }
+.ops-root .risk-head .page-title {
+  font-size: 1.58rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: var(--ops-text);
+}
+
+/* Summary cards: a tinted label band, a large tabular count and a trend. */
+.ops-root .risk-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.ops-root .risk-kpi {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 6px 13px;
+  border: 1px solid var(--ops-border);
+  border-radius: 14px;
+  background: var(--ops-panel);
+  box-shadow: var(--ops-shadow-card);
+  color: var(--ops-text);
+  font: inherit;
+  text-align: left;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.ops-root .risk-kpi:hover {
+  border-color: color-mix(in srgb, var(--ops-primary) 55%, var(--ops-border));
+}
+.ops-root .risk-kpi:focus-visible {
+  outline: 2px solid var(--ops-primary);
+  outline-offset: 2px;
+}
+.ops-root .risk-kpi.is-active {
+  border-color: var(--ops-primary);
+  box-shadow: 0 0 0 1px var(--ops-primary);
+}
+.ops-root .risk-kpi-band {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.ops-root .risk-kpi-band svg { flex-shrink: 0; }
+.ops-root .risk-kpi-band-warn {
+  color: var(--tone-warning-ink);
+  background: color-mix(in srgb, var(--tone-warning-edge) 16%, var(--ops-panel));
+}
+.ops-root .risk-kpi-band-danger {
+  color: var(--tone-danger-ink);
+  background: color-mix(in srgb, var(--tone-danger-edge) 16%, var(--ops-panel));
+}
+.ops-root .risk-kpi-band-violet {
+  color: var(--tone-accent-ink);
+  background: color-mix(in srgb, var(--tone-accent-edge) 16%, var(--ops-panel));
+}
+.ops-root .risk-kpi-band-success {
+  color: var(--tone-success-ink);
+  background: color-mix(in srgb, var(--tone-success-edge) 16%, var(--ops-panel));
+}
+.ops-root .risk-kpi-value {
+  display: block;
+  padding: 15px 14px 7px;
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: var(--ops-text);
+  font-variant-numeric: tabular-nums;
+}
+.ops-root .risk-kpi-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: auto;
+  padding: 0 14px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ops-text-3);
+}
+.ops-root .risk-delta {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--ops-head-bg);
+  color: var(--ops-text-3);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ops-root .risk-delta-good {
+  color: var(--tone-success-ink);
+  background: color-mix(in srgb, var(--tone-success-edge) 12%, var(--ops-panel));
+}
+.ops-root .risk-delta-bad {
+  color: var(--tone-danger-ink);
+  background: color-mix(in srgb, var(--tone-danger-edge) 12%, var(--ops-panel));
+}
+.ops-root .risk-delta-neutral { color: var(--ops-text-3); }
+
+/* Search + filters sit on one line in the wide rail and wrap by priority. */
+.ops-root .risk-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.ops-root .risk-search {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+.ops-root .risk-search input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--ops-border);
+  border-radius: 10px;
+  background: var(--ops-panel);
+  color: var(--ops-text);
+  font-size: 13px;
+  line-height: 1.4;
+  outline: none;
+}
+.ops-root .risk-search input::placeholder {
+  color: var(--ops-text-3);
+  opacity: 1;
+}
+.ops-root .risk-search input:hover {
+  border-color: color-mix(in srgb, var(--ops-primary) 35%, var(--ops-border));
+}
+.ops-root .risk-search input:focus {
+  border-color: var(--ops-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ops-primary) 12%, transparent);
+}
+.ops-root .risk-toolbar-selects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+.ops-root .risk-toolbar .sel {
+  min-width: 172px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--ops-panel);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ops-root .risk-refresh {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 10px;
+  background: var(--ops-panel);
+}
+
+/* Queue: the card owns the surface; OpsTable owns headers, rows and pager. */
+.ops-root .risk-queue {
+  overflow: hidden;
+  border: 1px solid var(--ops-border);
+  border-radius: 14px;
+  background: var(--ops-panel);
+  box-shadow: var(--ops-shadow-card);
+  /* Leave enough scroll room for the pager to clear the fixed bot launcher. */
+  margin-bottom: 56px;
+}
+.ops-root .risk-queue .tbl th {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--ops-border);
+  background: var(--ops-panel);
+  color: var(--ops-text-3);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.075em;
+}
+.ops-root .risk-queue .tbl td {
+  padding: 18px 20px;
+  color: var(--ops-text-2);
+  font-size: 12.5px;
+}
+.ops-root .risk-queue .pager {
+  padding: 12px 20px;
+  color: var(--ops-text-2);
+  font-size: 12.5px;
+}
+.ops-root .risk-user-email {
+  color: var(--ops-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+.ops-root .risk-rule-cell { color: var(--ops-text-2); }
+.ops-root .risk-age { color: var(--ops-text-3); }
+.ops-root .risk-held {
+  color: var(--ops-text);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ops-root .risk-level {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.ops-root .risk-level-critical { color: var(--tone-danger-ink); }
+.ops-root .risk-level-high { color: var(--tone-warning-ink); }
+.ops-root .risk-level-medium { color: var(--ops-text-2); }
+.ops-root .risk-level-low { color: var(--ops-text-3); }
+.ops-root .risk-overdue {
+  color: var(--tone-danger-ink);
+  font-weight: 700;
+}
+.ops-root .risk-status-open { color: var(--tone-warning-ink); }
+.ops-root .risk-status-reviewing { color: var(--tone-success-ink); }
+.ops-root .risk-status-resolved { color: var(--ops-text-3); }
+.ops-root .risk-action-cell { text-align: right; }
+.ops-root .risk-review-btn {
+  min-width: 72px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+/* Case: crumbs → identity row → evidence/conversation grid → decision bar. */
+.ops-root .risk-case-page { min-width: 0; }
+.ops-root .risk-crumbs { margin-bottom: 8px; }
+.ops-root .risk-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ops-text-3);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.ops-root .risk-crumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ops-root .risk-crumbs li + li::before {
+  content: "/";
+  color: var(--ops-text-3);
+}
+.ops-root .risk-crumbs a {
+  color: var(--ops-text-3);
+  font-weight: 500;
+  text-decoration: none;
+}
+.ops-root .risk-crumbs a:hover { color: var(--ops-primary); }
+.ops-root .risk-crumbs a[aria-current="page"] { color: var(--ops-text-2); }
+.ops-root .risk-case-head { margin-bottom: 18px; }
+.ops-root .risk-case-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-top: 8px;
+}
+.ops-root .risk-case-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.ops-root .risk-case-title {
+  margin: 0;
+  color: var(--ops-text);
+  font-size: 1.55rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.ops-root .risk-case-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.ops-root .risk-status-line {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.ops-root .risk-case-wallet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+  color: var(--ops-text);
+  font-size: 1.2rem;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.ops-root .risk-case-amount { font-variant-numeric: tabular-nums; }
+.ops-root .risk-wallet-sep {
+  color: var(--ops-text-3);
+  font-weight: 600;
+}
+.ops-root .risk-hold-on { color: var(--ops-text); }
+.ops-root .risk-hold-off { color: var(--ops-text-3); }
+
+.ops-root .risk-case-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: stretch;
+}
+.ops-root .risk-case-left {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.ops-root .risk-evidence {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid color-mix(in srgb, var(--tone-danger-edge) 22%, var(--ops-border));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--tone-danger-edge) 4%, var(--ops-panel));
+}
+.ops-root .risk-evidence-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+.ops-root .risk-evidence-head h2 {
+  margin: 0;
+  color: var(--ops-text);
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.ops-root .risk-evidence-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, var(--ops-border));
+  border-radius: 999px;
+  background: var(--ops-panel);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.ops-root .risk-evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ops-root .risk-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ops-border-soft);
+  border-radius: 10px;
+  background: var(--ops-panel);
+}
+.ops-root .risk-fact-wide { grid-column: 1 / -1; }
+.ops-root .risk-fact-label {
+  color: var(--ops-text-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.ops-root .risk-fact-value {
+  color: var(--ops-text);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.ops-root .risk-evidence-empty {
+  margin: 0;
+  color: var(--ops-text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.ops-root .risk-card {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--ops-border);
+  border-radius: 16px;
+  background: var(--ops-panel);
+}
+.ops-root .risk-card-title {
+  margin: 0 0 10px;
+  color: var(--ops-text);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+.ops-root .risk-rows { margin: 0; }
+.ops-root .risk-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--ops-border-soft);
+}
+.ops-root .risk-row:first-child { padding-top: 4px; }
+.ops-root .risk-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.ops-root .risk-row dt {
+  color: var(--ops-text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.ops-root .risk-row dd {
+  margin: 0;
+  color: var(--ops-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.ops-root .risk-row dd.risk-muted {
+  color: var(--ops-text-3);
+  font-weight: 600;
+}
+.ops-root .risk-activity {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ops-root .risk-activity-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ops-border-soft);
+}
+.ops-root .risk-activity-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.ops-root .risk-activity-date {
+  flex-shrink: 0;
+  color: var(--ops-text-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.ops-root .risk-activity-label {
+  color: var(--ops-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.ops-root .risk-notes {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ops-border-soft);
+}
+.ops-root .risk-notes-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ops-text-3);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ops-root .risk-notes p {
+  margin: 0;
+  color: var(--ops-text-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ops-root .risk-case-right {
+  display: flex;
+  min-width: 0;
+}
+.ops-root .risk-case-right .case-message { flex: 1 1 auto; }
+
+/* Decisions stay in reach while the user reads the case history. */
+.ops-root .risk-decision {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-top: 22px;
+  /* Leave the bottom-right corner clear for the always-on Ask YekisBot
+     launcher so it never sits on top of File STR. */
+  padding: 14px 148px 14px 0;
+  border-top: 1px solid var(--ops-border);
+  background: var(--ops-bg);
+}
+.ops-root .risk-decision-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+  color: var(--ops-text-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.ops-root .risk-decision-copy strong {
+  color: var(--ops-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+.ops-root .risk-decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-left: auto;
+}
+.ops-root .risk-decision .btn {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 8px;
+  font-size: 13.5px;
+}
+
+@media (min-width: 769px) {
+  .ops-root .risk-action-cell {
+    width: 1%;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 768px) {
+  .ops-root .risk-review-btn {
+    min-width: 84px;
+    height: 44px;
+  }
+}
+
+@container risk-page (max-width: 920px) {
+  .ops-root .risk-case-grid { grid-template-columns: minmax(0, 1fr); }
+  .ops-root .risk-case-wallet {
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+}
+
+@container risk-page (max-width: 900px) {
+  .ops-root .risk-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container risk-page (max-width: 720px) {
+  .ops-root .risk-search { flex-basis: 100%; }
+  .ops-root .risk-toolbar-selects {
+    width: 100%;
+    margin-left: 0;
+  }
+  .ops-root .risk-toolbar-selects .sel {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  .ops-root .risk-decision {
+    position: static;
+    bottom: auto;
+    align-items: flex-start;
+    margin-bottom: 32px;
+    padding-right: 0;
+  }
+  .ops-root .risk-decision-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+}
+
+@container risk-page (max-width: 520px) {
+  .ops-root .risk-evidence-grid { grid-template-columns: minmax(0, 1fr); }
+  .ops-root .risk-fact-wide { grid-column: auto; }
+}
+
+@container risk-page (max-width: 360px) {
+  .ops-root .risk-kpi-band {
+    gap: 6px;
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  .ops-root .risk-kpi-foot {
+    gap: 3px 6px;
+    padding: 0 12px;
+    font-size: 11.5px;
+  }
+  .ops-root .risk-delta { padding: 2px 5px; }
+}
+
+@container risk-page (max-width: 300px) {
+  .ops-root .risk-kpi-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ops-root .risk-kpi { transition: none; }
 }

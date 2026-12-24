@@ -609,7 +609,7 @@ All TMS routes require staff access.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/v1/tms/queue` | List `PENDING_REVIEW` flags |
+| `GET` | `/api/v1/tms/queue` | List flags. Query: `page`, `pageSize`, `search` (email/phone/UCID), `status` (`PENDING_REVIEW` by default; `ALL` for every status), `flagType`, `overdue=true` (pending flags past `strDeadlineAt`) and `flagId` (one exact flag, bypassing the queue filters). Returns `{ items, total, page, pageSize, stats }`; `stats` has `awaitingReview`, `criticalAlerts`, `strOverdue` and `strFiled`, each `{ count, change }`, computed over the whole queue independent of search/filters/page (`change` = this week minus last week) |
 | `POST` | `/api/v1/tms/:flagId/file-str` | Record external STR reference and notes; optional `suspendAccount` (Master Design Â§11.4) suspends the user |
 | `POST` | `/api/v1/tms/:flagId/dismiss` | Dismiss false positive with notes |
 
@@ -1377,7 +1377,7 @@ All bot management routes require `requireAuth` + `requirePermission("bot.manage
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/v1/tms/queue` | List `PENDING_REVIEW` flags |
+| `GET` | `/api/v1/tms/queue` | List flags with `status`, `flagType`, `search`, `overdue` and `flagId` filters; returns queue-wide KPI `stats` alongside the page |
 | `POST` | `/api/v1/tms/:flagId/file-str` | Record external STR reference and notes; optional `suspendAccount` suspends the user |
 | `POST` | `/api/v1/tms/:flagId/dismiss` | Dismiss false positive with notes |
 | `GET` | `/api/v1/tms/activity` | Recent TMS activity feed |

@@ -560,14 +560,18 @@ export interface RawRiskFlag {
   type: string;
   status: string;
   createdAt: string;
+  updatedAt?: string;
   reviewNotes: string | null;
   strReferenceNumber: string | null;
+  strDeadlineAt?: string | null;
+  strFiledAt?: string | null;
   details: Record<string, unknown>;
   user: {
     id: string;
     email: string;
     phone: string;
     ucid: string;
+    isComplianceHeld?: boolean;
     kyc: { tier: PrismaKycTier; status: PrismaKycStatus } | null;
     wallet: { balanceMinor: number } | null;
     transactionFlags: Array<{

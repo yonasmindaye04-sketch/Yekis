@@ -78,6 +78,7 @@ import type {
   ReportResolution,
   RetentionMetrics,
   RiskFlag,
+  RiskQueueStats,
   StaffMember,
   StaffRole,
   User,
@@ -676,9 +677,12 @@ const toRiskFlag = (f: RawRiskFlag): RiskFlag => ({
   type: f.type,
   status: flagStatus(f.status),
   created: f.createdAt,
+  updatedAt: f.updatedAt ?? null,
   details: f.details ?? {},
   reviewNotes: f.reviewNotes ?? null,
   strRef: f.strReferenceNumber ?? null,
+  strDeadlineAt: f.strDeadlineAt ?? null,
+  strFiledAt: f.strFiledAt ?? null,
   user: {
     id: f.user.id,
     email: f.user.email,
@@ -688,6 +692,7 @@ const toRiskFlag = (f: RawRiskFlag): RiskFlag => ({
     kycStatus: f.user.kyc?.status ?? null,
     walletMinor: f.user.wallet?.balanceMinor ?? null,
     flagCount: f.user.transactionFlags?.length ?? 0,
+    isComplianceHeld: Boolean(f.user.isComplianceHeld),
   },
 });
 
@@ -1326,6 +1331,7 @@ type ListFilters = ListFetchParams & {
   recStatus?: string;
   referenceType?: string;
   flagType?: string;
+  overdue?: boolean;
   assignment?: string;
   sort?: string;
 };
@@ -1483,7 +1489,7 @@ export const opsListApi = {
     };
   },
 
-  riskFlags: async ({ page, limit, q, flagType, status }: ListFilters) => {
+  riskFlags: async ({ page, limit, q, flagType, status, overdue }: ListFilters) => {
     // Errors are NOT swallowed: the page renders an ErrorBox from the
     // rejection, so a missing or shadowed route shows up as a failure
     // instead of looking exactly like "there is no data" — which is how
@@ -1493,13 +1499,23 @@ export const opsListApi = {
       pageSize: limit,
       search: q || undefined,
       flagType: flagType || undefined,
-      status: status || undefined,
-    })) as { items: RawRiskFlag[]; total: number; page: number; pageSize: number };
+      // An empty status filter means every status, not the backend's
+      // PENDING_REVIEW default (which stays in place for other callers).
+      status: status || "ALL",
+      overdue: overdue || undefined,
+    })) as {
+      items: RawRiskFlag[];
+      total: number;
+      page: number;
+      pageSize: number;
+      stats?: RiskQueueStats;
+    };
     return {
       rows: r.items.map(toRiskFlag),
       total: r.total,
       page: r.page,
       pageSize: r.pageSize,
+      extra: { stats: r.stats ?? null },
     };
   },
 
@@ -1824,6 +1840,12 @@ export const opsApi = {
   permissionMatrix: () => rMatrix(),
 
   /* ── compliance actions (tms) ── */
+  riskFlag: async (flagId: string): Promise<RiskFlag | null> => {
+    const r = (await api.getTmsQueue({ flagId, pageSize: 1 })) as {
+      items: RawRiskFlag[];
+    };
+    return r.items[0] ? toRiskFlag(r.items[0]) : null;
+  },
   tmsUser: async (userId: string) => {
     const r = (await api.getTmsQueue({ pageSize: 1, search: userId })) as {
       items: RawRiskFlag[];

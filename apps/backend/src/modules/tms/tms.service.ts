@@ -7,6 +7,12 @@ import { env } from "../../config/env.js";
 import { logger } from "../../lib/logger.js";
 
 // === MAIN FUNCTIONS ===
+// Mirrors the frontend RISK_LEVEL map: the critical bucket is exactly the
+// rules the console marks CRITICAL, so the KPI card and the Risk column agree.
+const CRITICAL_FLAG_TYPES: TransactionFlagType[] = ["WALLET_MISMATCH"];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export class FlagNotFoundError extends Error {}
 export class FlagAlreadyResolvedError extends Error {}
 /**
@@ -469,34 +475,73 @@ export async function getComplianceQueue(params?: {
   search?: string;
   status?: string;
   flagType?: string;
+  /** Load one exact flag regardless of the active queue status filter (deep links). */
+  flagId?: string;
+  /** Only pending flags past their STR filing deadline. */
+  overdue?: boolean;
 }) {
   const page = Math.max(1, params?.page || 1);
   const limit = Math.max(1, Math.min(100, params?.limit || 20));
+  const now = new Date();
 
   const where: any = {};
 
-  if (params?.status) {
-    where.status = params.status;
+  if (params?.flagId) {
+    where.id = params.flagId;
   } else {
-    // Default to PENDING_REVIEW if no specific status requested
-    where.status = "PENDING_REVIEW";
+    if (params?.status && params.status !== "ALL") {
+      where.status = params.status;
+    } else if (!params?.status) {
+      // Default to PENDING_REVIEW if no specific status requested
+      where.status = "PENDING_REVIEW";
+    }
+
+    if (params?.overdue) {
+      where.status = "PENDING_REVIEW";
+      where.strDeadlineAt = { lt: now };
+    }
+
+    if (params?.flagType) {
+      where.type = params.flagType;
+    }
+
+    if (params?.search) {
+      where.user = {
+        OR: [
+          { email: { contains: params.search, mode: "insensitive" } },
+          { phone: { contains: params.search } },
+          { ucid: { contains: params.search, mode: "insensitive" } },
+        ],
+      };
+    }
   }
 
-  if (params?.flagType) {
-    where.type = params.flagType;
-  }
+  // KPI cards always describe the whole queue, not the filtered page.
+  const weekAgo = new Date(now.getTime() - 7 * DAY_MS);
+  const twoWeeksAgo = new Date(now.getTime() - 14 * DAY_MS);
+  const pending = { status: "PENDING_REVIEW" as const };
+  const criticalPending = {
+    status: "PENDING_REVIEW" as const,
+    type: { in: CRITICAL_FLAG_TYPES },
+  };
+  const filed = { status: "STR_FILED" as const };
 
-  if (params?.search) {
-    where.user = {
-      OR: [
-        { email: { contains: params.search, mode: "insensitive" } },
-        { phone: { contains: params.search } },
-        { ucid: { contains: params.search, mode: "insensitive" } },
-      ],
-    };
-  }
-
-  const [total, items] = await Promise.all([
+  const [
+    total,
+    items,
+    awaitingReview,
+    awaitingThisWeek,
+    awaitingLastWeek,
+    criticalAlerts,
+    criticalThisWeek,
+    criticalLastWeek,
+    strOverdue,
+    overdueThisWeek,
+    overdueLastWeek,
+    strFiled,
+    strFiledThisWeek,
+    strFiledLastWeek,
+  ] = await Promise.all([
     prisma.transactionFlag.count({ where }),
     prisma.transactionFlag.findMany({
       where,
@@ -507,6 +552,7 @@ export async function getComplianceQueue(params?: {
             email: true,
             phone: true,
             ucid: true,
+            isComplianceHeld: true,
             kyc: { select: { tier: true, status: true } },
             wallet: { select: { balanceMinor: true } },
             transactionFlags: {
@@ -526,9 +572,51 @@ export async function getComplianceQueue(params?: {
       skip: (page - 1) * limit,
       take: limit,
     }),
+    prisma.transactionFlag.count({ where: pending }),
+    prisma.transactionFlag.count({
+      where: { ...pending, createdAt: { gte: weekAgo } },
+    }),
+    prisma.transactionFlag.count({
+      where: { ...pending, createdAt: { gte: twoWeeksAgo, lt: weekAgo } },
+    }),
+    prisma.transactionFlag.count({ where: criticalPending }),
+    prisma.transactionFlag.count({
+      where: { ...criticalPending, createdAt: { gte: weekAgo } },
+    }),
+    prisma.transactionFlag.count({
+      where: { ...criticalPending, createdAt: { gte: twoWeeksAgo, lt: weekAgo } },
+    }),
+    prisma.transactionFlag.count({
+      where: { ...pending, strDeadlineAt: { lt: now } },
+    }),
+    prisma.transactionFlag.count({
+      where: { ...pending, strDeadlineAt: { gte: weekAgo, lt: now } },
+    }),
+    prisma.transactionFlag.count({
+      where: { ...pending, strDeadlineAt: { gte: twoWeeksAgo, lt: weekAgo } },
+    }),
+    prisma.transactionFlag.count({ where: filed }),
+    prisma.transactionFlag.count({
+      where: { ...filed, strFiledAt: { gte: weekAgo } },
+    }),
+    prisma.transactionFlag.count({
+      where: { ...filed, strFiledAt: { gte: twoWeeksAgo, lt: weekAgo } },
+    }),
   ]);
 
-  return { items, total, page, pageSize: limit };
+  return {
+    items,
+    total,
+    page,
+    pageSize: limit,
+    stats: {
+      awaitingReview: { count: awaitingReview, change: awaitingThisWeek - awaitingLastWeek },
+      criticalAlerts: { count: criticalAlerts, change: criticalThisWeek - criticalLastWeek },
+      strOverdue: { count: strOverdue, change: overdueThisWeek - overdueLastWeek },
+      strFiled: { count: strFiled, change: strFiledThisWeek - strFiledLastWeek },
+      computedAt: now.toISOString(),
+    },
+  };
 }
 
 export async function getActivityFeed() {

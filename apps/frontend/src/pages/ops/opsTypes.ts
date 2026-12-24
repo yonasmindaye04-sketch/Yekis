@@ -351,10 +351,13 @@ export interface RiskFlag {
   type: string;
   status: RiskStatus;
   created: string;
+  updatedAt?: string | null;
   /** Rule-specific payload (STRUCTURING counts, VELOCITY windows, …). */
   details: Record<string, unknown>;
   reviewNotes?: string | null;
   strRef: string | null;
+  strDeadlineAt?: string | null;
+  strFiledAt?: string | null;
   user: {
     id: string;
     email: string;
@@ -364,7 +367,21 @@ export interface RiskFlag {
     kycStatus: string | null;
     walletMinor: number | null;
     flagCount: number;
+    isComplianceHeld?: boolean;
   };
+}
+
+export interface RiskStat {
+  count: number;
+  change: number;
+}
+
+export interface RiskQueueStats {
+  awaitingReview: RiskStat;
+  criticalAlerts: RiskStat;
+  strOverdue: RiskStat;
+  strFiled: RiskStat;
+  computedAt: string;
 }
 export const RISK_LEVEL: Record<string, RiskLevel> = {
   STRUCTURING: "HIGH",

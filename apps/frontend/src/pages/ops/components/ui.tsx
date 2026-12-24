@@ -486,6 +486,7 @@ export function FilterSelect({
   allLabel,
   label,
   humanise = true,
+  labels,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -494,16 +495,22 @@ export function FilterSelect({
   allLabel: string;
   label?: string;
   humanise?: boolean;
+  /** Optional display labels keyed by raw option value (e.g. "Pending review"). */
+  labels?: Record<string, string>;
 }) {
+  const display = (v: string) =>
+    labels?.[v] ?? (humanise ? v.replace(/_/g, " ") : v);
+
   const items = useMemo(() => {
     const map: Record<string, string> = { "": allLabel };
-    for (const o of options) map[o] = humanise ? o.replace(/_/g, " ") : o;
+    for (const o of options) map[o] = display(o);
     /* A filter can briefly hold a value that is no longer in the option list
        (the data changed underneath it) — keep it selectable so the trigger
        never renders blank. */
-    if (value && !(value in map)) map[value] = humanise ? value.replace(/_/g, " ") : value;
+    if (value && !(value in map)) map[value] = display(value);
     return map;
-  }, [options, allLabel, humanise, value]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options, allLabel, humanise, labels, value]);
 
   const visible = useMemo(
     () => (value && !options.includes(value) ? [...options, value] : [...options]),
@@ -523,7 +530,7 @@ export function FilterSelect({
         <SelectItem value="">{allLabel}</SelectItem>
         {visible.map((o) => (
           <SelectItem key={o} value={o}>
-            {humanise ? o.replace(/_/g, " ") : o}
+            {display(o)}
           </SelectItem>
         ))}
       </SelectContent>

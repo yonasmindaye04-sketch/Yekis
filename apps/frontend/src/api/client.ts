@@ -2562,13 +2562,23 @@ export class ApiClient {
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  async getTmsQueue(params?: { page?: number; pageSize?: number; search?: string; status?: string; flagType?: string }): Promise<PaginatedResponse<any>> {
+  async getTmsQueue(params?: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    status?: string;
+    flagType?: string;
+    flagId?: string;
+    overdue?: boolean;
+  }): Promise<PaginatedResponse<any>> {
     const searchParams = new URLSearchParams();
     if (params?.page) searchParams.set("page", String(params.page));
     if (params?.pageSize) searchParams.set("pageSize", String(params.pageSize));
     if (params?.search) searchParams.set("search", params.search);
     if (params?.status) searchParams.set("status", params.status);
     if (params?.flagType) searchParams.set("flagType", params.flagType);
+    if (params?.flagId) searchParams.set("flagId", params.flagId);
+    if (params?.overdue) searchParams.set("overdue", "true");
     return this.request(`/api/v1/tms/queue?${searchParams.toString()}`);
   }
   async fileStr(flagId: string, reviewNotes: string, strReferenceNumber: string, suspendAccount = false): Promise<TransactionFlag> {

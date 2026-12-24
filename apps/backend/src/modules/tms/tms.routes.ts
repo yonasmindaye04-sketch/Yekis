@@ -49,6 +49,8 @@ tmsRouter.get("/queue", async (req: AuthedRequest, res) => {
   const search = req.query.search as string | undefined;
   const status = req.query.status as string | undefined;
   const flagType = req.query.flagType as string | undefined;
+  const flagId = req.query.flagId as string | undefined;
+  const overdue = req.query.overdue === "true";
 
   const queue = await getComplianceQueue({
     page,
@@ -56,6 +58,8 @@ tmsRouter.get("/queue", async (req: AuthedRequest, res) => {
     search,
     status,
     flagType,
+    flagId,
+    overdue,
   });
   return res.json(queue);
 });

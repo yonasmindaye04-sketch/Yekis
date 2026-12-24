@@ -11,8 +11,8 @@
    ──────────────────────────────────────────────────────────────────────── */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, MessageSquare, Send } from "lucide-react";
-import { dts, opsApi } from "../opsApi";
+import { ArrowUpRight, Send } from "lucide-react";
+import { opsApi } from "../opsApi";
 import type { RawChatMessage } from "../opsBackend";
 import { realtimeSocket } from "../../../api/socket";
 import { AutoResizeTextarea } from "../../../components/AutoResizeTextarea";
@@ -35,16 +35,32 @@ export interface CaseMessagePanelProps {
   subject: string;
   /** Context-aware first draft so the officer is not writing from a blank page. */
   draft: string;
+  /** Called with the timestamp of the latest staff reply (null when none),
+   *  so the case activity timeline can record "Compliance messaged user". */
+  onLastStaffMessage?: (iso: string | null) => void;
   onOpenSupportDesk?: (conversationId: string) => void;
   onSent?: () => void;
 }
 
+/** Matches the compact date style used across case timelines: "24 Dec, 00:02". */
+function caseStamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
 export function CaseMessagePanel({
   userId,
-  email,
   caseRef,
   subject,
   draft,
+  onLastStaffMessage,
   onOpenSupportDesk,
   onSent,
 }: CaseMessagePanelProps) {
@@ -102,6 +118,21 @@ export function CaseMessagePanel({
     endRef.current?.scrollIntoView({ block: "nearest" });
   }, [messages.length, thread?.id]);
 
+  /* Report the latest member-visible staff reply upward for the activity
+     timeline. Internal notes are excluded: the member never received them. */
+  useEffect(() => {
+    if (!onLastStaffMessage) return;
+    let latest: string | null = null;
+    for (const message of messages) {
+      if (message.sender.staffRole && message.origin !== "STAFF_INTERNAL") {
+        if (!latest || new Date(message.createdAt).getTime() >= new Date(latest).getTime()) {
+          latest = message.createdAt;
+        }
+      }
+    }
+    onLastStaffMessage(latest);
+  }, [messages, onLastStaffMessage]);
+
   const send = async () => {
     const text = body.trim();
     if (!text || busy) return;
@@ -139,15 +170,13 @@ export function CaseMessagePanel({
       .finally(() => setLoading(false));
   };
 
+  const lastMessage = messages.length > 0 ? messages[messages.length - 1] : null;
+  const waitingOnMember = Boolean(lastMessage && lastMessage.sender.staffRole);
+
   return (
     <section className="case-message" aria-labelledby={`case-message-title-${userId}`}>
       <div className="case-message-head">
-        <MessageSquare size={15} aria-hidden="true" />
-        <div className="case-message-head-text">
-          <h3 id={`case-message-title-${userId}`}>Message user</h3>
-          <p>{email}</p>
-        </div>
-        {thread ? <span className={`pill ${thread.status === "OPEN" ? "p-amber" : "p-gray"}`}>{thread.status}</span> : null}
+        <h3 id={`case-message-title-${userId}`}>Messages</h3>
       </div>
 
       {loadError ? (
@@ -177,7 +206,8 @@ export function CaseMessagePanel({
                         ? "Compliance"
                         : (message.sender.displayName ?? message.sender.email)}
                   </strong>
-                  <span>{dts(message.createdAt)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{caseStamp(message.createdAt)}</span>
                 </div>
                 <p>{message.body}</p>
               </div>
@@ -191,6 +221,8 @@ export function CaseMessagePanel({
         </p>
       )}
 
+      {messageStatus(lastMessage, waitingOnMember, loading, loadError)}
+
       {error ? (
         <p className="case-message-error" role="alert">{error}</p>
       ) : null}
@@ -203,15 +235,15 @@ export function CaseMessagePanel({
           void send();
         }}
       >
-        <label htmlFor={`case-message-${userId}`} className="sr-only">
-          Message {email}
+        <label htmlFor={`case-message-${userId}`} className="case-message-label">
+          Reply
         </label>
         <AutoResizeTextarea
           id={`case-message-${userId}`}
           value={body}
-          minHeight={72}
+          minHeight={104}
           maxLength={5000}
-          placeholder="Ask the member to confirm the detail you need, or explain what happens next…"
+          placeholder="Write a message…"
           onChange={(event) => setBody(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
@@ -226,7 +258,7 @@ export function CaseMessagePanel({
           {thread && onOpenSupportDesk ? (
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm case-message-support"
               onClick={() => onOpenSupportDesk(thread.id)}
             >
               <ArrowUpRight size={13} /> Open in Support Desk
@@ -234,13 +266,28 @@ export function CaseMessagePanel({
           ) : null}
           <button
             type="submit"
-            className="btn btn-primary btn-sm"
+            className="btn btn-tone-success btn-sm case-message-send"
             disabled={!body.trim() || busy || loading || Boolean(loadError)}
           >
-            <Send size={13} /> {busy ? "Sending…" : thread ? "Send message" : "Start conversation"}
+            <Send size={13} /> {busy ? "Sending…" : "Send message"}
           </button>
         </div>
       </form>
     </section>
+  );
+}
+
+/** One-line state hint between the thread and the reply box. */
+function messageStatus(
+  lastMessage: RawChatMessage | null,
+  waitingOnMember: boolean,
+  loading: boolean,
+  loadError: string | null,
+) {
+  if (loading || loadError || !lastMessage) return null;
+  return (
+    <p className="case-message-status" role="status">
+      {waitingOnMember ? "Waiting for the user's reply" : "The user replied — review and respond"}
+    </p>
   );
 }
