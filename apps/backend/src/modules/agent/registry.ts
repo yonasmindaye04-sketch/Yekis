@@ -1,6 +1,10 @@
 import type { AgentTool, AgentToolDescriptor } from "./types.js";
 import { knowledgeSearchTool } from "./tools/knowledge.js";
-import { feeCalculateTool, walletSummaryTool } from "./tools/finance.js";
+import {
+  feeCalculateTool,
+  transactionsTool,
+  walletSummaryTool,
+} from "./tools/finance.js";
 import { contractsTool } from "./tools/marketplace.js";
 import { verificationStatusTool } from "./tools/account.js";
 import { ticketPrepareTool } from "./tools/support.js";
@@ -17,6 +21,7 @@ const REGISTERED_TOOLS: readonly AgentTool[] = [
   knowledgeSearchTool,
   feeCalculateTool,
   walletSummaryTool,
+  transactionsTool,
   contractsTool,
   verificationStatusTool,
   ticketPrepareTool,

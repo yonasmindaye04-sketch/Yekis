@@ -39,6 +39,11 @@ export interface KnowledgeArticle {
    */
   keywords?: string[];
   body: string;
+  /** Provenance metadata, present on database-backed/uploaded documents. */
+  sourceType?: string;
+  sourceRef?: string;
+  contentHash?: string;
+  updatedAt?: string;
 }
 
 export interface KnowledgeHit {

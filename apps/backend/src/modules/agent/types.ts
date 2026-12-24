@@ -33,6 +33,10 @@ export interface AgentEvidence {
   facts: Record<string, unknown>;
   asOf?: string | null;
   articleId?: string;
+  sourceType?: string;
+  sourceRef?: string;
+  version?: string;
+  updatedAt?: string;
 }
 
 /** What a tool may attach before the executor assigns stable E1/E2 refs. */
@@ -43,6 +47,10 @@ export interface EvidenceDraft {
   facts: Record<string, unknown>;
   asOf?: string | null;
   articleId?: string;
+  sourceType?: string;
+  sourceRef?: string;
+  version?: string;
+  updatedAt?: string;
 }
 
 export interface AgentToolDescriptor {

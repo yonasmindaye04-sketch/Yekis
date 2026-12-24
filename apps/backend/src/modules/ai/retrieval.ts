@@ -70,6 +70,10 @@ interface VectorRow {
   title: string;
   content: string;
   similarity: number;
+  sourceType?: string;
+  sourceRef?: string;
+  contentHash?: string;
+  updatedAt?: Date | string;
 }
 
 /** Normalise a raw lexical score into the 0..1 band vector hits use. */
@@ -242,6 +246,10 @@ export async function searchUploadedKnowledge(
           title: doc.title,
           tags: doc.category ? [doc.category] : [],
           body: content,
+          sourceType: doc.sourceType,
+          sourceRef: doc.sourceRef,
+          contentHash: doc.contentHash,
+          updatedAt: doc.updatedAt.toISOString(),
         },
         score: Number(score.toFixed(4)),
       });
@@ -322,13 +330,19 @@ function articleFor(
   articleId: string,
   title: string,
   content: string,
+  metadata?: {
+    sourceType?: string;
+    sourceRef?: string;
+    contentHash?: string;
+    updatedAt?: string;
+  },
 ): KnowledgeArticle {
   // A corpus id (kb article) keeps its canonical article; anything else (a
   // future FAQ or policy chunk) is reconstructed from the row. Either way the
   // citation id is the document's `articleId`, so the validator is untouched.
   const known = KNOWLEDGE_BASE.find((article) => article.id === articleId);
   if (known) return known;
-  return { id: articleId, title, tags: [], body: content };
+  return { id: articleId, title, tags: [], body: content, ...metadata };
 }
 
 /**
@@ -382,6 +396,10 @@ async function searchVectors(
       SELECT d."articleId" AS "articleId",
              d."title"      AS "title",
              c."content"    AS "content",
+             d."sourceType" AS "sourceType",
+             d."sourceRef"  AS "sourceRef",
+             d."contentHash" AS "contentHash",
+             d."updatedAt"  AS "updatedAt",
              1 - (e."embedding" <=> $1::halfvec) AS "similarity"
       FROM "KnowledgeChunkEmbedding" e
       JOIN "KnowledgeChunk" c ON c."id" = e."chunkId"
@@ -404,7 +422,15 @@ async function searchVectors(
     if (seen.has(row.articleId)) continue;
     seen.add(row.articleId);
     hits.push({
-      article: articleFor(row.articleId, row.title, row.content),
+      article: articleFor(row.articleId, row.title, row.content, {
+        sourceType: row.sourceType,
+        sourceRef: row.sourceRef,
+        contentHash: row.contentHash,
+        updatedAt:
+          row.updatedAt instanceof Date
+            ? row.updatedAt.toISOString()
+            : row.updatedAt,
+      }),
       score: Number(row.similarity),
     });
     if (hits.length >= limit) break;

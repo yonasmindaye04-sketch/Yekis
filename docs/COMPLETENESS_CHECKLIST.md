@@ -2,6 +2,14 @@
 
 Last reviewed: 2026-12-23
 
+## PR-8: Engineering Completion Pass (2026-12-24)
+
+- [x] **Wallet transactions tool** — `finance.transactions` (7th read-only registry tool) calls `getUserTransactionMovements(actor.userId)` and exposes only date/direction/amount/category/status/paymentRail/contractTitle/milestoneTitle; no counterparties/references/account identifiers/descriptions. Deterministic `TRANSACTIONS` answer with finance evidence. Router handles “my recent transactions” while “how do transactions work?” stays policy.
+- [x] **Proactive escalation offers** — `escalation.ts` detects first-person missing money, failed/stuck payout, locked/suspended account, active dispute, fraud/unauthorised access, self-harm, repeated failed troubleshooting and explicit privileged-action requests (how-to questions excluded). Triggered policy answers keep the grounded reply and attach a one-time editable ticket preview; no ticket is created without confirmation.
+- [x] **Citation provenance** — `KnowledgeArticle`/`AssistantCitation`/`AgentEvidence` carry optional `sourceType`, `sourceRef`, `version` (first 16 chars of contentHash) and `updatedAt`; uploaded hits populate them from `KnowledgeDocument`; frontend types/legacy mapping preserve them. Stale/archived documents are excluded before citation validation.
+- [x] **Uploaded-document embeddings** — `indexKnowledgeDocumentById()` embeds uploaded chunks after upload/reindex when an embedding provider is configured (same model guard/cache as built-in indexer); without a provider it returns immediately and uploads remain lexically searchable in all modes. `retrieval-test.uploadedLexicalOnly` is computed from returned uploads’ embedding state. New `upload-indexer.unit.test.ts` covers configured and unconfigured paths.
+- [x] **Tests/docs** — agent unit tests (29), retrieval-policy tests, upload-indexer tests; docs updated across API, SYSTEM_DESIGN, AI_RETRIEVAL_PLAN, ARCHITECTURE, AI_AGENTS_PLAN and the changelog/walkthrough/checklist/project context.
+- [x] **Verification** — backend/frontend type-checks, `pnpm --filter frontend build`, `pnpm --filter backend test:unit` (102 files, 1001 tests including 29 agent, 7 retrieval-policy and 2 upload-indexer tests), `pnpm --filter frontend test` (51 files, 279 tests), route audit, API collection parity (359/359), doc/lockfile parity and secret scan passed. Not run: Postgres-backed integration suite and Docker build.
 ## PR-7: Knowledge Retrieval Policy Enforcement (2026-12-24)
 
 - [x] **Collection scope + staleness + weights are live** — `knowledgePolicy.ts` implements the 180-day newest-document staleness rule, default-out stale collections, explicit `collectionScopes` overrides, `restrictToBusinessCollections=false` relaxation and bounded positive `collectionWeights`; `searchUploadedKnowledge` applies them and `updateKnowledgeSettings` validates them.

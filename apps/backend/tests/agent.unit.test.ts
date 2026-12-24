@@ -51,11 +51,18 @@ const chatMocks = vi.hoisted(() => ({
   sendMessage: vi.fn(),
 }));
 
+const escrowMocks = vi.hoisted(() => ({
+  getUserTransactionMovements: vi.fn(),
+}));
+
 vi.mock("../src/lib/prisma.js", () => ({ prisma: prismaMock }));
 vi.mock("../src/lib/redis.js", () => ({ redis: redisMock }));
 vi.mock("../src/modules/chat/chat.service.js", () => ({
   createConversation: chatMocks.createConversation,
   sendMessage: chatMocks.sendMessage,
+}));
+vi.mock("../src/modules/escrow/escrow.service.js", () => ({
+  getUserTransactionMovements: escrowMocks.getUserTransactionMovements,
 }));
 
 import {
@@ -87,6 +94,7 @@ import {
   buildTicketPreview,
   ticketPreviewHash,
 } from "../src/modules/agent/ticketPreview.js";
+import { detectEscalationTrigger } from "../src/modules/agent/escalation.js";
 import {
   confirmTicket,
   prepareTicket,
@@ -135,6 +143,8 @@ beforeEach(() => {
     id: "message-1",
     createdAt: new Date("2026-12-24T00:00:00.000Z"),
   });
+  escrowMocks.getUserTransactionMovements.mockReset();
+  escrowMocks.getUserTransactionMovements.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -146,6 +156,7 @@ describe("agent tool registry", () => {
     expect(listAgentToolDescriptors().map((tool) => tool.name)).toEqual([
       "account.verification_status",
       "finance.fees.calculate",
+      "finance.transactions",
       "finance.wallet_summary",
       "knowledge.search",
       "marketplace.contracts",
@@ -207,6 +218,12 @@ describe("agent deterministic router", () => {
     });
     expect(classifyAgentQuestion("What is my KYC status?")).toEqual({
       kind: "verification_status",
+    });
+    expect(classifyAgentQuestion("Show me my recent transactions")).toEqual({
+      kind: "transactions",
+    });
+    expect(classifyAgentQuestion("How do transactions work?")).toEqual({
+      kind: "policy",
     });
   });
 });
@@ -671,5 +688,114 @@ describe("support ticket confirmation workflow", () => {
         category: "GENERAL",
       }),
     ).rejects.toMatchObject({ code: "EXPIRED" });
+  });
+});
+
+describe("transactions, escalation and citation metadata", () => {
+  it("answers recent transactions from the member's own movements", async () => {
+    escrowMocks.getUserTransactionMovements.mockResolvedValue([
+      {
+        id: "m-1",
+        date: "2026-12-23T10:00:00.000Z",
+        title: "Top-up",
+        description: "Avoid leaking this description",
+        category: "TOP_UP",
+        direction: "IN",
+        amountMinor: 50_000,
+        feeMinor: 0,
+        netAmountMinor: 50_000,
+        currency: "ETB",
+        status: "COMPLETED",
+        paymentRail: "TELEBIRR",
+        contractTitle: null,
+        milestoneTitle: null,
+        counterpartyName: "Do not expose",
+        accountIdentifier: "0912345678",
+      },
+    ]);
+    const response = await runAgentTurn({
+      question: "Show me my recent transactions",
+      userId: actor.userId,
+      role: actor.role,
+      isStaff: false,
+    });
+    expect(response.status).toBe("answered");
+    expect(response.intent).toBe("TRANSACTIONS");
+    expect(response.toolsUsed).toEqual(["finance.transactions"]);
+    expect(response.answer).toContain("+ETB 500.00");
+    expect(response.answer).toContain("Top up");
+    expect(response.evidence[0]?.type).toBe("finance");
+    expect(JSON.stringify(response)).not.toContain("Do not expose");
+    expect(JSON.stringify(response)).not.toContain("0912345678");
+    expect(escrowMocks.getUserTransactionMovements).toHaveBeenCalledWith(
+      actor.userId,
+    );
+  });
+
+  it("detects deterministic escalation signals but not how-to questions", () => {
+    expect(
+      detectEscalationTrigger("My payout has not arrived yet"),
+    ).toMatchObject({ kind: "MISSING_MONEY" });
+    expect(
+      detectEscalationTrigger("My account is locked and I did not request that"),
+    ).toMatchObject({ kind: "ACCOUNT_LOCKED" });
+    expect(
+      detectEscalationTrigger("How do I withdraw my money?"),
+    ).toBeNull();
+    expect(
+      detectEscalationTrigger("What is a dispute?"),
+    ).toBeNull();
+  });
+
+  it("offers a confirmation-required support ticket with a high-risk policy answer", async () => {
+    const originalProvider = env.AI_PROVIDER;
+    const originalRetrieval = env.AI_RETRIEVAL_MODE;
+    try {
+      env.AI_PROVIDER = "none";
+      env.AI_RETRIEVAL_MODE = "lexical";
+      const response = await runAgentTurn({
+        question: "My payout has not arrived yet",
+        userId: actor.userId,
+        role: actor.role,
+        isStaff: false,
+      });
+      expect(response.status).toBe("answered");
+      expect(response.ticket?.confirmationId).toBeTruthy();
+      expect(response.ticket?.preview.category).toBe("PAYMENT");
+      expect(response.toolsUsed).toContain("support.ticket.prepare");
+      expect(response.steps.join(" ")).toMatch(/support ticket/i);
+      expect(response.limitations.join(" ")).toMatch(/cannot/i);
+      expect(
+        redisMock.store.has(
+          `agent:confirm:ticket:${actor.userId}:${response.ticket!.confirmationId}`,
+        ),
+      ).toBe(true);
+    } finally {
+      env.AI_PROVIDER = originalProvider;
+      env.AI_RETRIEVAL_MODE = originalRetrieval;
+    }
+  });
+
+  it("returns citation provenance metadata from the deterministic policy answer", async () => {
+    const originalProvider = env.AI_PROVIDER;
+    const originalRetrieval = env.AI_RETRIEVAL_MODE;
+    try {
+      env.AI_PROVIDER = "none";
+      env.AI_RETRIEVAL_MODE = "lexical";
+      const response = await runAgentTurn({
+        question: "When does escrow release automatically?",
+        userId: actor.userId,
+        role: actor.role,
+        isStaff: false,
+      });
+      expect(response.evidence[0]).toMatchObject({
+        type: "policy",
+        articleId: expect.any(String),
+      });
+      expect(response.evidence.some((item) => item.articleId === "auto-release")).toBe(true);
+    } finally {
+      env.AI_PROVIDER = originalProvider;
+      env.AI_RETRIEVAL_MODE = originalRetrieval;
+    }
   });
 });

@@ -47,6 +47,11 @@ export type AssistantActionType =
 export interface AssistantCitation {
   id: string;
   title: string;
+  sourceType?: string;
+  sourceRef?: string;
+  /** First 16 chars of the content hash; a human-usable revision marker. */
+  version?: string;
+  updatedAt?: string;
 }
 
 /** A question asked from anywhere in the platform. */

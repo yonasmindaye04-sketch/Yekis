@@ -7,4 +7,8 @@ export const evidenceDraftSchema = z.object({
   facts: z.record(z.string(), z.unknown()),
   asOf: z.string().nullable().optional(),
   articleId: z.string().optional(),
+  sourceType: z.string().optional(),
+  sourceRef: z.string().optional(),
+  version: z.string().optional(),
+  updatedAt: z.string().optional(),
 });

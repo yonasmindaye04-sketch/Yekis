@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { calculateFees, getEscrowFeeConfig } from "../../escrow/fees.js";
 import { getWalletSummary } from "../../escrow/wallet.service.js";
+import { getUserTransactionMovements } from "../../escrow/escrow.service.js";
 import { defineTool } from "../define.js";
 import { evidenceDraftSchema } from "../schemas.js";
 
@@ -117,6 +118,74 @@ export const walletSummaryTool = defineTool({
             pendingMinor: summary.pendingMinor,
             availableMinor: summary.availableMinor,
           },
+          asOf,
+        },
+      ],
+    };
+  },
+});
+
+const movementSchema = z.object({
+  date: z.string(),
+  category: z.string(),
+  direction: z.enum(["IN", "OUT"]),
+  amountMinor: z.number().int(),
+  status: z.string(),
+  paymentRail: z.string().nullable(),
+  contractTitle: z.string().nullable(),
+  milestoneTitle: z.string().nullable(),
+});
+
+/**
+ * Self-only recent wallet movements. Counterparty names, references, account
+ * identifiers and free-text descriptions are deliberately excluded from the
+ * agent-visible projection.
+ */
+export const transactionsTool = defineTool({
+  name: "finance.transactions",
+  displayName: "Read recent wallet transactions",
+  category: "Finance",
+  description:
+    "Read the signed-in member's own recent wallet transactions (date, direction, amount, status and related contract/milestone titles).",
+  scope: "finance:transactions:read",
+  readOnly: true,
+  inputSchema: z
+    .object({
+      limit: z.number().int().min(1).max(10).optional(),
+    })
+    .strict(),
+  outputSchema: z.object({
+    currency: z.literal("ETB"),
+    movements: z.array(movementSchema),
+    asOf: z.string(),
+    evidence: z.array(evidenceDraftSchema),
+  }),
+  async execute(input, actor) {
+    const movements = (
+      await getUserTransactionMovements(actor.userId)
+    )
+      .slice(0, input.limit ?? 5)
+      .map((movement) => ({
+        date: movement.date,
+        category: movement.category,
+        direction: movement.direction,
+        amountMinor: movement.amountMinor,
+        status: movement.status,
+        paymentRail: movement.paymentRail ?? null,
+        contractTitle: movement.contractTitle ?? null,
+        milestoneTitle: movement.milestoneTitle ?? null,
+      }));
+    const asOf = new Date().toISOString();
+    return {
+      currency: "ETB" as const,
+      movements,
+      asOf,
+      evidence: [
+        {
+          type: "finance" as const,
+          key: "finance:transactions",
+          title: "Recent wallet transactions",
+          facts: { currency: "ETB", movements },
           asOf,
         },
       ],

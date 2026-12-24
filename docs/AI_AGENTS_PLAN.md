@@ -410,7 +410,7 @@ turn the assistant on — `AI_PROVIDER` must say `nvidia`.
   host, but it holds only the 74 reviewed KB articles; `AI_RETRIEVAL_MODE` defaults
   to `lexical` and hybrid has not been cleared for production use.)
 - Ingestion of the FAQ and policy documents (Stage 4).
-- Write tools for money, KYC, disputes, roles or other records. The only write built is confirmed support-ticket creation (`POST /api/v1/agent/tickets/preview` + `/confirm`, reusing `createConversation()`/`sendMessage()`); the read-only registry contains `account.verification_status`, `finance.fees.calculate`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts` and `support.ticket.prepare`.
+- Write tools for money, KYC, disputes, roles or other records. The only write built is confirmed support-ticket creation (`POST /api/v1/agent/tickets/preview` + `/confirm`, reusing `createConversation()`/`sendMessage()`); the read-only registry contains `account.verification_status`, `finance.fees.calculate`, `finance.transactions`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts` and `support.ticket.prepare`.
 - Ops-console copilot, dispute analyst, KYC reviewer, moderation agent. (The
   assistant panel *is* mounted in the ops console, but it is the same
   read-and-explain agent as everywhere else, not a console-specific agent.)

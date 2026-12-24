@@ -3,6 +3,8 @@ import { generateAssistantAnswer } from "../ai/service.js";
 import type { AssistantAnswerResponse } from "../ai/types.js";
 import { classifyAgentQuestion } from "./router.js";
 import { executeAgentTool } from "./executor.js";
+import { detectEscalationTrigger } from "./escalation.js";
+import { detectActionRequest } from "../ai/intent.js";
 import {
   loadAgentSession,
   newAgentSessionId,
@@ -68,6 +70,10 @@ function evidenceWithRefs(
     facts: draft.facts,
     ...(draft.asOf !== undefined ? { asOf: draft.asOf } : {}),
     ...(draft.articleId ? { articleId: draft.articleId } : {}),
+    ...(draft.sourceType ? { sourceType: draft.sourceType } : {}),
+    ...(draft.sourceRef ? { sourceRef: draft.sourceRef } : {}),
+    ...(draft.version ? { version: draft.version } : {}),
+    ...(draft.updatedAt ? { updatedAt: draft.updatedAt } : {}),
   }));
 }
 
@@ -97,6 +103,10 @@ function mapPolicyAnswer(answer: AssistantAnswerResponse): AgentTurnResponse {
     title: citation.title,
     facts: { articleId: citation.id, title: citation.title },
     articleId: citation.id,
+    ...(citation.sourceType ? { sourceType: citation.sourceType } : {}),
+    ...(citation.sourceRef ? { sourceRef: citation.sourceRef } : {}),
+    ...(citation.version ? { version: citation.version } : {}),
+    ...(citation.updatedAt ? { updatedAt: citation.updatedAt } : {}),
   }));
   return {
     status: "answered",
@@ -119,6 +129,8 @@ function mapPolicyAnswer(answer: AssistantAnswerResponse): AgentTurnResponse {
 
 async function policyTurn(
   input: AgentTurnInput,
+  actor: AgentActor,
+  sessionId: string,
 ): Promise<AgentTurnResponse> {
   try {
     const answer = await generateAssistantAnswer({
@@ -129,7 +141,44 @@ async function policyTurn(
       isStaff: input.isStaff,
       userId: input.userId,
     });
-    return mapPolicyAnswer(answer);
+    const response = mapPolicyAnswer(answer);
+    const trigger =
+      detectEscalationTrigger(input.question) ??
+      (detectActionRequest(input.question)
+        ? {
+            kind: "ACTION_REQUEST" as const,
+            label: "requested privileged action",
+            urgency: "HIGH" as const,
+          }
+        : null);
+    if (!trigger) return response;
+    try {
+      const execution = await executeAgentTool(
+        "support.ticket.prepare",
+        { question: input.question },
+        actor,
+      );
+      const preview = execution.output as TicketPreviewData;
+      const ticket = await issueTicketConfirmation(actor, preview, sessionId);
+      return {
+        ...response,
+        ticket,
+        steps: [
+          ...response.steps,
+          "Review the support ticket below if you want Support to follow up.",
+        ],
+        toolsUsed: [...response.toolsUsed, "support.ticket.prepare"],
+        limitations:
+          response.limitations.length > 0
+            ? response.limitations
+            : [
+                "The assistant can explain the platform but cannot perform that action; a Support ticket lets a human follow up.",
+              ],
+      };
+    } catch (err) {
+      logger.warn({ err }, "agent.escalation_ticket_prepare_failed");
+      return response;
+    }
   } catch (err) {
     logger.warn({ err }, "agent.policy_turn_failed");
     return limitedResponse(
@@ -430,6 +479,65 @@ async function verificationStatusTurn(
   };
 }
 
+async function transactionsTurn(actor: AgentActor): Promise<AgentTurnResponse> {
+  let execution: ToolExecution;
+  try {
+    execution = await executeAgentTool("finance.transactions", { limit: 5 }, actor);
+  } catch (err) {
+    logger.warn({ err }, "agent.transactions_failed");
+    return limitedResponse(
+      "TRANSACTIONS",
+      "I could not read your wallet transactions right now. Please try again, or open Wallet to review them.",
+    );
+  }
+  const output = execution.output as {
+    movements: Array<{
+      date: string;
+      category: string;
+      direction: "IN" | "OUT";
+      amountMinor: number;
+      status: string;
+      paymentRail: string | null;
+      contractTitle: string | null;
+      milestoneTitle: string | null;
+    }>;
+    asOf: string;
+  };
+  const lines: string[] = [];
+  if (output.movements.length === 0) {
+    lines.push("You do not have any wallet transactions yet.");
+  } else {
+    lines.push("Your most recent wallet transactions:");
+    for (const movement of output.movements) {
+      const sign = movement.direction === "IN" ? "+" : "-";
+      const context = [movement.contractTitle, movement.milestoneTitle]
+        .filter(Boolean)
+        .join(" · ");
+      lines.push(
+        `- ${movement.date.slice(0, 10)}: ${sign}${formatEtbMinor(movement.amountMinor)} — ${humanizeEnum(
+          movement.category,
+        )} (${humanizeEnum(movement.status)})${context ? ` · ${context}` : ""}.`,
+      );
+    }
+  }
+  return {
+    status: "answered",
+    answer: lines.join("\n\n"),
+    steps: ["Open Wallet to review all transactions or download a receipt."],
+    relatedQuestions: ["Why is my available balance different from my wallet balance?"],
+    confidence: "HIGH",
+    grounded: true,
+    answeredBy: "deterministic",
+    intent: "TRANSACTIONS",
+    evidence: evidenceWithRefs(execution, 0),
+    sources: [],
+    toolsUsed: ["finance.transactions"],
+    actionTypes: ["OPEN_WALLET"],
+    limitations: [WALLET_LIMITATION],
+    asOf: output.asOf,
+  };
+}
+
 async function supportTicketTurn(
   input: AgentTurnInput,
   actor: AgentActor,
@@ -507,6 +615,8 @@ export async function runAgentTurn(
   let response: AgentTurnResponse;
   if (route.kind === "wallet_summary") {
     response = await walletTurn(actor);
+  } else if (route.kind === "transactions") {
+    response = await transactionsTurn(actor);
   } else if (route.kind === "contract_status") {
     response = await contractStatusTurn(actor);
   } else if (route.kind === "verification_status") {
@@ -537,7 +647,7 @@ export async function runAgentTurn(
       },
     };
   } else {
-    response = await policyTurn(input);
+    response = await policyTurn(input, actor, sessionId);
   }
 
   const now = new Date().toISOString();

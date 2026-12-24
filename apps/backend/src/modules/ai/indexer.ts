@@ -176,6 +176,89 @@ async function upsertEmbedding(
   );
 }
 
+export interface DocumentIndexSummary {
+  embedded: number;
+  skipped: number;
+  configured: boolean;
+}
+
+/**
+ * Best-effort embedding index for one admin-uploaded/curated document.
+ *
+ * The upload/reindex endpoints call this after their chunk transaction. When
+ * embeddings are not configured it returns immediately (the document remains
+ * lexically searchable); when configured it uses the same model guard and
+ * content-version cache as the built-in indexer. A failure is the caller's to
+ * log: the document stays searchable lexically and can be reindexed again.
+ */
+export async function indexKnowledgeDocumentById(
+  documentId: string,
+  options: { force?: boolean } = {},
+): Promise<DocumentIndexSummary> {
+  const config = resolveEmbeddingConfig();
+  if (!config) return { embedded: 0, skipped: 0, configured: false };
+  const document = await prisma.knowledgeDocument.findUnique({
+    where: { id: documentId },
+    select: { id: true, articleId: true, archivedAt: true },
+  });
+  if (!document || document.archivedAt) {
+    return { embedded: 0, skipped: 0, configured: true };
+  }
+  const chunks = await prisma.knowledgeChunk.findMany({
+    where: { documentId },
+    orderBy: { chunkIndex: "asc" },
+    select: { id: true, content: true },
+  });
+  if (chunks.length === 0) {
+    await prisma.knowledgeDocument.update({
+      where: { id: documentId },
+      data: { embeddingModel: null, embeddingVersion: null },
+    });
+    return { embedded: 0, skipped: 0, configured: true };
+  }
+
+  await ensureVectorStore();
+  return withIndexLock(async () => {
+    const known = await existingEmbeddingKeys(chunks.map((chunk) => chunk.id));
+    const toEmbed: Array<{ chunkId: string; text: string }> = [];
+    let skipped = 0;
+    for (const chunk of chunks) {
+      const current = known.get(chunk.id);
+      const fresh =
+        !options.force &&
+        current !== undefined &&
+        current.model === config.model &&
+        current.modelVersion === CHUNKER_VERSION;
+      if (fresh) skipped += 1;
+      else toEmbed.push({ chunkId: chunk.id, text: chunk.content });
+    }
+    let embedded = 0;
+    for (let offset = 0; offset < toEmbed.length; offset += config.batchSize) {
+      const batch = toEmbed.slice(offset, offset + config.batchSize);
+      const vectors = await embedTexts(
+        batch.map((item) => item.text),
+        config,
+        { inputType: "passage" },
+      );
+      for (let index = 0; index < batch.length; index += 1) {
+        const item = batch[index];
+        const vector = vectors[index];
+        if (!item || !vector) continue;
+        await upsertEmbedding(item.chunkId, vector, config);
+        embedded += 1;
+      }
+    }
+    await prisma.knowledgeDocument.update({
+      where: { id: documentId },
+      data: {
+        embeddingModel: config.model,
+        embeddingVersion: CHUNKER_VERSION,
+      },
+    });
+    return { embedded, skipped, configured: true };
+  });
+}
+
 /**
  * Build or refresh the index.
  *

@@ -4,8 +4,24 @@ import type { AssistantIntent } from "./intent.js";
 import type {
   AssistantActionType,
   AssistantAnswerResponse,
+  AssistantCitation,
   AssistantQuestion,
 } from "./types.js";
+
+/** Citation with provenance metadata when the hit came from a managed document. */
+export function citationForHit(hit: KnowledgeHit): AssistantCitation {
+  const article = hit.article;
+  return {
+    id: article.id,
+    title: article.title,
+    ...(article.sourceType ? { sourceType: article.sourceType } : {}),
+    ...(article.sourceRef ? { sourceRef: article.sourceRef } : {}),
+    ...(article.contentHash
+      ? { version: article.contentHash.slice(0, 16) }
+      : {}),
+    ...(article.updatedAt ? { updatedAt: article.updatedAt } : {}),
+  };
+}
 
 /**
  * The deterministic answer.
@@ -252,10 +268,7 @@ export function buildGroundedAnswer(params: {
 }): AssistantAnswerResponse {
   const { question, hits, intent, actionRequest } = params;
 
-  const citationList = hits.map((hit) => ({
-    id: hit.article.id,
-    title: hit.article.title,
-  }));
+  const citationList = hits.map(citationForHit);
 
   const answer = actionRequest
     ? `I cannot move money, approve a verification or rule on a dispute — those are actions a person takes inside Yekis. Here is what the platform does:\n\n${quoteArticles(hits)}`

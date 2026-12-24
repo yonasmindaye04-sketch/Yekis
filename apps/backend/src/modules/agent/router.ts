@@ -10,6 +10,7 @@
 
 export type AgentRoute =
   | { kind: "wallet_summary" }
+  | { kind: "transactions" }
   | { kind: "contract_status" }
   | { kind: "verification_status" }
   | { kind: "support_ticket" }
@@ -25,6 +26,9 @@ const CONTRACT_STATUS_RE =
 
 const VERIFICATION_STATUS_RE =
   /\b(?:verification|kyc)\s+(?:status|tier|review)\b|\b(?:my|the)\s+(?:verification|kyc)\b|\bam i verified\b|\b(?:is|are) my (?:documents|verification)\b/i;
+
+const TRANSACTIONS_RE =
+  /\b(?:my|recent)\b[\s\S]{0,30}\b(?:transactions?|movements?|wallet history|payment history|wallet statement|bank statement)\b|\b(?:transactions?|movements?|wallet history|payment history|wallet statement)\b[\s\S]{0,30}\b(?:my|recent)\b/i;
 
 const TICKET_REQUEST_RE =
   /\b(?:open|create|raise|file|start|submit)\s+(?:a\s+)?(?:support\s+|new\s+)?ticket\b|\b(?:talk|speak)\s+to\s+(?:a\s+)?(?:human|support|agent)\b|\b(?:contact|reach)\s+(?:a\s+)?support\b/i;
@@ -94,6 +98,9 @@ export function classifyAgentQuestion(
   }
   if (WALLET_BALANCE_RE.test(text)) {
     return { kind: "wallet_summary" };
+  }
+  if (TRANSACTIONS_RE.test(text)) {
+    return { kind: "transactions" };
   }
   if (CONTRACT_STATUS_RE.test(text)) {
     return { kind: "contract_status" };

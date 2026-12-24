@@ -34,6 +34,7 @@ import {
   type AssistantIntent,
 } from "./intent.js";
 import {
+  citationForHit,
   buildGroundedAnswer,
   actionsForIntent,
   limitsHit,
@@ -700,10 +701,7 @@ export async function generateAssistantAnswer(
       grounded: grounding.grounded,
       unsupportedClaims: grounding.unsupported,
       sources,
-      citations: cited.map((hit) => ({
-        id: hit.article.id,
-        title: hit.article.title,
-      })),
+      citations: cited.map(citationForHit),
       intent,
       actionRequest,
       actionTypes: actionsForIntent(intent),

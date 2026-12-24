@@ -610,6 +610,10 @@ export type AssistantActionType =
 export interface AssistantCitation {
   id: string;
   title: string;
+  sourceType?: string;
+  sourceRef?: string;
+  version?: string;
+  updatedAt?: string;
 }
 
 /** The platform-wide answer from YekisBot. */
@@ -639,6 +643,10 @@ export interface AgentEvidenceItem {
   facts: Record<string, unknown>;
   asOf?: string | null;
   articleId?: string;
+  sourceType?: string;
+  sourceRef?: string;
+  version?: string;
+  updatedAt?: string;
 }
 
 /** Response from `POST /api/v1/agent/turn` (PR-3 read-only agent). */

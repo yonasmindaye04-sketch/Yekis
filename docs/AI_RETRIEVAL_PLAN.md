@@ -30,7 +30,7 @@ contract.
 
 ## 0.1 What is built today (verified) and what is not
 
-**Retrieval policy enforcement (PR-7, 2026-12-24).** `searchKnowledgeForAssistant()` now loads `knowledge.settings` and enforces collection scope/staleness/weights for uploaded documents: a collection is stale when its newest document is older than 180 days; stale collections are out of scope by default; `collectionScopes[name]` overrides the default; `restrictToBusinessCollections=false` relaxes the default; `collectionWeights[name]` multiplies the lexical score (bounded). Archived `KnowledgeDocument` rows are removed from lexical candidates and from vector SQL (`archivedAt IS NULL`, `status IN ('INDEXED', 'PROCESSING')`), so archiving an indexed built-in or uploaded article removes it on the next request. Uploaded documents remain lexical-only (no chunk embeddings) but are now included in lexical, hybrid and vector modes; `retrieval-test` reports `uploadedHits` and `uploadedLexicalOnly`. The golden built-in corpus has no collection metadata and is controlled only by the archived-id filter.
+**Retrieval policy enforcement (PR-7, 2026-12-24).** `searchKnowledgeForAssistant()` now loads `knowledge.settings` and enforces collection scope/staleness/weights for uploaded documents: a collection is stale when its newest document is older than 180 days; stale collections are out of scope by default; `collectionScopes[name]` overrides the default; `restrictToBusinessCollections=false` relaxes the default; `collectionWeights[name]` multiplies the lexical score (bounded). Archived `KnowledgeDocument` rows are removed from lexical candidates and from vector SQL (`archivedAt IS NULL`, `status IN ('INDEXED', 'PROCESSING')`), so archiving an indexed built-in or uploaded article removes it on the next request. Uploaded documents are embedded best-effort after upload/reindex when an embedding provider is configured (`indexKnowledgeDocumentById` in `indexer.ts`); when no provider is configured, or before the pass completes, they remain lexically searchable and are still included in lexical, hybrid and vector modes. `retrieval-test` reports `uploadedHits` and `uploadedLexicalOnly` (true while any returned upload has no completed embedding). The golden built-in corpus has no collection metadata and is controlled only by the archived-id filter.
 
 | Piece | State | Where |
 |---|---|---|
@@ -58,6 +58,8 @@ corpus; it still needs a run on the deployment's managed Postgres before
 production enablement.
 
 ---
+
+**Citation provenance (PR-8, 2026-12-24).** Database-backed/uploaded hits carry `sourceType`, `sourceRef`, `contentHash` (exposed as citation/evidence `version`, first 16 chars) and `updatedAt` (effective update date). Policy citations and agent policy evidence pass these fields through; stale/archived documents are filtered from retrieval before citations are validated, so superseded/archived sources are not cited. The checked-in 74-article KB has no per-article dates and is identified by its stable ids.
 
 ## 1. What already works (do not rebuild)
 

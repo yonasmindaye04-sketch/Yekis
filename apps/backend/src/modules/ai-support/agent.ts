@@ -2,6 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
+import { logger } from "../../lib/logger.js";
 import type { AuthedRequest } from "../../middleware/auth.js";
 import {
   DEFAULT_AGENT_CONFIG,
@@ -26,6 +27,7 @@ import { chunkDocument, sha256 } from "../ai/chunking.js";
 import { searchKnowledgeForAssistant, retrievalMode } from "../ai/retrieval.js";
 import { buildToolExecutionMetrics } from "./analytics.js";
 import { listAgentTools } from "../agent/registry.js";
+import { indexKnowledgeDocumentById } from "../ai/indexer.js";
 
 // === AGENT CONFIG ===
 
@@ -1007,6 +1009,11 @@ export async function uploadKnowledgeDocument(
       sourceType: created.sourceType,
     },
   });
+  // Embedding is best-effort after the upload commits; without an embedding
+  // provider the document stays lexically searchable.
+  void indexKnowledgeDocumentById(created.id).catch((err) =>
+    logger.warn({ err, documentId: created.id }, "ai_support.upload_embedding_failed"),
+  );
   return getKnowledgeDocument(created.id);
 }
 
@@ -1086,6 +1093,9 @@ export async function reindexKnowledgeDocument(req: AuthedRequest, id: string) {
   if (!doc) throw new SupportNotFoundError("Document not found");
   if (doc.archivedAt) throw new SupportValidationError("Document is archived");
   const chunks = await reindexDocument(id);
+  void indexKnowledgeDocumentById(id, { force: true }).catch((err) =>
+    logger.warn({ err, documentId: id }, "ai_support.reindex_embedding_failed"),
+  );
   await auditAction(req, {
     eventType: "AI_SUPPORT_KNOWLEDGE_REINDEXED",
     entityType: "KnowledgeDocument",
@@ -1107,6 +1117,9 @@ export async function reindexAllKnowledge(req: AuthedRequest) {
     const chunks = await reindexDocument(doc.id);
     totalChunks += chunks;
     reindexed += 1;
+    void indexKnowledgeDocumentById(doc.id, { force: true }).catch((err) =>
+      logger.warn({ err, documentId: doc.id }, "ai_support.reindex_all_embedding_failed"),
+    );
   }
   await auditAction(req, {
     eventType: "AI_SUPPORT_KNOWLEDGE_REINDEXED_ALL",
@@ -1137,7 +1150,12 @@ export async function retrievalTest(params: {
   const uploadedDocs = docIds.length
     ? await prisma.knowledgeDocument.findMany({
         where: { articleId: { in: docIds } },
-        select: { articleId: true, category: true, sourceType: true },
+        select: {
+          articleId: true,
+          category: true,
+          sourceType: true,
+          embeddingModel: true,
+        },
       })
     : [];
   const uploadedById = new Map(uploadedDocs.map((doc) => [doc.articleId, doc]));
@@ -1150,10 +1168,10 @@ export async function retrievalTest(params: {
     vectorHits: outcome.vectorHits,
     lexicalHits: outcome.lexicalHits,
     uploadedHits: outcome.uploadedHits ?? 0,
-    // Uploaded KnowledgeDocuments are currently scored lexically; they are
-    // included in every retrieval mode, but only indexed built-in articles
-    // have embeddings until an upload-embedding pass exists.
-    uploadedLexicalOnly: true,
+    // Uploaded documents are embedded best-effort after upload/reindex when an
+    // embedding provider is configured; this is true while any returned upload
+    // has not completed that embedding pass (or when no provider is configured).
+    uploadedLexicalOnly: uploadedDocs.some((doc) => !doc.embeddingModel),
     error: outcome.error ?? null,
     results: outcome.hits.map((hit) => {
       const uploaded = uploadedById.get(hit.article.id);

@@ -24,6 +24,8 @@ function uploadedDoc(overrides: Record<string, unknown> = {}) {
   return {
     articleId: "doc-fresh",
     sourceType: "custom",
+    sourceRef: "admin-upload",
+    contentHash: "abc123def4567890deadbeef",
     title: "Zzalpha Refund Guide",
     content: "zzalpha refund procedure for an approved request",
     category: "Support Operations",
@@ -109,7 +111,13 @@ describe("retrieval honours knowledge settings and archive state", () => {
       "lexical",
     );
     expect(outcome.mode).toBe("lexical");
-    expect(outcome.hits.some((hit) => hit.article.id === "doc-fresh")).toBe(true);
+    const fresh = outcome.hits.find((hit) => hit.article.id === "doc-fresh");
+    expect(fresh).toBeTruthy();
+    expect(fresh?.article).toMatchObject({
+      sourceType: "custom",
+      sourceRef: "admin-upload",
+      contentHash: "abc123def4567890deadbeef",
+    });
     expect(outcome.uploadedHits).toBeGreaterThanOrEqual(1);
   });
 
