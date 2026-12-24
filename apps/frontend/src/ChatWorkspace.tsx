@@ -937,9 +937,10 @@ export function ChatWorkspace({
                   className="chat-copilot-btn"
                   onClick={handleSummarize}
                   title={copy.summarizeTitle}
+                  aria-label={copy.summarizeTitle}
                 >
                   <Bot size={15} />
-                  <span>{copy.threadSummaryBtn}</span>
+                  <span className="chat-copilot-btn-label">{copy.threadSummaryBtn}</span>
                 </button>
 
                 {!activeConversation.isSupport && (
@@ -951,9 +952,14 @@ export function ChatWorkspace({
                         ? copy.extractDealClientTitle
                         : copy.extractDealDefaultTitle
                     }
+                    aria-label={
+                      role === "CLIENT"
+                        ? copy.extractDealClientTitle
+                        : copy.extractDealDefaultTitle
+                    }
                   >
                     <Sparkles size={15} />
-                    <span>{copy.extractDealBtn}</span>
+                    <span className="chat-copilot-btn-label">{copy.extractDealBtn}</span>
                   </button>
                 )}
               </div>
@@ -1280,10 +1286,8 @@ export function ChatWorkspace({
                   }}
                   placeholder={
                     activeConversation.isSupport
-                      ? "Describe your question or issue... (Enter to send)"
-                      : role === "CLIENT"
-                      ? "Type a message or click a YekisBot suggestion above to edit... (Enter to send)"
-                      : "Type a message or click a YekisBot suggestion above to edit... (Enter to send)"
+                      ? "Describe your issue... (Enter to send)"
+                      : "Type a message... (Enter to send)"
                   }
                   minHeight={24}
                 />

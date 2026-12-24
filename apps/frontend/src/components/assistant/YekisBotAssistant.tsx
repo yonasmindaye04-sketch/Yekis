@@ -265,6 +265,15 @@ export function YekisBotAssistant({
   }, [open]);
 
   /**
+   * The Messages screen already carries the in-thread YekisBot co-pilot dock.
+   * On a phone the floating launcher sat on top of the composer's send button,
+   * so the global launcher stands down there and closes any open panel.
+   */
+  useEffect(() => {
+    if (currentView === "chat") setOpen(false);
+  }, [currentView]);
+
+  /**
    * Light dismiss and Escape fallback.
    *
    * Auto popovers dismiss natively in browsers that support them. Browsers
@@ -470,6 +479,8 @@ export function YekisBotAssistant({
       : answer?.confidence === "MEDIUM"
         ? copy.confidenceMedium
         : copy.confidenceLow;
+
+  if (currentView === "chat") return null;
 
   return (
     <>

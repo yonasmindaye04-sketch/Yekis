@@ -56,6 +56,28 @@ describe("platform responsiveness guards", () => {
     );
   });
 
+  it("keeps the mobile chat conversation clear of the suggestion dock and composer", () => {
+    const css = read("ChatWorkspace.css");
+    const chat = read("ChatWorkspace.tsx");
+    const assistant = read("components/assistant/YekisBotAssistant.tsx");
+
+    expect(css).toMatch(
+      /\.chat-messages-container \{[\s\S]*?min-height: 0;[\s\S]*?overscroll-behavior: contain;/,
+    );
+    expect(css).toMatch(
+      /@media \(max-width: 768px\) \{[\s\S]*?\.chat-workspace \{[\s\S]*?height: calc\(100dvh - 156px\);[\s\S]*?min-height: 400px;/,
+    );
+    expect(css).toMatch(
+      /@media \(max-width: 640px\) \{[\s\S]*?\.chat-copilot-btn \{[\s\S]*?width: 44px;[\s\S]*?height: 44px;[\s\S]*?\.chat-copilot-btn-label \{\s*display: none;/,
+    );
+    expect(css).toMatch(
+      /@media \(max-width: 640px\) \{[\s\S]*?\.smart-replies-pills-strip \{[\s\S]*?flex: 1 1 100%;[\s\S]*?order: 3;[\s\S]*?flex-wrap: nowrap;[\s\S]*?overflow-x: auto;/,
+    );
+    expect(chat).toMatch(/aria-label=\{copy\.summarizeTitle\}/);
+    expect(chat).not.toContain("click a YekisBot suggestion above to edit");
+    expect(assistant).toMatch(/if \(currentView === "chat"\) return null;/);
+  });
+
   it("keeps Ops bottom navigation readable on the narrowest phones without removing safe areas", () => {
     const css = read("styles/ops-console.css");
 

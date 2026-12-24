@@ -1221,7 +1221,7 @@ Important controls:
 | Notifications | List unread/all notifications and mark read; a dot on each sidebar tab that has something waiting in it |
 | Support chat | Guest or authenticated conversations and messages |
 | YekisBot (Ask YekisBot) | A panel in the corner of every member screen and every console screen: ask a question about Yekis in English, Amharic, Oromo or Tigrinya and get an answer that cites the policy articles it used, lists the next steps, offers the follow-up questions as one-click chips, names the screen to go to next, and records a thumbs-up / thumbs-down. It explains and drafts; it cannot move money, approve a verification or rule on a dispute |
-| Phone layout (≤640px) | Every client and freelancer view is audited at 390×844: two-column 44px settings tabs, reserved KPI label lines, short bottom-nav wallet label, one-row smart replies, a scrim over gig covers, full-width filter selects, and no hanging "·" separators or horizontal overflow. See `docs/CHANGELOG.md` (2026-12-03) and `docs/SYSTEM_DESIGN.md` "Phone Layout Rules". |
+| Phone layout (≤640px) | Every client and freelancer view is audited at 390×844: two-column 44px settings tabs, reserved KPI label lines, short bottom-nav wallet label, one-row scrollable smart replies with icon-only co-pilot buttons and a visible conversation feed above the composer, a scrim over gig covers, full-width filter selects, and no hanging "·" separators or horizontal overflow. See `docs/CHANGELOG.md` (2026-12-03, 2026-12-24) and `docs/SYSTEM_DESIGN.md` "Phone Layout Rules". |
 | Staff dashboard | KYC/top-up queues, dispute resolution, TMS filing and dismissal |
 
 ## Featured Talent and Moderation
@@ -1643,8 +1643,10 @@ The **Common messages** picker groups eight prepared announcements: a new releas
 YekisBot used to live only inside a support conversation. It is now a helper on
 every screen, in the member workspace and in the operations console.
 
-1. **Asking.** The launcher sits in the corner of every screen. Press it and the
-   panel opens over the page — the page stays interactive and scrollable. Type a
+1. **Asking.** The launcher sits in the corner of every screen except Messages,
+   which already has the in-thread YekisBot co-pilot dock and whose composer the
+   floating button used to cover on phones. Press the launcher and the panel
+   opens over the page - the page stays interactive and scrollable. Type a
    question, or press one of the starter questions, which are written in the
    member's language and in the words a member uses ("How do I get my money
    out?", "እንዴት እውጣለሁ?"). The question goes to `POST /api/v1/ai/ask`.

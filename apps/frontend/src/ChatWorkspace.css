@@ -350,6 +350,7 @@
 }
 
 .chat-window-header {
+  flex-shrink: 0;
   padding: 12px 18px;
   border-bottom: none;
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.07);
@@ -382,6 +383,7 @@
 .chat-header-avatar {
   width: 38px;
   height: 38px;
+  flex-shrink: 0;
   border-radius: 50%;
   background: var(--color-primary);
   color: #ffffff;
@@ -467,10 +469,12 @@
 /* ── MESSAGES CONTAINER ── */
 
 .chat-messages-container {
-  flex: 1;
+  flex: 1 1 auto;
   overflow-y: auto;
   overflow-x: hidden;
   min-width: 0;
+  min-height: 0;
+  overscroll-behavior: contain;
   padding: 16px 20px;
   display: flex;
   flex-direction: column;
@@ -680,6 +684,7 @@
 
 .yekis-bot-agent-dock {
   position: relative;
+  flex-shrink: 0;
   padding: 6px 14px;
   background: var(--color-bg-subtle);
   border-top: 1px solid var(--color-border);
@@ -1074,6 +1079,7 @@
 /* ── COMPOSER ── */
 
 .chat-composer-section {
+  flex-shrink: 0;
   padding: 12px 16px;
   background: var(--color-bg);
   border-top: 1px solid var(--color-border);
@@ -1550,9 +1556,11 @@
 }
 
 @media (max-width: 768px) {
+  /* Fill the space between the shell topbar and the fixed bottom nav instead
+     of capping the card 24px short and leaving a dead gap above the nav. */
   .chat-workspace {
-    height: calc(100dvh - 180px);
-    min-height: 460px;
+    height: calc(100dvh - 156px);
+    min-height: 400px;
   }
 
   .chat-mobile-back {
@@ -1563,15 +1571,39 @@
   }
 
   .chat-window-header {
-    padding: 10px 12px;
-    flex-wrap: wrap;
+    padding: 8px 12px;
+    flex-wrap: nowrap;
     gap: 8px;
   }
 
   .chat-header-actions {
-    width: 100%;
-    justify-content: flex-start;
-    flex-wrap: wrap;
+    width: auto;
+    margin-left: auto;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  .chat-messages-container {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .yekis-bot-agent-dock {
+    padding: 6px 12px;
+  }
+
+  .yekis-bot-minimal-row {
+    row-gap: 4px;
+  }
+
+  .chat-composer-section {
+    padding: 8px 12px;
+    gap: 4px;
+  }
+
+  .composer-input-box {
+    padding: 8px 10px 8px 14px;
   }
 
   .chat-bubble {
@@ -1608,20 +1640,48 @@
     min-height: 44px;
   }
 
+  /* Copilot header actions become 44px icon buttons on phones so the thread
+     name stays on the same row instead of the buttons claiming a second row. */
+  .chat-copilot-btn {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .chat-copilot-btn-label {
+    display: none;
+  }
+
+  .chat-header-actions {
+    gap: 4px;
+  }
+
   /* The suggestion strip only gets the leftover width next to the "YekisBot"
-     label and the Tune / refresh actions — about 150px at 390px. A pill is a
-     nowrap ~185px button, wider than that strip, so it spilled underneath the
-     actions and its label was cut. Give the strip its own full-width line and
-     let the pills wrap there. */
+     label and the Tune / refresh actions. Keep the pills on one horizontally
+     scrollable row: wrapping them stacked three rows of chips and pushed the
+     conversation out of the 400–460px card on a phone. */
   .yekis-bot-minimal-row {
     flex-wrap: wrap;
-    align-items: flex-start;
-    row-gap: 6px;
+    align-items: center;
+    row-gap: 4px;
   }
 
   .smart-replies-pills-strip {
     flex: 1 1 100%;
     order: 3;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-inline: 2px;
+    padding-bottom: 2px;
+  }
+
+  .smart-reply-hover-preview {
+    display: none;
   }
 
   .yekis-bot-minimal-actions {
@@ -1632,6 +1692,14 @@
   .smart-reply-pill-main {
     min-width: 0;
     max-width: 100%;
+  }
+
+  .smart-reply-pill {
+    flex-shrink: 0;
+  }
+
+  .smart-reply-pill-label {
+    max-width: 160px;
   }
 }
 
