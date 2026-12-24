@@ -1124,6 +1124,7 @@ export function AgentConfigScreen() {
 
           {tab === "model" && (
             <>
+              <p className="mb-3 rounded-lg border border-[var(--bd-default)] bg-[var(--bg-inset)] px-3 py-2 text-[12px] leading-relaxed text-[var(--tx-secondary)]">Live: provider, model, temperature, max tokens, timeout, retrieval top-k and confidence threshold. Stored only (not enforced): topP, maxSteps and retries.</p>
               <Card>
                 <CardHeader
                   title="Model configuration"
@@ -1388,6 +1389,7 @@ export function AgentConfigScreen() {
 
           {tab === "behavior" && (
             <>
+              <p className="mb-3 rounded-lg border border-[var(--bd-default)] bg-[var(--bg-inset)] px-3 py-2 text-[12px] leading-relaxed text-[var(--tx-secondary)]">Stored only — these behaviour and reply-shaping settings are not enforced by the current assistant runtime. They are saved for a future orchestrator and do not change answers today.</p>
               <Card>
                 <CardHeader
                   title="Response behaviour"
@@ -1628,6 +1630,7 @@ export function AgentConfigScreen() {
 
           {tab === "memory" && (
             <>
+              <p className="mb-3 rounded-lg border border-[var(--bd-default)] bg-[var(--bg-inset)] px-3 py-2 text-[12px] leading-relaxed text-[var(--tx-secondary)]">Stored only — the assistant does not read or write long-term memory records. Multi-turn context is the short-lived Redis session only.</p>
               <Card>
                 <CardHeader
                   title="Memory configuration"
@@ -1692,6 +1695,7 @@ export function AgentConfigScreen() {
 
           {tab === "escalation" && (
             <>
+              <p className="mb-3 rounded-lg border border-[var(--bd-default)] bg-[var(--bg-inset)] px-3 py-2 text-[12px] leading-relaxed text-[var(--tx-secondary)]">Stored only — these escalation conditions are not evaluated automatically. The running agent has deterministic triggers (missing payment, failed payout, locked account, active dispute, fraud, repeated failure, explicit privileged action) that can offer a ticket for the member to confirm.</p>
               <Card>
                 <CardHeader
                   title="Escalation trigger"
