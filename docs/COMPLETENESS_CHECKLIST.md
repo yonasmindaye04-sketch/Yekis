@@ -2,6 +2,12 @@
 
 Last reviewed: 2026-12-23
 
+## PR-9: Profile Summary Tool and Last-Intent Fee Follow-Up (2026-12-24)
+
+- [x] **Profile summary tool** — `account.profile_summary` (8th read-only registry tool) reads only the signed-in member's own non-identifying fields (role, language, timezone, visibility, completeness, availability, primary skill, rating/job counts); no email/phone/address/identity documents. Deterministic `PROFILE_SUMMARY` answer with account evidence and limitation.
+- [x] **Profile routing** — `my profile completeness/status/summary`, `how complete is my profile`, `am I available for work` route to profile summary; `how do I update my profile?` stays policy.
+- [x] **Last-intent fee follow-up** — the router receives the session's stored `lastIntent`; after a fee calculation `what about 20,000?` (and pending clarification replies) calculate fees for the new amount. New test covers the two-turn sequence.
+- [x] **Verification** — backend type-check, `pnpm --filter backend test:unit` (102 files, 1003 tests including 31 agent tests), `route-audit:check`, doc/lockfile parity and secret scan passed. Not run: Postgres-backed integration suite and Docker build.
 ## PR-8: Engineering Completion Pass (2026-12-24)
 
 - [x] **Wallet transactions tool** — `finance.transactions` (7th read-only registry tool) calls `getUserTransactionMovements(actor.userId)` and exposes only date/direction/amount/category/status/paymentRail/contractTitle/milestoneTitle; no counterparties/references/account identifiers/descriptions. Deterministic `TRANSACTIONS` answer with finance evidence. Router handles “my recent transactions” while “how do transactions work?” stays policy.

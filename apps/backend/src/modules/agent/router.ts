@@ -11,6 +11,7 @@
 export type AgentRoute =
   | { kind: "wallet_summary" }
   | { kind: "transactions" }
+  | { kind: "profile_summary" }
   | { kind: "contract_status" }
   | { kind: "verification_status" }
   | { kind: "support_ticket" }
@@ -29,6 +30,12 @@ const VERIFICATION_STATUS_RE =
 
 const TRANSACTIONS_RE =
   /\b(?:my|recent)\b[\s\S]{0,30}\b(?:transactions?|movements?|wallet history|payment history|wallet statement|bank statement)\b|\b(?:transactions?|movements?|wallet history|payment history|wallet statement)\b[\s\S]{0,30}\b(?:my|recent)\b/i;
+
+const PROFILE_SUMMARY_RE =
+  /\b(?:my|the)\s+profile\s+(?:completeness|status|summary)\b|\bprofile\s+(?:completeness|status|summary)\s+(?:for me|of mine)\b|\bhow complete is my profile\b|\bam i available for work\b|\bmy profile completeness\b/i;
+
+const FOLLOW_UP_AMOUNT_RE =
+  /^\s*(?:what about|and what about|and for|try|for|on)\s+(?:ETB\s*)?([\d][\d,]*(?:\.\d{1,2})?)\s*(?:ETB|Birr)?\s*\??\s*$/i;
 
 const TICKET_REQUEST_RE =
   /\b(?:open|create|raise|file|start|submit)\s+(?:a\s+)?(?:support\s+|new\s+)?ticket\b|\b(?:talk|speak)\s+to\s+(?:a\s+)?(?:human|support|agent)\b|\b(?:contact|reach)\s+(?:a\s+)?support\b/i;
@@ -71,7 +78,8 @@ const BARE_AMOUNT_RE =
 export function parsePendingFeeAmount(question: string): number | null {
   const fromEtb = parseEtbAmountMinor(question);
   if (fromEtb !== null) return fromEtb;
-  const match = question.match(BARE_AMOUNT_RE);
+  const match =
+    question.match(BARE_AMOUNT_RE) ?? question.match(FOLLOW_UP_AMOUNT_RE);
   if (!match) return null;
   const amount = Number((match[1] ?? "").replaceAll(",", ""));
   if (!Number.isFinite(amount) || amount <= 0) return null;
@@ -84,10 +92,10 @@ export function parsePendingFeeAmount(question: string): number | null {
 
 export function classifyAgentQuestion(
   question: string,
-  context?: { pendingFeeAmount?: boolean },
+  context?: { pendingFeeAmount?: boolean; lastIntent?: string },
 ): AgentRoute {
   const text = question.trim();
-  if (context?.pendingFeeAmount) {
+  if (context?.pendingFeeAmount || context?.lastIntent === "FEE_CALCULATION") {
     const amountMinor = parsePendingFeeAmount(text);
     if (amountMinor !== null) {
       return { kind: "fee_calculation", amountMinor };
@@ -101,6 +109,9 @@ export function classifyAgentQuestion(
   }
   if (TRANSACTIONS_RE.test(text)) {
     return { kind: "transactions" };
+  }
+  if (PROFILE_SUMMARY_RE.test(text)) {
+    return { kind: "profile_summary" };
   }
   if (CONTRACT_STATUS_RE.test(text)) {
     return { kind: "contract_status" };

@@ -538,6 +538,67 @@ async function transactionsTurn(actor: AgentActor): Promise<AgentTurnResponse> {
   };
 }
 
+async function profileSummaryTurn(
+  actor: AgentActor,
+): Promise<AgentTurnResponse> {
+  let execution: ToolExecution;
+  try {
+    execution = await executeAgentTool("account.profile_summary", {}, actor);
+  } catch (err) {
+    logger.warn({ err }, "agent.profile_summary_failed");
+    return limitedResponse(
+      "PROFILE_SUMMARY",
+      "I could not read your profile right now. Please try again, or open Profile to view it.",
+    );
+  }
+  const output = execution.output as {
+    role: string;
+    primarySkill: string | null;
+    languagePreference: string;
+    profileVisibility: string;
+    profileCompleteness: number;
+    isAvailableForWork: boolean;
+    totalJobsCompleted: number;
+    totalJobsPosted: number;
+    ratingAverage: number | null;
+    ratingCount: number;
+    asOf: string;
+  };
+  const lines = [
+    `Your profile is ${output.profileCompleteness}% complete.`,
+    `You are ${output.isAvailableForWork ? "" : "not "}available for work, and your profile visibility is ${humanizeEnum(output.profileVisibility).toLowerCase()}.`,
+  ];
+  if (output.primarySkill) {
+    lines.push(`Your primary skill is ${output.primarySkill}.`);
+  }
+  if (output.ratingCount > 0 && output.ratingAverage !== null) {
+    lines.push(
+      `Your rating is ${output.ratingAverage.toFixed(1)} from ${output.ratingCount} review${output.ratingCount === 1 ? "" : "s"}.`,
+    );
+  }
+  lines.push(
+    `You have completed ${output.totalJobsCompleted} job${output.totalJobsCompleted === 1 ? "" : "s"} and posted ${output.totalJobsPosted}.`,
+  );
+  return {
+    status: "answered",
+    answer: lines.join(" "),
+    steps: ["Open Profile to update your details or availability."],
+    relatedQuestions: ["What is my verification status?"],
+    confidence: "HIGH",
+    grounded: true,
+    answeredBy: "deterministic",
+    intent: "PROFILE_SUMMARY",
+    evidence: evidenceWithRefs(execution, 0),
+    sources: [],
+    toolsUsed: ["account.profile_summary"],
+    actionTypes: ["OPEN_PROFILE"],
+    limitations: [
+      "The assistant can explain your profile but cannot change it, verify your identity or approve an account action.",
+    ],
+    asOf: output.asOf,
+  };
+}
+
 async function supportTicketTurn(
   input: AgentTurnInput,
   actor: AgentActor,
@@ -611,12 +672,15 @@ export async function runAgentTurn(
     : null;
   const route = classifyAgentQuestion(input.question, {
     pendingFeeAmount: prior?.pending?.kind === "fee_amount",
+    lastIntent: prior?.lastIntent ?? undefined,
   });
   let response: AgentTurnResponse;
   if (route.kind === "wallet_summary") {
     response = await walletTurn(actor);
   } else if (route.kind === "transactions") {
     response = await transactionsTurn(actor);
+  } else if (route.kind === "profile_summary") {
+    response = await profileSummaryTurn(actor);
   } else if (route.kind === "contract_status") {
     response = await contractStatusTurn(actor);
   } else if (route.kind === "verification_status") {

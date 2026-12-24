@@ -6,7 +6,10 @@ import {
   walletSummaryTool,
 } from "./tools/finance.js";
 import { contractsTool } from "./tools/marketplace.js";
-import { verificationStatusTool } from "./tools/account.js";
+import {
+  profileSummaryTool,
+  verificationStatusTool,
+} from "./tools/account.js";
 import { ticketPrepareTool } from "./tools/support.js";
 
 /**
@@ -24,6 +27,7 @@ const REGISTERED_TOOLS: readonly AgentTool[] = [
   transactionsTool,
   contractsTool,
   verificationStatusTool,
+  profileSummaryTool,
   ticketPrepareTool,
 ];
 

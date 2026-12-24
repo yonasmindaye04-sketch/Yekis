@@ -1,5 +1,9 @@
 # Project Context
 
+> **Update 2026-12-24 (PR-9 — profile summary tool + last-intent fee follow-up):**
+> 1. **What changed**: added `account.profile_summary` (8th read-only tool, self-only non-identifying profile facts) with deterministic `PROFILE_SUMMARY` route/answer; router uses the session `lastIntent` so a fee follow-up such as `what about 20,000?` reuses the fee calculator. Tests updated (31 agent tests).
+> 2. **What it means**: members can ask how complete/available their profile is and continue a fee conversation with just a new amount.
+> 3. **Verified**: backend type-check, `pnpm --filter backend test:unit` (102 files, 1003 tests), route audit, doc/lockfile parity and secret scan passed.
 > **Update 2026-12-24 (PR-8 engineering completion):**
 > 1. **What changed**: added `finance.transactions` read tool; deterministic escalation triggers attach a confirm-required ticket preview to high-risk policy answers; citations/evidence now carry source/version/updatedAt metadata for managed documents; upload/reindex start best-effort chunk embedding via `indexKnowledgeDocumentById()` when embeddings are configured; `retrieval-test.uploadedLexicalOnly` reflects actual embedding state. New tests: agent transactions/escalation/citation metadata, upload indexer configured/unconfigured; docs updated.
 > 2. **What it means**: members can ask about recent wallet transactions; high-risk questions offer a human ticket while preserving the grounded policy answer; knowledge uploads become vector-searchable when configured; citations are traceable to `sourceRef`/`version`/`updatedAt`.

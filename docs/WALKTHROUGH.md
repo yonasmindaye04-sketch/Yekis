@@ -2,6 +2,11 @@
 
 Last validated: 2026-12-23
 
+> **PR-9: profile summary read tool + last-intent fee follow-up (`modules/agent/tools/account.ts`, `router.ts`, `service.ts`) (2026-12-24)**:
+> - **Why**: profile completeness/availability had no read tool, and fee follow-ups after a calculation needed context instead of falling back to policy.
+> - **What changed**: added `account.profile_summary` (8th read-only tool; self-only, no contact/identity data) with `PROFILE_SUMMARY` deterministic answer; router now uses stored `lastIntent` so `what about 20,000?` after a fee calculation reuses the fee calculator. Tests and docs updated.
+> - **What it means**: members can ask about their profile completeness/availability and keep a fee conversation going with just a new amount.
+> - **Verified**: backend type-check, `pnpm --filter backend test:unit` (102 files, 1003 tests), route audit, doc/lockfile parity and secret scan. Not run: DB-backed integration suite and Docker build.
 > **PR-8 engineering completion: transactions tool, escalation offers, citation provenance, upload embeddings (`modules/agent/{escalation,tools/finance,tools/knowledge}.ts`, `modules/ai/{indexer,knowledge,retrieval,answer}.ts`) (2026-12-24)**:
 > - **Why**: members could not ask about wallet transactions; high-risk reports had no path to a human ticket; uploaded documents were never embedded and citations lacked source/version/update metadata.
 > - **What changed**: added `finance.transactions` as the 7th read-only tool (self-only, minimal projection); deterministic escalation triggers attach a confirm-required support-ticket preview to high-risk policy answers (missing money/payout, locked account, active dispute, fraud, self-harm, repeated failure, privileged-action request; how-to excluded). Citations/evidence now carry `sourceType`, `sourceRef`, `version` and `updatedAt` for managed documents. Upload/reindex start `indexKnowledgeDocumentById()` best-effort embedding when embeddings are configured; `retrieval-test.uploadedLexicalOnly` is computed from actual embedding state. Tests added for transactions, escalation, citation metadata and upload embedding.

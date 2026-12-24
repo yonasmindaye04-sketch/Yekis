@@ -154,6 +154,7 @@ afterEach(() => {
 describe("agent tool registry", () => {
   it("lists only the code-registered read-only tools", () => {
     expect(listAgentToolDescriptors().map((tool) => tool.name)).toEqual([
+      "account.profile_summary",
       "account.verification_status",
       "finance.fees.calculate",
       "finance.transactions",
@@ -221,6 +222,12 @@ describe("agent deterministic router", () => {
     });
     expect(classifyAgentQuestion("Show me my recent transactions")).toEqual({
       kind: "transactions",
+    });
+    expect(classifyAgentQuestion("How complete is my profile?")).toEqual({
+      kind: "profile_summary",
+    });
+    expect(classifyAgentQuestion("How do I update my profile?")).toEqual({
+      kind: "policy",
     });
     expect(classifyAgentQuestion("How do transactions work?")).toEqual({
       kind: "policy",
@@ -512,6 +519,32 @@ describe("agent turn service", () => {
     }
   });
 
+  it("uses lastIntent to answer a fee follow-up such as 'what about 20,000?'", async () => {
+    const originalRetrieval = env.AI_RETRIEVAL_MODE;
+    try {
+      env.AI_RETRIEVAL_MODE = "lexical";
+      const first = await runAgentTurn({
+        question: "What are the fees on 10,000 ETB?",
+        userId: actor.userId,
+        role: actor.role,
+        isStaff: false,
+      });
+      expect(first.intent).toBe("FEE_CALCULATION");
+      const followUp = await runAgentTurn({
+        question: "what about 20,000?",
+        userId: actor.userId,
+        role: actor.role,
+        isStaff: false,
+        sessionId: first.sessionId,
+      });
+      expect(followUp.intent).toBe("FEE_CALCULATION");
+      expect(followUp.answer).toContain("ETB 20,000.00");
+      expect(followUp.toolsUsed).toContain("finance.fees.calculate");
+    } finally {
+      env.AI_RETRIEVAL_MODE = originalRetrieval;
+    }
+  });
+
   it("does not let another user read or answer from someone else's session", async () => {
     const originalProvider = env.AI_PROVIDER;
     const originalRetrieval = env.AI_RETRIEVAL_MODE;
@@ -692,6 +725,41 @@ describe("support ticket confirmation workflow", () => {
 });
 
 describe("transactions, escalation and citation metadata", () => {
+  it("answers a profile-summary question from the member's own profile facts", async () => {
+    prismaMock.user.findUnique.mockResolvedValue({
+      role: "FREELANCER",
+      languagePreference: "en",
+      timezone: "Africa/Addis_Ababa",
+      profileVisibility: "PUBLIC",
+      profileCompleteness: 80,
+      isAvailableForWork: true,
+      totalJobsCompleted: 3,
+      totalJobsPosted: 0,
+      ratingAverage: 4.5,
+      ratingCount: 2,
+      primarySkill: { nameEn: "Web Development" },
+    });
+    const response = await runAgentTurn({
+      question: "How complete is my profile?",
+      userId: actor.userId,
+      role: actor.role,
+      isStaff: false,
+    });
+    expect(response.status).toBe("answered");
+    expect(response.intent).toBe("PROFILE_SUMMARY");
+    expect(response.toolsUsed).toEqual(["account.profile_summary"]);
+    expect(response.answer).toContain("80% complete");
+    expect(response.answer).toContain("Web Development");
+    expect(response.answer).toContain("4.5");
+    expect(response.evidence[0]).toMatchObject({
+      type: "account",
+      key: "account:profile.summary",
+    });
+    expect(prismaMock.user.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: actor.userId } }),
+    );
+  });
+
   it("answers recent transactions from the member's own movements", async () => {
     escrowMocks.getUserTransactionMovements.mockResolvedValue([
       {
