@@ -2,6 +2,11 @@
 
 Last validated: 2026-12-23
 
+> **Ask Yekis wide-screen panel height cap (`components/assistant/yekisBotAssistant.css`, `tests/responsive-platform.test.ts`) (2026-12-24)**:
+> - **Why**: on desktop the panel's `calc(100dvh - 90px)` cap with a `68px` bottom offset let its top reach 22px, so the sticky 60px topbar covered the panel header and close button on wide or short windows.
+> - **What changed**: the base `.yekis-bot-panel` is capped at `max-height: min(62dvh, calc(100dvh - 150px))`, matching the compact 62dvh phone sheet and leaving at least 82px above the panel, while the `≤1024px` rule stays at `min(62dvh, calc(100dvh - 220px))`. `tests/responsive-platform.test.ts` guards both caps.
+> - **What it means**: the panel header and close button remain visible below the topbar on desktop and long answers scroll inside the panel body; mobile sizing is unchanged.
+> - **Verified**: `pnpm --filter frontend test -- tests/responsive-platform.test.ts` (7 tests), `pnpm --filter frontend build`, headless Chrome at 1907×1012, 1366×768, 1025×720, 1025×400 and 390×844, doc/lockfile parity and secret scan.
 > **PR-7 / WP5 part 1: knowledge retrieval policy enforcement (`modules/ai/{retrieval,knowledgePolicy}.ts`, `modules/ai-support/agent.ts`) (2026-12-24)**:
 > - **Why**: the Knowledge screen’s scope, staleness and weight settings were not read by retrieval; uploaded docs were invisible in hybrid/vector mode; archived docs could still be returned (vector SQL had no `archivedAt` filter; built-in code corpus ignored archive state).
 > - **What changed**: `knowledgePolicy.ts` defines the 180-day stale-collection default, explicit `collectionScopes` overrides and bounded positive `collectionWeights`. `searchKnowledgeForAssistant` loads `knowledge.settings` + document metadata once per request, applies them to uploaded documents, filters archived article ids from lexical/uploaded/vector candidates, and vector SQL now requires `archivedAt IS NULL AND status IN ('INDEXED','PROCESSING')`. Uploaded documents (still lexical-only) are included in lexical and hybrid results and reserve a slot in vector mode. `updateKnowledgeSettings` validates scopes/weights; `retrieval-test` reports `uploadedHits` / `uploadedLexicalOnly`.

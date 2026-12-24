@@ -113,6 +113,12 @@ describe("platform responsiveness guards", () => {
     const css = read("components/assistant/yekisBotAssistant.css");
 
     expect(css).toMatch(
+      /\.yekis-bot-panel \{[\s\S]*?max-height: min\(62dvh, calc\(100dvh - 150px\)\);/,
+    );
+    expect(css).toMatch(
+      /@media \(max-width: 1024px\) \{[\s\S]*?\.yekis-bot-panel \{[\s\S]*?max-height: min\(62dvh, calc\(100dvh - 220px\)\);[\s\S]*?z-index: 100;/,
+    );
+    expect(css).toMatch(
       /@media \(max-width: 1024px\) \{[\s\S]*?\.yekis-bot-launcher \{[\s\S]*?bottom: calc\(80px \+ env\(safe-area-inset-bottom, 0px\)\);[\s\S]*?z-index: 100;/,
     );
     expect(css).toMatch(
