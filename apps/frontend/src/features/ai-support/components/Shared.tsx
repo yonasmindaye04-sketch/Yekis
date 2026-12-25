@@ -311,7 +311,7 @@ export function Input({
     <input
       className={cn(
         inputBase,
-        "h-9 px-3",
+        "h-9 px-3 py-0",
         invalid && "border-[var(--st-danger)] focus:border-[var(--st-danger)] focus:ring-[var(--st-danger-soft)]",
         className,
       )}
@@ -348,7 +348,7 @@ export function Select({
       <select
         className={cn(
           inputBase,
-          "h-9 appearance-none px-3 pr-8",
+          "h-9 appearance-none px-3 py-0 pr-8",
           className,
         )}
         {...rest}
@@ -392,7 +392,7 @@ export function SearchInput({
       </svg>
       <input
         type="search"
-        className={cn(inputBase, "h-9 pl-9 pr-3")}
+        className={cn(inputBase, "h-9 py-0 pl-9 pr-3")}
         {...rest}
       />
     </div>

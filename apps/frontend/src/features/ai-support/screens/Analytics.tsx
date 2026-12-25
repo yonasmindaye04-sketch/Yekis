@@ -268,9 +268,9 @@ export function AnalyticsScreen() {
       >
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--bd-default)] bg-[var(--bg-surface)] p-2 shadow-[var(--sh-card)]">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 px-1.5 text-[12px] font-medium text-[var(--tx-tertiary)]">
+            <div className="flex items-center gap-1.5 px-1 text-[12px] font-medium text-[var(--tx-tertiary)]">
               <CalendarDays className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Period</span>
+              <span className="hidden xl:inline">Period</span>
             </div>
             <div className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--bd-default)] bg-[var(--bg-inset)] p-0.5">
               {periods.map((p) => (
@@ -315,7 +315,8 @@ export function AnalyticsScreen() {
                   </svg>
                 )}
               </span>
-              Compare to previous period
+              <span className="hidden xl:inline">Compare to previous period</span>
+              <span className="xl:hidden">Compare period</span>
             </button>
           </div>
           <div className="flex shrink-0 items-center gap-2">

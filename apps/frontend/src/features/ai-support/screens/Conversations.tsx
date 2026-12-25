@@ -360,26 +360,30 @@ export function ConversationsScreen() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <select
-              aria-label="Filter by assignment"
-              value={assignment}
-              onChange={(e) => setAssignment(e.target.value)}
-              className="h-7 min-w-0 flex-1 rounded-md border border-[var(--bd-default)] bg-[var(--bg-inset)] px-1.5 text-[11px] text-[var(--tx-secondary)] focus:border-[var(--ac-primary)] focus:outline-none"
-            >
-              <option value="all">All assignments</option>
-              <option value="mine">Assigned to me</option>
-              <option value="unassigned">Unassigned</option>
-            </select>
-            <select
-              aria-label="Sort conversations"
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-              className="h-7 min-w-0 flex-1 rounded-md border border-[var(--bd-default)] bg-[var(--bg-inset)] px-1.5 text-[11px] text-[var(--tx-secondary)] focus:border-[var(--ac-primary)] focus:outline-none"
-            >
-              <option value="updated">Newest activity</option>
-              <option value="oldest">Oldest activity</option>
-              <option value="waiting">Waiting longest</option>
-            </select>
+            <div className="min-w-0 flex-1">
+              <Select
+                aria-label="Filter by assignment"
+                value={assignment}
+                onChange={(e) => setAssignment(e.target.value)}
+                className="h-7 px-2 pr-7 text-[11.5px]"
+              >
+                <option value="all">All assignments</option>
+                <option value="mine">Assigned to me</option>
+                <option value="unassigned">Unassigned</option>
+              </Select>
+            </div>
+            <div className="min-w-0 flex-1">
+              <Select
+                aria-label="Sort conversations"
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+                className="h-7 px-2 pr-7 text-[11.5px]"
+              >
+                <option value="updated">Newest activity</option>
+                <option value="oldest">Oldest activity</option>
+                <option value="waiting">Waiting longest</option>
+              </Select>
+            </div>
           </div>
         </div>
 
@@ -664,25 +668,27 @@ export function ConversationsScreen() {
                   {active.assignee ?? "Unassigned"}
                 </span>
               </div>
-              <select
-                aria-label="Assign conversation"
-                value={active.assigneeId ?? ""}
-                disabled={assignAction.pending || assignees.length === 0}
-                onChange={(e) => void changeAssignee(e.target.value)}
-                className="h-7 rounded-md border border-[var(--bd-default)] bg-[var(--bg-surface)] px-2 text-[11.5px] text-[var(--tx-secondary)] focus:border-[var(--ac-primary)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <option value="">Unassigned</option>
-                {active.assigneeId && !assignees.some((m) => m.id === active.assigneeId) && (
-                  <option value={active.assigneeId}>
-                    {active.assignee ?? active.assigneeId}
-                  </option>
-                )}
-                {assignees.map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {member.name}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-0">
+                <Select
+                  aria-label="Assign conversation"
+                  value={active.assigneeId ?? ""}
+                  disabled={assignAction.pending || assignees.length === 0}
+                  onChange={(e) => void changeAssignee(e.target.value)}
+                  className="h-7 px-2 pr-7 text-[11.5px]"
+                >
+                  <option value="">Unassigned</option>
+                  {active.assigneeId && !assignees.some((m) => m.id === active.assigneeId) && (
+                    <option value={active.assigneeId}>
+                      {active.assignee ?? active.assigneeId}
+                    </option>
+                  )}
+                  {assignees.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
               <Divider vertical className="hidden h-4 sm:block" />
               <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--tx-tertiary)]">
                 <Tag className="h-3.5 w-3.5" />
@@ -700,19 +706,19 @@ export function ConversationsScreen() {
                 )}
               </span>
               <div className="ml-auto flex items-center gap-1.5">
-                <select
+                <Select
                   aria-label="Change status"
                   value={active.status}
                   disabled={statusAction.pending || !meta.data?.statuses?.length}
                   onChange={(e) => void changeStatus(e.target.value as ConversationStatus)}
-                  className="h-7 rounded-md border border-[var(--bd-default)] bg-[var(--bg-surface)] px-2 text-[11.5px] text-[var(--tx-secondary)] focus:border-[var(--ac-primary)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                  className="h-7 px-2 pr-7 text-[11.5px]"
                 >
                   {(meta.data?.statuses ?? [active.status]).map((status) => (
                     <option key={status} value={status}>
                       {statusLabel[status] ?? status}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <Button
                   variant="ghost"
                   size="xs"
