@@ -158,6 +158,19 @@ async function policyTurn(
           }
         : null);
     if (!trigger) return response;
+    if (trigger.kind === "DATA_RIGHTS_REQUEST") {
+      return {
+        ...response,
+        steps: [
+          ...response.steps,
+          "Email privacy@yekis.com to make a data correction, restriction or complaint.",
+        ],
+        limitations: [
+          ...response.limitations,
+          "For privacy requests, email privacy@yekis.com.",
+        ],
+      };
+    }
     try {
       const execution = await executeAgentTool(
         "support.ticket.prepare",

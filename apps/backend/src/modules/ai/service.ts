@@ -12,7 +12,13 @@ import {
   recordInvocation,
   type RuntimeAgentConfig,
 } from "../ai-support/runtime.js";
-import { citationIds, type KnowledgeHit } from "./knowledge.js";
+import {
+  citationIds,
+  HIGH_CONFIDENCE_NORMALIZED,
+  MAX_ASSISTANT_ARTICLES,
+  normalizeRelevanceScore,
+  type KnowledgeHit,
+} from "./knowledge.js";
 import { searchKnowledgeForAssistant } from "./retrieval.js";
 import {
   buildAnswerPrompt,
@@ -85,11 +91,19 @@ function retrievalQuery(context: AssistantContext): string {
   ].join(" ");
 }
 
+/** The prompt-side cap: a configured top-k can never exceed the three-article rule. */
+export function assistantRetrievalLimit(configured: number): number {
+  if (!Number.isFinite(configured) || configured < 1) return MAX_ASSISTANT_ARTICLES;
+  return Math.min(MAX_ASSISTANT_ARTICLES, Math.floor(configured));
+}
+
 function retrieve(
   context: AssistantContext,
   runtime: RuntimeAgentConfig,
 ): Promise<KnowledgeHit[]> {
-  const topK = runtime.retrievalTopK || resolveAiConfig()?.retrievalTopK || 4;
+  const topK = assistantRetrievalLimit(
+    runtime.retrievalTopK || resolveAiConfig()?.retrievalTopK || MAX_ASSISTANT_ARTICLES,
+  );
   const query = retrievalQuery(context);
   // An empty query would otherwise retrieve nothing and ground the answer in
   // nothing, which is the failure mode the corpus exists to prevent. Retrieval
@@ -104,7 +118,9 @@ async function retrieveForQuestion(
   question: string,
   runtime: RuntimeAgentConfig,
 ): Promise<KnowledgeHit[]> {
-  const topK = runtime.retrievalTopK || resolveAiConfig()?.retrievalTopK || 4;
+  const topK = assistantRetrievalLimit(
+    runtime.retrievalTopK || resolveAiConfig()?.retrievalTopK || MAX_ASSISTANT_ARTICLES,
+  );
   const outcome = await searchKnowledgeForAssistant(question, topK);
   return outcome.hits;
 }
@@ -661,10 +677,18 @@ export async function generateAssistantAnswer(
       : parsed.data.confidence === "HIGH"
         ? "MEDIUM"
         : "LOW";
-    const confidence = applyConfidenceThreshold(
+    let confidence = applyConfidenceThreshold(
       rawConfidence,
       runtime.confidenceThreshold,
     );
+    // A model's own confidence label is not enough: "High confidence" also
+    // requires the top retrieved article to clear the tested relevance bar.
+    if (
+      confidence === "HIGH" &&
+      (!hits[0] || normalizeRelevanceScore(hits[0].score) < HIGH_CONFIDENCE_NORMALIZED)
+    ) {
+      confidence = "MEDIUM";
+    }
 
     // The citations are the articles the answer actually used, not every
     // article that was retrieved: showing a member four sources when the

@@ -72,7 +72,7 @@ A party may raise a dispute within the period allowed by the workspace. Raising 
 
 ## 10. Fees, taxes, and payment-provider charges
 
-The fee shown before a transaction controls that transaction. The current Yekis model charges a seven percent platform fee from the freelancer's released milestone amount and no client deposit surcharge. A payment or disbursement provider may also charge its own fee, which is disclosed where applicable. See the [fees page](../apps/frontend/src/FeesPage.tsx) for the current published rates.
+The fee shown before a transaction controls that transaction. The current Yekis model charges a 7% platform commission plus a 0.5% payment and disbursement provider fee — a single 7.5% all-in fee on the freelancer's released milestone amount — and no client deposit surcharge. The freelancer therefore receives 92.5% of the released milestone amount. See the [fees page](../apps/frontend/src/FeesPage.tsx) for the current published rates.
 
 Yekis may change fees prospectively. A change does not apply retroactively to a contract or milestone that has already been funded. Yekis may deduct or withhold amounts required by law, including tax, anti-money-laundering, court, or regulator requirements, and will provide the information available to the user for the deduction. Users remain responsible for their own tax obligations.
 

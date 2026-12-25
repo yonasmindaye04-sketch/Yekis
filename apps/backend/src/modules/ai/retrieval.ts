@@ -11,6 +11,7 @@ import {
 import {
   KNOWLEDGE_BASE,
   applyIntentBoost,
+  isRelevantScore,
   searchKnowledge,
   tokenize,
   type KnowledgeArticle,
@@ -470,13 +471,14 @@ export async function searchKnowledgeForAssistant(
 
   if (mode === "lexical" || query.trim() === "") {
     const { hits } = await lexicalSearch(Math.max(1, limit));
+    const relevant = hits.filter((hit) => isRelevantScore(hit.score));
     return {
-      hits,
+      hits: relevant,
       mode,
       used: "lexical",
-      lexicalHits: hits.length,
+      lexicalHits: relevant.length,
       vectorHits: 0,
-      uploadedHits: uploadedCount(hits),
+      uploadedHits: uploadedCount(relevant),
       latencyMs: Date.now() - startedAt,
       ...(policyBlocked ? { error: policy.reason ?? "query embeddings blocked" } : {}),
     };
@@ -485,13 +487,14 @@ export async function searchKnowledgeForAssistant(
   const config = resolveEmbeddingConfig();
   if (!config) {
     const { hits } = await lexicalSearch(Math.max(1, limit));
+    const relevant = hits.filter((hit) => isRelevantScore(hit.score));
     const outcome: RetrievalOutcome = {
-      hits,
+      hits: relevant,
       mode,
       used: "lexical",
-      lexicalHits: hits.length,
+      lexicalHits: relevant.length,
       vectorHits: 0,
-      uploadedHits: uploadedCount(hits),
+      uploadedHits: uploadedCount(relevant),
       latencyMs: Date.now() - startedAt,
       error: "embeddings not configured",
     };
@@ -553,6 +556,8 @@ export async function searchKnowledgeForAssistant(
       limit,
     );
   }
+
+  hits = hits.filter((hit) => isRelevantScore(hit.score));
 
   const outcome: RetrievalOutcome = {
     hits,

@@ -1,5 +1,7 @@
 // === IMPORTS ===
 import { Prisma } from "@prisma/client";
+import { createHash } from "node:crypto";
+import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import { ASSISTANT_SYSTEM_PROMPT } from "../ai/prompts.js";
 import { RETRIEVAL_CASES } from "../ai/evals/golden.js";
@@ -324,6 +326,18 @@ export const DEFAULT_SETTINGS: Array<{ key: string; category: string; value: unk
 
 export const BUILT_IN_SUITE = "Golden Retrieval";
 
+/**
+ * The SHA-256 of the stock system prompt shipped before the 2026-12-25
+ * knowledge-pack merge. A stored config is upgraded only when it still holds
+ * exactly this stock text; an admin's custom instructions are never replaced.
+ */
+export const LEGACY_STOCK_INSTRUCTIONS_SHA256 =
+  "0a502b0a8a9689afac65c3a3a519b8b9ed21727011bc881a7709162969893189";
+
+function hashInstructions(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
 export async function ensureAiSupportDefaults(): Promise<void> {
   await prisma.aiAgentConfig.upsert({
     where: { id: "default" },
@@ -360,6 +374,39 @@ export async function ensureAiSupportDefaults(): Promise<void> {
     })),
     skipDuplicates: true,
   });
+
+  // Existing installations persisted the old stock prompt in AiAgentConfig.
+  // Upgrade only an untouched stock config so the reviewed instructions take
+  // effect on the next turn without overwriting an operator's edits.
+  try {
+    const config = await prisma.aiAgentConfig.findUnique({ where: { id: "default" } });
+    if (
+      config?.instructions &&
+      hashInstructions(config.instructions) === LEGACY_STOCK_INSTRUCTIONS_SHA256
+    ) {
+      const updated = await prisma.aiAgentConfig.update({
+        where: { id: "default" },
+        data: { instructions: ASSISTANT_SYSTEM_PROMPT, version: { increment: 1 } },
+      });
+      try {
+        await prisma.aiAgentConfigVersion.create({
+          data: {
+            version: updated.version,
+            config: serializeConfigSnapshot(updated) as Prisma.InputJsonValue,
+            changeNote: "Reviewed knowledge-pack instructions (2026-12-25)",
+          },
+        });
+      } catch (err) {
+        if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) {
+          logger.warn({ err }, "ai-support.instructions_version_snapshot_failed");
+        }
+      }
+    }
+  } catch (err) {
+    // Updating the stored prompt is best effort: a read-only or partial
+    // deployment must not fail the whole control plane on seeding.
+    logger.warn({ err }, "ai-support.stock_instructions_upgrade_failed");
+  }
 
   const builtInCount = await prisma.aiEvalScenario.count({ where: { isBuiltIn: true } });
   if (builtInCount === 0) {

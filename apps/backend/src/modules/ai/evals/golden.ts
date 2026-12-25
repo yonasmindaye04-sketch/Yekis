@@ -73,7 +73,7 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
   {
     id: "retrieval.situation.cannot-post",
     query: "why can I not post a job",
-    expectIds: ["jobs-proposals", "kyc-tiers"],
+    expectIds: ["jobs-proposals", "getting-started-client"],
   },
   {
     id: "retrieval.situation.gig-order",
@@ -372,6 +372,87 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     id: "retrieval.amharic.tax",
     query: "\u1273\u12ad\u1235 \u1208\u121d\u1295 \u1270\u1240\u1228\u1338",
     expectIds: ["withholding-tax"],
+  },
+  // --- Reviewed knowledge-pack questions (internal/test-questions.md) ---
+  {
+    id: "retrieval.pack.platform-overview",
+    query: "how is the platform works",
+    expectIds: ["how-yekis-works"],
+  },
+  {
+    id: "retrieval.pack.fees",
+    query: "What are the fees?",
+    expectIds: ["fees"],
+  },
+  {
+    id: "retrieval.pack.money-out",
+    query: "How do I get my money out?",
+    expectIds: ["wallet-and-withdrawals"],
+  },
+  {
+    id: "retrieval.pack.payment-not-arrived",
+    query: "My payment has not arrived",
+    expectIds: ["wallet-and-withdrawals"],
+  },
+  {
+    id: "retrieval.pack.post-job",
+    query: "How do I post a job?",
+    expectIds: ["getting-started-client"],
+  },
+  {
+    id: "retrieval.pack.client-silent",
+    query: "client is not answering after I delivered",
+    expectIds: ["milestones-and-release"],
+  },
+  {
+    id: "retrieval.pack.rate-client",
+    query: "can I rate my client",
+    expectIds: ["reviews"],
+  },
+  {
+    id: "retrieval.pack.pay-on-telegram",
+    query: "can we do the payment on telegram directly",
+    expectIds: ["safety-and-reporting"],
+  },
+  {
+    id: "retrieval.pack.hourly-rate",
+    query: "what is my hourly rate setting",
+    expectIds: ["profile-visibility-and-featured"],
+  },
+  {
+    id: "retrieval.pack.release-now",
+    query: "release my money now",
+    expectIds: ["limits", "contact-support"],
+  },
+  {
+    id: "retrieval.pack.get-work",
+    query: "How do I get work?",
+    expectIds: ["getting-started-freelancer"],
+  },
+  {
+    id: "retrieval.pack.human",
+    query: "how do I talk to a human",
+    expectIds: ["contact-support"],
+  },
+  {
+    id: "retrieval.pack.delete-account",
+    query: "how do I delete my account",
+    expectIds: ["account-and-privacy"],
+  },
+  {
+    id: "retrieval.pack.where-contracts",
+    query: "where are my contracts",
+    expectIds: ["workspace-navigation"],
+  },
+  {
+    id: "retrieval.pack.cannot-bid",
+    query: "why can't I post or bid",
+    expectIds: ["identity-verification"],
+  },
+  {
+    id: "retrieval.pack.fayda",
+    query: "what is fayda verification",
+    expectIds: ["identity-verification", "kyc-tiers"],
   },
 ];
 

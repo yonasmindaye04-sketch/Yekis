@@ -765,6 +765,16 @@ and always returns an answer — there is no "assistant unavailable" state:
   lists those numbers and the confidence drops with them.
 * `citations` are the articles the answer actually used — not every article
   that was retrieved.
+* The knowledge pack's retrieval rules are enforced: at most **three** articles
+  are passed to a model prompt; a best match below the relevance floor returns
+  no article and an answer that says the corpus does not cover the question
+  and points to Support; common words such as work/platform cannot choose an
+  article alone; a broad "how does the platform work?" question routes to
+  `how-yekis-works`; and a request for another member's contact details
+  returns no article. With no model configured, the deterministic answer shows
+  and cites **one** best article (title + policy text), never several joined.
+  `HIGH` confidence requires the top match to clear the tested relevance
+  threshold; otherwise it is `MEDIUM` (or `LOW` with no match).
 * `actionRequest` is `true` when the member asked the assistant to *do*
   something. The answer then refuses and names what the platform does.
 * `answeredBy` is `knowledge` when no provider is configured (or the provider

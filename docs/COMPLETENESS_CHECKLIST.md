@@ -2,6 +2,15 @@
 
 Last reviewed: 2026-12-25
 
+## YekisBot Knowledge Pack (2026-12-25)
+
+- [x] **Corpus merged** — 14 reviewed pack articles integrated as 11 new articles plus merged `fees`, `disputes` and `reviews`; `auto-release` aligned with the warning/hold wording. Live-code conflicts resolved in favour of code (7% + 0.5% = 7.5% all-in fees; live double-blind contract reviews; no hourly-rate field; no Featured Talent demo fallback). No agent/internal pack material is indexed.
+- [x] **Retrieval rules** — reviewed `questions` indexed as phrases; low-signal tokens (work/platform) cannot decide a match; broad platform questions route to `how-yekis-works`; another member's contact-data request returns no article; relevance floor (`MIN_RELEVANCE_SCORE = 3`, normalized 0.25); at most three articles per model prompt; no-model fallback shows and cites one best article; HIGH confidence requires top-match normalized relevance ≥ 0.60 for both model and deterministic answers.
+- [x] **Instructions and escalation** — merged the pack's answer/never rules into `ASSISTANT_SYSTEM_PROMPT`; added account-takeover, verification-stuck, threats/harassment, legal-threat, data-rights (privacy@yekis.com), duplicate-charge and repeated-failed-help triggers; changed missing-money/failed-payout priority to HIGH. Existing stock `AiAgentConfig.instructions` is upgraded once by old-prompt SHA-256; admin edits are preserved.
+- [x] **Tests + docs** — new `tests/knowledge-pack.unit.test.ts` (12 tests) encodes the pack's test questions, no-match cases, relevance floor, three-article cap, single-article fallback, confidence threshold, merged instructions and new escalation triggers. Golden retrieval set is now 86 cases; eval is recall@4 1.00 / MRR 0.83. Docs updated across API, SYSTEM_DESIGN, AI_AGENTS_PLAN, AI_RETRIEVAL_PLAN and the changelog/walkthrough/checklist.
+- [x] **Privacy** — verified the AI-assistant-provider disclosure already landed in Privacy Policy §6 and the four-locale PrivacyPage in concurrent commit `6f2be9b`; no duplicate paragraph added. Counsel approval for Terms/Privacy remains a pending legal gate.
+- [x] **Verification** — `pnpm --filter backend type-check`; `pnpm --filter backend test:unit` (105 files, 1056 tests); `pnpm --filter backend test tests/ai-support-control-plane.test.ts` (10 tests, real Postgres/Redis, including the default-instruction upgrade). The full integration suite's earlier 4 unrelated `route-inventory`/`withdrawal-preconditions` failures were not re-run; Docker build not run.
+
 ## Marketplace, Proposal and Dispute Read Tools (2026-12-25)
 
 - [x] **Gig and gig-order reads** — `marketplace.gigs` returns only the seller's own gigs (status, category, package prices, rating, order count); `marketplace.job_orders` returns the member's own buyer and seller orders (status, escrow state, total, dates, revision state, dispute/review presence). New `gigRead.service.ts` applies the ownership predicate and never selects descriptions, requirements, uploads, requirement answers or counterparties.

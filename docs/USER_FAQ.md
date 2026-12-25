@@ -40,7 +40,7 @@ The Featured Talent carousel (`GET /api/v1/featured` -> `refreshFeaturedCarousel
 
 * **Important notes**:
   - `profileCompleteness`, `bio`, `avatarUrl`, and `isAvailableForWork` are **not** hard eligibility filters for Featured Talent. However, setting `profileVisibility` to `PROPOSERS` or `PRIVATE` excludes a freelancer from buckets 2–4, and setting `primarySkillId` enables category-balancing selection.
-  - On the frontend (`apps/frontend/src/FeaturedCarousel.tsx`), if `GET /api/v1/featured` fails or returns an empty array, the carousel falls back to built-in `DEMO_TALENTS` showcase profiles.
+  - On the frontend (`apps/frontend/src/FeaturedCarousel.tsx`), there is **no demo or placeholder fallback**: if `GET /api/v1/featured` fails, the carousel shows an error state with a **Retry** button; if it returns an empty array, it shows the empty-state message (and hides itself when `hideWhenEmpty` is set). Every rendered profile comes from the API.
 
 ---
 
@@ -67,13 +67,15 @@ The Featured Talent carousel (`GET /api/v1/featured` -> `refreshFeaturedCarousel
     - Reviews are created double-blind (`isBlind: true`) and revealed either when both parties submit or after **14 days** via the daily sweep in `apps/backend/src/queue/reviewReveal.worker.ts`.
     - Revealed reviews update `User.ratingAverage`, `User.ratingCount`, and `User.ratingBayesianScore` (prior `m = 3`, `C = 3.0` in `recalculateUserRating()`).
     - The reviewed user can respond (`POST /api/v1/reviews/:reviewId/respond`) or dispute (`POST /api/v1/reviews/:reviewId/dispute`).
-  - **Known schema limitation on contract reviews**:
-    - In `apps/backend/prisma/schema.prisma`, `Review.contractId` is marked `@unique` (`Contract.review` is `Review?`), which enforces at most one `Review` row per `contractId` at the database level even though `submitReview()` checks `allReviews.length >= 2` for early mutual reveal. In practice, a contract review is therefore revealed by the 14-day `reviewReveal.worker.ts` job, and a second party attempting to submit on the same `contractId` would hit a unique-constraint error unless the schema constraint is changed to `@@unique([contractId, authorId])`.
+  - **Contract review schema and duplicate handling**:
+    - In `apps/backend/prisma/schema.prisma`, `Review` carries `@@unique([contractId, authorId])` (not `contractId @unique`): a contract holds one review per party, so the client can review the freelancer and the freelancer can review the client. `submitReview()` rejects a second submission by the same author (`"Review already submitted"`); when both parties have submitted, both reviews are revealed immediately, otherwise the 14-day `reviewReveal.worker.ts` sweep lifts the blind.
   - **Gig order reviews (`apps/backend/src/modules/gigs/gig.service.ts` & `gig.routes.ts`)**:
-    - Buyers (clients) can review `COMPLETED` gig orders via `POST /api/v1/gigs/orders/:orderId/review` with an overall rating plus 4 category scores (`communication`, `quality`, `deadline`, `valueForMoney`), updating `Gig.ratingAverage` and `Gig.ratingCount`.
+    - Buyers (clients) can review `COMPLETED` gig orders via `POST /api/v1/gigs/orders/:orderId/review` with an overall rating plus 4 category scores (`communication`, `quality`, `deadline`, `valueForMoney`), updating `Gig.ratingAverage` and `Gig.ratingCount`. Gig reviews are one-sided and revealed immediately (`isBlind: false`, `revealedAt` set), with one review per order (`GigReview.orderId @unique`).
 * **Frontend UI coverage (viewing vs. submitting)**:
-  - **Viewing reviews (live)**: [ProfilePage.tsx](file:///c:/Users/MrYoYo/Desktop/project/yekis/Yekis/apps/frontend/src/ProfilePage.tsx) fetches `GET /api/v1/reviews/users/:userId/reviews` and renders the Reviews section (stars, reviewer name, date, comment, and target response) for any user profile (client or freelancer). The Featured Talent quick-view modal in [FeaturedCarousel.tsx](file:///c:/Users/MrYoYo/Desktop/project/yekis/Yekis/apps/frontend/src/FeaturedCarousel.tsx) also has a **Client Reviews** block.
-  - **Submitting / responding / disputing reviews (gap)**: Although `api.submitReview()`, `api.respondToReview()`, `api.disputeReview()`, and `api.reviewGigOrder()` are defined in `apps/frontend/src/api/client.ts`, **no UI modal or form in `apps/frontend/src/` currently calls them**. End users cannot yet submit, reply to, or dispute a review through the web/Mini App interface without adding a UI trigger.
+  - **Viewing reviews (live)**: [ProfilePage.tsx](../apps/frontend/src/ProfilePage.tsx) fetches `GET /api/v1/reviews/users/:userId/reviews` and renders the Reviews section (stars, reviewer name, date, comment, and target response) for any user profile (client or freelancer). The Featured Talent quick-view modal in [FeaturedCarousel.tsx](../apps/frontend/src/FeaturedCarousel.tsx) refreshes profile stats and `GET /api/v1/reviews/users/:userId/reviews` when opened and renders a **Client Reviews** block with loading and empty states.
+  - **Submitting contract reviews (live)**: [ContractReviewPanel.tsx](../apps/frontend/src/components/reviews/ContractReviewPanel.tsx), mounted in [WorkflowWorkspace.tsx](../apps/frontend/src/WorkflowWorkspace.tsx), calls `api.submitReview()`. It renders only when the contract is review-eligible or the viewer already has a review, hides the counterparty review while the blind is active, and shows the submitted review once written.
+  - **Submitting gig reviews (live)**: [GigOrders.tsx](../apps/frontend/src/GigOrders.tsx) calls `api.reviewGigOrder()` on `COMPLETED` orders (overall rating, four category ratings, optional comment); the form is not offered on non-completed or already-reviewed orders.
+  - **Responding / disputing reviews (API only)**: `POST /api/v1/reviews/:reviewId/respond` and `POST /api/v1/reviews/:reviewId/dispute` exist on the backend and `api.respondToReview()` / `api.disputeReview()` exist in `apps/frontend/src/api/client.ts`, but **no UI currently calls them** — end users cannot yet reply to or dispute a review through the web/Mini App interface.
 
 ---
 
@@ -83,18 +85,18 @@ The Featured Talent carousel (`GET /api/v1/featured` -> `refreshFeaturedCarousel
 
 * **Engagement / Hourly Rate (`hourlyRateETB`)**:
   - **Not editable / not persisted**: There is currently **no** hourly rate or engagement rate field in `User` (`apps/backend/prisma/schema.prisma`), `updateProfileSchema` (`apps/backend/src/modules/profiles/profile.validation.ts`), `updateProfile()` (`profile.service.ts`), or `ProfileEditPage.tsx`.
-* **What users CAN edit vs. what is a frontend fallback in the Featured Talent modal**:
-  - `buildFeaturedCard()` in `apps/backend/src/modules/featured/featured.service.ts` returns only the following user-controlled and computed fields from Postgres:
-    - **User-editable in `ProfileEditPage.tsx`**: `firstName` / `lastName` (shown as `displayName`), `avatarUrl`, `bio` (shown under **ABOUT**), `skills` & `primarySkill` (shown under **SKILLS & EXPERTISE** and role subtitle), and `isAvailableForWork` (shown as **Available for new projects**).
-    - **System-computed**: `ratingAverage`, `ratingCount`, `totalJobsCompleted`, `kycBadge`, `kycTier`.
-  - All other fields visible in the Featured Talent quick-view modal (`apps/frontend/src/FeaturedCarousel.tsx`) are **frontend defaults / synthetic placeholders** when not present on the API payload:
+* **What users CAN edit vs. what the Featured Talent API actually returns**:
+  - `buildFeaturedCard()` in `apps/backend/src/modules/featured/featured.service.ts` returns only the following fields from Postgres: `id`, `ucid`, `displayName` (resolved from display name, first/last name, KYC full name, or email fallback), `avatarUrl`, `bio`, `skills`, `primarySkill`, `ratingAverage`, `ratingCount`, `totalJobsCompleted`, `reviews` (up to 5 newest combined revealed contract reviews and gig reviews), `kycBadge`, `kycTier`, `isAvailableForWork`, and `reason`.
+    - **User-editable in `ProfileEditPage.tsx`**: name (`displayName`), `avatarUrl`, `bio` (shown under **ABOUT**), `skills` & `primarySkill` (shown under **SKILLS & EXPERTISE** and role subtitle), and `isAvailableForWork` (shown as the card availability status).
+    - **System-computed**: `ratingAverage`, `ratingCount`, `totalJobsCompleted`, `reviews`, `kycBadge`, `kycTier`.
+  - The Featured Talent carousel and quick-view modal (`apps/frontend/src/FeaturedCarousel.tsx`) render the API payload without synthetic demo data. Optional fields are shown only when present, and missing stats render as `—`; the current backend does not return hourly rate, location, languages, member-since, response time, or on-time rate:
 
-| Modal Field | Backend Returned? | Current Source in `FeaturedCarousel.tsx` |
+| Modal Field | Backend Returned? | Current Rendering in `FeaturedCarousel.tsx` |
 |---|---|---|
-| **Engagement Rate (`ETB ... / hr starting`)** | No | `t.hourlyRateETB \|\| 950 + (idx % 5) * 250` (modal display falls back to `950`) |
-| **Location** | No | Defaults to `"Addis Ababa"` |
-| **Languages** | No | Defaults to `"Amharic, English"` |
-| **Member Since** | No | Defaults to `"2025"` |
-| **On-time Rate** | No | `"98%"` if `totalJobsCompleted > 0`, else `null` (modal falls back to `"100%"`) |
-| **Response Time** | No | Defaults to `"~1 hr"` |
-| **Client Reviews** | No (not joined in `featured.service.ts`) | Defaults to `[]` (shows `"New Verified Talent"` empty state; `DEMO_TALENTS` supply static sample reviews) |
+| **Engagement Rate (`ETB ... / hr`)** | No (no field in schema/API) | Card and modal render it only when `hourlyRateETB` is a positive number; omitted for current API payloads |
+| **Location** | No | Card and modal render it only when `location` is present; omitted for current API payloads |
+| **Languages** | No | Modal renders it only when `languages` is present; omitted for current API payloads |
+| **Member Since** | No | Modal renders it only when `memberSince` is present; omitted for current API payloads |
+| **On-time Rate** | No | Modal stat box and aside row show `—` |
+| **Response Time** | No | Modal stat box and aside row show `—` |
+| **Client Reviews** | Yes (up to 5 newest combined contract + gig reviews) | Rendered from the API payload; the modal also refreshes stats and `GET /api/v1/reviews/users/:userId/reviews` on open with loading and `"New Verified Talent"` empty states |

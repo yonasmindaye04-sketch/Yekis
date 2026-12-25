@@ -17,7 +17,7 @@ Related: [AI_AGENTS_PLAN.md](./AI_AGENTS_PLAN.md) §4 Phase 2, §6 and §7;
 
 ## 0. One-paragraph summary
 
-The assistant retrieves from 74 reviewed articles held in
+The assistant retrieves from 85 reviewed articles held in
 `apps/backend/src/modules/ai/knowledge.ts` with a field-weighted keyword scorer.
 That is enough to prove grounding and to gate it with tests, but it cannot hold
 the FAQ, the policy documents or resolved tickets, and it fails on paraphrase and
@@ -29,6 +29,8 @@ dependency in the application process, and no change to the citation or eval
 contract.
 
 ## 0.1 What is built today (verified) and what is not
+
+**Knowledge-pack retrieval rules (2026-12-25).** The reviewed pack added 11 articles (14 total, three merged into existing `fees`, `disputes` and `reviews` entries) and introduced `searchKnowledge` rules that are now enforced: title, tags, keywords and reviewed `questions` are searchable (questions as phrases, not a bag of common words); low-signal tokens such as work/platform cannot select an article alone; broad platform questions route to `how-yekis-works`; a request for another member's contact data returns no article; results below `MIN_RELEVANCE_SCORE` are dropped; at most three articles are passed to any model prompt; the no-model path shows and cites one best article; and HIGH confidence requires the top match to clear `HIGH_CONFIDENCE_NORMALIZED`. `eval:assistant --retrieval-only` now runs 86 cases at recall@4 **1.00** / MRR **0.83** (lexical). `tests/knowledge-pack.unit.test.ts` covers the pack's test questions.
 
 **Retrieval policy enforcement (PR-7, 2026-12-24).** `searchKnowledgeForAssistant()` now loads `knowledge.settings` and enforces collection scope/staleness/weights for uploaded documents: a collection is stale when its newest document is older than 180 days; stale collections are out of scope by default; `collectionScopes[name]` overrides the default; `restrictToBusinessCollections=false` relaxes the default; `collectionWeights[name]` multiplies the lexical score (bounded). Archived `KnowledgeDocument` rows are removed from lexical candidates and from vector SQL (`archivedAt IS NULL`, `status IN ('INDEXED', 'PROCESSING')`), so archiving an indexed built-in or uploaded article removes it on the next request. Uploaded documents are embedded best-effort after upload/reindex when an embedding provider is configured (`indexKnowledgeDocumentById` in `indexer.ts`); when no provider is configured, or before the pass completes, they remain lexically searchable and are still included in lexical, hybrid and vector modes. `retrieval-test` reports `uploadedHits` and `uploadedLexicalOnly` (true while any returned upload has no completed embedding). The golden built-in corpus has no collection metadata and is controlled only by the archived-id filter.
 
@@ -59,7 +61,7 @@ production enablement.
 
 ---
 
-**Citation provenance (PR-8, 2026-12-24).** Database-backed/uploaded hits carry `sourceType`, `sourceRef`, `contentHash` (exposed as citation/evidence `version`, first 16 chars) and `updatedAt` (effective update date). Policy citations and agent policy evidence pass these fields through; stale/archived documents are filtered from retrieval before citations are validated, so superseded/archived sources are not cited. The checked-in 74-article KB has no per-article dates and is identified by its stable ids.
+**Citation provenance (PR-8, 2026-12-24).** Database-backed/uploaded hits carry `sourceType`, `sourceRef`, `contentHash` (exposed as citation/evidence `version`, first 16 chars) and `updatedAt` (effective update date). Policy citations and agent policy evidence pass these fields through; stale/archived documents are filtered from retrieval before citations are validated, so superseded/archived sources are not cited. The original 74-article KB has no per-article dates and is identified by its stable ids; the 11 knowledge-pack articles added on 2026-12-25 carry `updatedAt: 2026-12-25`.
 
 ## 1. What already works (do not rebuild)
 

@@ -656,6 +656,16 @@ export function isSpecificIntent(intent: AssistantIntent): boolean {
  */
 export function detectActionRequest(query: string): boolean {
   const lowered = ` ${query.toLowerCase().replace(/\s+/g, " ")} `;
+  // A bare imperative ("release my money now") is still a request for the
+  // assistant to act, not a question about the policy. How-to questions are
+  // excluded because they start with how/what/... and do not match this.
+  if (
+    /^\s*(?:please\s+)?(?:release|transfer|refund|approve|pay|withdraw|send|credit|move)\b/i.test(
+      query,
+    )
+  ) {
+    return true;
+  }
   const patterns = [
     "can you",
     "could you",

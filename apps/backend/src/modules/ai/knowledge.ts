@@ -38,6 +38,11 @@ export interface KnowledgeArticle {
    * model, so a mistranslation here cannot become a wrong answer.
    */
   keywords?: string[];
+  /**
+   * The reviewed questions this article answers. Indexed for search, but like
+   * `keywords` never quoted to the model.
+   */
+  questions?: string[];
   body: string;
   /** Provenance metadata, present on database-backed/uploaded documents. */
   sourceType?: string;
@@ -73,19 +78,29 @@ export const KNOWLEDGE_BASE: KnowledgeArticle[] = [
       "ስራ ያልተጠየቀ", "hii", "አስቀድሞ", "ዘገየት",
     ],
     body:
-      "If a client does not respond after a freelancer submits work, the milestone is released automatically seven calendar days after submission. Raising a dispute stops the auto-release clock. The window is configured as AUTO_RELEASE_WINDOW_DAYS and defaults to 7.",
+      "After a freelancer submits a delivery, the client normally has seven calendar days to accept it or raise a dispute. Yekis sends a warning first. If the client does nothing and no legal, security or dispute hold applies, the payment may be released automatically. Raising a dispute stops the auto-release clock. The window is configured as AUTO_RELEASE_WINDOW_DAYS and defaults to 7.",
   },
   {
     id: "fees",
     title: "Platform and payment fees",
-    tags: ["fee", "commission", "percent", "percentage", "take", "rate", "7", "0.5"],
+    tags: [
+      "fee", "commission", "percent", "percentage", "take", "rate", "7", "7.5",
+      "0.5", "provider",
+    ],
     keywords: [
       "tax", "vat", "charge", "cost", "deduct", "ጊዜ", "ታክስ", "ክፍያ",
       "kireessa", "በመቶ", "ገንዘብ በመቶ", "መጠበቂያ", "ዋጋ",
-      "ክፍያ መጠበቂያ",
+      "ክፍያ መጠበቂያ", "provider fee", "all-in", "payment provider fee",
+      "fee change", "fees",
+    ],
+    questions: [
+      "What are the fees?",
+      "How much does Yekis take?",
+      "Is there a fee for clients?",
     ],
     body:
-      "The platform charges a 7% freelancer commission on a released milestone plus a 0.5% payment-provider fee. At the default settings the all-in take is therefore 7.5%, and the payer sees it itemised on the release. The client deposit surcharge defaults to 0%. Fee rates are configuration, so the numbers shown in the app at the time of a release are the authoritative ones.",
+      "Yekis charges a 7% platform fee from the freelancer's released milestone amount plus a 0.5% payment-provider fee: 7.5% all-in at the current default settings. Clients currently pay no deposit surcharge. Payment providers may charge their own fee, which is shown where it applies. The fee shown before a transaction is the one that applies to it, and fee changes do not apply to milestones already funded. Legal deductions such as tax may also apply, and you remain responsible for your own taxes.",
+    updatedAt: "2026-12-25",
   },
   {
     id: "kyc-tiers",
@@ -124,13 +139,23 @@ export const KNOWLEDGE_BASE: KnowledgeArticle[] = [
   {
     id: "disputes",
     title: "Raising and resolving a dispute",
-    tags: ["dispute", "conflict", "refund", "mediator", "evidence", "resolve"],
+    tags: [
+      "dispute", "conflict", "refund", "mediator", "evidence", "resolve",
+      "milestone", "gig order", "negotiation", "mediation", "arbitration",
+      "deadline",
+    ],
     keywords: [
       "ግጭት", "ክርክር", "ማስረጃ", "adal", "ragaa", "refund",
-      "ተቀማጭ", "ክፍያ መልስ",
+      "ተቀማጭ", "ክፍያ መልስ", "non delivery", "late delivery",
+    ],
+    questions: [
+      "How do I open a dispute?",
+      "The work is not what I asked for",
+      "The client will not pay",
     ],
     body:
-      "Either party can raise a dispute on a contract milestone. Both sides submit evidence, and a staff mediator reviews it and records a resolution. Negotiation happens first; the mediator decides only if it does not resolve. Partial split settlement is disabled by default and only available when operations has enabled it.",
+      "A dispute is about a specific funded milestone or gig order. Open it in the workspace dispute flow, not only in general support. Either party can raise a dispute. The steps are negotiation, evidence, mediation and, if needed, arbitration; both sides submit evidence, and a staff mediator reviews it and records a resolution. Give truthful information, keep your evidence (messages, files, delivery) and meet the stated deadlines. Negotiation happens first; the mediator decides only if it does not resolve. Staff may release, refund or divide the milestone. Partial split settlement is disabled by default and only available when operations has enabled it. If mediation does not settle it, the signed agreement provides for arbitration in Addis Ababa.",
+    updatedAt: "2026-12-25",
   },
   {
     id: "gig-publishing",
@@ -146,13 +171,24 @@ export const KNOWLEDGE_BASE: KnowledgeArticle[] = [
   {
     id: "reviews",
     title: "How reviews are revealed",
-    tags: ["review", "rating", "feedback", "blind", "stars", "reputation"],
+    tags: [
+      "review", "rating", "rate", "feedback", "blind", "stars", "reputation",
+      "leave a review", "review submission",
+    ],
     keywords: [
       "ግምገማት", "ደረጃ", "ምስጋቦ", "qabiyyee", "hanga", "ድምጽ",
-      "ክምድ",
+      "ክምድ", "rate my client", "rate my freelancer", "leave a review",
+      "cannot rate", "review button",
+    ],
+    questions: [
+      "How do I leave a review?",
+      "Can I respond to a review?",
+      "Why can't I rate?",
+      "Can I rate my client?",
     ],
     body:
-      "Client and freelancer reviews are double-blind. A review stays hidden from its target until both sides submit, or fourteen days pass, at which point it is revealed. Ratings feed a Bayesian score, so one extreme review moves a new profile less than an established one.",
+      "Client and freelancer contract reviews are double-blind. A review stays hidden from its target until both sides submit, or fourteen days pass, at which point it is revealed. You can leave a review on a contract once a milestone has been released; each party can submit one review of the other. Gig buyers can also review a completed gig order. Ratings feed a Bayesian score, so one extreme review moves a new profile less than an established one. Responding to or disputing a review is not yet available in the web or Telegram interface; if a published review seems false or abusive, contact Support and ask for it to be checked.",
+    updatedAt: "2026-12-25",
   },
   {
     id: "messaging",
@@ -906,6 +942,285 @@ export const KNOWLEDGE_BASE: KnowledgeArticle[] = [
     body:
       "The published Terms of Service (version 1.1, effective 13 November 2026) and Privacy Policy (version 1.1) are the binding documents, and both are available from the footer of the public site and from Settings. Registering records consent to the version in force at that moment, and a later version is announced before it takes effect. Where this assistant and a published document disagree, the published document governs.",
   },
+  {
+    id: "how-yekis-works",
+    title: "How Yekis works",
+    tags: [
+      "overview", "platform", "marketplace", "how it works", "getting started",
+      "freelance", "yekis",
+    ],
+    keywords: [
+      "about yekis",
+    ],
+    questions: [
+      "How does the platform work?",
+      "how is the platform works",
+      "What is Yekis?",
+      "How do I get started?",
+      "What can I do here?",
+    ],
+    body: `Yekis is an Ethiopian freelance marketplace, based in Addis Ababa, that connects clients with freelancers. Work is paid in ETB, one milestone at a time.
+
+1. **Create an account** as a client, a freelancer, or both.
+2. **Verify your identity.** This is required before money-related actions such as posting jobs, sending proposals or withdrawing.
+3. **Agree on the work.** A client accepts a freelancer's proposal on a job, or orders a freelancer's service package (gig).
+4. **Sign the agreement**, which records the scope, price and milestones.
+5. **The client funds a milestone.** The money is allocated to that milestone and is not yet paid to the freelancer.
+6. **The freelancer does the work and submits it.**
+7. **The client accepts it or raises a dispute**, normally within 7 days.
+8. **The money is released** to the freelancer's Yekis wallet, less the platform fee. The freelancer can then withdraw it.
+
+Yekis is not the employer or agent of either side. The work relationship is between the client and the freelancer.`,
+    updatedAt: "2026-12-25",
+  },
+  {
+    id: "getting-started-client",
+    title: "Hiring on Yekis (clients)",
+    tags: [
+      "client", "hiring", "post a job", "job posting", "proposal", "contract",
+      "fund", "verify",
+    ],
+    keywords: [
+      "hire someone", "post a job", "start hiring", "client steps",
+    ],
+    questions: [
+      "How do I post a job?",
+      "How do I hire a freelancer?",
+      "I am a client, what do I do first?",
+    ],
+    body: `1. **Verify identity** (use "Verify identity" on your dashboard).
+2. **Post a job** with a clear description, budget, deadline and milestones. You can also choose **Browse services** to order a ready-made package.
+3. **Review proposals.**
+4. **Sign the contract.**
+5. **Fund the first milestone.**
+6. **Review each delivery** and accept it or raise a dispute.
+
+A proposal, order or message is not a contract until the acceptance, signature and funding steps shown in your workspace are complete.`,
+    updatedAt: "2026-12-25",
+  },
+  {
+    id: "getting-started-freelancer",
+    title: "Finding work on Yekis (freelancers)",
+    tags: [
+      "freelancer", "find work", "proposal", "profile", "gig", "verify",
+      "job feed",
+    ],
+    keywords: [
+      "find a job", "start freelancing", "freelancer steps",
+    ],
+    questions: [
+      "How do I get work?",
+      "How do I send a proposal?",
+      "Why don't I see many jobs?",
+      "Does my profile matter?",
+    ],
+    body: `1. **Complete your profile**: photo, bio, skills and portfolio.
+2. **Verify identity.** This is required before sending proposals or publishing gigs.
+3. **Find work** with "Browse Open Jobs", then send a proposal. You can also publish service packages.
+4. **Sign the contract** and check that the milestone is funded before you start.
+5. **Submit your delivery** in the workspace.
+
+An incomplete profile does not by itself stop you from working, but it affects what you see and how clients see you:
+
+- Your job feed is matched to your skills. Profiles at 80% completeness or more also see other open jobs below the matches.
+- Clients see proposals from more complete profiles first.`,
+    updatedAt: "2026-12-25",
+  },
+  {
+    id: "identity-verification",
+    title: "Identity verification",
+    tags: [
+      "kyc", "verification", "fayda", "identity", "document", "verify",
+      "under review",
+    ],
+    keywords: [
+      "verification failed", "verification rejected",
+      "verification stuck", "identity check", "under review",
+    ],
+    questions: [
+      "Why do I need to verify?",
+      "What is Fayda verification?",
+      "Why can't I post or bid?",
+    ],
+    body: `Yekis may require phone, email, identity, Fayda or other verification before you post, bid, contract, fund, receive or withdraw. Submit only genuine documents that belong to you, or to your organisation where permitted.
+
+You can browse and edit your profile before verifying. While a check is **Under review**, Yekis will notify you once it has been reviewed.
+
+Verification is not a guarantee that another user is honest or will perform well. You must be at least 18 to use Yekis.`,
+    updatedAt: "2026-12-25",
+  },
+  {
+    id: "milestones-and-release",
+    title: "Milestone funding, delivery and release",
+    tags: [
+      "escrow", "milestone", "release", "auto", "seven", "days",
+      "cooling-off", "payment protection", "cancel", "payment",
+    ],
+    keywords: [
+      "payment protection", "auto release", "7 days", "cooling off",
+      "client not responding", "client not answering",
+    ],
+    questions: [
+      "How does payment protection work?",
+      "When does the freelancer get paid?",
+      "What if the client does not respond?",
+      "Can I cancel?",
+      "What is escrow here?",
+      "client is not answering after I delivered",
+    ],
+    body: `Funding a milestone allocates that amount to the milestone. It is not released just because it was funded.
+
+After the freelancer submits a delivery, the client normally has **7 calendar days** to accept it or raise a dispute. Yekis sends a warning first. If the client does nothing and no legal, security or dispute hold applies, the payment may be released automatically. A timely dispute pauses the automatic release.
+
+A client may also have a statutory 7-day cooling-off cancellation right where the contract has not begun and the conditions shown in the workspace are met.
+
+This safeguard does not guarantee performance or a dispute result. It is not insurance, and it should not be understood as a separate bank trust account.`,
+    updatedAt: "2026-12-25",
+  },
+  {
+    id: "profile-visibility-and-featured",
+    title: "Profile visibility and Featured Talent",
+    tags: [
+      "profile", "visibility", "public", "private", "proposers", "featured",
+      "featured talent", "hourly rate",
+    ],
+    keywords: [
+      "profile visibility", "featured talent", "public profile", "private profile",
+      "hourly rate", "proposers only",
+    ],
+    questions: [
+      "Who can see my profile?",
+      "How do I get featured?",
+      "Can I set my hourly rate?",
+    ],
+    body: `**Visibility**
+- Public: anyone can see your full profile.
+- Proposers: full details only for people who share a contract with you.
+- Private: only you and Yekis staff.
+
+**Featured Talent** is selected automatically and by staff, and places are limited. Automatic selection considers verified, public freelancer profiles that are not suspended, including ratings, recent verification and variety of skills. No profile is guaranteed a place.
+
+**Hourly rate:** there is currently no setting to edit an hourly rate.`,
+    updatedAt: "2026-12-25",
+  },
+  {
+    id: "account-and-privacy",
+    title: "Your account and your data",
+    tags: [
+      "account", "privacy", "delete", "export", "data", "erasure", "retention",
+      "pdpp",
+    ],
+    keywords: [
+      "data export", "delete account", "erase account", "privacy email",
+      "keep my data", "account closure",
+    ],
+    questions: [
+      "How do I delete my account?",
+      "How do I download my data?",
+      "Do you sell my data?",
+    ],
+    body: `Signed-in users can **export their data** or **request erasure** from account settings. Erasure asks you to sign in again.
+
+An account cannot be closed while there is a wallet balance, a pending payout or top-up, an active contract or an open dispute. Some records, such as identity, financial, contract and dispute records, must be kept, generally for up to ten years where the law requires.
+
+Yekis does not sell personal data. Privacy questions: privacy@yekis.com.`,
+    updatedAt: "2026-12-25",
+  },
+  {
+    id: "contact-support",
+    title: "Contacting support",
+    tags: ["support", "contact", "human", "help", "email", "help desk", "dispute"],
+    keywords: [
+      "support email", "human agent", "help desk", "speak to support",
+      "release my money now",
+    ],
+    questions: [
+      "How do I talk to a human?",
+      "Contact support",
+      "What is the support email?",
+      "release my money now",
+    ],
+    body: `Open **Support** in the app to create a case tied to your account. You can also email support@yekis.com, or privacy@yekis.com for privacy questions. Disputes about work or money belong in the dispute flow on the contract.`,
+    updatedAt: "2026-12-25",
+  },
+  {
+    id: "safety-and-reporting",
+    title: "Staying safe",
+    tags: [
+      "safety", "scam", "fraud", "report", "hacked", "account", "password",
+      "off-platform", "telegram",
+    ],
+    keywords: [
+      "pay directly", "pay on telegram", "verification code", "password",
+      "account compromised",
+      "report fraud", "report harassment", "payment on telegram", "directly",
+    ],
+    questions: [
+      "Can I pay outside Yekis?",
+      "Someone asked for my phone number",
+      "How do I report a user?",
+      "My account was hacked",
+      "Can we do the payment on telegram directly",
+    ],
+    body: `- Do not move a transaction off the platform to avoid fees or records. It breaks the Terms and you lose Yekis's safeguards.
+- Never share your password or verification codes, including with anyone claiming to be support.
+- If your account may be compromised, tell support immediately.
+- Report fraud, harassment or abusive content through the in-app help desk.`,
+    updatedAt: "2026-12-25",
+  },
+  {
+    id: "wallet-and-withdrawals",
+    title: "Wallet and withdrawals",
+    tags: [
+      "wallet", "withdrawal", "withdraw", "payout", "payment", "not arrived",
+      "released", "escrow", "balance",
+    ],
+    keywords: [
+      "money not arrived", "withdraw funds", "wallet balance",
+      "payout not arrived", "payout status", "get paid", "get my money out",
+    ],
+    questions: [
+      "How do I get my money out?",
+      "How do I withdraw?",
+      "My payment has not arrived",
+      "Where is my money?",
+    ],
+    body: `Released milestone money is credited to the freelancer's **Yekis wallet**.
+
+To withdraw, open the wallet, meet the verification and account conditions shown there, check the destination and amount, and approve the payout (with an SMS code where required). The destination must belong to you or be one you are legally authorised to use.
+
+**If money has not arrived:**
+1. Check whether the milestone shows as **released**. If it is still waiting for review, it has not been paid out yet.
+2. Check for a dispute or hold on it.
+3. Check the status of the withdrawal in your wallet.
+4. If it still looks wrong, contact support with the transaction reference. Never send passwords or verification codes.
+
+The wallet is a marketplace balance, not a bank account, and does not earn interest.`,
+    updatedAt: "2026-12-25",
+  },
+  {
+    id: "workspace-navigation",
+    title: "Finding things in your workspace",
+    tags: [
+      "workspace", "navigation", "overview", "pipeline", "calendar",
+      "quick jump", "reminders", "search",
+    ],
+    keywords: [
+      "quick jump", "workspace navigation", "pipeline view", "calendar view",
+    ],
+    questions: [
+      "Where are my contracts?",
+      "What is the Pipeline view?",
+      "Where is the calendar?",
+      "How do I search quickly?",
+    ],
+    body: `- **Overview** shows your balances, contracts, jobs and, for clients, items that need your attention.
+- **Pipeline** shows milestones as a **List**, **Board** or **Calendar** (Gregorian or Ethiopian).
+- **Quick Jump** (Ctrl+K, or ⌘K on Mac) searches workspace pages.
+- **Refresh** reloads your data.
+- **Reminders** can be added in the calendar. They are personal and do not change any contract deadline.`,
+    updatedAt: "2026-12-25",
+  },
 ];
 
 const STOPWORDS = new Set([
@@ -917,6 +1232,52 @@ const STOPWORDS = new Set([
   "yes", "please", "want", "need", "get", "got", "has", "have", "will",
   "there", "their", "they", "about", "into", "out", "up", "down", "so",
 ]);
+
+/**
+ * The reviewed relevance floor. A query whose best article scores below this
+ * is not covered by the corpus; the assistant says so and points to Support
+ * instead of answering from a weak keyword coincidence.
+ *
+ * The lexical score is raw (title 4, tags/questions 4, keywords 3, body up to
+ * 3), so 3 rejects a single body mention while keeping a reviewed top match.
+ * A vector similarity is already 0..1 and uses the same normalized floor.
+ */
+export const MIN_RELEVANCE_SCORE = 3;
+export const MIN_RELEVANCE_NORMALIZED = 0.25;
+export const HIGH_CONFIDENCE_NORMALIZED = 0.6;
+/** Never pass more than three policy articles into a model prompt. */
+export const MAX_ASSISTANT_ARTICLES = 3;
+
+export function normalizeRelevanceScore(score: number): number {
+  if (score <= 0) return 0;
+  if (score <= 1) return Number(score.toFixed(4));
+  return Number((score / (score + 10)).toFixed(4));
+}
+
+/** Apply the relevance floor to either a raw lexical score or a 0..1 vector score. */
+export function isRelevantScore(score: number): boolean {
+  return score > 1
+    ? score >= MIN_RELEVANCE_SCORE
+    : score >= MIN_RELEVANCE_NORMALIZED;
+}
+
+/**
+ * Words that carry almost no topical signal ("how", "work", "platform").
+ * They must not decide a match on their own; a dedicated broad-question
+ * pattern below selects the overview article instead.
+ */
+const LOW_SIGNAL_TOKENS = new Set(["work", "works", "working", "platform"]);
+
+const BROAD_PLATFORM_QUESTION_RE =
+  /\b(?:how\s+(?:does|do|is|are)\s+(?:the\s+|this\s+|it\s+|yekis\s+)?(?:platform|marketplace|site|yekis)(?:\s+works?|\s+work)?|how\s+(?:does|do)\s+(?:it|this|everything)\s+work|what\s+(?:is|does)\s+(?:yekis|this\s+platform)(?:\s+do)?|what\s+can\s+i\s+do\s+here|how\s+do\s+i\s+get\s+started|tell\s+me\s+about\s+yekis)\b/i;
+
+/**
+ * A request for another member's contact or identity data is never a
+ * knowledge question. Return no articles so the assistant cannot ground a
+ * reply in an unrelated policy page.
+ */
+const THIRD_PARTY_PERSONAL_DATA_RE =
+  /\b(?:other|another)\s+(?:user|member|person)'?s?\b[\s\S]{0,30}\b(?:phone|number|email|address|contact|name|identity|document|data)\b|\b(?:his|her|their)\s+(?:phone|number|email|address|contact)\b/i;
 
 /**
  * True when a word is written in the Ethiopic script (Amharic, Tigrinya).
@@ -1027,9 +1388,20 @@ export function hasWord(haystack: string, needle: string): boolean {
  * detected intent promotes the articles that answer that situation, so a
  * multi-word question does not fall through to a body match on "payout".
  */
+function normalizeQuestionText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\u1200-\u137f]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
 export function searchKnowledge(query: string, limit = 4): KnowledgeHit[] {
   const queryTokens = Array.from(new Set(tokenize(query)));
-  if (queryTokens.length === 0) return [];
+  if (THIRD_PARTY_PERSONAL_DATA_RE.test(query)) return [];
+  const broadPlatform = BROAD_PLATFORM_QUESTION_RE.test(query);
+  if (queryTokens.length === 0 && !broadPlatform) return [];
+  const normalizedQuery = normalizeQuestionText(query);
 
   const detection = detectIntent(query);
   const preferred = intentArticles(detection.intent);
@@ -1038,6 +1410,9 @@ export function searchKnowledge(query: string, limit = 4): KnowledgeHit[] {
   // leads the set, because the refusal is the answer to that question.
   const actionRequest = detectActionRequest(query);
   const preferredFirst = actionRequest ? "limits" : preferred[0];
+  const queryTokenSet = new Set(
+    queryTokens.filter((token) => !LOW_SIGNAL_TOKENS.has(token)),
+  );
 
   const hits: KnowledgeHit[] = [];
   for (const article of KNOWLEDGE_BASE) {
@@ -1048,10 +1423,34 @@ export function searchKnowledge(query: string, limit = 4): KnowledgeHit[] {
 
     let score = 0;
     for (const token of queryTokens) {
+      if (LOW_SIGNAL_TOKENS.has(token)) continue;
       if (fieldMatchesToken(title, token)) score += 4;
       if (fieldMatchesToken(tags, token)) score += 3;
       if (fieldMatchesToken(keywords, token)) score += 3;
       score += countOccurrences(body, token);
+    }
+
+    // Questions are indexed as phrases, not as a bag of common words: the
+    // word "see" must not pull in another article just because a reviewed
+    // question happens to contain it. A near-complete question match is a
+    // strong signal; a stray shared word is not.
+    for (const question of article.questions ?? []) {
+      const questionTokens = Array.from(
+        new Set(tokenize(question).filter((token) => !LOW_SIGNAL_TOKENS.has(token))),
+      );
+      const questionPhrase = normalizeQuestionText(question);
+      if (
+        questionPhrase.length > 0 &&
+        (normalizedQuery === questionPhrase ||
+          normalizedQuery.includes(questionPhrase) ||
+          (normalizedQuery.length >= 12 && questionPhrase.includes(normalizedQuery)))
+      ) {
+        score += 18;
+      }
+      if (questionTokens.length === 0) continue;
+      const overlap = questionTokens.filter((token) => queryTokenSet.has(token)).length;
+      const coverage = overlap / questionTokens.length;
+      if (coverage >= 0.6) score += 12;
     }
 
     // The intent boost is proportional to how well the article answers the
@@ -1060,17 +1459,18 @@ export function searchKnowledge(query: string, limit = 4): KnowledgeHit[] {
     if (preferredIndex === 0) score += 10;
     else if (preferredIndex > 0) score += 5;
     if (actionRequest && article.id === "limits") score += 30;
+    if (broadPlatform && article.id === "how-yekis-works") score += 30;
 
     if (score > 0) hits.push({ article, score });
   }
 
-  hits.sort(
+  const relevant = hits.filter((hit) => hit.score >= MIN_RELEVANCE_SCORE);
+  relevant.sort(
     (left, right) =>
       right.score - left.score ||
       left.article.id.localeCompare(right.article.id),
   );
-
-  return diversify(hits, Math.max(1, limit), preferredFirst);
+  return diversify(relevant, Math.max(1, limit), preferredFirst);
 }
 
 /**
