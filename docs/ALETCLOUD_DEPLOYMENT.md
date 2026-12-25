@@ -666,7 +666,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `df7809d` (2026-12-23); `main` also carries these records |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `a24e3a0` (2026-12-25); `main` also carries these records |
 
 > **Redeploy state corrected (2026-12-11, evening).** An earlier note here said
 > the host was serving a build older than `7307ffc` because
@@ -1029,6 +1029,59 @@ is at the wrong config level for Vitest 2). CI on `main` had been red since
 **Not claimed:** no logged-in walkthrough of the new AI Support Center or
 Profile Studio screens was run against production, and no SMS or test email
 was sent as part of this deployment check.
+
+### The December 25 update batch went live (2026-12-25)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `df7809d`
+to `a24e3a0` (22 commits, 225 files, no new migrations). Live at
+`2026-12-25T18:39:30Z`. Auto-deploy picked up the branch push. The first pod hit
+a transient migration failure and was retried; the replacement pod applied all 62
+migrations with none pending, started the API on 8080, connected the database and
+object-store bucket, set the Telegram webhook and started the bot.
+
+**What changed.** AI agent work continued from the December 23 batch: bounded
+tool-using Yekis AI Agent with transactions, escalation, provenance and upload
+embeddings; knowledge scope/staleness/archive enforcement in retrieval; YekisBot
+knowledge pack and retrieval rules; marketplace/job/dispute read tools; profile
+summary tool and last-intent fee follow-up; fraud queue and case workspace
+redesign; profile reports queue and case workspace redesign; job-order wording
+routed to gig orders; dashboard pipeline questions answered from the dedicated
+article. UI polish included the assistant panel height/dark palette, full-bleed
+Messages viewport and scaled attention actions, mobile conversation feed above
+composer, and tool input padding. No live environment variables were added or
+changed — all new AI/AGENT keys have defaults (`blankToUndefined` or enum
+defaulting to `false`), so nothing had to be set on the host.
+
+**Gates.** CI on `a24e3a0` (run `51767243768`): frontend type-check/build and
+the container image build passed; the backend test step reported 1 failure out of
+935 tests, test-only. `route-inventory.test.ts` asserts handler names, but
+`express-async-errors` (imported in `app.ts`) wraps every handler as `newFn`.
+CI on `main` had been red since 2026-12-21; recorded for follow-up rather than
+papered over.
+
+**Verified against the live host:**
+
+- `/health` 200 on a new pod (`uptimeSec` 250 at check time). The SPA serves
+  `index-Drh94a8X.js` and `index-XW72sPvb.css`, both 200 with the right content
+  types, and the title `Yekis Jobs`.
+- `/yj-logo.png` answers 200 `image/png`,
+  `Cross-Origin-Resource-Policy: cross-origin`,
+  `Cache-Control: public, max-age=604800`, 6,298 bytes, SHA-256
+  (`8a8f2d40…2168c`) matches the committed file byte for byte.
+- `/api/v1/auth/verification/channels` reports `email.available: true` and
+  `phone.available: true` (`SMS via textbee`, `smsConfigured: true`);
+  `/api/v1/auth/oauth/providers` reports Google and Telegram (`@ye_kis_bot`).
+- Protected routes `/api/v1/auth/me`, `/api/v1/gigs/orders`,
+  `/api/v1/gigs/mine/orders`, `/api/v1/ai-support/shell`,
+  `/api/v1/ai-support/overview` and `/api/v1/users/me/profile-studio` all answer
+  **401**; an unknown API path answers 404.
+- Startup logs: all 62 migrations applied with none pending, API listening on
+  8080 (staging), object-store bucket ready, database connected, Telegram webhook
+  set and bot started. No `level:50`/`level:60` entries after startup.
+
+**Not claimed:** no logged-in walkthrough of the new AI agent or report screens
+was run against production, and no SMS or test email was sent as part of this
+deployment check.
 
 ### The transactional email redesign went live (2026-12-15)
 
