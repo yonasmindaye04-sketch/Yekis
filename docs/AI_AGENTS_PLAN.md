@@ -10,8 +10,10 @@ read-only tools (wallet, fees, transactions, contracts, profile, verification,
 gigs, gig orders, jobs, proposals, disputes, policy search, ticket preview),
 deterministic answers, short-lived Redis sessions for a pending fee
 clarification, and one confirmed write (support-ticket creation after an
-explicit preview-bound confirmation). Other write tools, model-chosen plans,
-Telegram and everything later are not built.**
+explicit preview-bound confirmation). The 2026-12-25 knowledge pack merged 11
+more reviewed articles, added reviewed question matching and enforced the
+relevance floor, three-article cap and confidence threshold. Other write tools,
+model-chosen plans, Telegram and everything later are not built.**
 Scope: the AI-assisted surfaces of Yekis — the member-facing YekisBot co-pilot, a
 support-desk assistant, and the staff/ops agents that may follow. This document is
 the reference for what is live, what is deliberately deferred, and why.
@@ -39,8 +41,9 @@ harness. It does **not** give the assistant the ability to act.
 |---|---|---|
 | Provider abstraction (Gemini, OpenAI-compatible, NVIDIA NIM) over plain `fetch` | `apps/backend/src/modules/ai/provider.ts` | config resolver + request shape in `tests/ai-assistant.unit.test.ts`; NVIDIA transport exercised live via `eval:assistant` (2026-12-06) |
 | Optional configuration; `AI_PROVIDER=none` is the default | `apps/backend/src/config/env.ts` | unit tests |
-| Grounded knowledge base (74 reviewed articles) with stable citation ids | `apps/backend/src/modules/ai/knowledge.ts` | retrieval golden set |
-| Deterministic keyword retrieval with field weighting, an intent boost and a diversity pass | `knowledge.ts` `searchKnowledge()` | retrieval golden set |
+| Grounded knowledge base (85 reviewed articles, including 11 from the 2026-12-25 knowledge pack) with stable citation ids | `apps/backend/src/modules/ai/knowledge.ts` | retrieval golden set; `tests/knowledge-pack.unit.test.ts` |
+| Deterministic keyword retrieval with field weighting, reviewed question-phrase matching, an intent boost and a diversity pass | `knowledge.ts` `searchKnowledge()` | retrieval golden set |
+| Knowledge-pack retrieval rules: minimum relevance floor, three-article model cap, single-best no-model fallback and a tested HIGH-confidence threshold | `knowledge.ts`, `answer.ts`, `service.ts`, `retrieval.ts` | `tests/knowledge-pack.unit.test.ts`; 86-case golden set recall@4 1.00 / MRR 0.83 |
 | Multilingual corpus: Amharic, Oromo and Tigrinya keywords per article | `knowledge.ts` `keywords` | Amharic retrieval cases |
 | Ethiopic affixes read the way the question is written ("የክፍያ" is "the fee") | `knowledge.ts` `tokenize()`, `intent.ts` | Amharic intent cases |
 | Localised citation titles, so an Amharic answer carries no English policy title | `yekisBotAssistantCopy.ts` `sourceTitles` | browser check in four languages |
@@ -59,7 +62,7 @@ harness. It does **not** give the assistant the ability to act.
 | Replay eval harness (no key, no network) | `apps/backend/src/modules/ai/evals/` | `test:unit` |
 | Live eval runner against the configured provider | `apps/backend/scripts/eval-assistant.ts` | `pnpm --filter backend eval:assistant` |
 | The three existing YekisBot endpoints now use the grounded path | `apps/backend/src/modules/chat/chat.service.ts` | route surface unchanged (pinned by `tests/chat-routes.test.ts`); AI branch covered by `type-check` |
-| Agent layer: deterministic router, code registry + Zod-validated executor, typed evidence, `POST /api/v1/agent/turn`, Redis sessions, confirmed ticket creation | `apps/backend/src/modules/agent/` (`router.ts`, `registry.ts`, `executor.ts`, `session.ts`, `ticketPreview.ts`, `tickets.ts`, `tools/`, `service.ts`, `agent.routes.ts`) | `tests/agent.unit.test.ts` (ticket confirmation/hash/idempotency); route baseline/API parity; read registry has six tools, only the confirmed ticket path writes |
+| Agent layer: deterministic router, code registry + Zod-validated executor, typed evidence, `POST /api/v1/agent/turn`, Redis sessions, confirmed ticket creation | `apps/backend/src/modules/agent/` (`router.ts`, `registry.ts`, `executor.ts`, `session.ts`, `ticketPreview.ts`, `tickets.ts`, `tools/`, `service.ts`, `agent.routes.ts`) | `tests/agent.unit.test.ts` and `tests/agent.integration.test.ts` (ownership, ticket confirmation/hash/idempotency); route baseline/API parity; read registry has thirteen read-only tools, only the confirmed ticket path writes |
 | Default-deny external data policy: only public policy answers are sent to a hosted model by default | `apps/backend/src/modules/ai/data-policy.ts`, `provider.ts` (`generateJson` requires a surface), `config/env.ts` | unit tests: blocked surface throws before `fetch`; thread flags only open their own surface |
 
 **Behaviour when `AI_PROVIDER=none`:** identical to before Phase 1. The three
@@ -409,7 +412,7 @@ turn the assistant on — `AI_PROVIDER` must say `nvidia`.
 
 - Ingesting support threads, disputes, KYC decisions or the audit log into
   retrieval. (The pgvector index itself is built and verified on a local pgvector
-  host, but it holds only the 74 reviewed KB articles; `AI_RETRIEVAL_MODE` defaults
+  host, but it holds only the 85 reviewed KB articles; `AI_RETRIEVAL_MODE` defaults
   to `lexical` and hybrid has not been cleared for production use.)
 - Ingestion of the FAQ and policy documents (Stage 4).
 - Write tools for money, KYC, disputes, roles or other records. The only write built is confirmed support-ticket creation (`POST /api/v1/agent/tickets/preview` + `/confirm`, reusing `createConversation()`/`sendMessage()`); the read-only registry contains `account.profile_summary`, `account.verification_status`, `finance.fees.calculate`, `finance.transactions`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts`, `marketplace.gigs`, `marketplace.job_orders`, `marketplace.jobs`, `marketplace.proposals`, `support.dispute_status` and `support.ticket.prepare`.
@@ -501,7 +504,7 @@ says what it cannot do, ahead of the article that explains the rule.
    now; the script that mines them for "not helpful" questions and the review
    queue that turns each one into a corpus or prompt fix are not built. This is
    what closes the loop the capture opened.
-2. **pgvector + document ingestion** — turns 74 articles into the whole FAQ and
+2. **pgvector + document ingestion** — turns 85 articles into the whole FAQ and
    the resolved-ticket corpus, behind the same interface.
 3. **Read-only ops copilot** — the first console-specific staff agent, L0, over
    3–4 console pages, with the same eval gate. The assistant panel already

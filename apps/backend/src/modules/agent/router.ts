@@ -58,7 +58,7 @@ const FOLLOW_UP_AMOUNT_RE =
   /^\s*(?:what about|and what about|and for|try|for|on)\s+(?:ETB\s*)?([\d][\d,]*(?:\.\d{1,2})?)\s*(?:ETB|Birr)?\s*\??\s*$/i;
 
 const TICKET_REQUEST_RE =
-  /\b(?:open|create|raise|file|start|submit)\s+(?:a\s+)?(?:support\s+|new\s+)?ticket\b|\b(?:talk|speak)\s+to\s+(?:a\s+)?(?:human|support|agent)\b|\b(?:contact|reach)\s+(?:a\s+)?support\b/i;
+  /\b(?:open|create|raise|file|start|submit)\s+(?:a\s+)?(?:support\s+|new\s+)?ticket\b|\b(?:talk|speak)\s+to\s+(?:a\s+)?(?:human|support|agent|person)\b|\b(?:contact|reach)\s+(?:a\s+)?support\b|\b(?:need|want)\s+(?:a\s+)?(?:human|person|agent)\b/i;
 
 const HOW_TO_QUESTION_RE = /^\s*(?:how|what|when|where|why)\b/i;
 

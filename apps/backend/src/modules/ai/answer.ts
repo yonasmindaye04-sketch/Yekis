@@ -1,5 +1,10 @@
 // === IMPORTS ===
-import { articleById, type KnowledgeHit } from "./knowledge.js";
+import {
+  HIGH_CONFIDENCE_NORMALIZED,
+  articleById,
+  normalizeRelevanceScore,
+  type KnowledgeHit,
+} from "./knowledge.js";
 import type { AssistantIntent } from "./intent.js";
 import type {
   AssistantActionType,
@@ -32,10 +37,11 @@ export function citationForHit(hit: KnowledgeHit): AssistantCitation {
  * waste of a corpus the platform already owns. A member who asks "what are
  * the fees?" deserves an answer whether or not a model is configured.
  *
- * So the platform answers from its own policy articles: the article body is
- * quoted, the article id is cited, and the next step is named. There is no
+ * So the platform answers from its own policy articles: ONE best article is
+ * shown with its title and id, and the next step is named. There is no
  * generation in this path, so there is nothing to hallucinate — the answer is
- * the platform's own wording.
+ * the platform's own wording. Never several articles joined together: the
+ * member asked one question and the message reads as one answer.
  *
  * When a provider IS configured, the model answers instead and this file
  * supplies the steps, the follow-up questions and the next screen.
@@ -242,16 +248,11 @@ export function quoteArticles(hits: KnowledgeHit[]): string {
   if (hits.length === 0) {
     return "I do not have a Yekis policy article that covers that yet. Support can confirm it for you.";
   }
-  const [first, ...rest] = hits;
+  const first = hits[0];
   if (!first) {
     return "I do not have a Yekis policy article that covers that yet. Support can confirm it for you.";
   }
-
-  const parts = [`${first.article.title}. ${first.article.body}`];
-  for (const hit of rest.slice(0, 1)) {
-    parts.push(`${hit.article.title}: ${hit.article.body}`);
-  }
-  return parts.join("\n\n");
+  return `${first.article.title}. ${first.article.body}`;
 }
 
 /**
@@ -268,7 +269,15 @@ export function buildGroundedAnswer(params: {
 }): AssistantAnswerResponse {
   const { question, hits, intent, actionRequest } = params;
 
-  const citationList = hits.map(citationForHit);
+  const first = hits[0] ?? null;
+  const used = first ? [first] : [];
+  const citationList = used.map(citationForHit);
+  const topRelevance = first ? normalizeRelevanceScore(first.score) : 0;
+  const confidence = !first
+    ? "LOW"
+    : topRelevance >= HIGH_CONFIDENCE_NORMALIZED
+      ? "HIGH"
+      : "MEDIUM";
 
   const answer = actionRequest
     ? `I cannot move money, approve a verification or rule on a dispute — those are actions a person takes inside Yekis. Here is what the platform does:\n\n${quoteArticles(hits)}`
@@ -278,10 +287,10 @@ export function buildGroundedAnswer(params: {
     answer,
     steps: stepsForIntent(intent),
     relatedQuestions: relatedQuestionsForIntent(intent),
-    confidence: hits.length > 0 ? "HIGH" : "LOW",
+    confidence,
     grounded: true,
     unsupportedClaims: [],
-    sources: hits.map((hit) => hit.article.id),
+    sources: used.map((hit) => hit.article.id),
     citations: citationList,
     intent,
     actionRequest,
