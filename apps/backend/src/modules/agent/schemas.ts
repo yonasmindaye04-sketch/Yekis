@@ -1,7 +1,18 @@
 import { z } from "zod";
 
 export const evidenceDraftSchema = z.object({
-  type: z.enum(["policy", "account", "calculation", "contract", "finance"]),
+  type: z.enum([
+    "policy",
+    "account",
+    "calculation",
+    "contract",
+    "finance",
+    "gig",
+    "gig_order",
+    "job",
+    "proposal",
+    "dispute",
+  ]),
   key: z.string().min(1).max(120),
   title: z.string().min(1).max(200),
   facts: z.record(z.string(), z.unknown()),

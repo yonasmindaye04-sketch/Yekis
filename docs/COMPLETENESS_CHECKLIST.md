@@ -1,6 +1,15 @@
 # Yekis_jobs Completeness Checklist
 
-Last reviewed: 2026-12-23
+Last reviewed: 2026-12-25
+
+## Marketplace, Proposal and Dispute Read Tools (2026-12-25)
+
+- [x] **Gig and gig-order reads** — `marketplace.gigs` returns only the seller's own gigs (status, category, package prices, rating, order count); `marketplace.job_orders` returns the member's own buyer and seller orders (status, escrow state, total, dates, revision state, dispute/review presence). New `gigRead.service.ts` applies the ownership predicate and never selects descriptions, requirements, uploads, requirement answers or counterparties.
+- [x] **Job and proposal reads** — `marketplace.jobs` returns the client's own postings (status, category, budget range, deadline, proposal count, contract presence); `marketplace.proposals` returns the freelancer's own submitted proposals (status, quoted amount, estimated days, job status, contract presence). New `jobRead.service.ts` never selects descriptions, cover letters, milestone breakdowns, screening answers or attachments.
+- [x] **Dispute stage read** — `support.dispute_status` returns the member's own disputes (subject title, category, stage, negotiation/mediation deadline, outcome, mediator presence) through `disputeRead.service.ts`; never selects the description, statements, evidence files, mediator notes or award reference.
+- [x] **Router + deterministic answers** — five new routes (`gigs`, `gig_orders`, `jobs`, `proposals`, `dispute_status`) with new `GIG_SUMMARY`, `GIG_ORDERS`, `JOB_POSTINGS`, `PROPOSALS` and `DISPUTE_STATUS` intents, typed `gig`/`gig_order`/`job`/`proposal`/`dispute` evidence and explicit limitations. Gig-order and proposal patterns run before the broader gig/job patterns; how-to questions (`what is a dispute?`, `how do gigs and proposals work?`) stay policy.
+- [x] **Tests + docs** — `tests/agent.unit.test.ts` covers the 13-tool registry, the new router routes and all five deterministic answers plus their ownership predicates; docs updated across API, SYSTEM_DESIGN, ARCHITECTURE, AI_AGENTS_PLAN, implementation plan and the changelog/walkthrough/checklist/project context.
+- [x] **Verification** — backend type-check, `pnpm --filter backend test:unit` (103 files, 1021 tests including 37 agent tests), frontend build, route audit, doc/lockfile parity and secret scan passed; new `agent.integration.test.ts` passes its 4 real-Postgres + Redis tests. Full `pnpm --filter backend test` has 4 failures outside this change in `route-inventory` (1) and `withdrawal-preconditions` (3) (same failures alone). Docker build not run.
 
 ## PR-9: Profile Summary Tool and Last-Intent Fee Follow-Up (2026-12-24)
 

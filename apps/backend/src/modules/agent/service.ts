@@ -48,6 +48,12 @@ const LIMITED_LIMITATION =
   "The assistant could not read the requested information. No action was taken.";
 const CONTRACT_LIMITATION =
   "The assistant can explain your contracts but cannot sign, fund, release escrow, cancel or resolve a dispute.";
+const GIG_LIMITATION =
+  "The assistant can explain your gigs and gig orders but cannot publish, pause or delete a gig, cancel an order or release payment.";
+const JOB_LIMITATION =
+  "The assistant can explain your job postings and proposals but cannot edit, close or repost a job, accept or withdraw a proposal.";
+const DISPUTE_LIMITATION =
+  "The assistant can explain your dispute stage but cannot submit evidence, resolve a dispute or move money.";
 const VERIFICATION_LIMITATION =
   "The assistant can explain your verification status but cannot approve, reject or change a KYC decision.";
 const TICKET_LIMITATION =
@@ -599,6 +605,335 @@ async function profileSummaryTurn(
   };
 }
 
+async function gigsTurn(actor: AgentActor): Promise<AgentTurnResponse> {
+  let execution: ToolExecution;
+  try {
+    execution = await executeAgentTool("marketplace.gigs", {}, actor);
+  } catch (err) {
+    logger.warn({ err }, "agent.gig_summary_failed");
+    return limitedResponse(
+      "GIG_SUMMARY",
+      "I could not read your gigs right now. Please try again, or open Gigs to view them.",
+    );
+  }
+  const output = execution.output as {
+    gigs: Array<{
+      title: string;
+      status: string;
+      category: string;
+      orderCount: number;
+      packages: Array<{ priceMinor: number }>;
+    }>;
+    asOf: string;
+  };
+  const lines: string[] = [];
+  if (output.gigs.length === 0) {
+    lines.push(
+      "You do not have any gigs yet. Create a gig from Gigs to start selling a service.",
+    );
+  } else {
+    lines.push("Your most recent gigs:");
+    for (const gig of output.gigs) {
+      const prices = gig.packages.map((pkg) => pkg.priceMinor);
+      const priceText =
+        prices.length > 0
+          ? ` Packages from ${formatEtbMinor(Math.min(...prices))}.`
+          : "";
+      lines.push(
+        `- ${gig.title} — ${humanizeEnum(gig.status)} · ${humanizeEnum(
+          gig.category,
+        )} · ${gig.orderCount} order${gig.orderCount === 1 ? "" : "s"}.${priceText}`,
+      );
+    }
+  }
+  return {
+    status: "answered",
+    answer: lines.join("\n\n"),
+    steps: ["Open Gigs to manage your listings or packages."],
+    relatedQuestions: ["What are my gig orders?"],
+    confidence: "HIGH",
+    grounded: true,
+    answeredBy: "deterministic",
+    intent: "GIG_SUMMARY",
+    evidence: evidenceWithRefs(execution, 0),
+    sources: [],
+    toolsUsed: ["marketplace.gigs"],
+    actionTypes: ["OPEN_GIGS"],
+    limitations: [GIG_LIMITATION],
+    asOf: output.asOf,
+  };
+}
+
+async function gigOrdersTurn(actor: AgentActor): Promise<AgentTurnResponse> {
+  let execution: ToolExecution;
+  try {
+    execution = await executeAgentTool("marketplace.job_orders", {}, actor);
+  } catch (err) {
+    logger.warn({ err }, "agent.gig_orders_failed");
+    return limitedResponse(
+      "GIG_ORDERS",
+      "I could not read your gig orders right now. Please try again, or open Gigs to view them.",
+    );
+  }
+  const output = execution.output as {
+    orders: Array<{
+      gigTitle: string;
+      packageTitle: string;
+      role: "CLIENT" | "FREELANCER";
+      status: string;
+      escrowState: string;
+      totalChargeMinor: number;
+      createdAt: string;
+      hasDispute: boolean;
+    }>;
+    asOf: string;
+  };
+  const lines: string[] = [];
+  if (output.orders.length === 0) {
+    lines.push("You do not have any gig orders yet.");
+  } else {
+    lines.push("Your most recent gig orders:");
+    for (const order of output.orders) {
+      const side = order.role === "CLIENT" ? "buyer" : "seller";
+      const disputeText = order.hasDispute ? " A dispute is recorded on this order." : "";
+      lines.push(
+        `- ${order.gigTitle} (${order.packageTitle}) — ${humanizeEnum(
+          order.status,
+        )} as ${side} · ${formatEtbMinor(order.totalChargeMinor)} · escrow ${humanizeEnum(
+          order.escrowState,
+        )} · placed ${order.createdAt.slice(0, 10)}.${disputeText}`,
+      );
+    }
+  }
+  return {
+    status: "answered",
+    answer: lines.join("\n\n"),
+    steps: ["Open Gigs to review an order or its delivery status."],
+    relatedQuestions: ["What are my gigs?", "What is the status of my dispute?"],
+    confidence: "HIGH",
+    grounded: true,
+    answeredBy: "deterministic",
+    intent: "GIG_ORDERS",
+    evidence: evidenceWithRefs(execution, 0),
+    sources: [],
+    toolsUsed: ["marketplace.job_orders"],
+    actionTypes: ["OPEN_GIGS"],
+    limitations: [GIG_LIMITATION],
+    asOf: output.asOf,
+  };
+}
+
+async function jobsTurn(actor: AgentActor): Promise<AgentTurnResponse> {
+  let execution: ToolExecution;
+  try {
+    execution = await executeAgentTool("marketplace.jobs", {}, actor);
+  } catch (err) {
+    logger.warn({ err }, "agent.job_postings_failed");
+    return limitedResponse(
+      "JOB_POSTINGS",
+      "I could not read your job postings right now. Please try again, or open Jobs to view them.",
+    );
+  }
+  const output = execution.output as {
+    jobs: Array<{
+      title: string;
+      status: string;
+      category: string;
+      budgetMinMinor: number;
+      budgetMaxMinor: number;
+      deadline: string;
+      proposalCount: number;
+      hasContract: boolean;
+    }>;
+    asOf: string;
+  };
+  const lines: string[] = [];
+  if (output.jobs.length === 0) {
+    lines.push(
+      "You have not posted any jobs yet. Open Jobs to describe the work you need.",
+    );
+  } else {
+    lines.push("Your most recent job postings:");
+    for (const job of output.jobs) {
+      const contractText = job.hasContract ? " A contract already exists for this job." : "";
+      lines.push(
+        `- ${job.title} — ${humanizeEnum(job.status)} · ${humanizeEnum(
+          job.category,
+        )} · budget ${formatEtbMinor(job.budgetMinMinor)}–${formatEtbMinor(
+          job.budgetMaxMinor,
+        )} · ${job.proposalCount} proposal${
+          job.proposalCount === 1 ? "" : "s"
+        } · deadline ${job.deadline.slice(0, 10)}.${contractText}`,
+      );
+    }
+  }
+  return {
+    status: "answered",
+    answer: lines.join("\n\n"),
+    steps: ["Open Jobs to review proposals or edit a posting."],
+    relatedQuestions: ["What are my proposals?"],
+    confidence: "HIGH",
+    grounded: true,
+    answeredBy: "deterministic",
+    intent: "JOB_POSTINGS",
+    evidence: evidenceWithRefs(execution, 0),
+    sources: [],
+    toolsUsed: ["marketplace.jobs"],
+    actionTypes: ["OPEN_JOBS"],
+    limitations: [JOB_LIMITATION],
+    asOf: output.asOf,
+  };
+}
+
+async function proposalsTurn(actor: AgentActor): Promise<AgentTurnResponse> {
+  let execution: ToolExecution;
+  try {
+    execution = await executeAgentTool("marketplace.proposals", {}, actor);
+  } catch (err) {
+    logger.warn({ err }, "agent.proposals_failed");
+    return limitedResponse(
+      "PROPOSALS",
+      "I could not read your proposals right now. Please try again, or open Proposals to view them.",
+    );
+  }
+  const output = execution.output as {
+    proposals: Array<{
+      jobTitle: string;
+      jobStatus: string;
+      status: string;
+      quotedAmountMinor: number;
+      estimatedDays: number;
+      createdAt: string;
+      hasContract: boolean;
+    }>;
+    asOf: string;
+  };
+  const lines: string[] = [];
+  if (output.proposals.length === 0) {
+    lines.push(
+      "You have not submitted any proposals yet. Browse Jobs to find work that matches your skills.",
+    );
+  } else {
+    lines.push("Your most recent proposals:");
+    for (const proposal of output.proposals) {
+      const contractText = proposal.hasContract
+        ? " A contract exists for this job; open Contracts to review it."
+        : "";
+      lines.push(
+        `- ${proposal.jobTitle} — ${humanizeEnum(proposal.status)} · ${formatEtbMinor(
+          proposal.quotedAmountMinor,
+        )} · ${proposal.estimatedDays} estimated day${
+          proposal.estimatedDays === 1 ? "" : "s"
+        } · submitted ${proposal.createdAt.slice(0, 10)} · job ${humanizeEnum(
+          proposal.jobStatus,
+        )}.${contractText}`,
+      );
+    }
+  }
+  return {
+    status: "answered",
+    answer: lines.join("\n\n"),
+    steps: ["Open Proposals to review a submitted proposal."],
+    relatedQuestions: ["What are my job postings?"],
+    confidence: "HIGH",
+    grounded: true,
+    answeredBy: "deterministic",
+    intent: "PROPOSALS",
+    evidence: evidenceWithRefs(execution, 0),
+    sources: [],
+    toolsUsed: ["marketplace.proposals"],
+    actionTypes: ["OPEN_JOBS"],
+    limitations: [JOB_LIMITATION],
+    asOf: output.asOf,
+  };
+}
+
+function disputeStageGuidance(stage: string): string {
+  switch (stage) {
+    case "STAGE_1_NEGOTIATION":
+      return "The parties are in direct negotiation. If it is not resolved by the negotiation deadline, either party can escalate to the evidence stage.";
+    case "STAGE_2_EVIDENCE":
+      return "The case is in the evidence stage. A party can escalate it to mediation for a staff decision.";
+    case "STAGE_3_MEDIATION":
+      return "A mediator is reviewing the case and can record a resolution.";
+    case "STAGE_4_ARBITRATION":
+      return "The case has been escalated to arbitration.";
+    case "RESOLVED":
+      return "The dispute is resolved.";
+    case "NONE":
+      return "No dispute stage has been recorded yet.";
+    default:
+      return "Open Disputes to see the next step.";
+  }
+}
+
+async function disputeStatusTurn(actor: AgentActor): Promise<AgentTurnResponse> {
+  let execution: ToolExecution;
+  try {
+    execution = await executeAgentTool("support.dispute_status", {}, actor);
+  } catch (err) {
+    logger.warn({ err }, "agent.dispute_status_failed");
+    return limitedResponse(
+      "DISPUTE_STATUS",
+      "I could not read your disputes right now. Please try again, or open Disputes to view them.",
+    );
+  }
+  const output = execution.output as {
+    disputes: Array<{
+      subjectTitle: string;
+      category: string;
+      stage: string;
+      outcome: string | null;
+      createdAt: string;
+      negotiationDeadlineAt: string | null;
+      mediationDeadlineAt: string | null;
+      mediatorAssigned: boolean;
+    }>;
+    asOf: string;
+  };
+  const lines: string[] = [];
+  if (output.disputes.length === 0) {
+    lines.push("You do not have any disputes.");
+  } else {
+    lines.push("Your most recent disputes:");
+    for (const dispute of output.disputes) {
+      const deadline =
+        dispute.stage === "STAGE_1_NEGOTIATION" && dispute.negotiationDeadlineAt
+          ? ` Negotiation deadline: ${dispute.negotiationDeadlineAt.slice(0, 10)}.`
+          : dispute.stage === "STAGE_3_MEDIATION" && dispute.mediationDeadlineAt
+            ? ` Mediation deadline: ${dispute.mediationDeadlineAt.slice(0, 10)}.`
+            : "";
+      const outcome = dispute.outcome
+        ? ` Outcome: ${humanizeEnum(dispute.outcome)}.`
+        : "";
+      const mediator = dispute.mediatorAssigned ? " A mediator is assigned." : "";
+      lines.push(
+        `- ${dispute.subjectTitle} — ${humanizeEnum(dispute.stage)} · ${humanizeEnum(
+          dispute.category,
+        )} · opened ${dispute.createdAt.slice(0, 10)}.${deadline}${outcome}${mediator} ${disputeStageGuidance(
+          dispute.stage,
+        )}`,
+      );
+    }
+  }
+  return {
+    status: "answered",
+    answer: lines.join("\n\n"),
+    steps: ["Open Disputes to review the case or its next step."],
+    relatedQuestions: ["What are my contracts?"],
+    confidence: "HIGH",
+    grounded: true,
+    answeredBy: "deterministic",
+    intent: "DISPUTE_STATUS",
+    evidence: evidenceWithRefs(execution, 0),
+    sources: [],
+    toolsUsed: ["support.dispute_status"],
+    actionTypes: ["OPEN_DISPUTES"],
+    limitations: [DISPUTE_LIMITATION],
+    asOf: output.asOf,
+  };
+}
+
 async function supportTicketTurn(
   input: AgentTurnInput,
   actor: AgentActor,
@@ -681,6 +1016,16 @@ export async function runAgentTurn(
     response = await transactionsTurn(actor);
   } else if (route.kind === "profile_summary") {
     response = await profileSummaryTurn(actor);
+  } else if (route.kind === "gigs") {
+    response = await gigsTurn(actor);
+  } else if (route.kind === "gig_orders") {
+    response = await gigOrdersTurn(actor);
+  } else if (route.kind === "jobs") {
+    response = await jobsTurn(actor);
+  } else if (route.kind === "proposals") {
+    response = await proposalsTurn(actor);
+  } else if (route.kind === "dispute_status") {
+    response = await disputeStatusTurn(actor);
   } else if (route.kind === "contract_status") {
     response = await contractStatusTurn(actor);
   } else if (route.kind === "verification_status") {

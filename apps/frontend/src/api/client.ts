@@ -637,7 +637,17 @@ export interface AssistantAnswerResponse {
 /** Typed, member-safe facts behind an agent answer. */
 export interface AgentEvidenceItem {
   ref: string;
-  type: "policy" | "account" | "calculation" | "contract" | "finance";
+  type:
+    | "policy"
+    | "account"
+    | "calculation"
+    | "contract"
+    | "finance"
+    | "gig"
+    | "gig_order"
+    | "job"
+    | "proposal"
+    | "dispute";
   key: string;
   title: string;
   facts: Record<string, unknown>;

@@ -22,7 +22,12 @@ export type AgentEvidenceType =
   | "account"
   | "calculation"
   | "contract"
-  | "finance";
+  | "finance"
+  | "gig"
+  | "gig_order"
+  | "job"
+  | "proposal"
+  | "dispute";
 
 /** One typed fact backing the agent's deterministic answer. */
 export interface AgentEvidence {

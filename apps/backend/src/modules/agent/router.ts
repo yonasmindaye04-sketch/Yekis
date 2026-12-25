@@ -13,6 +13,11 @@ export type AgentRoute =
   | { kind: "transactions" }
   | { kind: "profile_summary" }
   | { kind: "contract_status" }
+  | { kind: "gigs" }
+  | { kind: "gig_orders" }
+  | { kind: "jobs" }
+  | { kind: "proposals" }
+  | { kind: "dispute_status" }
   | { kind: "verification_status" }
   | { kind: "support_ticket" }
   | { kind: "fee_calculation"; amountMinor: number }
@@ -33,6 +38,21 @@ const TRANSACTIONS_RE =
 
 const PROFILE_SUMMARY_RE =
   /\b(?:my|the)\s+profile\s+(?:completeness|status|summary)\b|\bprofile\s+(?:completeness|status|summary)\s+(?:for me|of mine)\b|\bhow complete is my profile\b|\bam i available for work\b|\bmy profile completeness\b/i;
+
+const GIG_ORDERS_RE =
+  /\b(?:my|our)\s+(?:recent\s+)?(?:gig\s+)?orders?\b|\brecent\s+(?:gig\s+)?orders?\b|\borders?\s+(?:on|from|for)\s+(?:my|our)\s+gigs?\b|\b(?:gig\s+)?orders?\s+(?:i|we)\s+(?:placed|received|made|ordered)\b/i;
+
+const GIGS_RE =
+  /\b(?:my|our)\s+(?:gigs?|gig\s+listings?|service\s+listings?)\b|\bgigs?\s+(?:i|we)\s+(?:offer|sell|created|published|have)\b|\b(?:what|which)\s+gigs?\s+(?:do|have|are)\s+(?:i|we|mine)\b|\bdo\s+(?:i|we)\s+have\s+any\s+gigs?\b/i;
+
+const PROPOSALS_RE =
+  /\b(?:my|our)\s+(?:job\s+)?proposals?\b|\bproposals?\s+(?:i|we)\s+(?:sent|submitted|made|have)\b|\b(?:what|which)\s+proposals?\s+(?:do|have|did)\s+(?:i|we)\b|\b(?:status|state)\s+of\s+(?:my|our|the)\s+proposal\b/i;
+
+const JOBS_RE =
+  /\b(?:my|our)\s+(?:job\s+)?(?:postings?|posted\s+jobs?)\b|\b(?:my|our)\s+jobs?\b|\bjobs?\s+(?:i|we)\s+(?:posted|published|created)\b|\b(?:what|which)\s+jobs?\s+(?:do|did|have)\s+(?:i|we)\s+(?:post|posted|have|create|created)?\b|\bstatus\s+of\s+(?:my|our)\s+job\b/i;
+
+const DISPUTE_STATUS_RE =
+  /\b(?:my|our)\s+(?:open\s+|active\s+|current\s+)?disputes?\b|\bdispute\s+(?:status|stage|state|progress)\b|\bstatus\s+of\s+(?:my|the|our)\s+dispute\b|\b(?:i|we)\s+(?:have|opened|raised|filed)\s+(?:a\s+|any\s+)?disputes?\b|\bdisputes?\s+(?:on|against|for)\s+(?:my|our)\b/i;
 
 const FOLLOW_UP_AMOUNT_RE =
   /^\s*(?:what about|and what about|and for|try|for|on)\s+(?:ETB\s*)?([\d][\d,]*(?:\.\d{1,2})?)\s*(?:ETB|Birr)?\s*\??\s*$/i;
@@ -112,6 +132,21 @@ export function classifyAgentQuestion(
   }
   if (PROFILE_SUMMARY_RE.test(text)) {
     return { kind: "profile_summary" };
+  }
+  if (DISPUTE_STATUS_RE.test(text)) {
+    return { kind: "dispute_status" };
+  }
+  if (PROPOSALS_RE.test(text)) {
+    return { kind: "proposals" };
+  }
+  if (JOBS_RE.test(text)) {
+    return { kind: "jobs" };
+  }
+  if (GIG_ORDERS_RE.test(text)) {
+    return { kind: "gig_orders" };
+  }
+  if (GIGS_RE.test(text)) {
+    return { kind: "gigs" };
   }
   if (CONTRACT_STATUS_RE.test(text)) {
     return { kind: "contract_status" };

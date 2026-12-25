@@ -41,6 +41,11 @@ const prismaMock = vi.hoisted(() => ({
   walletTopUp: { aggregate: vi.fn() },
   payoutTransaction: { aggregate: vi.fn() },
   contract: { findMany: vi.fn() },
+  gig: { findMany: vi.fn() },
+  gigOrder: { findMany: vi.fn() },
+  job: { findMany: vi.fn() },
+  proposal: { findMany: vi.fn() },
+  dispute: { findMany: vi.fn() },
   kycRecord: { findUnique: vi.fn() },
   user: { findUnique: vi.fn() },
   aiConversationMeta: { upsert: vi.fn() },
@@ -127,6 +132,16 @@ beforeEach(() => {
   prismaMock.payoutTransaction.aggregate.mockResolvedValue({ _sum: { amountMinor: 2_000 } });
   prismaMock.contract.findMany.mockReset();
   prismaMock.contract.findMany.mockResolvedValue([]);
+  prismaMock.gig.findMany.mockReset();
+  prismaMock.gig.findMany.mockResolvedValue([]);
+  prismaMock.gigOrder.findMany.mockReset();
+  prismaMock.gigOrder.findMany.mockResolvedValue([]);
+  prismaMock.job.findMany.mockReset();
+  prismaMock.job.findMany.mockResolvedValue([]);
+  prismaMock.proposal.findMany.mockReset();
+  prismaMock.proposal.findMany.mockResolvedValue([]);
+  prismaMock.dispute.findMany.mockReset();
+  prismaMock.dispute.findMany.mockResolvedValue([]);
   prismaMock.kycRecord.findUnique.mockReset();
   prismaMock.kycRecord.findUnique.mockResolvedValue(null);
   prismaMock.user.findUnique.mockReset();
@@ -161,6 +176,11 @@ describe("agent tool registry", () => {
       "finance.wallet_summary",
       "knowledge.search",
       "marketplace.contracts",
+      "marketplace.gigs",
+      "marketplace.job_orders",
+      "marketplace.jobs",
+      "marketplace.proposals",
+      "support.dispute_status",
       "support.ticket.prepare",
     ]);
     expect(listAgentTools().every((tool) => tool.readOnly)).toBe(true);
@@ -230,6 +250,37 @@ describe("agent deterministic router", () => {
       kind: "policy",
     });
     expect(classifyAgentQuestion("How do transactions work?")).toEqual({
+      kind: "policy",
+    });
+  });
+
+  it("routes gigs, gig orders, jobs, proposals and disputes to their read tools", () => {
+    expect(classifyAgentQuestion("Show me my gigs")).toEqual({ kind: "gigs" });
+    expect(classifyAgentQuestion("What are my gig orders?")).toEqual({
+      kind: "gig_orders",
+    });
+    expect(classifyAgentQuestion("What are my orders?")).toEqual({
+      kind: "gig_orders",
+    });
+    expect(classifyAgentQuestion("Show me my job postings")).toEqual({
+      kind: "jobs",
+    });
+    expect(classifyAgentQuestion("What jobs have I posted?")).toEqual({
+      kind: "jobs",
+    });
+    expect(classifyAgentQuestion("Show me my proposals")).toEqual({
+      kind: "proposals",
+    });
+    expect(classifyAgentQuestion("What is the status of my dispute?")).toEqual({
+      kind: "dispute_status",
+    });
+    expect(classifyAgentQuestion("Do I have any disputes?")).toEqual({
+      kind: "dispute_status",
+    });
+    expect(classifyAgentQuestion("How do gigs and proposals work?")).toEqual({
+      kind: "policy",
+    });
+    expect(classifyAgentQuestion("What is a dispute?")).toEqual({
       kind: "policy",
     });
   });
@@ -865,5 +916,240 @@ describe("transactions, escalation and citation metadata", () => {
       env.AI_PROVIDER = originalProvider;
       env.AI_RETRIEVAL_MODE = originalRetrieval;
     }
+  });
+});
+
+describe("marketplace and dispute read tools", () => {
+  it("answers with the member's own gigs, package prices and order count", async () => {
+    prismaMock.gig.findMany.mockResolvedValue([
+      {
+        id: "gig-1",
+        title: "Landing page design",
+        category: "WEB_APP_DEVELOPMENT",
+        status: "ACTIVE",
+        ratingAverage: 4.8,
+        ratingCount: 3,
+        createdAt: new Date("2026-12-20T00:00:00.000Z"),
+        packages: [
+          {
+            tier: "BASIC",
+            title: "Basic",
+            priceMinor: 500_000,
+            deliveryDays: 3,
+          },
+        ],
+        _count: { orders: 4 },
+      },
+    ]);
+    const response = await runAgentTurn({
+      question: "Show me my gigs",
+      userId: actor.userId,
+      role: actor.role,
+      isStaff: false,
+    });
+    expect(response.status).toBe("answered");
+    expect(response.intent).toBe("GIG_SUMMARY");
+    expect(response.toolsUsed).toEqual(["marketplace.gigs"]);
+    expect(response.answer).toContain("Landing page design");
+    expect(response.answer).toContain("Active");
+    expect(response.answer).toContain("ETB 5,000.00");
+    expect(response.answer).toContain("4 orders");
+    expect(response.evidence[0]).toMatchObject({
+      type: "gig",
+      key: "gig:gig-1",
+    });
+    expect(response.limitations.join(" ")).toMatch(/cannot publish/i);
+    expect(prismaMock.gig.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { freelancerId: actor.userId },
+      }),
+    );
+  });
+
+  it("answers gig orders from both the buyer and seller side without counterparties", async () => {
+    prismaMock.gigOrder.findMany
+      .mockResolvedValueOnce([
+        {
+          id: "order-1",
+          status: "WORK_IN_PROGRESS",
+          escrowState: "ESCROW_HELD",
+          totalChargeMinor: 750_000,
+          revisionStatus: "NONE",
+          revisionsUsed: 0,
+          createdAt: new Date("2026-12-21T00:00:00.000Z"),
+          submittedAt: null,
+          autoReleaseAt: null,
+          releasedAt: null,
+          gig: { title: "Logo design" },
+          package: { title: "Standard" },
+          dispute: null,
+          review: null,
+        },
+      ])
+      .mockResolvedValueOnce([]);
+    const response = await runAgentTurn({
+      question: "What are my gig orders?",
+      userId: actor.userId,
+      role: actor.role,
+      isStaff: false,
+    });
+    expect(response.status).toBe("answered");
+    expect(response.intent).toBe("GIG_ORDERS");
+    expect(response.toolsUsed).toEqual(["marketplace.job_orders"]);
+    expect(response.answer).toContain("Logo design (Standard)");
+    expect(response.answer).toContain("as buyer");
+    expect(response.answer).toContain("ETB 7,500.00");
+    expect(response.evidence[0]).toMatchObject({
+      type: "gig_order",
+      key: "gig_order:order-1",
+    });
+    expect(prismaMock.gigOrder.findMany).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ where: { clientId: actor.userId } }),
+    );
+    expect(prismaMock.gigOrder.findMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: { gig: { freelancerId: actor.userId } },
+      }),
+    );
+  });
+
+  it("answers the member's own job postings with budget and proposal count", async () => {
+    prismaMock.job.findMany.mockResolvedValue([
+      {
+        id: "job-1",
+        title: "Website redesign",
+        category: "WEB_APP_DEVELOPMENT",
+        status: "OPEN",
+        budgetMinMinor: 100_000,
+        budgetMaxMinor: 200_000,
+        deadline: new Date("2027-01-10T00:00:00.000Z"),
+        createdAt: new Date("2026-12-19T00:00:00.000Z"),
+        _count: { proposals: 2 },
+        contract: null,
+      },
+    ]);
+    const response = await runAgentTurn({
+      question: "Show me my job postings",
+      userId: actor.userId,
+      role: actor.role,
+      isStaff: false,
+    });
+    expect(response.status).toBe("answered");
+    expect(response.intent).toBe("JOB_POSTINGS");
+    expect(response.toolsUsed).toEqual(["marketplace.jobs"]);
+    expect(response.answer).toContain("Website redesign");
+    expect(response.answer).toContain("ETB 1,000.00");
+    expect(response.answer).toContain("2 proposals");
+    expect(response.answer).toContain("deadline 2027-01-10");
+    expect(response.evidence[0]).toMatchObject({
+      type: "job",
+      key: "job:job-1",
+    });
+    expect(prismaMock.job.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { clientId: actor.userId },
+      }),
+    );
+  });
+
+  it("answers the member's own submitted proposals", async () => {
+    prismaMock.proposal.findMany.mockResolvedValue([
+      {
+        id: "proposal-1",
+        status: "SHORTLISTED",
+        quotedAmountMinor: 450_000,
+        estimatedDays: 5,
+        createdAt: new Date("2026-12-18T00:00:00.000Z"),
+        job: {
+          title: "Mobile app",
+          status: "OPEN",
+          contract: null,
+        },
+      },
+    ]);
+    const response = await runAgentTurn({
+      question: "Show me my proposals",
+      userId: actor.userId,
+      role: actor.role,
+      isStaff: false,
+    });
+    expect(response.status).toBe("answered");
+    expect(response.intent).toBe("PROPOSALS");
+    expect(response.toolsUsed).toEqual(["marketplace.proposals"]);
+    expect(response.answer).toContain("Mobile app");
+    expect(response.answer).toContain("Shortlisted");
+    expect(response.answer).toContain("ETB 4,500.00");
+    expect(response.answer).toContain("5 estimated days");
+    expect(response.answer).toContain("job Open");
+    expect(response.evidence[0]).toMatchObject({
+      type: "proposal",
+      key: "proposal:proposal-1",
+    });
+    expect(prismaMock.proposal.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { freelancerId: actor.userId },
+      }),
+    );
+  });
+
+  it("answers the member's own dispute stage without evidence or free text", async () => {
+    prismaMock.dispute.findMany.mockResolvedValue([
+      {
+        id: "dispute-1",
+        category: "NON_DELIVERY",
+        stage: "STAGE_1_NEGOTIATION",
+        resolutionOutcome: null,
+        createdAt: new Date("2026-12-22T00:00:00.000Z"),
+        updatedAt: new Date("2026-12-22T00:00:00.000Z"),
+        resolvedAt: null,
+        negotiationDeadlineAt: new Date("2027-01-03T00:00:00.000Z"),
+        mediationDeadlineAt: null,
+        assignedMediatorStaffId: null,
+        contract: { job: { title: "Landing page redesign" } },
+        gigOrder: null,
+      },
+    ]);
+    const response = await runAgentTurn({
+      question: "What is the status of my dispute?",
+      userId: actor.userId,
+      role: actor.role,
+      isStaff: false,
+    });
+    expect(response.status).toBe("answered");
+    expect(response.intent).toBe("DISPUTE_STATUS");
+    expect(response.toolsUsed).toEqual(["support.dispute_status"]);
+    expect(response.answer).toContain("Landing page redesign");
+    expect(response.answer).toContain("Stage 1 negotiation");
+    expect(response.answer).toContain("Non delivery");
+    expect(response.answer).toContain("Negotiation deadline: 2027-01-03");
+    expect(response.answer).toMatch(/direct negotiation/i);
+    expect(response.evidence[0]).toMatchObject({
+      type: "dispute",
+      key: "dispute:dispute-1",
+    });
+    expect(response.limitations.join(" ")).toMatch(/cannot submit evidence/i);
+    expect(prismaMock.dispute.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            {
+              contract: {
+                OR: [{ clientId: actor.userId }, { freelancerId: actor.userId }],
+              },
+            },
+            {
+              gigOrder: {
+                OR: [
+                  { clientId: actor.userId },
+                  { gig: { freelancerId: actor.userId } },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    );
   });
 });

@@ -3,11 +3,13 @@
 Date: 2026-12-06
 Status: **Phase 1 (grounded assistant core) implemented. Phase 2's pgvector index
 and hybrid retrieval path are implemented and verified live on a local pgvector
-host, but hybrid remains off by default. PR-3/PR-4/PR-5 (2026-12-24) added the bounded,
-read-only tool-using agent layer (`modules/agent`, `/api/v1/agent/turn`): six
-code-registered read-only tools (wallet, fees, contracts, verification, policy,
-ticket preview), deterministic answers, short-lived Redis sessions for a pending
-fee clarification, and one confirmed write (support-ticket creation after an
+host, but hybrid remains off by default. PR-3 through PR-9 and the marketplace
+read-tool follow-up (2026-12-24/25) added the bounded, read-only tool-using
+agent layer (`modules/agent`, `/api/v1/agent/turn`): thirteen code-registered
+read-only tools (wallet, fees, transactions, contracts, profile, verification,
+gigs, gig orders, jobs, proposals, disputes, policy search, ticket preview),
+deterministic answers, short-lived Redis sessions for a pending fee
+clarification, and one confirmed write (support-ticket creation after an
 explicit preview-bound confirmation). Other write tools, model-chosen plans,
 Telegram and everything later are not built.**
 Scope: the AI-assisted surfaces of Yekis — the member-facing YekisBot co-pilot, a
@@ -410,7 +412,7 @@ turn the assistant on — `AI_PROVIDER` must say `nvidia`.
   host, but it holds only the 74 reviewed KB articles; `AI_RETRIEVAL_MODE` defaults
   to `lexical` and hybrid has not been cleared for production use.)
 - Ingestion of the FAQ and policy documents (Stage 4).
-- Write tools for money, KYC, disputes, roles or other records. The only write built is confirmed support-ticket creation (`POST /api/v1/agent/tickets/preview` + `/confirm`, reusing `createConversation()`/`sendMessage()`); the read-only registry contains `account.profile_summary`, `account.verification_status`, `finance.fees.calculate`, `finance.transactions`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts` and `support.ticket.prepare`.
+- Write tools for money, KYC, disputes, roles or other records. The only write built is confirmed support-ticket creation (`POST /api/v1/agent/tickets/preview` + `/confirm`, reusing `createConversation()`/`sendMessage()`); the read-only registry contains `account.profile_summary`, `account.verification_status`, `finance.fees.calculate`, `finance.transactions`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts`, `marketplace.gigs`, `marketplace.job_orders`, `marketplace.jobs`, `marketplace.proposals`, `support.dispute_status` and `support.ticket.prepare`.
 - Ops-console copilot, dispute analyst, KYC reviewer, moderation agent. (The
   assistant panel *is* mounted in the ops console, but it is the same
   read-and-explain agent as everywhere else, not a console-specific agent.)

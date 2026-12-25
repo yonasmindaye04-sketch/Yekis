@@ -5,12 +5,18 @@ import {
   transactionsTool,
   walletSummaryTool,
 } from "./tools/finance.js";
-import { contractsTool } from "./tools/marketplace.js";
+import {
+  contractsTool,
+  gigOrdersTool,
+  gigsTool,
+  jobsTool,
+  proposalsTool,
+} from "./tools/marketplace.js";
 import {
   profileSummaryTool,
   verificationStatusTool,
 } from "./tools/account.js";
-import { ticketPrepareTool } from "./tools/support.js";
+import { disputeStatusTool, ticketPrepareTool } from "./tools/support.js";
 
 /**
  * The single source of truth for what the Yekis AI Agent can execute.
@@ -26,8 +32,13 @@ const REGISTERED_TOOLS: readonly AgentTool[] = [
   walletSummaryTool,
   transactionsTool,
   contractsTool,
+  gigsTool,
+  gigOrdersTool,
+  jobsTool,
+  proposalsTool,
   verificationStatusTool,
   profileSummaryTool,
+  disputeStatusTool,
   ticketPrepareTool,
 ];
 

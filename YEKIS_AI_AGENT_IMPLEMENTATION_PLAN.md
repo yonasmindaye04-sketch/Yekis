@@ -1,8 +1,9 @@
 # Yekis AI Agent — Implementation Plan
 
-**Status:** living implementation plan. PR-1 through PR-9 have landed on `main`
-(latest at 2026-12-24); see §8 for the verified current state and §9 for the
-remaining work. The decisions in §6 still require sign-off.
+**Status:** living implementation plan. PR-1 through PR-9 and the marketplace
+read-tool follow-up have landed on `main` (latest at 2026-12-25); see §8 for
+the verified current state and §9 for the remaining work. The decisions in §6
+still require sign-off.
 
 **Companion:** `YEKIS_AI_AGENT_TECHNICAL_ASSESSMENT.md`. This plan reconciles that assessment
 with the current working tree and with the 2026-12-23 review of the new **AI Support Center**
@@ -404,13 +405,13 @@ remain the audit log for each change.
 |---|---|---|
 | WP0 containment + honest control plane | **Done (PR-1)** | Default-deny `modules/ai/data-policy.ts`; member thread content and query embeddings off by default; generic seeded tools and arbitrary tool CRUD removed. |
 | WP1 privacy/runtime foundation | **Done (PR-2)** | Redaction/PII output scan; per-user/conversation Redis budgets; 429 retry + circuit breaker; provider error body scrubbing; `AiInvocation` retention worker and erasure; content-free turn/tool audit events; effective retrieval status. |
-| WP2 orchestrator + read tools | **Partially done (PR-3/4/8/9)** | `modules/agent` router, code registry, Zod executor, typed evidence and `/api/v1/agent/turn`; **8 read-only tools**: `account.profile_summary`, `account.verification_status`, `finance.fees.calculate`, `finance.transactions`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts`, `support.ticket.prepare`. Deterministic wallet/fee/transaction/contract/verification/profile answers. **Remaining:** gigs/orders, jobs/proposals, disputes, thread context; model-proposed plans; model-composed answers over member facts (blocked on privacy sign-off). |
+| WP2 orchestrator + read tools | **Partially done (PR-3/4/8/9 + marketplace reads, 2026-12-25)** | `modules/agent` router, code registry, Zod executor, typed evidence and `/api/v1/agent/turn`; **13 read-only tools**: `account.profile_summary`, `account.verification_status`, `finance.fees.calculate`, `finance.transactions`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts`, `marketplace.gigs`, `marketplace.job_orders`, `marketplace.jobs`, `marketplace.proposals`, `support.dispute_status`, `support.ticket.prepare`. Deterministic wallet/fee/transaction/contract/verification/profile/gig/gig-order/job/proposal/dispute answers. **Remaining:** thread context; model-proposed plans; model-composed answers over member facts (blocked on privacy sign-off). |
 | WP3 multi-turn website | **Partially done (PR-5/9)** | Redis session keyed by authenticated user + UUID (30-min sliding TTL, 6 turns only); no raw records in Redis; New chat/reset; pending fee clarification; last-intent fee follow-up (`what about 20,000?`). **Remaining:** general pronoun/entity resolution, context compaction, thread history in agent turns, separate policy vs records evidence UI, agent eval cases. |
 | WP4 ticket confirmation + handoff | **Core done (PR-6/8)** | Editable preview; one-time Redis confirmation bound to user/session/tool/preview hash; atomic consume; replay idempotency; `createConversation()` + `sendMessage()` with `AI_PREPARED_CONFIRMED` origin and `ai-prepared` meta tag; audit events; deterministic escalation offers for high-risk reports. **Remaining:** richer Support Desk handoff-view wiring/cleanup of unused generic approvals; automatic escalation routing if desired. No other write tool exists. |
 | WP5 knowledge/RAG controls | **Partially done (PR-7/8)** | Collection scope/staleness/weights enforced; archived ids filtered from lexical and vector candidates; vector SQL archive/status filter; uploaded docs embedded best-effort after upload/reindex when configured (lexical fallback otherwise); citation/evidence `sourceType`/`sourceRef`/`version`/`updatedAt`; `retrieval-test` diagnostics. **Remaining:** measured hybrid-vs-lexical promotion, expanded multilingual/agent evals, feedback-to-golden-set review queue, `requireTwoSourceConfirmation` enforcement or removal. |
 | WP6 Telegram | **Not started** | Repair integrity items first, then add an adapter that calls the same agent/session/tool/confirmation services; no separate intelligence. |
 | WP7 deferred | **Not started** | Document intelligence (PDF/CSV/XLSX extraction/consent), deterministic analytical/anomaly tools, streaming, long-term/Postgres memory, staff-only copilots. |
-| Verification | **Partial** | Unit/type/build/route/API-parity/doc/lockfile/secret gates pass locally (latest: backend 102 files / 1003 tests; frontend 51 files / 279 tests). **Not run:** database-backed integration tests and Docker image build (no local Postgres/Redis in this environment). |
+| Verification | **Partial** | Unit/type/build/route/API-parity/doc/lockfile/secret gates pass locally (latest: `pnpm --filter backend test:unit` 103 files / 1021 tests, including 37 agent unit tests). A new `tests/agent.integration.test.ts` (4 tests, 2026-12-25) passes against real Postgres + Redis for the five new read tools: ownership, free-text/attachment exclusion, telemetry/audit rows, deterministic turns and cross-account isolation. Full `pnpm --filter backend test` ran 109 files / 940 tests with 4 failures outside this change in `route-inventory` (1) and `withdrawal-preconditions` (3); both files fail the same way alone. **Not yet run:** Docker image build; the rest of the agent integration matrix in §9.2 (ticket confirmation → conversation, replay/expiry/concurrency, pgvector retrieval) is still open. |
 | Console honesty | **Largely done (PR-1/9)** | Registry tool view is read-only; Agent Configuration shows explicit “stored only — not enforced” notices for Behaviour, Memory, Escalation and stored-only model fields (`topP`, `maxSteps`, `retries`). Knowledge scope/staleness/weight controls are live. Remaining stored/unenforced surfaces (memory records, generic approvals/service accounts, `requireTwoSourceConfirmation`) should be wired or hidden/removed. |
 
 ---
@@ -430,7 +431,7 @@ Useful engineering prep that can proceed now: an admin-visible AI data-policy st
 
 ### 9.2 Database-backed integration tests + Docker CI
 
-1. Add `tests/agent.integration.test.ts` on the real-Postgres harness: agent turn → Redis session → ticket preview → confirm → `Conversation`/`ChatMessage` with `AI_PREPARED_CONFIRMED` origin; replay/expired/changed-preview/busy-concurrency cases; cross-user sessions and read-tool ownership; archived/collection-scoped retrieval on a real pgvector DB where available.
+1. **Started 2026-12-25:** `tests/agent.integration.test.ts` now covers the real-Postgres read-tool ownership predicates for `marketplace.gigs`, `marketplace.job_orders`, `marketplace.jobs`, `marketplace.proposals` and `support.dispute_status`, exclusion of free text/attachments/evidence/counterparties, `AiToolExecution`/audit rows, the deterministic turn via the real Redis session and cross-account isolation. **Still to add:** agent turn → Redis session → ticket preview → confirm → `Conversation`/`ChatMessage` with `AI_PREPARED_CONFIRMED` origin; replay/expired/changed-preview/busy-concurrency cases; archived/collection-scoped retrieval on a real pgvector DB where available.
 2. Add a CI job with `postgres:16` + `redis:7` services (or testcontainers equivalent); run migrations only against the `_test` database.
 3. Add `docker build -t yekis:ci .` to CI and optionally run the image against test services and check `/health` + agent smoke endpoints.
 
@@ -438,8 +439,8 @@ Useful engineering prep that can proceed now: an admin-visible AI data-policy st
 
 Follow the existing pattern: service read → code-registered Zod tool with actor injection → minimal evidence projection → deterministic answer → router/service/test/docs.
 
-1. **Gigs/orders and jobs/proposals:** `marketplace.gigs`, `marketplace.job_orders`, `marketplace.jobs`, `marketplace.proposals` — caller-scoped; exclude counterparties, contract text/attachments; status/amounts/dates/counts only.
-2. **Disputes:** `support.dispute_status` — own disputes only; stage/status/next step, never evidence files or free text.
+1. **Gigs/orders and jobs/proposals — done 2026-12-25:** `marketplace.gigs`, `marketplace.job_orders`, `marketplace.jobs`, `marketplace.proposals` — caller-scoped; exclude counterparties, contract text/attachments; status/amounts/dates/counts only. Backed by `modules/gigs/gigRead.service.ts` and `modules/jobs/jobRead.service.ts`; router flows `gigs`, `gig_orders`, `jobs`, `proposals`; deterministic answers and `gig`/`gig_order`/`job`/`proposal` evidence; unit coverage in `tests/agent.unit.test.ts`.
+2. **Disputes — done 2026-12-25:** `support.dispute_status` — own disputes only; stage/status/next step, never evidence files or free text. Backed by `modules/disputes/disputeRead.service.ts`; deterministic `DISPUTE_STATUS` answer and `dispute` evidence.
 3. **Thread context:** short deterministic summary for a conversation only after `getConversationAccess()`; keep member thread text server-side until the privacy sign-off approves its use.
 4. **Pronoun/follow-up context:** extend `AgentSessionState.pending` from fee-only to typed slots (`lastIntent`, `lastEntityType`, verified entity references, pending clarification/confirmation id). Never trust a client-supplied entity id; re-check ownership in the service. Add clarification for ambiguous entities.
 
@@ -468,9 +469,9 @@ Follow the existing pattern: service read → code-registered Zod tool with acto
 
 1. Privacy decision pack + embedding-model approval (parallel with engineering; blocks flag flips/hybrid promotion).
 2. Integration-test harness + CI services/Docker.
-3. Remaining read tools (gigs/orders, jobs/proposals, disputes, thread context) and broader follow-up context.
+3. Thread context and broader follow-up context (the gigs/orders, jobs/proposals and dispute read tools landed 2026-12-25).
 4. Eval expansion + hybrid measurement + feedback review queue.
 5. Telegram integrity repair, then shared adapter.
 6. Document/analytical tools, then streaming/long-term memory after retention design.
 
-The next coding PR after the integration-test harness is **gigs/jobs/proposals read tools**; the privacy/embedding decision is a document/sign-off task, not a code change.
+The gigs/jobs/proposals and dispute read tools landed on 2026-12-25. The next coding PR is the real-Postgres agent integration test in §9.2 (local Postgres/Redis are available), then **thread context and broader follow-up context**; the privacy/embedding decision is a document/sign-off task, not a code change.
