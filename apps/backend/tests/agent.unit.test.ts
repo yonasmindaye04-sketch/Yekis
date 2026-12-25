@@ -262,6 +262,15 @@ describe("agent deterministic router", () => {
     expect(classifyAgentQuestion("What are my orders?")).toEqual({
       kind: "gig_orders",
     });
+    expect(classifyAgentQuestion("Show me my job orders")).toEqual({
+      kind: "gig_orders",
+    });
+    expect(classifyAgentQuestion("my job order status")).toEqual({
+      kind: "gig_orders",
+    });
+    expect(classifyAgentQuestion("Show me my jobs")).toEqual({
+      kind: "jobs",
+    });
     expect(classifyAgentQuestion("Show me my job postings")).toEqual({
       kind: "jobs",
     });

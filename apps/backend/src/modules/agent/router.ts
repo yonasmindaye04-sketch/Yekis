@@ -40,7 +40,7 @@ const PROFILE_SUMMARY_RE =
   /\b(?:my|the)\s+profile\s+(?:completeness|status|summary)\b|\bprofile\s+(?:completeness|status|summary)\s+(?:for me|of mine)\b|\bhow complete is my profile\b|\bam i available for work\b|\bmy profile completeness\b/i;
 
 const GIG_ORDERS_RE =
-  /\b(?:my|our)\s+(?:recent\s+)?(?:gig\s+)?orders?\b|\brecent\s+(?:gig\s+)?orders?\b|\borders?\s+(?:on|from|for)\s+(?:my|our)\s+gigs?\b|\b(?:gig\s+)?orders?\s+(?:i|we)\s+(?:placed|received|made|ordered)\b/i;
+  /\b(?:my|our)\s+(?:recent\s+)?(?:gig\s+|job\s+)?orders?\b|\brecent\s+(?:gig\s+|job\s+)?orders?\b|\borders?\s+(?:on|from|for)\s+(?:my|our)\s+(?:gigs?|jobs?)\b|\b(?:gig\s+|job\s+)?orders?\s+(?:i|we)\s+(?:placed|received|made|ordered)\b/i;
 
 const GIGS_RE =
   /\b(?:my|our)\s+(?:gigs?|gig\s+listings?|service\s+listings?)\b|\bgigs?\s+(?:i|we)\s+(?:offer|sell|created|published|have)\b|\b(?:what|which)\s+gigs?\s+(?:do|have|are)\s+(?:i|we|mine)\b|\bdo\s+(?:i|we)\s+have\s+any\s+gigs?\b/i;
@@ -139,11 +139,11 @@ export function classifyAgentQuestion(
   if (PROPOSALS_RE.test(text)) {
     return { kind: "proposals" };
   }
-  if (JOBS_RE.test(text)) {
-    return { kind: "jobs" };
-  }
   if (GIG_ORDERS_RE.test(text)) {
     return { kind: "gig_orders" };
+  }
+  if (JOBS_RE.test(text)) {
+    return { kind: "jobs" };
   }
   if (GIGS_RE.test(text)) {
     return { kind: "gigs" };
