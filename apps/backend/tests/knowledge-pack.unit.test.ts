@@ -54,7 +54,9 @@ describe("knowledge pack content", () => {
       expect(article?.questions?.length ?? 0).toBeGreaterThan(0);
       expect(article?.updatedAt).toBe("2026-12-25");
     }
-    expect(KNOWLEDGE_BASE.length).toBe(86);
+    // The original 86 hand-reviewed pack articles, merged with the
+    // platform-guide pack loaded by generate-kb.js (docs/platform-guide/).
+    expect(KNOWLEDGE_BASE.length).toBe(124);
   });
 
   it("answers a Pipeline question from the dedicated Pipeline article", () => {
@@ -81,9 +83,17 @@ describe("knowledge pack content", () => {
     expect(reviews?.body).not.toMatch(/leaving a review is not yet available/i);
 
     const disputes = articleById("disputes");
-    expect(disputes?.body).toMatch(/funded milestone or gig order/i);
-    expect(disputes?.body).toMatch(/negotiation, evidence, mediation/i);
-    expect(disputes?.body).toMatch(/arbitration in Addis Ababa/i);
+    expect(disputes?.body).toMatch(/funded milestone or a gig order/i);
+
+    // The stage facts live in the dedicated stages article now: the dispute
+    // pack splits raising, stages and outcomes into three articles.
+    const stages = articleById("dispute-stages");
+    expect(stages?.body).toMatch(/negotiation, evidence, mediation/i);
+    // Escalating does not file the case: compliance files with AACCSA by hand
+    // (dispute.service.ts) and the signed agreement places arbitration in
+    // Addis Ababa.
+    expect(stages?.body).toMatch(/AACCSA/i);
+    expect(stages?.body).toMatch(/Addis Ababa/i);
   });
 
   it("keeps every reviewed pack question landing on a reviewed article", () => {

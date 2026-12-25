@@ -105,10 +105,11 @@ function retrieve(
     runtime.retrievalTopK || resolveAiConfig()?.retrievalTopK || MAX_ASSISTANT_ARTICLES,
   );
   const query = retrievalQuery(context);
+  const audience: "member" | "staff" = context.isStaff ? "staff" : "member";
   // An empty query would otherwise retrieve nothing and ground the answer in
   // nothing, which is the failure mode the corpus exists to prevent. Retrieval
   // never throws: a broken index degrades to the lexical scorer.
-  return searchKnowledgeForAssistant(query || context.subject, topK).then(
+  return searchKnowledgeForAssistant(query || context.subject, topK, undefined, audience).then(
     (outcome) => outcome.hits,
   );
 }
@@ -117,11 +118,12 @@ function retrieve(
 async function retrieveForQuestion(
   question: string,
   runtime: RuntimeAgentConfig,
+  audience: "member" | "staff" = "member",
 ): Promise<KnowledgeHit[]> {
   const topK = assistantRetrievalLimit(
     runtime.retrievalTopK || resolveAiConfig()?.retrievalTopK || MAX_ASSISTANT_ARTICLES,
   );
-  const outcome = await searchKnowledgeForAssistant(question, topK);
+  const outcome = await searchKnowledgeForAssistant(question, topK, undefined, audience);
   return outcome.hits;
 }
 
@@ -542,7 +544,8 @@ export async function generateAssistantAnswer(
     return answer;
   };
 
-  let hits = await retrieveForQuestion(text, runtime);
+  const audience: "member" | "staff" = question.isStaff ? "staff" : "member";
+  let hits = await retrieveForQuestion(text, runtime, audience);
   if (actionRequest) hits = withLimitsArticle(hits);
 
   const knowledgeText = hits

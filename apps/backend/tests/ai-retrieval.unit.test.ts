@@ -356,3 +356,65 @@ describe("retrieval metrics", () => {
     expect(metrics.mrr).toBeCloseTo(0.25, 5);
   });
 });
+
+describe("off-topic questions return no article", () => {
+  const OFF_TOPIC = [
+    "What is the weather in Tokyo?",
+    "How do I bake bread?",
+    "What is 2 + 2?",
+    "Who won the World Cup?",
+    "How do I change a tire?",
+  ];
+
+  it.each(OFF_TOPIC)("returns no article with a matching title for %s", (query) => {
+    const hits = searchKnowledge(query, 4);
+    const queryTokens = query.toLowerCase().match(/[a-z0-9\u1200-\u137f]{3,}/g) ?? [];
+    for (const hit of hits) {
+      const title = hit.article.title.toLowerCase();
+      const hasTitleMatch = queryTokens.some((token) => title.includes(token));
+      expect(hasTitleMatch).toBe(false);
+    }
+  });
+});
+
+describe("audience filtering: staff articles hidden from members", () => {
+  const STAFF_IDS = [
+    "staff-roles-permissions",
+    "staff-support-desk",
+    "staff-kyc-queue",
+    "staff-dispute-queue",
+    "staff-risk-fraud",
+    "staff-profile-reports",
+    "staff-finance-payouts",
+    "staff-audit-log",
+    "staff-broadcasts",
+  ];
+
+  it("staff articles are returned for staff audience", async () => {
+    for (const staffId of STAFF_IDS) {
+      const outcome = await searchKnowledgeForAssistant(staffId, 4, undefined, "staff");
+      const ids = outcome.hits.map((h) => h.article.id);
+      expect(ids).toContain(staffId);
+    }
+  });
+
+  it("staff articles are NOT returned for member audience", async () => {
+    for (const staffId of STAFF_IDS) {
+      const outcome = await searchKnowledgeForAssistant(staffId, 4, undefined, "member");
+      const ids = outcome.hits.map((h) => h.article.id);
+      expect(ids).not.toContain(staffId);
+    }
+  });
+
+  it("member articles are returned for both audiences", async () => {
+    const memberIds = ["dashboard-pipeline", "fees", "withdrawal", "identity-verification"];
+    for (const memberId of memberIds) {
+      const staffOutcome = await searchKnowledgeForAssistant(memberId, 4, undefined, "staff");
+      const memberOutcome = await searchKnowledgeForAssistant(memberId, 4, undefined, "member");
+      const staffIds = staffOutcome.hits.map((h) => h.article.id);
+      const memberIdsFound = memberOutcome.hits.map((h) => h.article.id);
+      expect(staffIds).toContain(memberId);
+      expect(memberIdsFound).toContain(memberId);
+    }
+  });
+});
