@@ -220,9 +220,10 @@ function getTermsCopy(
             <>
               <p>
                 ከግብይት በፊት የሚታየው ክፍያ ያንን ግብይት ይገዛል። የአሁኑ የYeKis ሞዴል ከባለሙያው የተለቀቀ
-                የምዕራፍ መጠን 7% የፕላትፎርም ክፍያ ያስከፍላል፣ ከደንበኛው ግን ምንም ተጨማሪ የማስገቢያ ክፍያ
-                አይጠይቅም። የክፍያ ወይም የገንዘብ ማከፋፈያ አገልግሎት ሰጪም በሚመለከትበት ቦታ የሚገለጽ የራሱን
-                ክፍያ ሊያስከፍል ይችላል። የታተሙትን ተመኖች ለማየት{" "}
+                የምዕራፍ መጠን 7% የፕላትፎርም ክፍያ እና 0.5% የክፍያና የገንዘብ ማከፋፈያ አገልግሎት ሰጪ ክፍያ —
+                በአጠቃላይ 7.5% የሆነ አንድ ወጥ ክፍያ — ያስከፍላል፣ ከደንበኛው ግን ምንም ተጨማሪ የማስገቢያ
+                ክፍያ አይጠይቅም። በዚህም ባለሙያው ከተለቀቀው የምዕራፍ መጠን 92.5% ያገኛል። የታተሙትን ተመኖች
+                ለማየት{" "}
                 <button
                   type="button"
                   className="legal-inline-link"
@@ -658,9 +659,10 @@ function getTermsCopy(
             <>
               <p>
                 Kaffaltiin daldala dura mul'atu daldala sana to'ata. Moodeelli YeKis ammaa boqonnaa
-                ogeessaa gadhiifame irraa kaffaltii waltajjii %7 fudhata, maamila irraa immoo
-                kaffaltii galchii dabalataa hin fudhatu. Dhiyeessaan kaffaltii baasii isaa
-                addaan baasee fudhachuu danda'a. Tarree ammaa{" "}
+                ogeessaa gadhiifame irraa kaffaltii waltajjii %7 fi kaffaltii dhiyeessaa kaffaltii fi
+                hir'isaa %0.5 — walumaagalatti kaffaltii tokkicha %7.5 — fudhata, maamila irraa immoo
+                kaffaltii galchii dabalataa hin fudhatu. Kanaaf ogeessi boqonnaa gadhiifame keessaa
+                %92.5 argata. Tarree ammaa{" "}
                 <button
                   type="button"
                   className="legal-inline-link"
@@ -1032,8 +1034,9 @@ function getTermsCopy(
             <>
               <p>
                 ቅድሚ ግብይት ዝረአ ክፍሊት ነቲ ግብይት ይገዝእ። ናይ ሎሚ ሞዴል YeKis ካብ ዝተፈነወ
-                ምዕራፍ ክኢላ 7% ክፍሊት መድረኽ ይወስድ፤ ካብ ዓሚል ግን ተወሳኺ ክፍሊት የለን።
-                ወሃቢ ክፍሊት ናቱ ክፍሊት ከስዕብ ይኽእል። ዝተሓትመ ዋጋ ኣብ{" "}
+                ምዕራፍ ክኢላ 7% ክፍሊት መድረኽን 0.5% ናይ ክፍሊትን ምውጻእን ኣገልግሎት ወሃቢ ክፍሊትን —
+                ብጠቕላላ 7.5% ሓደ ወጥ ክፍሊት — ይወስድ፤ ካብ ዓሚል ግን ተወሳኺ ክፍሊት የለን። ብኡ መሰረት
+                ክኢላ ካብቲ ዝተፈነወ ምዕራፍ 92.5% ይረክብ። ዝተሓትመ ዋጋ ኣብ{" "}
                 <button
                   type="button"
                   className="legal-inline-link"
@@ -1425,10 +1428,11 @@ function getTermsCopy(
           <>
             <p>
               The fee shown before a transaction controls that transaction. The
-              current Yekis model charges a seven percent platform fee from the
-              freelancer&apos;s released milestone amount and no client deposit
-              surcharge. A payment or disbursement provider may also charge its own
-              fee, which is disclosed where applicable. See the{" "}
+              current Yekis model charges a 7% platform commission plus a 0.5%
+              payment and disbursement provider fee — a single 7.5% all-in fee on
+              the freelancer&apos;s released milestone amount — and no client deposit
+              surcharge. The freelancer therefore receives 92.5% of the released
+              milestone amount. See the{" "}
               <button
                 type="button"
                 className="legal-inline-link"

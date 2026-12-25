@@ -2537,7 +2537,7 @@ writes to it.
 
 Provider transport hardening (2026-12-24): `generateJson()` retries a single 429 honoring `Retry-After` (capped at 5 seconds), opens a small circuit after consecutive transient failures and short-circuits further calls during the cooldown. Provider HTTP response bodies are never retained on `AiProviderError` or logged; Gemini uses an `x-goog-api-key` header rather than a query-string key. `AI_CIRCUIT_FAILURE_THRESHOLD` and `AI_CIRCUIT_COOLDOWN_MS` control the breaker.
 
-**Hosted inference is default-deny for member content.** `data-policy.ts` classifies every call site before `generateJson()` reaches the provider. Only the platform-wide public-policy answer is allowed by default. Smart replies, thread digest and deal extraction send conversation/contract context, so they return `null` (and the deterministic answer is used) unless `AI_ALLOW_THREAD_CONTENT=true` records the privacy decision for that surface. Query embeddings are a second transmission boundary: hybrid/vector stays lexical unless `AI_ALLOW_QUERY_EMBEDDINGS=true`. A provider key alone never opens either gate. The same facts are exposed by `GET /api/v1/ai/status` as `surfaces` and `retrieval.effective` with `retrieval.blockedReason`.
+**Hosted inference is default-deny for member content.** `data-policy.ts` classifies every call site before `generateJson()` reaches the provider. Only the platform-wide public-policy answer is allowed by default. Smart replies, thread digest and deal extraction send conversation/contract context, so they return `null` (and the deterministic answer is used) unless `AI_ALLOW_THREAD_CONTENT=true` records the privacy decision for that surface. Query embeddings are a second transmission boundary: hybrid/vector stays lexical unless `AI_ALLOW_QUERY_EMBEDDINGS=true`. A provider key alone never opens either gate. The same facts are exposed by `GET /api/v1/ai/status` as `surfaces` and `retrieval.effective` with `retrieval.blockedReason`. The public Privacy Policy's sharing section discloses that YekisBot sends the member's policy question, after direct contact details are redacted, to the configured hosted AI provider (Google Gemini, OpenAI, or NVIDIA NIM), and that thread content and query embeddings stay withheld unless those surfaces are explicitly enabled.
 
 **The platform-wide answer never fails.** With no provider configured, or after any provider failure, it returns the platform's own policy text — `answeredBy: "knowledge"` instead of `"ai"` — because a corpus the platform already owns is better than silence. The response shape does not change between the two modes.
 
@@ -3005,7 +3005,7 @@ Each gap is documented **next to the code it belongs to**, so a reader who opens
 
 | Gap | Documented in |
 |---|---|
-| Gig orders post no double-entry journal; no duplicate-order protection; the gig dispute settlement is not transactional; gig reviews are never revealed | §3.13 |
+| Gig orders post no double-entry journal; no duplicate-order protection; the gig dispute settlement is not transactional; no client-side gig dispute UI; `Gig.viewCount` / `autoAcceptOrders` / `GigOrder.deliverableHash` are stored and never read | §3.13 |
 | `auditLedgerIntegrity()` cannot see a missing flow; the three definitions of "escrow held" disagree; gig money bypasses the ledger; the VAT alert fires at most once ever | §3.14 |
 | CBE and M-Pesa throw; the `PaymentProvider` enum keeps inert `CHAPA`/`M_PESA` members | §3.15, and the note under §2.2 |
 | Only `SUPER_ADMIN`/`ADMIN` can release or hold escrow; five console actions call endpoints that do not exist; the frontend/backend permission mismatches | §3.16, §8.8 |
@@ -3991,7 +3991,7 @@ This section provides a plain-English description of every user-facing section o
 - The four-step escrow stage keeps its topic copy in a `.stage-copy` column beside the 3D icon at every breakpoint. Below 960px the pin uses a compact `auto minmax(0, 1fr)` grid, `overscroll-behavior: auto`, and a bottom pad that reserves `MobileCTA`, so touch scrolling chains to the document instead of dying inside the pinned panel.
 - `MarketingHeader.tsx` renders a fixed opaque bar with a Space Grotesk wordmark, underline navigation, the current-page state, language and theme controls, and authentication actions. At 1024px and below, navigation and the secondary preferences move into a 290px right drawer.
 - `FAQPage.tsx` renders a compact hero, unified live search (`/` shortcut), topic filter buttons (`All`, `Getting Started`, `Escrow & Safety`, `Payouts & Fees`, `Disputes`, `Fayda & Tax`), live result count, expand/collapse-all control, cross-category empty-state recovery, and non-exclusive native `<details>`/`<summary>` accordions (supporting browser Find-in-page), followed by SLA covenants and live support / signup CTAs.
-- `PrivacyPage.tsx` and `TermsPage.tsx` define the complete version 1.1 legal content and delegate layout to `LegalDocumentPage.tsx`. The shared shell provides breadcrumbs, document metadata, a linked table of contents, numbered sections, and responsive layouts. The text is grounded in the implemented seven-day release and cooling-off windows, 7%/0% fee model, consent-aware analytics, data-subject export/erasure, and ten-year retention for the records law requires. External counsel approval remains outstanding.
+- `PrivacyPage.tsx` and `TermsPage.tsx` define the complete version 1.1 legal content and delegate layout to `LegalDocumentPage.tsx`. The shared shell provides breadcrumbs, document metadata, a linked table of contents, numbered sections, and responsive layouts. The text is grounded in the implemented seven-day release and cooling-off windows, the 7% platform commission + 0.5% payment/disbursement provider fee (7.5% all-in, freelancer nets 92.5%, 0% client surcharge) fee model, consent-aware analytics, data-subject export/erasure, ten-year retention for the records law requires, and the Privacy Policy sharing section's disclosure that YekisBot sends redacted policy questions to the configured hosted AI provider. External counsel approval remains outstanding.
 - Includes a `CookieBanner.tsx` for GDPR-style consent and a `MobileCTA.tsx` encouraging mobile users to open the Telegram Mini App.
 - Navigation to sub-pages (FAQ, Fees, About, Case Studies, Privacy, Terms) updates `marketingPage` state and synchronizes URL hash routes (`#/faq`, `#/fees`, etc.) via `HashRouter` so direct links, reloads, and browser Back/Forward navigation work cleanly.
 
@@ -4165,7 +4165,7 @@ If client takes no action in 7 days, `autoRelease.worker.ts` calls `releaseMiles
 |---|---|
 | Client pays | `Milestone Amount` (0% deposit surcharge) |
 | Freelancer receives | `Milestone Amount − 7% platform fee − 0.5% provider fee` (92.5% net payout) |
-| Platform retains | 7% general platform fee |
+| Platform retains | 7% platform commission + 0.5% payment/disbursement provider fee (7.5% all-in) |
 
 **Files:** `WorkflowWorkspace.tsx` (ContractsWorkspace milestones tab), `apps/backend/src/modules/escrow/`
 

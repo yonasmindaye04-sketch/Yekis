@@ -157,6 +157,7 @@ function getPrivacyCopy(language: Language): LocalizedPrivacyCopy {
               <ul>
                 <li><strong>ሌሎች የገበያ ቦታ ተጠቃሚዎች፡</strong> የህዝብ መገለጫዎን ለማሳየት፣ ከእርስዎ ጋር ለመገናኘት፣ ፕሮፖዛል፣ ውል፣ ምዕራፍ፣ ግምገማ ወይም ክርክርን ለማስተዳደር እና ለግብይት የሚያስፈልገውን የማንነት መረጃ ለማሳየት።</li>
                 <li><strong>የአገልግሎት ሰጪዎች፡</strong> በYeKis መመሪያ መረጃ የሚያስኬዱ የሆስቲንግ፣ የዳታቤዝ፣ የፋይል ማከማቻ፣ የRedis፣ የኢሜይል፣ የSMS፣ የክትትል እና የድጋፍ አገልግሎት ሰጪዎች።</li>
+                <li><strong>የAI ረዳት አገልግሎት ሰጪዎች፡</strong> YekisBotን ሲጠቀሙ የመጠየቂያ ጥያቄዎ ኢሜይል አድራሻዎችን እና ስልክ ቁጥሮችን የመሳሰሉ ቀጥተኛ የመገናኛ ዝርዝሮች ከተሸፈኑ በኋላ ለተዋቀረው የውጭ AI አገልግሎት ሰጪ (ለምሳሌ Google Gemini፣ OpenAI ወይም NVIDIA NIM) ምላሽ ለማመንጨት ይላካል። የውይይት ክር ይዘትና የጥያቄ ማቀፊያዎች በነባሪ ተይዘው ይቀራሉ፤ የሚላኩት ተመልካቹ በግልጽ ሲሰራ ብቻ ነው። እነዚህ አገልግሎት ሰጪዎች በክፍል 7 እንደተገለጸ መረጃን ከኢትዮጵያ ውጭ ሊያስኬዱ ይችላሉ።</li>
                 <li><strong>የክፍያ አገልግሎት ሰጪዎች፡</strong> ክፍያን ለማረጋገጥ፣ የምዕራፍ ገንዘብ ለመያዝ ወይም ለመልቀቅ፣ ገንዘብ ለማውጣት እና መዝገቦችን ለማስታረቅ ቴሌብር እና ሌሎች የተዋቀሩ አገልግሎት ሰጪዎች።</li>
                 <li><strong>የማንነት እና የመግቢያ አገልግሎት ሰጪዎች፡</strong> ለማረጋገጫ eSignet ወይም ፋይዳ፣ ለመግቢያ Google ወይም ሌላ የተዋቀረ አገልግሎት ሰጪ፣ እንዲሁም ለMini App ማረጋገጫ እና መልዕክቶች ቴሌግራም።</li>
                 <li><strong>እርስዎ የፈቀዷቸው የትንታኔ አገልግሎት ሰጪዎች፡</strong> Google Analytics (መለኪያ) እና Microsoft Clarity (የክፍለ-ጊዜ ቅጂ እና ሙቀት ካርታ) የሚጫኑት የትንታኔ ኩኪዎችን ከተቀበሉ በኋላ በፕሮዳክሽን ውቅር ውስጥ ብቻ ነው። የClarity ቅጂዎች የተተየበውን ጽሑፍ በሁሉም ሁነታ ይሸፍናሉ።</li>
@@ -507,6 +508,7 @@ function getPrivacyCopy(language: Language): LocalizedPrivacyCopy {
               <ul>
                 <li><strong>Fayyadamtoota gabaa biroo:</strong> piroofaayilii keessan mul'isuu, waliin dubbachuu, waliigaltee fi boqonnaa hojii bulchuu fi odeeffannoo eenyummaa daldalaaf barbaachisu agarsiisuu.</li>
                 <li><strong>Dhiyeessitoota tajaajilaa:</strong> tajaajiloota hoostingii, kuusaa daataa, Redis, imeelii, SMS, hordoffii fi deeggarsaa kanneen ajaja YeKis jalatti hojjetan.</li>
+                <li><strong>Dhiyeessitoota gargaaraa AI:</strong> yeroo YekisBot fayyadamtan, gaaffiin siyaasaa keessan deebii uumuuf dhiyeessaa AI alaa kan qophaa'e (fakkeenyaaf Google Gemini, OpenAI ykn NVIDIA NIM) erga teessoo imeelii fi lakk. bilbilaa fakkaatan dursee qisaamee booda ergama. Qabiyyeen waraabbii yaadaa fi kuusaan gaaffii durtii dhoksaadhaan ni turu; kan ergamu yoo waltajjii sun ifatti dandeessifame qofa. Dhiyeessitoonni kun akka kutaa 7 keessatti ibsame odeeffannoo Itoophiyaa alatti qopheessuu danda'u.</li>
                 <li><strong>Dhiyeessitoota kaffaltii:</strong> Telebirr fi baankota kaffaltii mirkaneessuu, maallaqa iskuuroo qabuu ykn gadhiisuu fi baasii raawwachiisuuf qophaa'an.</li>
                 <li><strong>Dhiyeessitoota eenyummaa:</strong> mirkaneessaaf eSignet ykn Fayda, seenumsaaf Google, fi Telegram Mini App.</li>
                 <li><strong>Dhiyeessitoota xiinxalaa hayyamtan:</strong> Google Analytics (safartuu) fi Microsoft Clarity (waraabbii yeroo fi kaartaa ho&apos;aa) kan fe&apos;aman erga kuukii xiinxalaa hayyamtanii qofadha. Waraabbiin Clarity barreeffama galchu hunda haala kamiinuu dhoksa.</li>
@@ -840,6 +842,7 @@ function getPrivacyCopy(language: Language): LocalizedPrivacyCopy {
               <ul>
                 <li><strong>ካልኦት ተጠቀምቲ ዕዳጋ፡</strong> ፕሮፋይልኩም ንምርኣይ፣ ንምዝርራብ፣ ውዕልን ምዕራፍን ንምምሕዳርን ንግብይት ዘድሊ መንነት ንምርኣይን።</li>
                 <li><strong>ወሃብቲ ኣገልግሎት፡</strong> ብመምርሒ YeKis ዝሰርሑ ሆስቲንግ፣ ዳታቤዝ፣ Redis፣ ኢሜይል፣ SMS፣ ክትትልን ደገፍን ወሃብቲ።</li>
+                <li><strong>ወሃብቲ ሓገዝ AI፡</strong> ንYekisBot ክትጥቀሙ እንከለኹም መልሲ ንምፍጣር ሕቶኹም ከም ኢሜይል ኣድራሻን ቁጽሪ ስልክን ዝኣመሰሉ ቀጥታ ናይ ርክብ ዝርዝራት ድሕሪ ምሽፋን ናብቲ ዝተደለበ ወጻኢዊ AI ወሃብቲ (ንኣብነት Google Gemini፣ OpenAI ወይ NVIDIA NIM) ይላእ። ናይ ውይይት ክር ትሕዝቶን ናይ ሕቶ ማቀፊያትን ብነገር ተኸልኪሎም ይቕረቡ፤ ዝለኣኹ እቲ ተመልካች ብግልጺ ምስ ተኣልየ ጥራይ እዩ። እዞም ወሃብቲ ከም ኣብ ክፍሊ 7 ተገሊጹ ዳታ ካብ ኢትዮጵያ ወጻኢ ክሰርሑ ይኽእሉ።</li>
                 <li><strong>ወሃብቲ ክፍሊት፡</strong> ቴሌብርን ካልኦት ክፍሊት ንምርግጋጽ፣ ኤስክሮ ንምሓዝ ወይ ንምፍናውን ገንዘብ ንምውጻእን ዝተሰርዑ ባንክታትን።</li>
                 <li><strong>ወሃብቲ መንነት፡</strong> ንመረጋገጺ eSignet ወይ ፋይዳ፣ ንመእተዊ Google፣ ከምኡውን ንMini App ቴሌግራም።</li>
                 <li><strong>ዝፈቐድኩምዎም ትንተና ወሃብቲ፡</strong> Google Analytics (ምልካዕ) ከምኡውን Microsoft Clarity (ናይ ክፍለ-ግዜ ቅዳሕን ናይ ውዑይ ካርታን) ዝጽዓኑ ኩኪ ትንተና ምስ ተቐበልኩም ጥራይ እዮም። ቅዳሓት Clarity ኣብ ኩሉ ሁነታ ዝተተየበ ጽሑፍ ይሽፍኑ።</li>
@@ -1184,6 +1187,7 @@ function getPrivacyCopy(language: Language): LocalizedPrivacyCopy {
             <ul>
               <li><strong>Other marketplace users:</strong> information needed to present your public profile, communicate with you, administer a proposal, contract, milestone, review, or dispute, and show the identity information required for a transaction.</li>
               <li><strong>Service providers:</strong> hosting, database, object storage, Redis, email, SMS, monitoring, and support providers that process data on Yekis&apos;s instructions.</li>
+              <li><strong>AI assistant providers:</strong> when you use YekisBot, your policy question is sent to the configured hosted AI provider (for example Google Gemini, OpenAI, or NVIDIA NIM) to generate an answer after direct contact details such as email addresses and phone numbers are redacted. Member conversation thread content and query embeddings are withheld by default and sent only if that surface is explicitly enabled. These providers may process data outside Ethiopia as described in section 7.</li>
               <li><strong>Payment providers:</strong> Telebirr and other providers configured for a transaction, to verify payment, hold or release milestone funds, disburse withdrawals, and reconcile records.</li>
               <li><strong>Identity and authentication providers:</strong> eSignet or Fayda for verification, Google or another configured identity provider for sign-in, and Telegram for Mini App authentication and messages.</li>
               <li><strong>Analytics and service providers you permit:</strong> Google Analytics (measurement) and Microsoft Clarity (session replay and heatmaps) are loaded only in a production configuration after you accept analytics cookies. Clarity recordings mask typed input in every mode.</li>

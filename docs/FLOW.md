@@ -130,7 +130,7 @@ CLIENT                          PLATFORM                        FREELANCER
 - Upon client acceptance (or auto-release timer expiry):
   - Milestone transitions to `RELEASED`.
   - Net earnings credited to freelancer's wallet.
-  - **Atomic Platform Fee Recognition (LED-002):** Platform commission (7% general platform fee, 0% client surcharge) is credited to `PlatformOperatingAccount` with a `PlatformFeeCredit` record.
+  - **Atomic Platform Fee Recognition (LED-002):** Platform commission and payment/disbursement provider fee (7% platform commission + 0.5% provider fee = 7.5% all-in, 0% client surcharge) are credited to `PlatformOperatingAccount` with a `PlatformFeeCredit` record (the provider-fee portion to `REVENUE-DISBURSEMENT-FEES`).
   - **Withholding Tax Status:** Held at 0% for MVP launch pending tax authority remittance formalization (`TAX-002`) — the deduction is commented out in `calculateFees()`. Freelancers receive **92.5%** net payout (7% platform commission + 0.5% payment/disbursement provider fee).
   - When all milestones on a contract reach terminal states (`RELEASED`, `REFUNDED`, `PARTIAL_REFUND`), the contract is marked `COMPLETED`.
 

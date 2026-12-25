@@ -124,12 +124,14 @@ The escrow lifecycle is a property of the **transaction**, not of how the money 
 - **Rationale:** Milestone delivery acceptance approves releasing funds that are already locked securely in escrow. Client funds were already authenticated and committed during milestone escrow funding (`fund-from-wallet`), which does not require fresh auth. Imposing a 5-minute window (`requireFreshAuth(300)`) and requiring strong AMR methods (which excluded Google OAuth and Telegram logins) caused unexpected `401 REAUTH_REQUIRED` rejections for active users, which then masqueraded in the UI as green success notices due to unified `setMessage` state. Standard `requireAuth` combined with strict party authorization (`contract.clientId === req.user.id`) and state validation (`escrowState === 'SUBMITTED_FOR_REVIEW'`) protects platform funds while enabling seamless milestone release.
 
 ### Platform-Wide 7% Only General Fee Rule
-The platform fee architecture is unified to a single flat **7% general platform fee** (`PLATFORM_FEE_RATE_FREELANCER = 0.07`, `PLATFORM_FEE_RATE_CLIENT = 0`).
+> **Updated 2026-12-25:** superseded by the *Unified 7.5% Fee Engine* and *Unified 7.5% Take Is All-In* above. The platform currently charges a 7% platform commission plus a 0.5% payment/disbursement provider fee — 7.5% all-in — so the freelancer nets 92.5%; clients pay 0% deposit surcharge. The original 7%-only decision and its consequences are retained below as history, corrected where it stated the take-home amount.
+
+The platform fee architecture was unified to a single flat fee collected at milestone release: **7% platform commission** (`PLATFORM_FEE_RATE_FREELANCER = 0.07`) plus **0.5% payment/disbursement provider fee** (`PAYMENT_PROVIDER_FEE_RATE = 0.005`), **7.5% all-in**, with `PLATFORM_FEE_RATE_CLIENT = 0`.
 - **Rationale:** Disparate fee references across marketing (`FeesPage.tsx` claiming 2.5%, onboarding claiming 10% + 3% withholding, backend splitting 5% client + 5% freelancer) created confusion. Freelancers submitting milestone proposals were confronted with double-deductions (10% fee + 3% withholding).
 - **Policy & Architecture:**
-  1. **Single 7% General Fee:** Only a 7% platform fee is deducted upon milestone release. No client deposit surcharge (`PLATFORM_FEE_RATE_CLIENT = 0`).
-  2. **No Withholding Deductions:** Withholding tax is zeroed out for MVP. The proposal breakdown displays only Gross Amount, Yekis Fee (7%), and Estimated Net Payout (93% take-home).
-  3. **Universal Alignment:** Backend `fees.ts`, frontend `EscrowFeeBreakdown`, `FeesPage.tsx`, `i18n.ts` (all 4 languages), and dispute resolution calculators are synchronized to 7%.
+  1. **Single 7.5% All-In Fee:** On milestone release, a 7% platform commission plus a 0.5% payment/disbursement provider fee is deducted; the freelancer nets **92.5%**. No client deposit surcharge (`PLATFORM_FEE_RATE_CLIENT = 0`).
+  2. **No Withholding Deductions:** Withholding tax is zeroed out for MVP. The proposal breakdown displays Gross Amount, the Yekis fee (7% commission + 0.5% provider fee = 7.5% all-in), and Estimated Net Payout (92.5% take-home).
+  3. **Universal Alignment:** Backend `fees.ts`, frontend `EscrowFeeBreakdown`, `FeesPage.tsx`, `i18n.ts` (all 4 languages), and dispute resolution calculators are synchronized to the 7% + 0.5% breakdown.
 
 ### The Codebase Is The Truth; The `.docx` Files Are The Baseline
 The three governing source documents — *Master Engineering & Product Roadmap (Revised)*, *(NEW) Development & Engineering Playbook*, and *Master Design, Legal & Compliance Document (Draft 1)* — are treated as the **intent baseline**. The **codebase is the authoritative record of what is actually implemented**. Where a document asserts a capability that the code does not have, the documentation must say so explicitly rather than implying the capability exists.
@@ -150,7 +152,7 @@ Only **Telebirr** is a working payment rail. CBE Birr and M-Pesa clients exist b
 - **Next:** confirm the intended window with counsel (7 days vs. the unused 24-hour constant), then implement the assignment in `createContractFromProposal()` with a regression test.
 
 ### Withholding Is 0% At Launch, Not 2%
-The configured withholding rates are **3% with a TIN** and **30% without one**, applied to gross payouts at or above `WITHHOLDING_THRESHOLD_MINOR = 1_000_000` (10,000 ETB) — not the flat 2% that the old `docs/COMPLIANCE_BLOCKERS.md` claimed. More importantly, `calculateFees` gates the whole calculation on `env.TIN_FEATURE_ENABLED`, which defaults to `false`, so **withholding is currently 0%** and the freelancer keeps **93%** of gross (flat 7% platform fee, 0% client surcharge). The rates are configured and correct; they are simply inactive until the flag is flipped.
+The configured withholding rates are **3% with a TIN** and **30% without one**, applied to gross payouts at or above `WITHHOLDING_THRESHOLD_MINOR = 1_000_000` (10,000 ETB) — not the flat 2% that the old `docs/COMPLIANCE_BLOCKERS.md` claimed. More importantly, `calculateFees` gates the whole calculation on `env.TIN_FEATURE_ENABLED`, which defaults to `false`, so **withholding is currently 0%** and the freelancer keeps **92.5%** of gross (7% platform commission + 0.5% payment/disbursement provider fee = 7.5% all-in, 0% client surcharge). The rates are configured and correct; they are simply inactive until the flag is flipped.
 - **Rationale:** see *Holding TIN Requirement for MVP* below.
 
 ### Auto-Release Is 7 Days, Not 5
@@ -170,7 +172,7 @@ Tax Identification Number (TIN) collection, mandatory Tier 2 gating on withdrawa
 - **Rationale:** Informal Ethiopian freelance talent operates primarily outside the formal commercial tax registry. Gating withdrawals behind a TIN or imposing a 30% unverified-TIN penalty deduction at launch would create insurmountable supply-side friction and exclude the platform's core target demographics.
 - **Policy & Architecture:**
   1. Tier 1 KYC (National ID / Fayda biometric verification) is sufficient for all core actions, including wallet withdrawals (`requireKycVerified(env.TIN_FEATURE_ENABLED ? "TIER_2" : "TIER_1")`).
-  2. Withholding tax calculation in `calculateFees` is held at 0 ETB while `TIN_FEATURE_ENABLED=false`. Under the unified 7% general-fee rule (`PLATFORM_FEE_RATE_FREELANCER = 0.07`, `PLATFORM_FEE_RATE_CLIENT = 0`), freelancers receive **93%** of gross milestone funds and clients pay no deposit surcharge.
+  2. Withholding tax calculation in `calculateFees` is held at 0 ETB while `TIN_FEATURE_ENABLED=false`. Under the all-in fee rule (`PLATFORM_FEE_RATE_FREELANCER = 0.07`, `PAYMENT_PROVIDER_FEE_RATE = 0.005`, `PLATFORM_FEE_RATE_CLIENT = 0`, 7.5% all-in), freelancers receive **92.5%** of gross milestone funds and clients pay no deposit surcharge.
   3. The formal 3-tier KYC model with mandatory TIN/trade licenses and automated ERA withholding remittance remains an active roadmap workstream deferred to Phase 4 (Growth & Scale), pending final accountant confirmation of ERA remittance procedures (`TAX-002: OPEN ACTION`).
 
 ## 2026-10-17

@@ -87,8 +87,8 @@ Sections render in fixed operational priority order:
 
 ### 4.3 Featured Talent Carousel (`FeaturedCarousel.tsx`)
 - **Visibility**: Shown on Client and Dual-Role (`CLIENT` active mode) views; hidden in Freelancer mode.
-- **What It Shows**: Filter tabs (**All**, **Saved**), compact grid (`data-compact-count="true"` when fewer than 3 profiles), deduplicated role vs skill chips, API-only rating (or **New** when unrated), completed jobs, hourly ETB rate, location (omitted when not returned by API), bold colored availability/delivery status (`CheckCircle` + text, no status dot or tinted badge box), plus **Message** and **View profile** footer buttons and server-backed shortlist bookmarking (`POST /api/v1/featured/saved`).
-- **Quick-View Modal**: Displays bio, languages, member-since, stats strip, reviews, and **Message** / **Open Full Profile** / **Bookmark** actions.
+- **What It Shows**: Filter tabs (**All**, **Saved**), compact grid (`data-compact-count="true"` when fewer than 3 profiles), deduplicated role vs skill chips, API-only rating (or **New** when unrated), completed jobs, optional hourly ETB rate and location only when returned by the API (the current backend returns neither), bold colored availability/delivery status (`CheckCircle` + text, no status dot or tinted badge box), plus **Message** and **View profile** footer buttons and server-backed shortlist bookmarking (`POST /api/v1/featured/saved`). There is no demo/placeholder fallback: a failed request renders an error state with **Retry**, and an empty response renders the empty state (or hides the carousel when `hideWhenEmpty` is set).
+- **Quick-View Modal**: Displays bio, skills, optional location/languages/member-since only when present in the API payload, stats strip (rating, jobs completed; on-time and response time show `—` when absent), **Client Reviews** refreshed on open from `GET /api/v1/reviews/users/:userId/reviews` (loading and `"New Verified Talent"` empty states; no sample reviews), optional engagement rate only when numeric, and **Message** / **Open Full Profile** / **Bookmark** actions.
 
 ---
 
