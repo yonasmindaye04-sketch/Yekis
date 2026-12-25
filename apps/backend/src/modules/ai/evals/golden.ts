@@ -454,6 +454,21 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     query: "what is fayda verification",
     expectIds: ["identity-verification", "kyc-tiers"],
   },
+  {
+    id: "retrieval.dashboard-pipeline.option",
+    query: "what does the pipeline option do in the dashboard",
+    expectIds: ["dashboard-pipeline"],
+  },
+  {
+    id: "retrieval.dashboard-pipeline.list",
+    query: "What is the List view?",
+    expectIds: ["dashboard-pipeline"],
+  },
+  {
+    id: "retrieval.dashboard-pipeline.export",
+    query: "How do I export my payments?",
+    expectIds: ["dashboard-pipeline"],
+  },
 ];
 
 const RETRIEVED_DEAL = ["escrow-flow", "auto-release", "fees"];

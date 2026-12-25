@@ -41,9 +41,9 @@ harness. It does **not** give the assistant the ability to act.
 |---|---|---|
 | Provider abstraction (Gemini, OpenAI-compatible, NVIDIA NIM) over plain `fetch` | `apps/backend/src/modules/ai/provider.ts` | config resolver + request shape in `tests/ai-assistant.unit.test.ts`; NVIDIA transport exercised live via `eval:assistant` (2026-12-06) |
 | Optional configuration; `AI_PROVIDER=none` is the default | `apps/backend/src/config/env.ts` | unit tests |
-| Grounded knowledge base (85 reviewed articles, including 11 from the 2026-12-25 knowledge pack) with stable citation ids | `apps/backend/src/modules/ai/knowledge.ts` | retrieval golden set; `tests/knowledge-pack.unit.test.ts` |
+| Grounded knowledge base (86 reviewed articles, including 12 from the 2026-12-25 knowledge pack and Pipeline brief) with stable citation ids | `apps/backend/src/modules/ai/knowledge.ts` | retrieval golden set; `tests/knowledge-pack.unit.test.ts` |
 | Deterministic keyword retrieval with field weighting, reviewed question-phrase matching, an intent boost and a diversity pass | `knowledge.ts` `searchKnowledge()` | retrieval golden set |
-| Knowledge-pack retrieval rules: minimum relevance floor, three-article model cap, single-best no-model fallback and a tested HIGH-confidence threshold | `knowledge.ts`, `answer.ts`, `service.ts`, `retrieval.ts` | `tests/knowledge-pack.unit.test.ts`; 86-case golden set recall@4 1.00 / MRR 0.83 |
+| Knowledge-pack retrieval rules: minimum relevance floor, three-article model cap, single-best no-model fallback and a tested HIGH-confidence threshold | `knowledge.ts`, `answer.ts`, `service.ts`, `retrieval.ts` | `tests/knowledge-pack.unit.test.ts`; 89-case golden set recall@4 1.00 / MRR 0.84 |
 | Multilingual corpus: Amharic, Oromo and Tigrinya keywords per article | `knowledge.ts` `keywords` | Amharic retrieval cases |
 | Ethiopic affixes read the way the question is written ("የክፍያ" is "the fee") | `knowledge.ts` `tokenize()`, `intent.ts` | Amharic intent cases |
 | Localised citation titles, so an Amharic answer carries no English policy title | `yekisBotAssistantCopy.ts` `sourceTitles` | browser check in four languages |
@@ -412,7 +412,7 @@ turn the assistant on — `AI_PROVIDER` must say `nvidia`.
 
 - Ingesting support threads, disputes, KYC decisions or the audit log into
   retrieval. (The pgvector index itself is built and verified on a local pgvector
-  host, but it holds only the 85 reviewed KB articles; `AI_RETRIEVAL_MODE` defaults
+  host, but it holds only the 86 reviewed KB articles; `AI_RETRIEVAL_MODE` defaults
   to `lexical` and hybrid has not been cleared for production use.)
 - Ingestion of the FAQ and policy documents (Stage 4).
 - Write tools for money, KYC, disputes, roles or other records. The only write built is confirmed support-ticket creation (`POST /api/v1/agent/tickets/preview` + `/confirm`, reusing `createConversation()`/`sendMessage()`); the read-only registry contains `account.profile_summary`, `account.verification_status`, `finance.fees.calculate`, `finance.transactions`, `finance.wallet_summary`, `knowledge.search`, `marketplace.contracts`, `marketplace.gigs`, `marketplace.job_orders`, `marketplace.jobs`, `marketplace.proposals`, `support.dispute_status` and `support.ticket.prepare`.
@@ -504,7 +504,7 @@ says what it cannot do, ahead of the article that explains the rule.
    now; the script that mines them for "not helpful" questions and the review
    queue that turns each one into a corpus or prompt fix are not built. This is
    what closes the loop the capture opened.
-2. **pgvector + document ingestion** — turns 85 articles into the whole FAQ and
+2. **pgvector + document ingestion** — turns 86 articles into the whole FAQ and
    the resolved-ticket corpus, behind the same interface.
 3. **Read-only ops copilot** — the first console-specific staff agent, L0, over
    3–4 console pages, with the same eval gate. The assistant panel already

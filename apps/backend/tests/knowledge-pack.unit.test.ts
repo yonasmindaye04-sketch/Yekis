@@ -54,7 +54,17 @@ describe("knowledge pack content", () => {
       expect(article?.questions?.length ?? 0).toBeGreaterThan(0);
       expect(article?.updatedAt).toBe("2026-12-25");
     }
-    expect(KNOWLEDGE_BASE.length).toBe(85);
+    expect(KNOWLEDGE_BASE.length).toBe(86);
+  });
+
+  it("answers a Pipeline question from the dedicated Pipeline article", () => {
+    const hits = searchKnowledge(
+      "what does the pipeline option do in the dashboard",
+      4,
+    );
+    expect(hits[0]?.article.id).toBe("dashboard-pipeline");
+    expect(hits[0]?.article.body).toMatch(/three views/i);
+    expect(hits[0]!.score).toBeGreaterThan(hits[1]?.score ?? 0);
   });
 
   it("keeps the merged fees, reviews and dispute facts aligned with live code", () => {

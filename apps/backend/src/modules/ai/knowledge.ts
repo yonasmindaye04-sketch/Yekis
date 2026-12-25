@@ -1206,11 +1206,10 @@ The wallet is a marketplace balance, not a bank account, and does not earn inter
       "quick jump", "reminders", "search",
     ],
     keywords: [
-      "quick jump", "workspace navigation", "pipeline view", "calendar view",
+      "quick jump", "workspace navigation", "calendar view",
     ],
     questions: [
       "Where are my contracts?",
-      "What is the Pipeline view?",
       "Where is the calendar?",
       "How do I search quickly?",
     ],
@@ -1219,6 +1218,35 @@ The wallet is a marketplace balance, not a bank account, and does not earn inter
 - **Quick Jump** (Ctrl+K, or ⌘K on Mac) searches workspace pages.
 - **Refresh** reloads your data.
 - **Reminders** can be added in the calendar. They are personal and do not change any contract deadline.`,
+    updatedAt: "2026-12-25",
+  },
+  {
+    id: "dashboard-pipeline",
+    title: "The Pipeline view",
+    tags: [
+      "pipeline", "milestone", "payment", "list", "board", "calendar",
+      "dashboard", "export", "reminders",
+    ],
+    keywords: [
+      "pipeline option", "pipeline view", "list view", "board view",
+      "calendar tab", "export payments", "milestones and payments list",
+      "overdue", "sort", "filter milestones",
+    ],
+    questions: [
+      "What does the Pipeline option do?",
+      "what does the pipeline option do in the dashboard",
+      "What is the List view?",
+      "What is the Board?",
+      "What is the Calendar tab?",
+      "How do I export my payments?",
+    ],
+    body: `**Pipeline** is where you track your milestones and their payments. **Overview** is the summary; Pipeline is the detail. It has three views:
+
+- **List:** a table of milestones. You can search, filter by status or payment method, sort, choose columns, export to CSV and open a row to inspect it.
+- **Board:** milestones grouped by stage: Payment pending, Escrow held, In progress, Ready for review, Paid, and In dispute / Refunded. You can filter, including overdue only.
+- **Calendar:** milestones, job deadlines and your personal reminders, in the Gregorian or Ethiopian calendar. You can add a reminder.
+
+If you have no milestones yet, List and Board show an empty state.`,
     updatedAt: "2026-12-25",
   },
 ];
