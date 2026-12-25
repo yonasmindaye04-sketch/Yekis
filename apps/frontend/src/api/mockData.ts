@@ -5287,7 +5287,7 @@ class MockStore {
           },
           {
             id: "rep-2",
-            reason: "IMPERSONATION",
+            reason: "FAKE_IDENTITY",
             severity: "CRITICAL",
             sourceContext: "Public Portfolio & Gig Listing #GIG-512",
             details:
@@ -5338,8 +5338,8 @@ class MockStore {
           },
           {
             id: "rep-3",
-            reason: "FRAUD",
-            severity: "CRITICAL",
+            reason: "OFF_PLATFORM_CONTACT",
+            severity: "HIGH",
             sourceContext: "Direct Chat #CONV-741 · ERP Inventory Sync",
             details:
               "Sent an unverified CBE Birr receipt screenshot in direct chat claiming Milestone #2 was funded, pressuring freelancer to hand over production SSH credentials before escrow state transitioned to ESCROW_HELD.",
@@ -5389,7 +5389,7 @@ class MockStore {
           },
           {
             id: "rep-4",
-            reason: "ABUSIVE_LANGUAGE",
+            reason: "OFFENSIVE_CONTENT",
             severity: "MEDIUM",
             sourceContext: "Contract #CTR-304 · Milestone Revision Thread",
             details:
@@ -5512,14 +5512,134 @@ class MockStore {
         return { ok: true };
       }
 
+      type MockReport = Record<string, unknown> & {
+        id?: string;
+        status?: string;
+        reason?: string;
+        severity?: string;
+        details?: string;
+        flaggedExcerpt?: string;
+        escrowExposureMinor?: number;
+        priorReportsCount?: number;
+        checks?: { repeatOffender?: boolean };
+        reportedUser?: {
+          id?: string;
+          displayName?: string;
+          email?: string;
+          ucid?: string;
+        };
+        reporter?: { displayName?: string; email?: string; ucid?: string };
+      };
+      const allRows = storeWithReports.profileReportsStore as MockReport[];
+      const params = new URLSearchParams(path.split("?")[1] ?? "");
+      const countsByUser = new Map<string, number>();
+      for (const row of allRows) {
+        const uid = row.reportedUser?.id ?? "";
+        countsByUser.set(uid, (countsByUser.get(uid) ?? 0) + 1);
+      }
+      const isRepeatOffender = (row: MockReport) =>
+        (countsByUser.get(row.reportedUser?.id ?? "") ?? 1) > 1 ||
+        Number(row.priorReportsCount ?? 0) > 1 ||
+        row.checks?.repeatOffender === true;
+      const openRows = allRows.filter(
+        (row) => row.status === "PENDING" || row.status === "UNDER_REVIEW",
+      );
+      const openUsers = new Map<string, MockReport>();
+      for (const row of openRows) {
+        const uid = row.reportedUser?.id ?? "";
+        if (!openUsers.has(uid)) openUsers.set(uid, row);
+      }
+      const escrowAtRiskMinor = [...openUsers.values()].reduce(
+        (sum, row) => sum + Number(row.escrowExposureMinor ?? 0),
+        0,
+      );
+      const stats = {
+        awaitingModeration: { count: openRows.length, change: 0 },
+        criticalHigh: {
+          count: openRows.filter(
+            (row) => row.severity === "CRITICAL" || row.severity === "HIGH",
+          ).length,
+          change: 0,
+        },
+        repeatOffenders: {
+          count: openRows.filter(isRepeatOffender).length,
+          change: 0,
+        },
+        escrowAtRisk: { amountMinor: escrowAtRiskMinor, changeMinor: 0 },
+        computedAt: new Date().toISOString(),
+      };
+
+      const reportId = params.get("reportId");
+      if (reportId) {
+        const hit = allRows.filter((row) => row.id === reportId);
+        return {
+          data: hit,
+          pagination: {
+            page: 1,
+            limit: 25,
+            total: hit.length,
+            totalPages: hit.length ? 1 : 0,
+          },
+          stats,
+        };
+      }
+
+      const statusParam = (params.get("status") || "OPEN").toUpperCase();
+      const reasonParam = (params.get("reason") || "").toUpperCase();
+      const severityParam = (params.get("severity") || "")
+        .split(",")
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean);
+      const searchParam = (params.get("search") || "").trim().toLowerCase();
+      const repeatParam = params.get("repeat") === "true";
+      const escrowParam = params.get("escrow") === "true";
+      const filtered = allRows.filter((row) => {
+        if (statusParam === "OPEN") {
+          if (row.status !== "PENDING" && row.status !== "UNDER_REVIEW") return false;
+        } else if (statusParam !== "ALL" && row.status !== statusParam) {
+          return false;
+        }
+        if (reasonParam && reasonParam !== "ALL" && row.reason !== reasonParam) {
+          return false;
+        }
+        if (
+          severityParam.length &&
+          !severityParam.includes(String(row.severity || ""))
+        ) {
+          return false;
+        }
+        if (repeatParam && !isRepeatOffender(row)) {
+          return false;
+        }
+        if (escrowParam && Number(row.escrowExposureMinor ?? 0) <= 0) return false;
+        if (searchParam) {
+          const haystack = [
+            row.reportedUser?.displayName,
+            row.reportedUser?.email,
+            row.reportedUser?.ucid,
+            row.reporter?.displayName,
+            row.reporter?.email,
+            row.reporter?.ucid,
+            row.details,
+            row.flaggedExcerpt,
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          if (!haystack.includes(searchParam)) return false;
+        }
+        return true;
+      });
+
       return {
-        data: storeWithReports.profileReportsStore,
+        data: filtered,
         pagination: {
           page: 1,
           limit: 25,
-          total: storeWithReports.profileReportsStore.length,
-          totalPages: 1,
+          total: filtered.length,
+          totalPages: filtered.length ? 1 : 0,
         },
+        stats,
       };
     }
 

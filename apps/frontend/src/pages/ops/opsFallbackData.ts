@@ -359,7 +359,7 @@ export const FALLBACK_OPS_REPORTS: ProfileReport[] = [
     reporterEmail: "dawit.bekele@abyssinia-tech.et",
     reporterUcid: "YEK-CL-1042",
     reporterRole: "CLIENT",
-    reason: "IMPERSONATION",
+    reason: "FAKE_IDENTITY",
     severity: "CRITICAL",
     sourceContext: "Public Portfolio & Gig Listing #GIG-512",
     details: "Portfolio links reference external agency case studies without attribution.",

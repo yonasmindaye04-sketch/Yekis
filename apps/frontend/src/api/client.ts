@@ -912,12 +912,46 @@ export interface StaffProfileReport {
   status: string;
   staffNotes: string | null;
   createdAt: string;
-  reportedUser: { id: string; ucid: string; displayName: string | null };
+  reportedUser: {
+    id: string;
+    ucid: string;
+    displayName: string | null;
+    email?: string;
+    role?: string;
+    kycTier?: string | null;
+    kycStatus?: string | null;
+  };
+  reporter?: {
+    id: string;
+    ucid: string;
+    displayName: string | null;
+    email?: string;
+    role?: string;
+  } | null;
+  severity?: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
+  priorReportsCount?: number;
+  priorWarningsCount?: number;
+  activeContractsCount?: number;
+  escrowExposureMinor?: number;
+  checks?: {
+    regexFlagged: boolean;
+    repeatOffender: boolean;
+    escrowAtRisk: boolean;
+    faydaVerified: boolean;
+  };
+  history?: Array<{ d: string; by: string; at: string; reason?: string }>;
 }
 
 export interface StaffProfileReportPage {
   data: StaffProfileReport[];
   pagination: { page: number; limit: number; total: number; totalPages: number };
+  stats?: {
+    awaitingModeration: { count: number; change: number };
+    criticalHigh: { count: number; change: number };
+    repeatOffenders: { count: number; change: number };
+    escrowAtRisk: { amountMinor: number; changeMinor: number };
+    computedAt: string;
+  };
 }
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -3898,14 +3932,22 @@ export class ApiClient {
     limit?: number;
     status?: string;
     reason?: string;
+    severity?: string;
     search?: string;
+    reportId?: string;
+    repeat?: boolean;
+    escrow?: boolean;
   }): Promise<StaffProfileReportPage> {
     const qs = new URLSearchParams();
     if (params?.page) qs.set("page", String(params.page));
     if (params?.limit) qs.set("limit", String(params.limit));
     if (params?.status) qs.set("status", params.status);
     if (params?.reason) qs.set("reason", params.reason);
+    if (params?.severity) qs.set("severity", params.severity);
     if (params?.search) qs.set("search", params.search);
+    if (params?.reportId) qs.set("reportId", params.reportId);
+    if (params?.repeat) qs.set("repeat", "true");
+    if (params?.escrow) qs.set("escrow", "true");
     return this.request(`/api/v1/staff/reports?${qs.toString()}`);
   }
   async resolveProfileReport(reportId: string, status: string, staffNotes: string): Promise<{ status: string; accountSuspended?: boolean }> {

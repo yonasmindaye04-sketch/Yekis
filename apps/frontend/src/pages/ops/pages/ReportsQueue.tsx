@@ -1,45 +1,101 @@
 /* ────────────────────────────────────────────────────────────────────────
-   ReportsQueue.tsx — profile abuse & trust review queue (list + detail).
-   GET /staff/reports · PATCH /staff/reports/:id
-   Provides full incident context, automated trust checks, flagged excerpts,
-   submitted evidence viewer, history, and 5 administrative approaches.
-   Hotkeys: ↑↓ navigate · W warn · H hide · B ban · D dismiss · R focus note.
+   ReportsQueue.tsx — profile abuse & trust review queue (queue + case).
+   GET /staff/reports?reportId=… · PATCH /staff/reports/:id
+   Renders the four queue KPIs, server-side filters, the queue table and the
+   case workspace with evidence viewer, history, and decision bar.
+   Hotkeys in a case: ↑↓ navigate · W/H hide · B ban · D dismiss · R focus note.
    ──────────────────────────────────────────────────────────────────────── */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Ban,
   Check,
-  CheckCircle2,
+  Clock3,
+  ExternalLink,
   Eye,
   EyeOff,
-  ExternalLink,
   RefreshCw,
-  Search,
+  Repeat2,
   ShieldCheck,
   TriangleAlert,
-  UserCheck,
+  Wallet,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { dt, fmt, opsApi, opsListApi } from "../opsApi";
 import { useListPage } from "../opsList";
-import type { ProfileReport, ReportResolution } from "../opsTypes";
+import type {
+  ProfileReport,
+  ProfileReportQueueStats,
+  ReportResolution,
+} from "../opsTypes";
 import {
-  Card,
+  Button,
   Empty,
   ErrorBox,
   FilterSelect,
-  Kv,
   LoadingBox,
   OpsActionModal,
-  PageHead,
+  OpsTable,
   Pager,
-  Pill,
   isTyping,
   useHotkeys,
   useToast,
-  Button,
 } from "../components/ui";
 import { useOpsUi } from "../opsUiContext";
+
+const REPORT_REASONS = [
+  "FAKE_IDENTITY",
+  "OFF_PLATFORM_CONTACT",
+  "OFFENSIVE_CONTENT",
+  "MISLEADING_SKILLS",
+  "SPAM",
+  "OTHER",
+] as const;
+
+const REASON_LABEL: Record<string, string> = {
+  FAKE_IDENTITY: "Fake identity",
+  OFF_PLATFORM_CONTACT: "Off-platform contact",
+  OFFENSIVE_CONTENT: "Offensive content",
+  MISLEADING_SKILLS: "Misleading skills",
+  SPAM: "Spam",
+  OTHER: "Other",
+};
+
+const REPORT_STATUS_OPTIONS = [
+  "OPEN",
+  "UNDER_REVIEW",
+  "RESOLVED_NO_ACTION",
+  "RESOLVED_PROFILE_HIDDEN",
+  "RESOLVED_PROFILE_BANNED",
+] as const;
+
+const REPORT_STATUS_LABEL: Record<string, string> = {
+  OPEN: "Open",
+  UNDER_REVIEW: "Under review",
+  RESOLVED_NO_ACTION: "Dismissed",
+  RESOLVED_PROFILE_HIDDEN: "Profile hidden",
+  RESOLVED_PROFILE_BANNED: "Banned & suspended",
+};
+
+const SEVERITY_LABEL: Record<string, string> = {
+  CRITICAL: "Critical",
+  HIGH: "High",
+  MEDIUM: "Medium",
+  LOW: "Low",
+};
+
+const ROLE_LABEL: Record<string, string> = {
+  CLIENT: "Client",
+  FREELANCER: "Freelancer",
+  BOTH: "Client & freelancer",
+};
+
+const KYC_STATUS_LABEL: Record<string, string> = {
+  VERIFIED: "Verified",
+  UNDER_REVIEW: "Under review",
+  PENDING: "Pending",
+  REJECTED: "Rejected",
+};
 
 const ENFORCEMENT_TEMPLATES = [
   "Profile hidden from public search & featured carousel until bio/portfolio is remediated.",
@@ -53,6 +109,116 @@ const DEFAULT_NOTES_BY_ACTION: Record<ReportResolution, string> = {
   RESOLVED_PROFILE_BANNED: ENFORCEMENT_TEMPLATES[1],
 };
 
+type ReportKpiTone = "warn" | "danger" | "violet" | "info";
+
+interface ReportDelta {
+  cls: string;
+  label: string;
+  title: string;
+}
+
+const reasonLabel = (reason: string) =>
+  REASON_LABEL[reason] ?? humanize(reason);
+
+const severityLabel = (severity: string) =>
+  SEVERITY_LABEL[severity] ?? humanize(severity);
+
+const roleLabel = (role: string) => ROLE_LABEL[role] ?? humanize(role);
+
+const reportStatusLabel = (status: ProfileReport["status"]) =>
+  REPORT_STATUS_LABEL[status] ?? humanize(status);
+
+const reportStatusClass = (status: ProfileReport["status"]) =>
+  status === "OPEN"
+    ? "report-status-open"
+    : status === "RESOLVED_PROFILE_HIDDEN"
+      ? "report-status-hidden"
+      : status === "RESOLVED_PROFILE_BANNED"
+        ? "report-status-banned"
+        : "report-status-dismissed";
+
+function humanize(value: string): string {
+  const words = value.replace(/_/g, " ").toLowerCase().trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : value;
+}
+
+function kycSummary(report: ProfileReport): string {
+  const tier = report.reportedKycTier.replace(/^TIER_/, "Tier ");
+  const status = KYC_STATUS_LABEL[report.reportedKycStatus] ?? humanize(report.reportedKycStatus);
+  return `${tier} · ${status}`;
+}
+
+function deltaPresentation(
+  change: number,
+  increaseIsGood = false,
+  money = false,
+): ReportDelta {
+  const magnitude = money
+    ? fmt(Math.abs(change))
+    : Math.abs(change).toLocaleString();
+  const cls =
+    change === 0
+      ? "report-delta-neutral"
+      : (change > 0) === increaseIsGood
+        ? "report-delta-good"
+        : "report-delta-bad";
+  const label =
+    change === 0 ? "0" : `${change > 0 ? "+" : "−"}${magnitude}`;
+  const title =
+    change === 0
+      ? "No change from the previous 7 days"
+      : `${magnitude} ${change > 0 ? "more" : "fewer"} than the previous 7 days`;
+  return { cls, label, title };
+}
+
+function ReportKpiCard({
+  label,
+  tone,
+  icon: Icon,
+  value,
+  delta,
+  active,
+  title,
+  onClick,
+}: {
+  label: string;
+  tone: ReportKpiTone;
+  icon: LucideIcon;
+  value: string | null;
+  delta: ReportDelta | null;
+  active: boolean;
+  title: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`report-kpi${active ? " is-active" : ""}`}
+      onClick={onClick}
+      aria-pressed={active}
+      title={title}
+    >
+      <span className={`report-kpi-band report-kpi-band-${tone}`}>
+        <Icon size={16} aria-hidden="true" />
+        <span>{label}</span>
+      </span>
+      <span className="report-kpi-value">{value ?? "—"}</span>
+      <span className="report-kpi-foot">
+        <span>Since last week</span>
+        {delta ? (
+          <span className={`report-delta ${delta.cls}`} title={delta.title}>
+            {delta.label}
+          </span>
+        ) : (
+          <span className="report-delta report-delta-neutral" aria-hidden="true">
+            —
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
 export default function ReportsQueue({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
   const toast = useToast();
@@ -60,54 +226,118 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
   const [status, setStatus] = useState("OPEN");
   const [reasonFilter, setReasonFilter] = useState("");
   const [severityFilter, setSeverityFilter] = useState("");
-  const [selId, setSelId] = useState<string | null>(focusId ?? null);
+  const [repeatPreset, setRepeatPreset] = useState(false);
+  const [escrowPreset, setEscrowPreset] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(focusId ?? null);
+  const [focusedReport, setFocusedReport] = useState<ProfileReport | null>(null);
+  const [focusLoading, setFocusLoading] = useState(false);
+  const [focusError, setFocusError] = useState<string | null>(null);
+  const [caseNonce, setCaseNonce] = useState(0);
+  const [stats, setStats] = useState<ProfileReportQueueStats | null>(null);
   const [templateNote, setTemplateNote] = useState("");
   const [customNote, setCustomNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [busyFeatured, setBusyFeatured] = useState(false);
   const [confirmAction, setConfirmAction] = useState<ReportResolution | null>(null);
 
-  const page = useListPage<ProfileReport>(
+  const list = useListPage<ProfileReport>(
     (p) =>
       opsListApi.profileReports({
         ...p,
         status: status || "ALL",
-        flagType: reasonFilter || undefined,
-        role: severityFilter || undefined,
+        reason: reasonFilter || undefined,
+        severity: severityFilter || undefined,
+        repeat: repeatPreset || undefined,
+        escrow: escrowPreset || undefined,
       }),
     25,
-    [status, reasonFilter, severityFilter],
+    [status, reasonFilter, severityFilter, repeatPreset, escrowPreset],
   );
-  const { rows, total, loading, error, reload } = page;
+  const { rows, total, page, pages, loading, error, search, setSearch, setPage, reload } =
+    list;
+
+  /* Keep the last server-computed KPI block through a refetch so the four
+     cards do not flash to dashes while a filter change is in flight. */
+  useEffect(() => {
+    const next =
+      (list.extra as { stats?: ProfileReportQueueStats | null } | null)?.stats ??
+      null;
+    if (next) setStats(next);
+  }, [list.extra]);
 
   useEffect(() => {
     if (!focusId) return;
-    setSelId(focusId);
+    setSelectedId(focusId);
+    setFocusedReport(null);
+    setFocusError(null);
     setTemplateNote("");
     setCustomNote("");
-    if (
-      rows.length > 0 &&
-      !rows.some((r) => r.id === focusId) &&
-      (status !== "ALL" || reasonFilter || severityFilter)
-    ) {
-      setStatus("ALL");
-      setReasonFilter("");
-      setSeverityFilter("");
-    }
-  }, [focusId, rows, status, reasonFilter, severityFilter]);
+  }, [focusId]);
 
-  /* Auto-select the first row when the queue loads or filters change so the
-     detail pane is immediately populated for the administrator. */
+  /* A report opened by deep link (or filtered out of the current page) is
+     fetched by id so the case workspace always has real report data. */
   useEffect(() => {
-    if (focusId && rows.some((r) => r.id === focusId)) return;
-    if (rows.length > 0 && (!selId || !rows.some((r) => r.id === selId))) {
-      setSelId(rows[0].id);
-    } else if (rows.length === 0) {
-      setSelId(null);
+    if (!selectedId) {
+      setFocusedReport(null);
+      setFocusError(null);
+      setFocusLoading(false);
+      return;
     }
-  }, [rows, selId, focusId]);
+    if (rows.some((row) => row.id === selectedId)) {
+      setFocusError(null);
+      return;
+    }
+    let alive = true;
+    setFocusLoading(true);
+    opsApi.profileReport(selectedId)
+      .then((report) => {
+        if (!alive) return;
+        if (report) {
+          setFocusedReport(report);
+          setFocusError(null);
+        } else {
+          setFocusedReport(null);
+          setFocusError("This profile report could not be found.");
+        }
+      })
+      .catch((e) => {
+        if (alive) {
+          setFocusError(
+            e instanceof Error ? e.message : "Could not load this profile report",
+          );
+        }
+      })
+      .finally(() => {
+        if (alive) setFocusLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [selectedId, rows, caseNonce]);
 
-  const sel = useMemo(() => rows.find((r) => r.id === selId) ?? null, [rows, selId]);
+  const selectedFromRows = selectedId
+    ? rows.find((row) => row.id === selectedId) ?? null
+    : null;
+  const sel =
+    selectedFromRows ??
+    (selectedId && focusedReport?.id === selectedId ? focusedReport : null);
+
+  const openCase = useCallback((id: string) => {
+    setSelectedId(id);
+    setFocusedReport(null);
+    setFocusError(null);
+    setTemplateNote("");
+    setCustomNote("");
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const closeCase = useCallback(() => {
+    setSelectedId(null);
+    setFocusedReport(null);
+    setFocusError(null);
+    setTemplateNote("");
+    setCustomNote("");
+  }, []);
 
   const refreshFeatured = async () => {
     setBusyFeatured(true);
@@ -131,7 +361,9 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
           : templateNote.trim() || DEFAULT_NOTES_BY_ACTION[action]);
 
       if (!finalNote || finalNote.length < 5) {
-        toast("Please select an enforcement template or enter at least 5 characters of staff notes.");
+        toast(
+          "Please select an enforcement template or enter at least 5 characters of staff notes.",
+        );
         return;
       }
 
@@ -151,7 +383,9 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
         setConfirmAction(null);
         setTemplateNote("");
         setCustomNote("");
+        setFocusedReport(null);
         reload();
+        setCaseNonce((n) => n + 1);
         ui.refreshBadges();
       } catch (e) {
         toast(e instanceof Error ? e.message : "Enforcement action failed");
@@ -165,44 +399,158 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
   useHotkeys(
     useCallback(
       (e: KeyboardEvent) => {
-        if (ui.viewerOpen || ui.paletteOpen || confirmAction || isTyping() || !rows.length) return;
+        if (
+          ui.viewerOpen ||
+          ui.paletteOpen ||
+          confirmAction ||
+          isTyping() ||
+          !selectedId ||
+          !sel ||
+          !rows.length
+        ) {
+          return;
+        }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
-        const idx = rows.findIndex((r) => r.id === selId);
-        if (e.key === "ArrowDown" && idx >= 0 && idx < rows.length - 1) {
+        const key = e.key.toLowerCase();
+        const idx = rows.findIndex((r) => r.id === selectedId);
+        if (e.key === "ArrowDown" && idx < rows.length - 1) {
           e.preventDefault();
-          setSelId(rows[idx + 1].id);
-          setTemplateNote("");
-          setCustomNote("");
+          const next = rows[idx < 0 ? 0 : idx + 1];
+          if (next) {
+            setSelectedId(next.id);
+            setFocusedReport(null);
+            setFocusError(null);
+            setTemplateNote("");
+            setCustomNote("");
+          }
         }
         if (e.key === "ArrowUp" && idx > 0) {
           e.preventDefault();
-          setSelId(rows[idx - 1].id);
-          setTemplateNote("");
-          setCustomNote("");
+          const next = rows[idx - 1];
+          if (next) {
+            setSelectedId(next.id);
+            setFocusedReport(null);
+            setFocusError(null);
+            setTemplateNote("");
+            setCustomNote("");
+          }
         }
-        if ((e.key === "h" || e.key === "H") && sel) {
+        if (key === "w" || key === "h") {
           e.preventDefault();
           setConfirmAction("RESOLVED_PROFILE_HIDDEN");
         }
-        if ((e.key === "b" || e.key === "B") && sel) {
+        if (key === "b") {
           e.preventDefault();
           setConfirmAction("RESOLVED_PROFILE_BANNED");
         }
-        if ((e.key === "d" || e.key === "D") && sel) {
+        if (key === "d") {
           e.preventDefault();
           setConfirmAction("RESOLVED_NO_ACTION");
         }
-        if ((e.key === "r" || e.key === "R") && sel) {
+        if (key === "r") {
           e.preventDefault();
           document.getElementById("report-enforcement-note")?.focus();
         }
       },
-      [rows, selId, sel, confirmAction, ui.viewerOpen, ui.paletteOpen],
+      [
+        rows,
+        selectedId,
+        sel,
+        confirmAction,
+        ui.viewerOpen,
+        ui.paletteOpen,
+      ],
     ),
   );
 
-  if (loading && rows.length === 0) return <LoadingBox />;
-  if (error && rows.length === 0) return <ErrorBox error={error} reload={reload} />;
+  if (!selectedId) {
+    if (loading && rows.length === 0) return <LoadingBox />;
+    if (error && rows.length === 0) return <ErrorBox error={error} reload={reload} />;
+  }
+
+  const awaitingActive =
+    status === "OPEN" &&
+    !reasonFilter &&
+    !severityFilter &&
+    !repeatPreset &&
+    !escrowPreset;
+  const criticalActive = status === "OPEN" && severityFilter === "CRITICAL,HIGH";
+  const repeatActive = status === "OPEN" && repeatPreset;
+  const escrowActive = status === "OPEN" && escrowPreset;
+
+  const applyPreset = (
+    preset: "awaiting" | "critical" | "repeat" | "escrow",
+    active: boolean,
+  ) => {
+    if (active) {
+      setStatus("OPEN");
+      setReasonFilter("");
+      setSeverityFilter("");
+      setRepeatPreset(false);
+      setEscrowPreset(false);
+      return;
+    }
+    setStatus("OPEN");
+    setReasonFilter("");
+    setSeverityFilter(preset === "critical" ? "CRITICAL,HIGH" : "");
+    setRepeatPreset(preset === "repeat");
+    setEscrowPreset(preset === "escrow");
+  };
+
+  const resetFilters = () => {
+    setStatus("OPEN");
+    setReasonFilter("");
+    setSeverityFilter("");
+    setRepeatPreset(false);
+    setEscrowPreset(false);
+  };
+
+  const kpiCards: Array<{
+    key: keyof Omit<ProfileReportQueueStats, "computedAt">;
+    label: string;
+    tone: ReportKpiTone;
+    icon: LucideIcon;
+    active: boolean;
+    title: string;
+    onClick: () => void;
+  }> = [
+    {
+      key: "awaitingModeration",
+      label: "Awaiting moderation",
+      tone: "warn",
+      icon: Clock3,
+      active: awaitingActive,
+      title: "Show open reports awaiting moderation",
+      onClick: () => applyPreset("awaiting", awaitingActive),
+    },
+    {
+      key: "criticalHigh",
+      label: "Critical / High",
+      tone: "danger",
+      icon: TriangleAlert,
+      active: criticalActive,
+      title: "Show open critical and high severity reports",
+      onClick: () => applyPreset("critical", criticalActive),
+    },
+    {
+      key: "repeatOffenders",
+      label: "Repeat offenders",
+      tone: "violet",
+      icon: Repeat2,
+      active: repeatActive,
+      title: "Show open reports about repeat offenders",
+      onClick: () => applyPreset("repeat", repeatActive),
+    },
+    {
+      key: "escrowAtRisk",
+      label: "Escrow at risk",
+      tone: "info",
+      icon: Wallet,
+      active: escrowActive,
+      title: "Show open reports with active escrow exposure",
+      onClick: () => applyPreset("escrow", escrowActive),
+    },
+  ];
 
   const openEvidence = (i: number) => {
     if (!sel) return;
@@ -210,381 +558,277 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
       sel.evidence.map((d) => ({
         ...d,
         name: `${sel.reported} (${sel.reportedUcid})`,
-        doc: `${sel.reason} · ${sel.sourceContext}`,
+        doc: `${reasonLabel(sel.reason)} · ${sel.sourceContext}`,
         tin: `Reporter: ${sel.reporter} (${sel.reporterUcid})`,
       })),
       i,
     );
   };
 
-  const openCount = rows.filter((r) => r.status === "OPEN").length;
-  const criticalOrHighCount = rows.filter(
-    (r) => r.severity === "CRITICAL" || r.severity === "HIGH",
-  ).length;
-  const repeatOffendersCount = rows.filter((r) => r.checks.repeatOffender).length;
+  const canRefreshFeatured = Boolean(
+    ui.account && ui.hasPermission("featured.manage"),
+  );
 
   return (
-    <div className="fade">
-      <PageHead
-        title="Profile Reports"
-        sub={`User-to-user abuse reports, circumvention & fraud moderation — ${total.toLocaleString()} ${status === "OPEN" ? "pending" : status === "ALL" ? "total" : status.toLowerCase().replace(/_/g, " ")}`}
-        right={
-          ui.account && ui.hasPermission("featured.manage") ? (
-            <Button variant="outline" size="sm" onClick={() => void refreshFeatured()} disabled={busyFeatured}>
-              <RefreshCw size={14} /> Refresh Featured Carousel
-            </Button>
-          ) : undefined
-        }
-      />
+    <div className="fade report-page">
+      {selectedId ? (
+        sel ? (
+          <div className="report-case-page">
+            <header className="report-case-head">
+              <nav className="report-crumbs" aria-label="Breadcrumbs">
+                <ol>
+                  <li>
+                    <a
+                      href="#profile-reports"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        closeCase();
+                      }}
+                    >
+                      Profile Reports
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href={`#report-${sel.id}`}
+                      aria-current="page"
+                      onClick={(event) => event.preventDefault()}
+                    >
+                      {reasonLabel(sel.reason)}
+                    </a>
+                  </li>
+                </ol>
+              </nav>
 
-      <div className="grid g4 ops-mb-12">
-        <Kv
-          k="Matching reports"
-          v={total.toLocaleString()}
-          active={status === "ALL" && reasonFilter === ""}
-          title="Show all profile reports"
-          onClick={() => {
-            setStatus("ALL");
-            setReasonFilter("");
-          }}
-        />
-        <Kv
-          k="Awaiting moderation"
-          v={String(openCount)}
-          warn={openCount > 0}
-          active={status === "OPEN"}
-          title="Filter to open profile reports"
-          onClick={() => setStatus("OPEN")}
-        />
-        <Kv
-          k="Critical / High severity"
-          v={String(criticalOrHighCount)}
-          warn={criticalOrHighCount > 0}
-          title="Focus highest-severity profile report"
-          onClick={() => {
-            const c = rows.find(
-              (r) => r.severity === "CRITICAL" || r.severity === "HIGH",
-            );
-            if (c) setSelId(c.id);
-          }}
-        />
-        <Kv
-          k="Repeat offenders"
-          v={String(repeatOffendersCount)}
-          warn={repeatOffendersCount > 0}
-          title="Focus repeat offender report"
-          onClick={() => {
-            const rep = rows.find((r) => r.checks.repeatOffender);
-            if (rep) setSelId(rep.id);
-          }}
-        />
-      </div>
-
-      <div className="filters">
-        <div className="f-search">
-          <Search size={15} />
-          <input
-            aria-label="Search profile reports"
-            placeholder="Search reported user, reporter, UCID, email or flagged excerpt…"
-            value={page.search}
-            onChange={(e) => page.setSearch(e.target.value)}
-          />
-        </div>
-        <FilterSelect
-          value={status}
-          onChange={(v) => {
-            setStatus(v || "ALL");
-            setSelId(null);
-          }}
-          options={[
-            "OPEN",
-            "ALL",
-            "UNDER_REVIEW",
-            "RESOLVED_NO_ACTION",
-            "RESOLVED_PROFILE_HIDDEN",
-            "RESOLVED_PROFILE_BANNED",
-          ]}
-          allLabel="All statuses"
-          label="Report status"
-        />
-        <FilterSelect
-          value={reasonFilter}
-          onChange={(v) => {
-            setReasonFilter(v);
-            setSelId(null);
-          }}
-          options={[
-            "OFF_PLATFORM_CONTACT",
-            "IMPERSONATION",
-            "FRAUD",
-            "ABUSIVE_LANGUAGE",
-            "SPAM",
-          ]}
-          allLabel="All violation types"
-          label="Violation reason"
-        />
-        <FilterSelect
-          value={severityFilter}
-          onChange={(v) => {
-            setSeverityFilter(v);
-            setSelId(null);
-          }}
-          options={["CRITICAL", "HIGH", "MEDIUM", "LOW"]}
-          allLabel="All severities"
-          label="Severity"
-        />
-        <Button variant="outline" onClick={reload}>
-          <RefreshCw size={14} /> Refresh
-        </Button>
-      </div>
-
-      <div className="queue-wrap">
-        <div className="queue-list">
-          {rows.length === 0 ? (
-            <Card className="card-pad" style={{ padding: "36px 16px", textAlign: "center" }}>
-              <Empty
-                icon={ShieldCheck}
-                title="No profile reports found"
-                description="Clear the filters or show all reports to review member moderation history."
-                action={status !== "ALL" ? (
-                  <button className="btn btn-outline btn-sm" onClick={() => setStatus("ALL")}>
-                    Show all reports
-                  </button>
-                ) : undefined}
-              />
-            </Card>
-          ) : (
-            rows.map((r) => (
-              <button
-                type="button"
-                key={r.id}
-                className={`q-card ${selId === r.id ? "selected" : ""}`}
-                onClick={() => {
-                  setSelId(r.id);
-                  setTemplateNote("");
-                  setCustomNote("");
-                }}
-              >
-                <div className="q-head">
-                  <strong>{r.reported}</strong>
-                  <span className="q-date">{dt(r.created)}</span>
-                </div>
-                <div className="q-sub ops-mt-4">
-                  <span className="subject">{r.reason.replace(/_/g, " ")}</span>
-                  <div className="ops-row">
-                    <Pill s={r.severity} />
-                    <Pill s={r.status} />
+              <div className="report-case-title-row">
+                <div className="report-case-heading">
+                  <h1 className="report-case-title">{sel.reported}</h1>
+                  <div className="report-case-labels">
+                    <span
+                      className={`report-sev report-sev-${sel.severity.toLowerCase()}`}
+                    >
+                      {severityLabel(sel.severity)}
+                    </span>
+                    <span
+                      className={`report-status-line ${reportStatusClass(sel.status)}`}
+                    >
+                      {reportStatusLabel(sel.status)}
+                    </span>
                   </div>
                 </div>
-                <div className="ops-q-preview">
-                  {r.details}
-                </div>
-                {r.checks.regexFlagged || r.checks.repeatOffender || r.checks.escrowAtRisk ? (
-                  <div className="ops-checks-line">
-                    {r.checks.repeatOffender ? (
-                      <span className="check fail ops-check-sm">
-                        <TriangleAlert size={11} aria-hidden="true" /> {r.priorWarningsCount} prior strike(s)
-                      </span>
-                    ) : null}
-                    {r.checks.regexFlagged ? (
-                      <span className="check warn ops-check-sm">
-                        <TriangleAlert size={11} aria-hidden="true" /> Regex match
-                      </span>
-                    ) : null}
-                    {r.checks.escrowAtRisk ? (
-                      <span className="check warn ops-check-sm">
-                        <TriangleAlert size={11} aria-hidden="true" /> Escrow {fmt(r.escrowExposureMinor)}
-                      </span>
-                    ) : null}
-                  </div>
-                ) : null}
-              </button>
-            ))
-          )}
-          <Pager
-            page={page.page}
-            pages={page.pages}
-            total={total}
-            onPage={page.setPage}
-            unit="reports"
-          />
-        </div>
-
-        {sel ? (
-          <Card className="queue-detail">
-            <div className="qd-head">
-              <div className="ops-row-between">
-                <div className="ops-row">
-                  <h3>Profile Abuse &amp; Trust Review</h3>
-                  <Pill s={sel.reason} />
-                </div>
-                <div className="ops-row">
-                  <Pill s={sel.severity} />
-                  <Pill s={sel.status} />
-                </div>
-              </div>
-              <div className="qd-meta ops-row-between ops-mt-6">
-                <span>
-                  Reported: <b>{sel.reported}</b> ({sel.reportedEmail} ·{" "}
-                  <span className="mono">{sel.reportedUcid}</span>) · Reporter:{" "}
-                  <b>{sel.reporter}</b> (<span className="mono">{sel.reporterUcid}</span>)
-                </span>
-                {ui.can("users") ? (
-                  <button
-                    type="button"
-                    className="btn btn-tone-info btn-subtle btn-sm"
-                    onClick={() => ui.navigate("users", sel.reportedUserId)}
-                    title="Inspect reported user in Users directory"
+                <div className="report-case-escrow">
+                  <span className="report-case-amount">
+                    {fmt(sel.escrowExposureMinor)}
+                  </span>
+                  <span className="report-escrow-sep" aria-hidden="true">·</span>
+                  <span
+                    className={
+                      sel.escrowExposureMinor > 0
+                        ? "report-escrow-on"
+                        : "report-escrow-off"
+                    }
                   >
-                    <ExternalLink size={12} /> Inspect User Directory
-                  </button>
-                ) : null}
+                    {sel.escrowExposureMinor > 0 ? "Active escrow" : "No active escrow"}
+                  </span>
+                </div>
               </div>
-            </div>
+            </header>
 
-            <div className="qd-body">
-              <div className="sec-title ops-mt-0">
-                Extracted Account &amp; Incident Information
-              </div>
-              <div className="info-grid">
-                <div className="kv">
-                  <div className="kv-k">Reported Account</div>
-                  <div className="kv-v kv-v-sm">
-                    {sel.reported} · <span className="mono">{sel.reportedUcid}</span>
+            <div className="report-case-grid">
+              <div className="report-case-left">
+                <section
+                  className="report-reason"
+                  aria-labelledby="report-reason-title"
+                >
+                  <div className="report-card-head">
+                    <h2 id="report-reason-title" className="report-card-title">
+                      Why this was reported
+                    </h2>
+                    <span
+                      className={`report-reason-tag report-sev-${sel.severity.toLowerCase()}`}
+                    >
+                      {reasonLabel(sel.reason)}
+                    </span>
                   </div>
-                  <div className="ops-kv-sub">
-                    {sel.reportedEmail} · {sel.reportedRole}
-                  </div>
-                </div>
-                <div className="kv">
-                  <div className="kv-k">KYC &amp; Verification</div>
-                  <div className="kv-v kv-v-sm">
-                    {sel.reportedKycTier.replace("_", " ")} · {sel.reportedKycStatus}
-                  </div>
-                  <div className="ops-kv-sub">
-                    Reporter: {sel.reporter} ({sel.reporterRole})
-                  </div>
-                </div>
-                <div className="kv">
-                  <div className="kv-k">Source Context</div>
-                  <div className="kv-v kv-v-sm mono">
+                  <blockquote className="report-quote">
+                    “{sel.flaggedExcerpt}”
+                  </blockquote>
+                  {sel.details && sel.details !== sel.flaggedExcerpt ? (
+                    <p className="report-details">{sel.details}</p>
+                  ) : null}
+                  <p className="report-source">
+                    <span className="report-source-label">Source</span>
                     {sel.sourceContext}
+                  </p>
+                </section>
+
+                <section
+                  className="report-card"
+                  aria-labelledby="report-account-title"
+                >
+                  <div className="report-card-head">
+                    <div>
+                      <h2 id="report-account-title" className="report-card-title">
+                        Reported account
+                      </h2>
+                      <p className="report-account-name">
+                        {sel.reported}{" "}
+                        <span className="mono">· {sel.reportedUcid}</span>
+                      </p>
+                    </div>
+                    {ui.can("users") ? (
+                      <button
+                        type="button"
+                        className="btn btn-tone-info btn-subtle report-inspect-btn"
+                        onClick={() => ui.navigate("users", sel.reportedUserId)}
+                        title="Inspect reported user in Users directory"
+                      >
+                        <ExternalLink size={12} /> Inspect
+                      </button>
+                    ) : null}
                   </div>
-                </div>
-                <div className="kv">
-                  <div className="kv-k">Prior Offense &amp; Escrow Exposure</div>
-                  <div className="kv-v kv-v-sm">
-                    {sel.priorWarningsCount} warning(s) · {sel.priorReportsCount} report(s)
-                  </div>
-                  <div className="ops-kv-sub">
-                    Active Escrow: {fmt(sel.escrowExposureMinor)} ({sel.activeContractsCount} contract
-                    {sel.activeContractsCount === 1 ? "" : "s"})
-                  </div>
-                </div>
+                  <dl className="report-rows">
+                    <div className="report-row">
+                      <dt>Email</dt>
+                      <dd>{sel.reportedEmail}</dd>
+                    </div>
+                    <div className="report-row">
+                      <dt>Role</dt>
+                      <dd>{roleLabel(sel.reportedRole)}</dd>
+                    </div>
+                    <div className="report-row">
+                      <dt>KYC</dt>
+                      <dd>{kycSummary(sel)}</dd>
+                    </div>
+                    <div className="report-row">
+                      <dt>History</dt>
+                      <dd>
+                        {sel.priorReportsCount} report
+                        {sel.priorReportsCount === 1 ? "" : "s"} ·{" "}
+                        {sel.priorWarningsCount} warning
+                        {sel.priorWarningsCount === 1 ? "" : "s"}
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
               </div>
 
-              <div className="sec-title ops-mt-20">
-                Automated Trust &amp; Safety Checks
-              </div>
-              <div className="checks-row">
-                <span className={`check ${sel.checks.faydaVerified ? "ok" : "fail"}`}>
-                  {sel.checks.faydaVerified ? <CheckCircle2 size={14} /> : <TriangleAlert size={14} />}
-                  {sel.checks.faydaVerified ? "Fayda Verified" : "Unverified Identity"}
-                </span>
-                <span className={`check ${sel.checks.regexFlagged ? "warn" : "ok"}`}>
-                  {sel.checks.regexFlagged ? <TriangleAlert size={14} /> : <CheckCircle2 size={14} />}
-                  {sel.checks.regexFlagged ? "Contact / Fraud Pattern Matched" : "No Regex Triggers"}
-                </span>
-                <span className={`check ${sel.checks.repeatOffender ? "fail" : "ok"}`}>
-                  {sel.checks.repeatOffender ? <TriangleAlert size={14} /> : <CheckCircle2 size={14} />}
-                  {sel.checks.repeatOffender
-                    ? `Repeat Offender (${sel.priorWarningsCount} strike${sel.priorWarningsCount === 1 ? "" : "s"})`
-                    : "First Recorded Offense"}
-                </span>
-                <span className={`check ${sel.checks.escrowAtRisk ? "warn" : "ok"}`}>
-                  {sel.checks.escrowAtRisk ? <TriangleAlert size={14} /> : <CheckCircle2 size={14} />}
-                  {sel.checks.escrowAtRisk
-                    ? `Active Escrow Exposure (${fmt(sel.escrowExposureMinor)})`
-                    : "Zero Active Escrow Exposure"}
-                </span>
-              </div>
+              <div className="report-case-right">
+                <section
+                  className="report-card"
+                  aria-labelledby="report-evidence-title"
+                >
+                  <h2 id="report-evidence-title" className="report-card-title">
+                    Submitted evidence
+                  </h2>
+                  {sel.evidence.length ? (
+                    <div className="report-evidence-tiles">
+                      {sel.evidence.map((d, i) => (
+                        <button
+                          type="button"
+                          className="report-evidence-tile"
+                          key={d.id}
+                          onClick={() => openEvidence(i)}
+                        >
+                          <Eye size={14} aria-hidden="true" />
+                          <span>{humanize(d.t)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="report-empty-copy">
+                      No evidence files were attached to this report.
+                    </p>
+                  )}
+                </section>
 
-              <div className="sec-title ops-mt-20">
-                Incident Report &amp; Flagged Content Excerpt
-              </div>
-              <div className="kv ops-mb-10">
-                <div className="kv-k">Reporter Statement</div>
-                <div className="ops-body-text">
-                  {sel.details}
-                </div>
-              </div>
-              <div className="kv">
-                <div className="kv-k">Captured Flagged Excerpt ({sel.sourceContext})</div>
-                <div className="mono ops-excerpt">
-                  “{sel.flaggedExcerpt}”
-                </div>
-              </div>
+                <section
+                  className="report-reporter"
+                  aria-labelledby="report-reporter-title"
+                >
+                  <h2 id="report-reporter-title" className="report-card-title">
+                    Reporter
+                  </h2>
+                  <strong className="report-reporter-name">{sel.reporter}</strong>
+                  <span className="report-reporter-meta">
+                    {roleLabel(sel.reporterRole)} · {sel.reporterEmail}
+                  </span>
+                  <span className="report-reporter-date">
+                    Reported on {dt(sel.created)}
+                  </span>
+                </section>
 
-              <div className="sec-title ops-mt-20">
-                Submitted Evidence
+                <section
+                  className="report-card"
+                  aria-labelledby="report-history-title"
+                >
+                  <h2 id="report-history-title" className="report-card-title">
+                    Moderation history
+                  </h2>
+                  {sel.history.length ? (
+                    <ul className="report-history">
+                      {sel.history.map((h, i) => (
+                        <li className="report-history-row" key={`${h.at}-${i}`}>
+                          <div className="report-history-top">
+                            <span className="report-history-title">
+                              {humanize(h.d)}
+                            </span>
+                            <time className="report-history-date" dateTime={h.at}>
+                              {dt(h.at)}
+                            </time>
+                          </div>
+                          <div className="report-history-meta">by {h.by}</div>
+                          {h.reason ? (
+                            <p className="report-history-note">{h.reason}</p>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="report-empty-copy">
+                      No prior moderation actions recorded on this profile.
+                    </p>
+                  )}
+                </section>
               </div>
-              <div className="doc-tiles">
-                {sel.evidence.map((d, i) => (
-                  <button type="button" className="doc-tile" key={d.id} onClick={() => openEvidence(i)}>
-                    <Eye size={14} /> {d.t}
-                  </button>
-                ))}
-              </div>
-
-              <div className="sec-title ops-mt-20">
-                Moderation &amp; Enforcement History
-              </div>
-              {sel.history.length ? (
-                sel.history.map((h, i) => (
-                  <div className="hist-item" key={i}>
-                    <b>{h.d.replace(/_/g, " ")}</b> by <span className="mono">{h.by}</span> · {dt(h.at)}
-                    {h.reason ? <div className="hist-reason">Note: {h.reason}</div> : null}
-                  </div>
-                ))
-              ) : (
-                <div className="ops-muted-sm">
-                  No prior moderation actions recorded on this user profile.
-                </div>
-              )}
             </div>
 
-            <div className="qd-actions">
-              <div className="ops-mb-10">
+            <div className="report-decision" role="region" aria-label="Case decision">
+              <div className="report-decision-copy">
+                <strong>Decision</strong>
+                <span>Choose a note template and enforcement action</span>
+              </div>
+              <div className="report-decision-note">
+                <label className="report-note-label" htmlFor="report-enforcement-note">
+                  Note template
+                </label>
                 <select
-                  className="sel ops-w-full"
+                  className="sel report-note-select"
                   id="report-enforcement-note"
                   aria-label="Enforcement note template"
                   value={templateNote}
                   onChange={(e) => setTemplateNote(e.target.value)}
                 >
                   <option value="">
-                    — Select enforcement note template or leave default per action (press R) —
+                    Default per action (press R to focus)
                   </option>
                   {ENFORCEMENT_TEMPLATES.map((v) => (
                     <option value={v} key={v}>
                       {v}
                     </option>
                   ))}
-                  <option value="custom">Write custom staff enforcement note…</option>
+                  <option value="custom">Write custom staff note…</option>
                 </select>
                 {templateNote === "custom" ? (
-                  <div className="ops-mt-8">
-                    <input
-                      className="inp"
-                      placeholder="Type custom audit & enforcement note (min 5 characters)…"
-                      value={customNote}
-                      onChange={(e) => setCustomNote(e.target.value)}
-                    />
-                  </div>
+                  <input
+                    className="inp report-note-input"
+                    placeholder="Type custom audit & enforcement note (min 5 characters)…"
+                    value={customNote}
+                    onChange={(e) => setCustomNote(e.target.value)}
+                  />
                 ) : null}
               </div>
-
-              <div className="ops-row">
+              <div className="report-decision-actions">
                 <Button
                   variant="outline"
                   size="sm"
@@ -592,9 +836,8 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
                   title="Dismiss report with no penalty (Press D)"
                   onClick={() => setConfirmAction("RESOLVED_NO_ACTION")}
                 >
-                  <Check size={14} /> Dismiss (No Action)
+                  <Check size={14} /> Dismiss
                 </Button>
-
                 <Button
                   variant="warning"
                   size="sm"
@@ -602,9 +845,8 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
                   title="Hide profile & gigs until user remediates violation (Press H)"
                   onClick={() => setConfirmAction("RESOLVED_PROFILE_HIDDEN")}
                 >
-                  <EyeOff size={14} /> Hide Profile
+                  <EyeOff size={14} /> Hide profile
                 </Button>
-
                 <Button
                   variant="danger"
                   size="sm"
@@ -612,33 +854,232 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
                   title="Permanently ban profile & suspend account (Press B)"
                   onClick={() => setConfirmAction("RESOLVED_PROFILE_BANNED")}
                 >
-                  <Ban size={14} /> Ban &amp; Suspend{" "}
-                  <span className="kbd ops-kbd-solid">
-                    B
-                  </span>
+                  <Ban size={14} /> Ban &amp; suspend
                 </Button>
               </div>
-
-              <div className="kbd-hint ops-mt-10">
-                <span className="kbd">↑</span> <span className="kbd">↓</span> navigate queue ·{" "}
-                <span className="kbd">H</span> hide profile · <span className="kbd">B</span> ban
-                &amp; suspend · <span className="kbd">D</span> dismiss ·{" "}
-                <span className="kbd">R</span> focus note
+              <div className="kbd-hint report-kbd-hint">
+                <span className="kbd">↑</span> <span className="kbd">↓</span> navigate ·{" "}
+                <span className="kbd">W</span>/<span className="kbd">H</span> hide ·{" "}
+                <span className="kbd">B</span> ban &amp; suspend ·{" "}
+                <span className="kbd">D</span> dismiss · <span className="kbd">R</span> focus note
               </div>
             </div>
-          </Card>
+          </div>
         ) : (
-          <Card className="queue-detail">
-            <div className="empty-detail">
-              <Empty
-                icon={UserCheck}
-                title="Select a profile report to inspect"
-                description="Choose a report from the queue to read the allegation, review the reported profile and decide on enforcement. Use ↑ ↓ to move between reports."
+          <div className="report-case-page">
+            <header className="report-case-head">
+              <nav className="report-crumbs" aria-label="Breadcrumbs">
+                <ol>
+                  <li>
+                    <a
+                      href="#profile-reports"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        closeCase();
+                      }}
+                    >
+                      Profile Reports
+                    </a>
+                  </li>
+                </ol>
+              </nav>
+            </header>
+            {focusError ? (
+              <ErrorBox
+                error={focusError}
+                reload={() => setCaseNonce((n) => n + 1)}
+              />
+            ) : (
+              <LoadingBox
+                label={focusLoading ? "Loading report…" : "Loading…"}
+              />
+            )}
+          </div>
+        )
+      ) : (
+        <>
+          <div className="report-head">
+            <h1 className="page-title">Profile Reports</h1>
+            {canRefreshFeatured ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void refreshFeatured()}
+                disabled={busyFeatured}
+              >
+                <RefreshCw size={14} /> Refresh Featured Carousel
+              </Button>
+            ) : null}
+          </div>
+
+          <div className="report-kpi-grid" role="group" aria-label="Profile report queue summary">
+            {kpiCards.map((card) => {
+              const stat = stats?.[card.key];
+              let value: string | null = null;
+              let delta: ReportDelta | null = null;
+              if (stat) {
+                if (card.key === "escrowAtRisk") {
+                  const escrow = stat as ProfileReportQueueStats["escrowAtRisk"];
+                  value = fmt(escrow.amountMinor);
+                  delta = deltaPresentation(escrow.changeMinor, false, true);
+                } else {
+                  const count = stat as { count: number; change: number };
+                  value = count.count.toLocaleString();
+                  delta = deltaPresentation(count.change, false);
+                }
+              }
+              return (
+                <ReportKpiCard
+                  key={card.key}
+                  label={card.label}
+                  tone={card.tone}
+                  icon={card.icon}
+                  value={value}
+                  delta={delta}
+                  active={card.active}
+                  title={card.title}
+                  onClick={card.onClick}
+                />
+              );
+            })}
+          </div>
+
+          <div className="report-toolbar">
+            <div className="report-search">
+              <input
+                aria-label="Search profile reports by name, email, UCID or excerpt"
+                placeholder="Search name, email, UCID or excerpt"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
               />
             </div>
-          </Card>
-        )}
-      </div>
+            <div className="report-toolbar-selects">
+              <FilterSelect
+                value={reasonFilter}
+                onChange={(v) => {
+                  setReasonFilter(v);
+                  setSeverityFilter("");
+                  setRepeatPreset(false);
+                  setEscrowPreset(false);
+                }}
+                options={REPORT_REASONS}
+                allLabel="All violation types"
+                label="Violation type"
+                labels={REASON_LABEL}
+              />
+              <FilterSelect
+                value={status}
+                onChange={(v) => {
+                  setStatus(v);
+                  setSeverityFilter("");
+                  setRepeatPreset(false);
+                  setEscrowPreset(false);
+                }}
+                options={REPORT_STATUS_OPTIONS}
+                allLabel="All statuses"
+                label="Report status"
+                labels={REPORT_STATUS_LABEL}
+              />
+              <button
+                type="button"
+                className="btn btn-ghost report-refresh"
+                onClick={reload}
+                aria-label="Refresh profile reports"
+                title="Refresh profile reports"
+              >
+                <RefreshCw size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {error ? <ErrorBox error={error} reload={reload} /> : null}
+
+          <div className="report-queue">
+            <OpsTable
+              bare
+              heads={["Reported user", "Violation", "Severity", "Reported", "Escrow", ""]}
+              foot={
+                <Pager
+                  page={page}
+                  pages={pages}
+                  total={total}
+                  onPage={setPage}
+                  unit="reports"
+                />
+              }
+            >
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={6}>
+                    <Empty
+                      icon={ShieldCheck}
+                      title="No profile reports found"
+                      description="Clear the search or change the violation and status filters to inspect moderation reports."
+                      action={
+                        status !== "OPEN" ||
+                        reasonFilter ||
+                        severityFilter ||
+                        repeatPreset ||
+                        escrowPreset ? (
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={resetFilters}
+                          >
+                            Show open reports
+                          </button>
+                        ) : undefined
+                      }
+                    />
+                  </td>
+                </tr>
+              ) : (
+                rows.map((r) => (
+                  <tr
+                    key={r.id}
+                    className="clickable"
+                    onClick={() => openCase(r.id)}
+                  >
+                    <td>
+                      <div className="report-user-name">{r.reported}</div>
+                      <div className="report-user-sub">
+                        {r.reportedEmail} ·{" "}
+                        <span className="mono">{r.reportedUcid}</span>
+                      </div>
+                    </td>
+                    <td className="report-violation-cell">
+                      {reasonLabel(r.reason)}
+                    </td>
+                    <td>
+                      <span
+                        className={`report-sev report-sev-${r.severity.toLowerCase()}`}
+                      >
+                        {severityLabel(r.severity)}
+                      </span>
+                    </td>
+                    <td className="report-reported-cell">{dt(r.created)}</td>
+                    <td className="report-escrow-cell">
+                      {r.escrowExposureMinor > 0 ? fmt(r.escrowExposureMinor) : "—"}
+                    </td>
+                    <td className="report-action-cell">
+                      <button
+                        type="button"
+                        className="btn btn-tone-info btn-subtle report-review-btn"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openCase(r.id);
+                        }}
+                      >
+                        Review
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </OpsTable>
+          </div>
+        </>
+      )}
 
       <OpsActionModal
         open={Boolean(confirmAction && sel)}
@@ -651,7 +1092,7 @@ export default function ReportsQueue({ focusId }: { focusId?: string }) {
         }
         description={
           sel
-            ? `${sel.reported} (${sel.reportedEmail}) · ${sel.reason.replace(/_/g, " ")}`
+            ? `${sel.reported} (${sel.reportedEmail}) · ${reasonLabel(sel.reason)}`
             : undefined
         }
         tone={

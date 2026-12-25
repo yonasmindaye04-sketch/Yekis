@@ -72,6 +72,7 @@ import type {
   Payment,
   Payout,
   ProfileReport,
+  ProfileReportQueueStats,
   ReconRow,
   ReconSummary,
   ReportsBundle,
@@ -338,7 +339,15 @@ const rFlags = () =>
  */
 const rRetentionMetrics = () =>
   api.adminEngagementMetrics() as Promise<RawRetentionMetrics>;
-const rProfileReports = (params?: { status?: string; reason?: string; search?: string }) =>
+const rProfileReports = (params?: {
+  status?: string;
+  reason?: string;
+  severity?: string;
+  search?: string;
+  reportId?: string;
+  repeat?: boolean;
+  escrow?: boolean;
+}) =>
   api.getProfileReports({ limit: TABLE_LIMIT, ...params }) as Promise<RawProfileReportPage>;
 const rTopUps = (status: string) =>
   api.getTopUpReviewQueue({ pageSize: TABLE_LIMIT, status }) as Promise<RawTopUpPage>;
@@ -626,6 +635,15 @@ export const toDispute = (r: RawDisputeItem): DisputeItem => {
   };
 };
 
+const REPORT_SEVERITY_BY_REASON: Record<string, ProfileReport["severity"]> = {
+  FAKE_IDENTITY: "CRITICAL",
+  OFF_PLATFORM_CONTACT: "HIGH",
+  OFFENSIVE_CONTENT: "MEDIUM",
+  MISLEADING_SKILLS: "LOW",
+  SPAM: "LOW",
+  OTHER: "LOW",
+};
+
 const toProfileReport = (r: RawProfileReportPage["data"][number]): ProfileReport => ({
   id: r.id,
   reported: r.reportedUser.displayName ?? r.reportedUser.ucid,
@@ -640,15 +658,7 @@ const toProfileReport = (r: RawProfileReportPage["data"][number]): ProfileReport
   reporterUcid: r.reporter?.ucid ?? "—",
   reporterRole: r.reporter?.role ?? "CLIENT",
   reason: r.reason as ProfileReport["reason"],
-  severity:
-    r.severity ??
-    (r.reason === "FRAUD" || r.reason === "IMPERSONATION"
-      ? "CRITICAL"
-      : r.reason === "OFF_PLATFORM_CONTACT"
-        ? "HIGH"
-        : r.reason === "ABUSIVE_LANGUAGE"
-          ? "MEDIUM"
-          : "LOW"),
+  severity: r.severity ?? REPORT_SEVERITY_BY_REASON[r.reason] ?? "LOW",
   sourceContext: r.sourceContext ?? "User profile & marketplace interaction",
   details: r.details ?? "",
   flaggedExcerpt:
@@ -1332,6 +1342,11 @@ type ListFilters = ListFetchParams & {
   referenceType?: string;
   flagType?: string;
   overdue?: boolean;
+  reason?: string;
+  severity?: string;
+  reportId?: string;
+  repeat?: boolean;
+  escrow?: boolean;
   assignment?: string;
   sort?: string;
 };
@@ -1621,30 +1636,37 @@ export const opsListApi = {
     return { rows: r.items, total: r.total, page: r.page, pageSize: r.pageSize };
   },
 
-  /** Profile moderation reports with search, status, reason, and severity filters. */
+  /** Profile moderation reports with server-side search, status, reason, severity and preset filters. */
   profileReports: async ({
     page,
     limit,
     q,
     status,
-    flagType,
-    role,
+    reason,
+    severity,
+    reportId,
+    repeat,
+    escrow,
   }: ListFilters) => {
     const r = (await api.getProfileReports({
       page,
       limit,
-      status: status || undefined,
-      reason: flagType || undefined,
+      status: status || "ALL",
+      reason: reason || undefined,
+      severity: severity || undefined,
       search: q || undefined,
+      reportId: reportId || undefined,
+      repeat: repeat || undefined,
+      escrow: escrow || undefined,
     })) as RawProfileReportPage;
-    const mapped = (r.data ?? []).map(toProfileReport);
-    const filtered = role ? mapped.filter((item) => item.severity === role) : mapped;
     return {
-      rows: filtered,
-      total: r.pagination?.total ?? filtered.length,
+      rows: (r.data ?? []).map(toProfileReport),
+      total: r.pagination?.total ?? 0,
       page: r.pagination?.page ?? 1,
       pageSize: r.pagination?.limit ?? limit,
-      extra: role ? { filteredOnPage: filtered.length } : undefined,
+      extra: {
+        stats: (r.stats ?? null) as ProfileReportQueueStats | null,
+      },
     };
   },
 
@@ -1832,6 +1854,11 @@ export const opsApi = {
     }),
 
   profileReports: async () => (await rProfileReports()).data.map(toProfileReport),
+  /** Loads one report by id for deep-linked case views (not just the current page). */
+  profileReport: async (reportId: string): Promise<ProfileReport | null> => {
+    const r = (await api.getProfileReports({ reportId, limit: 1 })) as RawProfileReportPage;
+    return r.data[0] ? toProfileReport(r.data[0]) : null;
+  },
   resolveProfileReport: (id: string, action: ReportResolution, notes: string) =>
     api.resolveProfileReport(id, action, notes),
 

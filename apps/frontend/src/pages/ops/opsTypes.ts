@@ -543,15 +543,23 @@ export type DisputeOutcome =
   | "REFUND_TO_CLIENT";
 
 export type ReportReason =
+  | "FAKE_IDENTITY"
+  | "OFFENSIVE_CONTENT"
   | "OFF_PLATFORM_CONTACT"
-  | "IMPERSONATION"
+  | "MISLEADING_SKILLS"
   | "SPAM"
-  | "ABUSIVE_LANGUAGE"
-  | "FRAUD";
+  | "OTHER";
 export type ReportResolution =
   | "RESOLVED_NO_ACTION"
   | "RESOLVED_PROFILE_HIDDEN"
   | "RESOLVED_PROFILE_BANNED";
+export interface ProfileReportQueueStats {
+  awaitingModeration: RiskStat;
+  criticalHigh: RiskStat;
+  repeatOffenders: RiskStat;
+  escrowAtRisk: { amountMinor: number; changeMinor: number };
+  computedAt: string;
+}
 export interface ProfileReport {
   id: string;
   reported: string;

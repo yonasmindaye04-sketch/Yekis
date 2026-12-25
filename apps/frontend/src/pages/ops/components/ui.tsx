@@ -193,8 +193,9 @@ const PILL: Record<string, string> = {
   SUPPORT: "p-amber", COMPLIANCE_ADMIN: "p-sky", COMPLIANCE_OFFICER: "p-sky",
   DISPUTE_MEDIATOR: "p-violet",
   RESOLVED_WARNED: "p-blue", RESOLVED_ACCOUNT_RESTRICTED: "p-violet",
-  OFF_PLATFORM_CONTACT: "p-amber", IMPERSONATION: "p-red", FRAUD: "p-red",
-  ABUSIVE_LANGUAGE: "p-amber", SPAM: "p-blue",
+  FAKE_IDENTITY: "p-red", OFF_PLATFORM_CONTACT: "p-amber",
+  MISLEADING_SKILLS: "p-amber", OFFENSIVE_CONTENT: "p-amber",
+  SPAM: "p-blue", OTHER: "p-gray",
 };
 
 /**
@@ -250,8 +251,9 @@ const URGENT_STATUSES = new Set([
   "SLA_BREACHED",
   "UNBALANCED",
   "REVERSED",
-  "FRAUD",
-  "IMPERSONATION",
+  "FAKE_IDENTITY",
+  "OFF_PLATFORM_CONTACT",
+  "MISLEADING_SKILLS",
   "STRUCTURING",
   "WALLET_MISMATCH",
   "PASS_THROUGH",

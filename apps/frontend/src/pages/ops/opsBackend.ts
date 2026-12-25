@@ -633,9 +633,17 @@ export interface RawProfileReport {
     reason?: string;
   }>;
 }
+export interface RawProfileReportStats {
+  awaitingModeration: { count: number; change: number };
+  criticalHigh: { count: number; change: number };
+  repeatOffenders: { count: number; change: number };
+  escrowAtRisk: { amountMinor: number; changeMinor: number };
+  computedAt: string;
+}
 export type RawProfileReportPage = {
   data: RawProfileReport[];
   pagination: { page: number; limit: number; total: number; totalPages: number };
+  stats?: RawProfileReportStats;
 };
 
 /* ── wallet top-up (receipt) queue ── */
