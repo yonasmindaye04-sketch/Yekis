@@ -1,11 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   Download,
   HelpCircle,
   MessageSquareText,
+  PenLine,
   RefreshCw,
   ThumbsDown,
+  X,
 } from "lucide-react";
 import { cn } from "../utils/cn";
 import {
@@ -16,10 +18,12 @@ import {
   CardHeader,
   Divider,
   EmptyState,
+  Input,
   SearchInput,
   Table,
   Tabs,
   Td,
+  Textarea,
   Th,
   type Tone,
 } from "../components/Shared";
@@ -34,6 +38,7 @@ import { useSupportAction, useSupportResource } from "../api/hooks";
 import {
   downloadCsv,
   supportApi,
+  type KnowledgeDraftPreview,
   type QuestionInsightRow,
   type QuestionInsightsData,
 } from "../api/controlPlane";
@@ -89,10 +94,13 @@ function QuestionTable({
   rows,
   emptyTitle,
   emptyDescription,
+  onDraft,
 }: {
   rows: QuestionInsightRow[];
   emptyTitle: string;
   emptyDescription: string;
+  /** When given, every row offers a one-click path to a knowledge draft. */
+  onDraft?: (row: QuestionInsightRow) => void;
 }) {
   if (rows.length === 0) {
     return (
@@ -118,6 +126,7 @@ function QuestionTable({
             <Th>Confidence</Th>
             <Th>Articles</Th>
             <Th align="right">Last asked</Th>
+            {onDraft && <Th align="right">Draft</Th>}
           </tr>
         </thead>
         <tbody>
@@ -176,6 +185,19 @@ function QuestionTable({
               <Td align="right" className="whitespace-nowrap">
                 {formatRelative(row.lastAskedAt)}
               </Td>
+              {onDraft && (
+                <Td align="right">
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    icon={<PenLine className="h-3 w-3" />}
+                    onClick={() => onDraft(row)}
+                    title={`Draft a knowledge article from “${row.question}”`}
+                  >
+                    Draft article
+                  </Button>
+                </Td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -202,6 +224,17 @@ export function QuestionInsightsScreen({
   const [tab, setTab] = useState<TabKey>("top");
   const [query, setQuery] = useState("");
 
+  // Draft-an-article dialog: the question it was drafted from, the server-built
+  // preview, the staff-edited fields and whether it has been saved yet.
+  const [draftRow, setDraftRow] = useState<QuestionInsightRow | null>(null);
+  const [draft, setDraft] = useState<KnowledgeDraftPreview | null>(null);
+  const [draftTitle, setDraftTitle] = useState("");
+  const [draftCollection, setDraftCollection] = useState("");
+  const [draftContent, setDraftContent] = useState("");
+  const [draftSavedAs, setDraftSavedAs] = useState<"draft" | "published" | null>(
+    null,
+  );
+
   const resource = useSupportResource(
     () => supportApi.insights({ range, limit: 50 }),
     [range],
@@ -209,6 +242,58 @@ export function QuestionInsightsScreen({
   const exportAction = useSupportAction((value: string) =>
     supportApi.exportInsights(value),
   );
+  const previewAction = useSupportAction((row: QuestionInsightRow) =>
+    supportApi.draftKnowledgePreview({ questionKeys: [row.key] }),
+  );
+  const saveAction = useSupportAction(
+    (input: Parameters<typeof supportApi.saveKnowledgeDraft>[0]) =>
+      supportApi.saveKnowledgeDraft(input),
+  );
+
+  const openDraft = async (row: QuestionInsightRow) => {
+    setDraftRow(row);
+    setDraft(null);
+    setDraftSavedAs(null);
+    const preview = await previewAction.run(row);
+    if (!preview) return;
+    setDraft(preview);
+    setDraftTitle(preview.title);
+    setDraftCollection(preview.collection);
+    setDraftContent(preview.content);
+  };
+
+  const closeDraft = () => {
+    setDraftRow(null);
+    setDraft(null);
+    setDraftSavedAs(null);
+    previewAction.clearError();
+    saveAction.clearError();
+  };
+
+  const saveDraft = async (publish: boolean) => {
+    if (!draftRow) return;
+    const saved = await saveAction.run({
+      questionKeys: [draftRow.key],
+      title: draftTitle,
+      collection: draftCollection,
+      content: draftContent,
+      ...(publish ? { publish: true } : {}),
+    });
+    if (saved) setDraftSavedAs(publish ? "published" : "draft");
+  };
+
+  // Escape closes the draft dialog; the backdrop click does the same.
+  useEffect(() => {
+    if (!draftRow) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setDraftRow(null);
+      setDraft(null);
+      setDraftSavedAs(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [draftRow]);
 
   const data: QuestionInsightsData | null = resource.data;
   const summary = data?.summary ?? null;
@@ -456,6 +541,7 @@ export function QuestionInsightsScreen({
                   rows={questions}
                   emptyTitle="No questions recorded in this window"
                   emptyDescription="Once members ask YekisBot, the questions appear here with how often they were asked and which article answered."
+                  onDraft={openDraft}
                 />
               )}
 
@@ -471,6 +557,7 @@ export function QuestionInsightsScreen({
                     rows={uncovered}
                     emptyTitle="Every question in this window was covered"
                     emptyDescription="No question fell below the relevance floor. Widen the period or wait for new activity."
+                    onDraft={openDraft}
                   />
                   {uncovered.length > 0 && onNavigate && (
                     <div className="flex justify-end">
@@ -561,6 +648,185 @@ export function QuestionInsightsScreen({
             </Section>
           </div>
         </>
+      )}
+      {draftRow && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+          style={{ background: "rgba(4, 10, 8, 0.55)" }}
+          onClick={closeDraft}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="yekis-draft-title"
+        >
+          <div
+            className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[var(--bd-default)] bg-[var(--bg-surface)] shadow-[var(--sh-card)]"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <CardHeader
+              title="Draft an article from this question"
+              description="The body is generated from the recorded questions. Review and edit it, then save a draft or publish it."
+              action={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<X className="h-3.5 w-3.5" />}
+                  onClick={closeDraft}
+                  aria-label="Close draft dialog"
+                >
+                  Close
+                </Button>
+              }
+            />
+            <div className="scroll-thin min-h-0 flex-1 space-y-3 overflow-y-auto p-5">
+              {previewAction.error && <InlineError message={previewAction.error} />}
+              {previewAction.pending && !draft && (
+                <LoadingState label="Drafting the article..." rows={3} />
+              )}
+
+              {draft && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="mb-1 block text-[12px] font-medium text-[var(--tx-secondary)]">
+                        Title
+                      </span>
+                      <Input
+                        value={draftTitle}
+                        maxLength={200}
+                        onChange={(event) => setDraftTitle(event.target.value)}
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[12px] font-medium text-[var(--tx-secondary)]">
+                        Collection
+                      </span>
+                      <Input
+                        value={draftCollection}
+                        maxLength={120}
+                        onChange={(event) =>
+                          setDraftCollection(event.target.value)
+                        }
+                      />
+                    </label>
+                  </div>
+
+                  <label className="block">
+                    <span className="mb-1 block text-[12px] font-medium text-[var(--tx-secondary)]">
+                      Article body — plain text, what members will be answered
+                      from
+                    </span>
+                    <Textarea
+                      value={draftContent}
+                      rows={14}
+                      onChange={(event) => setDraftContent(event.target.value)}
+                    />
+                  </label>
+
+                  <Callout tone="warning">
+                    <span id="yekis-draft-title" className="font-semibold">
+                      A draft is not answerable by members.
+                    </span>{" "}
+                    It is stored with status <strong>DRAFT</strong>, which
+                    retrieval ignores, until a staff member publishes it.
+                  </Callout>
+
+                  <Section
+                    title="Recorded source questions"
+                    description="What members actually asked, how often, and which articles already answered part of it."
+                    dense
+                  >
+                    <ul className="space-y-1.5">
+                      {draft.sourceQuestions.map((source) => (
+                        <li
+                          key={source.key}
+                          className="rounded-lg border border-[var(--bd-subtle)] bg-[var(--bg-inset)] px-3 py-2 text-[12px] text-[var(--tx-secondary)]"
+                        >
+                          <span className="font-medium text-[var(--tx-primary)]">
+                            {source.question}
+                          </span>{" "}
+                          — {source.asks} ask{source.asks === 1 ? "" : "s"},{" "}
+                          {source.members} member{source.members === 1 ? "" : "s"},{" "}
+                          {source.coveredTurns} covered /{" "}
+                          {source.notCoveredTurns} not covered
+                          {source.citedArticles.length > 0
+                            ? ` · cited ${source.citedArticles.join(", ")}`
+                            : " · no article cited"}
+                        </li>
+                      ))}
+                    </ul>
+                  </Section>
+
+                  {draft.suggestedKeywords.length > 0 && (
+                    <p className="text-[12px] text-[var(--tx-tertiary)]">
+                      Suggested keywords: {draft.suggestedKeywords.join(", ")}
+                    </p>
+                  )}
+                </>
+              )}
+
+              {saveAction.error && <InlineError message={saveAction.error} />}
+
+              {draftSavedAs && (
+                <Callout
+                  tone={draftSavedAs === "published" ? "success" : "info"}
+                  title={
+                    draftSavedAs === "published"
+                      ? "Published to the knowledge base"
+                      : "Saved as a draft"
+                  }
+                >
+                  {draftSavedAs === "published"
+                    ? "The article is chunked and indexed; the assistant can answer from it on the next turn."
+                    : "The article is stored as a draft and stays invisible to retrieval until you publish it from the Knowledge Base."}
+                </Callout>
+              )}
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--bd-subtle)] px-5 py-3">
+              {draftSavedAs ? (
+                <>
+                  {onNavigate && (
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      icon={<BookOpen className="h-3.5 w-3.5" />}
+                      onClick={() => onNavigate("knowledge")}
+                    >
+                      Open Knowledge Base
+                    </Button>
+                  )}
+                  <Button variant="primary" size="md" onClick={closeDraft}>
+                    Done
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant="ghost" size="md" onClick={closeDraft}>
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    loading={saveAction.pending}
+                    disabled={!draft || saveAction.pending}
+                    onClick={() => saveDraft(false)}
+                  >
+                    Save as draft
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    loading={saveAction.pending}
+                    disabled={!draft || saveAction.pending}
+                    onClick={() => saveDraft(true)}
+                  >
+                    Save & publish
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -630,7 +630,7 @@ function detectFileType(fileName: string | null, mimeType: string | null): strin
   return "DOC";
 }
 
-function slugify(value: string): string {
+export function slugify(value: string): string {
   return (
     value
       .toLowerCase()
@@ -650,7 +650,7 @@ export interface KnowledgeDocumentView {
   size: string;
   sizeBytes: number;
   chunks: number;
-  status: "indexed" | "processing" | "failed" | "stale" | "archive";
+  status: "indexed" | "processing" | "failed" | "stale" | "archive" | "draft";
   rawStatus: string;
   updated: string;
   updatedAt: string;
@@ -667,7 +667,7 @@ type DocWithMeta = Prisma.KnowledgeDocumentGetPayload<{
   include: { _count: { select: { chunks: true } } };
 }>;
 
-function serializeDocument(
+export function serializeDocument(
   doc: DocWithMeta,
   ownerName: string | null,
   now = new Date(),
@@ -675,6 +675,9 @@ function serializeDocument(
   const rawStatus = doc.status.toUpperCase();
   let status: KnowledgeDocumentView["status"];
   if (doc.archivedAt) status = "archive";
+  // A draft is written for staff review and is not retrievable until it is
+  // published, so it must never read as indexed.
+  else if (rawStatus === "DRAFT") status = "draft";
   else if (rawStatus === "FAILED") status = "failed";
   else if (rawStatus === "PROCESSING") status = "processing";
   else if ((now.getTime() - doc.updatedAt.getTime()) / 86_400_000 > 180) status = "stale";
@@ -865,6 +868,7 @@ export async function listKnowledge(params: {
     processing: documents.filter((doc) => doc.status === "processing").length,
     failed: documents.filter((doc) => doc.status === "failed").length,
     stale: documents.filter((doc) => doc.status === "stale").length,
+    draft: documents.filter((doc) => doc.status === "draft").length,
     collections: collections.length,
     collectionsInScope: collections.filter((collection) => collection.scope).length,
     collectionsExcluded: collections.filter((collection) => !collection.scope).length,
@@ -1034,7 +1038,7 @@ export async function deleteKnowledgeDocument(req: AuthedRequest, id: string) {
   return { ok: true, id };
 }
 
-async function reindexDocument(docId: string): Promise<number> {
+export async function reindexDocument(docId: string): Promise<number> {
   const doc = await prisma.knowledgeDocument.findUnique({
     where: { id: docId },
     include: { chunks: { orderBy: { chunkIndex: "asc" } } },

@@ -951,7 +951,11 @@ The staff control plane behind the full-screen **AI Support Center** window (`ap
 | `POST` | `/knowledge/upload` | Upload a knowledge document (`title`, `content`, collection/meta); after commit it starts a best-effort embedding pass when an embedding provider is configured |
 | `POST` | `/knowledge/reindex` | Reindex the corpus; `POST /knowledge/reindex/:id` reindexes one document. Both also start best-effort embedding of the rechunked document(s) |
 | `POST` | `/knowledge/retrieval-test` | Run a retrieval query against the corpus; result includes `mode`, `used`, `lexicalHits`, `vectorHits`, `uploadedHits`, `uploadedLexicalOnly` and per-hit `sourceType` |
-| `GET` / `PATCH` / `DELETE` | `/knowledge/docs/:id` | Read, edit metadata or delete a document |
+| `GET` / `DELETE` | `/knowledge/docs/:id` | Read a document (with its chunks and full text) or archive it. There is no content-edit route: edit by uploading a new document, or publish a draft |
+| `POST` | `/knowledge/draft/preview` | Build a draft article body from recorded member questions (`{ questionKeys?, question?, title?, collection?, notes? }`) **without saving it**. Returns `title`, `collection`, plain-text `content`, the `sourceQuestions` it was drafted from, `suggestedKeywords`, `covered` and `asks` (`support.handle`) |
+| `POST` | `/knowledge/draft` | Save that draft as a `KnowledgeDocument` with `status: "DRAFT"`, `sourceType: "draft"` and `sourceRef: "ai-support:insights"` — no chunks, therefore **not retrievable** — and optionally publish it in the same call with `{ publish: true }`. Accepts staff-edited `title`/`content`/`collection` overrides (`settings.manage`) |
+| `GET` | `/knowledge/drafts` | The drafts waiting for review, newest first, with the same document view the Knowledge Base uses (`status: "draft"`) (`support.handle`) |
+| `POST` | `/knowledge/drafts/:id/publish` | Chunk, index and best-effort embed a saved draft so retrieval can answer from it. Only a `DRAFT` row may be published; a live or archived document is rejected (`settings.manage`) |
 | `PATCH` | `/knowledge/collections/:name/scope` | Toggle a collection in/out of retrieval scope (applies to the next retrieval; explicit values override the 180-day staleness default) |
 | `GET` / `POST` | `/workflows` | List or create workflows; `GET/PUT/DELETE /workflows/:id` read, edit or delete one |
 | `POST` | `/workflows/:id/publish` / `archive` / `duplicate` | Lifecycle transitions and duplication |

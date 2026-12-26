@@ -857,7 +857,7 @@ export function KnowledgeScreen() {
             value={formatNumber(stats.documents)}
             tone="neutral"
             icon={<FileText className="h-3.5 w-3.5" />}
-            footnote={`${formatNumber(stats.indexed)} indexed · ${formatNumber(stats.processing)} processing`}
+            footnote={`${formatNumber(stats.indexed)} indexed · ${formatNumber(stats.processing)} processing${stats.draft > 0 ? ` · ${formatNumber(stats.draft)} awaiting review` : ""}`}
           />
           <StatCard
             label="Indexed chunks"

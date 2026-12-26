@@ -364,7 +364,7 @@ export interface KnowledgeDocument {
   size: string;
   sizeBytes: number;
   chunks: number;
-  status: "indexed" | "processing" | "failed" | "stale" | "archive";
+  status: "indexed" | "processing" | "failed" | "stale" | "archive" | "draft";
   rawStatus: string;
   updated: string;
   updatedAt: string;
@@ -397,11 +397,71 @@ export interface KnowledgeResponse {
     processing: number;
     failed: number;
     stale: number;
+    /** Drafted from member questions and not retrievable until published. */
+    draft: number;
     collections: number;
     collectionsInScope: number;
     collectionsExcluded: number;
   };
   settings: Record<string, unknown>;
+  generatedAt: string;
+}
+
+// === QUESTION-INSIGHTS KNOWLEDGE DRAFTS ===
+
+export interface KnowledgeDraftSourceQuestion {
+  key: string;
+  question: string;
+  asks: number;
+  members: number;
+  coveredTurns: number;
+  notCoveredTurns: number;
+  intents: string[];
+  citedArticles: string[];
+  firstAskedAt: string;
+  lastAskedAt: string;
+}
+
+export interface KnowledgeDraftPreview {
+  title: string;
+  collection: string;
+  /** Plain-text body; the assistant answers members from it once published. */
+  content: string;
+  sourceQuestions: KnowledgeDraftSourceQuestion[];
+  suggestedKeywords: string[];
+  covered: boolean;
+  asks: number;
+}
+
+export interface KnowledgeDraftInput {
+  questionKeys?: string[];
+  question?: string;
+  title?: string;
+  content?: string;
+  collection?: string;
+  notes?: string;
+  publish?: boolean;
+}
+
+export interface KnowledgeDraftChunk {
+  id: string;
+  index: number;
+  content: string;
+  tokenCount: number;
+  hash: string;
+  createdAt: string;
+}
+
+export interface KnowledgeDraftSaved {
+  document: KnowledgeDocument;
+  content: string;
+  chunks: KnowledgeDraftChunk[];
+  sourceQuestions: KnowledgeDraftSourceQuestion[];
+  suggestedKeywords: string[];
+}
+
+export interface KnowledgeDraftListResponse {
+  documents: KnowledgeDocument[];
   generatedAt: string;
 }
 
@@ -1061,6 +1121,25 @@ export const supportApi = {
     api.aiSupportRequest<QuestionInsightsData>(`/insights${qs(params)}`),
   exportInsights: (range: string) =>
     api.aiSupportRequest<CsvExport>(`/insights/export${qs({ range })}`),
+
+  // question-insights knowledge drafts
+  draftKnowledgePreview: (input: KnowledgeDraftInput) =>
+    api.aiSupportRequest<KnowledgeDraftPreview>("/knowledge/draft/preview", {
+      method: "POST",
+      body: input,
+    }),
+  saveKnowledgeDraft: (input: KnowledgeDraftInput) =>
+    api.aiSupportRequest<KnowledgeDraftSaved>("/knowledge/draft", {
+      method: "POST",
+      body: input,
+    }),
+  knowledgeDrafts: () =>
+    api.aiSupportRequest<KnowledgeDraftListResponse>("/knowledge/drafts"),
+  publishKnowledgeDraft: (id: string) =>
+    api.aiSupportRequest<KnowledgeDraftSaved>(
+      `/knowledge/drafts/${encodeURIComponent(id)}/publish`,
+      { method: "POST" },
+    ),
 
   // conversations
   conversationMeta: () =>

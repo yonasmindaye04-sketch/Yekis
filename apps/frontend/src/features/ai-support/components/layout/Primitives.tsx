@@ -275,7 +275,14 @@ export function HealthPill({
   status,
   children,
 }: {
-  status: "healthy" | "stale" | "archive" | "failed" | "processing" | "indexed";
+  status:
+    | "healthy"
+    | "stale"
+    | "archive"
+    | "failed"
+    | "processing"
+    | "indexed"
+    | "draft";
   children?: React.ReactNode;
 }) {
   const map: Record<string, { tone: Tone; label: string }> = {
@@ -285,6 +292,9 @@ export function HealthPill({
     archive: { tone: "neutral", label: "Archived" },
     failed: { tone: "danger", label: "Failed" },
     processing: { tone: "info", label: "Processing" },
+    // A drafted article is written for review and is not retrievable until a
+    // staff member publishes it.
+    draft: { tone: "warning", label: "Draft" },
   };
   const m = map[status];
   return (

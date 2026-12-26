@@ -101,3 +101,67 @@ describe("Question Insights screen", () => {
     expect(backendRoutesSrc).toContain("exportQuestionInsightsCsv");
   });
 });
+
+describe("Question Insights → knowledge draft", () => {
+  const primitivesSrc = fs.readFileSync(
+    path.resolve(featureDir, "components/layout/Primitives.tsx"),
+    "utf8",
+  );
+  const draftSrc = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      "../../backend/src/modules/ai-support/knowledgeDraft.ts",
+    ),
+    "utf8",
+  );
+
+  it("offers a draft action on every question row", () => {
+    expect(screenSrc).toContain("Draft article");
+    expect(screenSrc).toContain("supportApi.draftKnowledgePreview({ questionKeys: [row.key] })");
+    expect(screenSrc).toContain("onDraft={openDraft}");
+  });
+
+  it("reviews the generated body before saving, in an accessible dialog", () => {
+    expect(screenSrc).toContain('role="dialog"');
+    expect(screenSrc).toContain('aria-modal="true"');
+    expect(screenSrc).toContain("Save as draft");
+    expect(screenSrc).toContain("Save & publish");
+    expect(screenSrc).toContain("A draft is not answerable by members.");
+    expect(screenSrc).toContain("Recorded source questions");
+    expect(screenSrc).toContain("supportApi.saveKnowledgeDraft(input)");
+  });
+
+  it("maps the four draft endpoints in the typed control-plane client", () => {
+    expect(controlPlaneSrc).toContain('"/knowledge/draft/preview"');
+    expect(controlPlaneSrc).toContain('api.aiSupportRequest<KnowledgeDraftSaved>("/knowledge/draft"');
+    expect(controlPlaneSrc).toContain('api.aiSupportRequest<KnowledgeDraftListResponse>("/knowledge/drafts")');
+    expect(controlPlaneSrc).toContain("/publish`,");
+    expect(controlPlaneSrc).toContain("KnowledgeDraftPreview");
+  });
+
+  it("renders a draft document status honestly instead of as indexed", () => {
+    expect(primitivesSrc).toContain('draft: { tone: "warning", label: "Draft" }');
+    expect(controlPlaneSrc).toContain('"archive" | "draft"');
+  });
+
+  it("keeps the draft invisible to retrieval until a staff member publishes", () => {
+    // The document is created with status DRAFT and no chunks; publishing goes
+    // through reindexDocument, and only a DRAFT row may be published.
+    expect(draftSrc).toContain('status: "DRAFT"');
+    expect(draftSrc).toContain("sourceRef: \"ai-support:insights\"");
+    expect(draftSrc).toContain("Only a draft can be published");
+    expect(draftSrc).toContain("reindexDocument(id)");
+    expect(draftSrc).not.toContain("status: \"INDEXED\"");
+  });
+
+  it("mounts the draft routes behind the staff write permission", () => {
+    expect(backendRoutesSrc).toContain('aiSupportRouter.post("/knowledge/draft/preview"');
+    expect(backendRoutesSrc).toContain('aiSupportRouter.post("/knowledge/draft", requireManage');
+    expect(backendRoutesSrc).toContain('aiSupportRouter.get("/knowledge/drafts"');
+    expect(backendRoutesSrc).toContain('"/knowledge/drafts/:id/publish",');
+    expect(backendRoutesSrc).toContain("buildDraftPreview");
+    expect(backendRoutesSrc).toContain("saveKnowledgeDraft");
+    expect(backendRoutesSrc).toContain("listKnowledgeDrafts");
+    expect(backendRoutesSrc).toContain("publishKnowledgeDraft");
+  });
+});

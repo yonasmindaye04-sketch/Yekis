@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "yekis-api-route-suite-v1",
     "name": "Yekis API & Route Suite",
-    "description": "Complete API and route verification collection for Yekis (361 canonical routes across 15 modules).",
+    "description": "Complete API and route verification collection for Yekis (365 canonical routes across 15 modules).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -16007,6 +16007,239 @@
                 "exec": [
                   "pm.test(\"Status is within expected contract\", function () {",
                   "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /knowledge/draft/preview",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/draft/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "draft",
+                "preview"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/knowledge/draft/preview`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: POST /knowledge/draft/preview — build a draft article body from recorded member questions without saving it (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,403]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /knowledge/draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/draft",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "draft"
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/knowledge/draft`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /knowledge/draft — save a DRAFT knowledge document from a member question, optionally publishing it (settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,201,400,403]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /knowledge/drafts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/drafts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "drafts"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/knowledge/drafts`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /knowledge/drafts — the drafts waiting for review (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support POST /knowledge/drafts/:id/publish",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/knowledge/drafts/:id/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "knowledge",
+                "drafts",
+                ":id",
+                "publish"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "sample-id"
+                }
+              ]
+            },
+            "description": "Route: `POST /api/v1/ai-support/knowledge/drafts/:id/publish`\nAuth: `staff`\nPermission: `settings.manage`\n\nAI Support Center control plane: POST /knowledge/drafts/:id/publish — chunk and index a saved draft so retrieval can answer from it (settings.manage).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200,400,403,404]).to.include(pm.response.code);",
                   "});",
                   "pm.test(\"API response sets Cache-Control: no-store\", function () {",
                   "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",

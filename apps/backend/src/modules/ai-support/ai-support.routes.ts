@@ -39,6 +39,12 @@ import {
   getQuestionInsights,
 } from "./insights.js";
 import {
+  buildDraftPreview,
+  listKnowledgeDrafts,
+  publishKnowledgeDraft,
+  saveKnowledgeDraft,
+} from "./knowledgeDraft.js";
+import {
   deleteKnowledgeDocument,
   getAgentConfigVersions,
   getAgentConfigView,
@@ -244,6 +250,16 @@ const KnowledgeUploadInput = z.object({
   fileName: z.string().trim().max(200).optional(),
   mimeType: z.string().trim().max(100).optional(),
   sourceType: z.string().trim().max(40).optional(),
+});
+
+const KnowledgeDraftInput = z.object({
+  questionKeys: z.array(z.string().trim().min(1).max(300)).max(50).optional(),
+  question: z.string().trim().min(3).max(600).optional(),
+  title: z.string().trim().max(200).optional(),
+  content: z.string().max(600_000).optional(),
+  collection: z.string().trim().max(120).optional(),
+  notes: z.string().trim().max(2000).optional(),
+  publish: z.boolean().optional(),
 });
 
 const ScopeInput = z.object({ inScope: z.boolean() });
@@ -585,6 +601,31 @@ aiSupportRouter.post(
   async (req: AuthedRequest, res) => {
     const input = parseBody(KnowledgeUploadInput, req.body);
     res.status(201).json(await uploadKnowledgeDocument(req, input));
+  },
+);
+
+// Question Insights → knowledge draft: build, review queue and publish.
+// A draft is `status: DRAFT` and is not retrievable until a staff member
+// publishes it, so nothing here reaches a member without a human decision.
+aiSupportRouter.post("/knowledge/draft/preview", async (req: AuthedRequest, res) => {
+  const input = parseBody(KnowledgeDraftInput, req.body);
+  res.json(await buildDraftPreview(input));
+});
+
+aiSupportRouter.post("/knowledge/draft", requireManage, async (req: AuthedRequest, res) => {
+  const input = parseBody(KnowledgeDraftInput, req.body);
+  res.status(201).json(await saveKnowledgeDraft(req, input));
+});
+
+aiSupportRouter.get("/knowledge/drafts", async (_req: AuthedRequest, res) => {
+  res.json(await listKnowledgeDrafts());
+});
+
+aiSupportRouter.post(
+  "/knowledge/drafts/:id/publish",
+  requireManage,
+  async (req: AuthedRequest, res) => {
+    res.json(await publishKnowledgeDraft(req, param(req, "id")));
   },
 );
 

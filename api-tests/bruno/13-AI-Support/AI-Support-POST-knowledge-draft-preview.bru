@@ -1,0 +1,38 @@
+meta {
+  name: AI Support POST /knowledge/draft/preview
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/v1/ai-support/knowledge/draft/preview
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("status is within expected contract", function () {
+    expect([200,400,403]).to.include(res.getStatus());
+  });
+
+  test("API response disables shared caching", function () {
+    const cc = (res.getHeader("cache-control") || "").toLowerCase();
+    expect(cc).to.include("no-store");
+  });
+}
+
+docs {
+  Route: `POST /api/v1/ai-support/knowledge/draft/preview`
+  Auth: `staff`
+  Permission: `support.handle`
+
+  AI Support Center control plane: POST /knowledge/draft/preview — build a draft article body from recorded member questions without saving it (support.handle).
+}
