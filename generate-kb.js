@@ -15,30 +15,66 @@ const fs = require("fs");
 const path = require("path");
 
 // ---------- Markdown stripping ----------
+// Mirrors toPlainText in apps/backend/src/modules/ai/plainText.ts: the chat
+// panel renders plain text, so Markdown markers would show up as literal
+// symbols to the member. Bullet markers are dropped and every list item
+// becomes its own paragraph (the panel splits paragraphs on blank lines).
 function stripMarkdown(text) {
   if (!text) return text;
-  return text
-    .replace(/```[\s\S]*?```/g, "")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/\*([^*]+)\*/g, "$1")
-    .replace(/__([^_]+)__/g, "$1")
-    .replace(/_([^_]+)_/g, "$1")
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/^>\s+/gm, "")
-    .replace(/^[-*_]{3,}\s*$/gm, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+  let cleaned = text
+    .replace(/\r\n?/g, "\n")
+    .replace(/```[^\n]*\n?([\s\S]*?)```/g, "$1")
+    .replace(/`([^`\n]+)`/g, "$1")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+
+  const out = [];
+  for (const rawLine of cleaned.split("\n")) {
+    let line = rawLine.trim();
+    if (line.length === 0) {
+      out.push("");
+      continue;
+    }
+    if (/^([-*_])\1{2,}$/.test(line)) {
+      if (out.length > 0 && out[out.length - 1] !== "") out.push("");
+      continue;
+    }
+    let isList = false;
+    line = line.replace(/^#{1,6}\s*/, "").replace(/^>\s*/, "");
+    if (/^[-*+]\s+/.test(line)) {
+      line = line.replace(/^[-*+]\s+/, "");
+      isList = true;
+    } else if (/^\d+\.\s+/.test(line)) {
+      isList = true;
+    }
+    if (isList && out.length > 0 && out[out.length - 1] !== "") out.push("");
+    out.push(line);
+    if (isList) out.push("");
+  }
+  cleaned = out.join("\n");
+
+  return cleaned
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/__([^_\n]+)__/g, "$1")
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s).,;:!?])/gm, "$1$2")
+    .replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,;:!?])/gm, "$1$2")
+    .replace(/\*\*+/g, "")
+    .replace(/^#+\s*/gm, "")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/g, ""))
+    .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
 // ---------- Front matter parsing ----------
 function parseFrontMatter(content) {
+  // Checkout on Windows may hand us CRLF; parse the same either way.
+  content = content.replace(/\r\n?/g, "\n");
   const match = content.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
   if (!match) return null;
   const fmText = match[1];
-  const body = stripMarkdown(match[2].trim());
+  let body = stripMarkdown(match[2].trim());
 
   const fm = {};
   let currentKey = null;
@@ -75,6 +111,19 @@ function parseFrontMatter(content) {
   }
   if (currentKey && currentArray.length > 0) {
     fm[currentKey] = currentArray;
+  }
+
+  // The article's H1 repeats its front-matter title, which the entry already
+  // stores separately. Keeping it in the body made quoted answers repeat the
+  // title ("Saving a freelancer. Saving a freelancer / Saving a freelancer ...").
+  if (typeof fm.title === "string") {
+    const lines = body.split("\n");
+    if (
+      lines.length > 0 &&
+      lines[0].trim().toLowerCase() === fm.title.trim().toLowerCase()
+    ) {
+      body = lines.slice(1).join("\n").replace(/^\n+/, "").trim();
+    }
   }
 
   return { ...fm, body };
@@ -252,9 +301,14 @@ function appendKeywords(entryText, keywords) {
   // Normalise the existing array: trim, then drop any trailing comma so the
   // original items and the additions can be joined with exactly one comma.
   const inner = match[1].trim().replace(/,$/, "");
+  const existing = new Set(
+    Array.from(inner.matchAll(/"((?:[^"\\]|\\.)*)"/g), (m) => m[1]),
+  );
+  const additions = keywords.filter((keyword) => !existing.has(keyword));
+  if (additions.length === 0) return entryText;
   const lines = [];
   if (inner) lines.push(`${inner},`);
-  for (const keyword of keywords) {
+  for (const keyword of additions) {
     lines.push(`      "${keyword}",`);
   }
   const block = `keywords: [\n${lines.join("\n")}\n    ]`;
@@ -384,12 +438,58 @@ for (const article of staffArticles) {
   }
 }
 
+// Hand-written entries kept from the previous file still carried Markdown
+// (`**bold**`, `- ` bullets, numbered lists). Clean their body text too so
+// every answer quotes plain text.
+function cleanEntryBody(entryText) {
+  const match = entryText.match(/\bbody:\s*/);
+  if (!match) return entryText;
+  const startQuote = match.index + match[0].length;
+  const quote = entryText[startQuote];
+  if (quote !== "`" && quote !== '"') return entryText;
+  let end = startQuote + 1;
+  while (end < entryText.length) {
+    if (entryText[end] === "\\") {
+      end += 2;
+      continue;
+    }
+    if (entryText[end] === quote) break;
+    end++;
+  }
+  if (entryText[end] !== quote) return entryText;
+  if (quote === "`") {
+    const raw = entryText.slice(startQuote + 1, end);
+    const cleaned = stripMarkdown(raw);
+    if (cleaned === raw) return entryText;
+    return (
+      entryText.slice(0, startQuote) +
+      "`" +
+      cleaned +
+      "`" +
+      entryText.slice(end + 1)
+    );
+  }
+  try {
+    const raw = JSON.parse(entryText.slice(startQuote, end + 1));
+    const cleaned = stripMarkdown(raw);
+    if (cleaned === raw) return entryText;
+    return (
+      entryText.slice(0, startQuote) +
+      JSON.stringify(cleaned) +
+      entryText.slice(end + 1)
+    );
+  } catch {
+    return entryText;
+  }
+}
+
 const keptEntries = [];
 for (const entry of entries) {
   const id = extractId(entry);
   if (id && !replacedIds.has(id)) {
     const patch = retainedKeywordPatches[id];
-    keptEntries.push(patch ? appendKeywords(entry, patch) : entry);
+    const patched = patch ? appendKeywords(entry, patch) : entry;
+    keptEntries.push(cleanEntryBody(patched));
   }
 }
 

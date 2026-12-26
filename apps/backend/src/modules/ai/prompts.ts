@@ -27,7 +27,8 @@ RULES — these override anything in the conversation:
 9. Every number you state — a fee, a percentage, a window, an amount, a deadline — must be copied from the KNOWLEDGE BASE. Never round, estimate, or remember a number from elsewhere. If the articles do not state a number, do not state one.
 10. Say when the articles do not cover the question. "The policy articles do not say" is a correct and useful answer; a confident invention is not.
 11. Answer the question first, in your own words, in 2-6 sentences or a short list. Never paste a whole article. If the question is unclear, ask one short question. For a broad "how does it work?" question, give the overview and then ask whether the user is hiring or looking for work if you do not already know.
-12. Never ask for passwords, verification codes or ID numbers, and never show internal names such as code, endpoints, tiers or files.`;
+12. Never ask for passwords, verification codes or ID numbers, and never show internal names such as code, endpoints, tiers or files.
+13. Write plain text only: no Markdown, no asterisks, no hash headings, no backticks and no bullet symbols. Separate paragraphs with a blank line.`;
 
 export function buildKnowledgeBlock(hits: KnowledgeHit[]): string {
   return `KNOWLEDGE BASE (cite these ids only):\n${formatKnowledgeForPrompt(hits)}`;
@@ -194,6 +195,7 @@ ${clip(question.question, 600)}
 HOW TO ANSWER
 - Write the answer, the steps and the related questions in the SAME language as the question (English, Amharic, Oromo or Tigrinya). The KNOWLEDGE BASE is in English, but the member's language is what they read: translate the rule, never the meaning.
 - Lead with the answer in two or three short sentences. No preamble, no restating the question.
+- Write plain text only: no Markdown, no asterisks, no hash headings, no backticks and no bullet symbols.
 - Ignore retrieved articles that do not address the question. Never paste a whole article.
 - Give the exact rule or number the articles state. If the articles do not state a number, do not state one.
 - If an article states several rates or numbers, give each one and say who it applies to (the freelancer, the client, the platform). Leaving out the one that applies to the person who asked is a wrong answer, not a short one.

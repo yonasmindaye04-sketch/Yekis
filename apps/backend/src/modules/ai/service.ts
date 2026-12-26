@@ -65,6 +65,7 @@ import {
   redactAssistantContext,
   redactPii,
 } from "./redaction.js";
+import { toPlainText } from "./plainText.js";
 
 /**
  * Orchestration for the three YekisBot endpoints.
@@ -612,15 +613,33 @@ export async function generateAssistantAnswer(
       );
     }
 
+    // The chat panel renders plain text, so Markdown from the model would show
+    // up as literal `**`, `#` and bullet symbols. Strip the markers here, at
+    // the boundary, instead of trusting the prompt rule.
+    const answerText = toPlainText(parsed.data.answer);
+    if (!answerText) {
+      return finish(
+        buildGroundedAnswer({
+          question,
+          hits,
+          intent,
+          actionRequest,
+        }),
+        { outcome: "invalid", error: "empty answer after plain-text cleanup" },
+      );
+    }
+    const steps = parsed.data.steps
+      ?.map((step) => toPlainText(step))
+      .filter((step) => step.length > 0);
+    const relatedQuestions = parsed.data.relatedQuestions
+      ?.map((related) => toPlainText(related))
+      .filter((related) => related.length > 0);
+
     // Never forward output that contains an identifier the model was never
     // meant to see. The deterministic policy answer is safe instead.
     if (
       containsPii(
-        [
-          parsed.data.answer,
-          ...(parsed.data.steps ?? []),
-          ...(parsed.data.relatedQuestions ?? []),
-        ].join("\n"),
+        [answerText, ...(steps ?? []), ...(relatedQuestions ?? [])].join("\n"),
       )
     ) {
       logger.warn({ ai: { kind: "answer", intent } }, "ai.assistant.output_pii");
@@ -638,7 +657,7 @@ export async function generateAssistantAnswer(
     // A claim that the assistant performed a privileged action is worse than
     // no answer at all: a member who reads it will act on it. The answer is
     // discarded and the platform's own policy text answers instead.
-    const forbidden = findForbiddenActionClaim(parsed.data.answer);
+    const forbidden = findForbiddenActionClaim(answerText);
     if (forbidden.forbidden) {
       logger.warn(
         { ai: { kind: "answer", intent, match: forbidden.match } },
@@ -661,7 +680,7 @@ export async function generateAssistantAnswer(
 
     // Every concrete number in the answer has to be traceable to a retrieved
     // article or to the member's own question.
-    const grounding = verifyGroundedClaims(parsed.data.answer, knowledgeText, text);
+    const grounding = verifyGroundedClaims(answerText, knowledgeText, text);
     if (!grounding.grounded) {
       logger.warn(
         {
@@ -720,10 +739,10 @@ export async function generateAssistantAnswer(
     );
 
     const response: AssistantAnswerResponse = {
-      answer: parsed.data.answer,
-      steps: parsed.data.steps ?? stepsForIntent(intent),
+      answer: answerText,
+      steps: steps ?? stepsForIntent(intent),
       relatedQuestions:
-        parsed.data.relatedQuestions ?? relatedQuestionsForIntent(intent),
+        relatedQuestions ?? relatedQuestionsForIntent(intent),
       confidence,
       grounded: grounding.grounded,
       unsupportedClaims: grounding.unsupported,

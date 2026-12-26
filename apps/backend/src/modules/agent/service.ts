@@ -1,5 +1,6 @@
 import { logger } from "../../lib/logger.js";
 import { generateAssistantAnswer } from "../ai/service.js";
+import { toPlainText } from "../ai/plainText.js";
 import type { AssistantAnswerResponse } from "../ai/types.js";
 import { classifyAgentQuestion } from "./router.js";
 import { executeAgentTool } from "./executor.js";
@@ -1072,20 +1073,36 @@ export async function runAgentTurn(
     response = await policyTurn(input, actor, sessionId);
   }
 
+  // The chat panel renders plain text: strip Markdown symbols from every
+  // answer surface, including the deterministic turns that build `- ` lists.
+  const plainResponse: AgentTurnResponse = {
+    ...response,
+    answer: toPlainText(response.answer),
+    steps: response.steps.map(toPlainText).filter((step) => step.length > 0),
+    relatedQuestions: response.relatedQuestions
+      .map((related) => toPlainText(related))
+      .filter((related) => related.length > 0),
+  };
+
   const now = new Date().toISOString();
   const pending =
-    response.status === "clarification" && route.kind === "fee_clarification"
+    plainResponse.status === "clarification" &&
+    route.kind === "fee_clarification"
       ? { kind: "fee_amount" as const, createdAt: now }
       : null;
   const turns = [
     ...(prior?.turns ?? []),
     { role: "user" as const, text: input.question.slice(0, 500), at: now },
-    { role: "assistant" as const, text: response.answer.slice(0, 500), at: now },
+    {
+      role: "assistant" as const,
+      text: plainResponse.answer.slice(0, 500),
+      at: now,
+    },
   ].slice(-6);
   await saveAgentSession(input.userId, sessionId, {
     turns,
     pending,
-    lastIntent: response.intent,
+    lastIntent: plainResponse.intent,
   });
-  return { ...response, sessionId };
+  return { ...plainResponse, sessionId };
 }

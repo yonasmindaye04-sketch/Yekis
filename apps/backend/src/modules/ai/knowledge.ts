@@ -137,9 +137,7 @@ export const KNOWLEDGE_BASE: KnowledgeArticle[] = [
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Language
-
-Language sets the interface language for the app, the Telegram bot, and the assistant. Yekis works in English, Amharic, Oromo, and Tigrinya.
+    body: `Language sets the interface language for the app, the Telegram bot, and the assistant. Yekis works in English, Amharic, Oromo, and Tigrinya.
 
 How to change it. Choose your language in Settings. Your choice is saved on your account (languagePreference), and the assistant answers in the language you ask in.
 
@@ -189,9 +187,7 @@ What cannot be done. Machine translation of an existing chat thread is not offer
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Account security
-
-Account security protects your money and personal data on Yekis. Your account has a password, an email address, and a verified phone number.
+    body: `Account security protects your money and personal data on Yekis. Your account has a password, an email address, and a verified phone number.
 
 Passwords. Your password must be at least 10 characters. A password reset is sent by email, and the reset link expires after a set time. Resetting your password revokes every existing session, so any signed-in device must sign in again.
 
@@ -306,9 +302,7 @@ What cannot be done. Support cannot sign you out of a device for you, and you ca
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Signing in
-
-Sign-in accepts an email address or a phone number plus your password. The sign-in field takes either, so you can type 0911223344, 251911223344, or +251911223344 and reach the same account. Passwords must be at least 10 characters.
+    body: `Sign-in accepts an email address or a phone number plus your password. The sign-in field takes either, so you can type 0911223344, 251911223344, or +251911223344 and reach the same account. Passwords must be at least 10 characters.
 
 Failed-attempt limit. Sign-in is capped at 10 requests per 15 minutes per IP address. Only wrong passwords count against the limit; a successful sign-in refunds the attempt. If you exceed it, you are told there were too many failed attempts and must wait for the window to expire before trying again.
 
@@ -442,9 +436,7 @@ After you sign in, a session is created. If you are new, you are sent to complet
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Creating a Yekis account
-
-Sign-up creates your Yekis account. You choose a role — client ("I need work done"), freelancer ("I want to work"), or both — and provide an email address or a phone number plus a password.
+    body: `Sign-up creates your Yekis account. You choose a role — client ("I need work done"), freelancer ("I want to work"), or both — and provide an email address or a phone number plus a password.
 
 Proving your address. Before the account exists, you prove control of the email address with a one-time six-digit code sent to that address. The code expires. This prevents sign-up from being used to check whether someone else has an account — a new registration and an existing account give the same generic response.
 
@@ -532,9 +524,7 @@ What cannot be done at sign-up. You cannot add a real phone number during sign-u
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Light and dark theme
-
-Theme lets you choose between a light theme and a dark theme for the workspace. There is a theme toggle in the header (and in the Mini App welcome screen) that switches between them.
+    body: `Theme lets you choose between a light theme and a dark theme for the workspace. There is a theme toggle in the header (and in the Mini App welcome screen) that switches between them.
 
 Your choice is saved. The selected theme is stored for your browser (yekis-theme) and applied using the data-theme attribute on the page, so it persists across visits and works in both the web app and the Telegram Mini App.
 
@@ -577,9 +567,7 @@ What cannot be done. There are no custom themes or accent colors — only light 
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Cooling-off cancellation of a contract
-
-Cooling-off cancellation is the client's statutory right to cancel a contract without penalty before the work begins. It comes from the Electronic Transactions Proclamation No. 1205/2020.
+    body: `Cooling-off cancellation is the client's statutory right to cancel a contract without penalty before the work begins. It comes from the Electronic Transactions Proclamation No. 1205/2020.
 
 Who can use it. Only the client party of the contract.
 
@@ -658,9 +646,7 @@ What cannot be done. The freelancer cannot invoke cooling-off — only the clien
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Reviewing a completed contract
-
-Contract review is how each party rates the other after a contract's milestones are released. A review carries a 1–5 star rating and an optional comment.
+    body: `Contract review is how each party rates the other after a contract's milestones are released. A review carries a 1–5 star rating and an optional comment.
 
 Who can review. Either party to the contract — the client reviews the freelancer, and the freelancer reviews the client. A review can only be written once a milestone has been released, and each party can submit one review of the other.
 
@@ -761,9 +747,7 @@ What cannot be done. A member cannot review a contract they are not a party to, 
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Signing the contract
-
-Signing the contract is the mutual acceptance of the Service Agreement created from the accepted proposal. Both the client and the freelancer must accept before escrow funding can begin.
+    body: `Signing the contract is the mutual acceptance of the Service Agreement created from the accepted proposal. Both the client and the freelancer must accept before escrow funding can begin.
 
 How it works. When a proposal is accepted, a contract is created with a Service Agreement (a PDF generated from the accepted proposal's scope, price, and milestones). Each party independently accepts — the client records clientAcceptedAt, the freelancer records freelancerAcceptedAt. The contract is fully executed only when both timestamps are present.
 
@@ -843,9 +827,7 @@ What cannot be done. Neither party can unilaterally consider the contract signed
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Counter-offers are not available in the app
-
-Counter-offers are not available in the Yekis app. There is no counter-offer button or flow in the workspace for negotiating a price on a job proposal.
+    body: `Counter-offers are not available in the Yekis app. There is no counter-offer button or flow in the workspace for negotiating a price on a job proposal.
 
 What you can do instead. A freelancer includes their quoted amount and timeline in the proposal when they submit it. The client can shortlist, accept, or reject that proposal. Once a proposal is rejected, the freelancer cannot submit another proposal on the same job — the platform allows only one proposal per freelancer per job. If the client wants a different price or timeline, they can post a new job with an adjusted budget.
 
@@ -933,9 +915,7 @@ What cannot be done. You cannot send a counter-offer on a proposal, and there is
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Exporting from the Pipeline List
-
-The Pipeline List view has a CSV export button. It exports the currently shown (search-filtered, status-filtered, sorted) milestone table to a CSV file you can open in a spreadsheet or share with an accountant.
+    body: `The Pipeline List view has a CSV export button. It exports the currently shown (search-filtered, status-filtered, sorted) milestone table to a CSV file you can open in a spreadsheet or share with an accountant.
 
 What is exported. The milestone rows as displayed, with role-aware fee columns (clients see the client fee; freelancers see the freelancer fee).
 
@@ -982,20 +962,23 @@ What cannot be done. There is no direct "export payments" button elsewhere. To e
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `The Overview (Home) view
-
-Overview is the summary page of your workspace. Pipeline is the detail. Overview shows your key numbers at the top, then a list of things that need your action, and then optional charts.
+    body: `Overview is the summary page of your workspace. Pipeline is the detail. Overview shows your key numbers at the top, then a list of things that need your action, and then optional charts.
 
 Who can use it. Every signed-in member: client, freelancer, or both (dual role). What you see depends on your role.
 
 The KPI cards. Clicking a card opens the related screen:
 
-- Wallet balance — money in your wallet you can spend or withdraw.
-- Held in escrow — money funded into milestones that is not yet released.
-- Active contracts (client home) — your non-cancelled contracts, with completed vs total milestones.
-- Work in progress (freelancer home) — your non-terminal milestones, with an on-time percentage.
-- Your open jobs (client home) — jobs you posted that are still open, with incoming proposal count.
-- Open jobs (freelancer home) — open briefs in the feed, with how many are new this week.
+Wallet balance — money in your wallet you can spend or withdraw.
+
+Held in escrow — money funded into milestones that is not yet released.
+
+Active contracts (client home) — your non-cancelled contracts, with completed vs total milestones.
+
+Work in progress (freelancer home) — your non-terminal milestones, with an on-time percentage.
+
+Your open jobs (client home) — jobs you posted that are still open, with incoming proposal count.
+
+Open jobs (freelancer home) — open briefs in the feed, with how many are new this week.
 
 Needs your attention. A feed, in priority order, of what is waiting on you: proposals to review, contracts to sign, milestones to fund or release, submitted deliveries to review, overdue milestones, and unread messages. Each row links straight to the record.
 
@@ -1048,9 +1031,7 @@ The numbers refresh from the server. A message or milestone change updates them 
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `The Pipeline view
-
-Pipeline is where you track your milestones and their payments. Overview is the summary; Pipeline is the detail. It has three views: List, Board, and Calendar. You switch between them with the Pipeline sub-tab switcher.
+    body: `Pipeline is where you track your milestones and their payments. Overview is the summary; Pipeline is the detail. It has three views: List, Board, and Calendar. You switch between them with the Pipeline sub-tab switcher.
 
 List. A table of milestones. You can search, filter by status or payment method, sort, choose which columns show, export to CSV, and open a row to inspect it.
 
@@ -1095,9 +1076,7 @@ Funding a milestone opens a confirmation showing gross escrow, the client fee, a
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Searching and filtering your workspace
-
-Search and filters appear on the Pipeline List and in the job feed.
+    body: `Search and filters appear on the Pipeline List and in the job feed.
 
 Pipeline List. Search the milestone table, filter by status or payment method, sort columns, and choose which columns show. You can also export the filtered list to CSV.
 
@@ -1202,9 +1181,7 @@ What cannot be done. There is no cross-workspace global search here — use Quic
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Evidence, deadlines, and dispute outcomes
-
-Evidence is the statement and supporting material each side submits for a dispute. Either party can add evidence through the Disputes page while the dispute is open, and everything submitted stays on the dispute record.
+    body: `Evidence is the statement and supporting material each side submits for a dispute. Either party can add evidence through the Disputes page while the dispute is open, and everything submitted stays on the dispute record.
 
 Deadlines. The negotiation deadline is shown on the Disputes page as "Negotiation window ends [date]" for each stage 1 dispute. Missing a deadline does not by itself forfeit the dispute — a staff mediator reviews the case and records a resolution based on the evidence.
 
@@ -1260,9 +1237,7 @@ What cannot be done. A member cannot unilaterally decide the outcome — only st
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Raising a dispute
-
-Raising a dispute is how either party contests a funded milestone or a gig order. A dispute is opened against a specific piece of work, not through general support.
+    body: `Raising a dispute is how either party contests a funded milestone or a gig order. A dispute is opened against a specific piece of work, not through general support.
 
 Who can raise. Either the client or the freelancer — either party to the contract or order can raise a dispute.
 
@@ -1306,9 +1281,7 @@ What cannot be done. You cannot dispute a milestone or order that has already be
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `How a dispute moves through stages
-
-Dispute stages are the fixed path a dispute follows from opening to resolution: negotiation, evidence, mediation, arbitration, and resolved.
+    body: `Dispute stages are the fixed path a dispute follows from opening to resolution: negotiation, evidence, mediation, arbitration, and resolved.
 
 Stage 1 — Negotiation. The dispute opens as negotiation between the two parties. If the parties settle, the dispute ends here. The negotiation deadline is shown on the Disputes page as "Negotiation window ends [date]" for each stage 1 dispute.
 
@@ -1357,9 +1330,7 @@ What cannot be done. A member cannot skip stages or force arbitration directly �
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Client and freelancer in one account
-
-Dual role means one account can both hire (post jobs, order gigs) and work (send proposals, sell gigs). Your role is client, freelancer, or both, and you can switch it. You do not need two logins to buy a gig and sell one.
+    body: `Dual role means one account can both hire (post jobs, order gigs) and work (send proposals, sell gigs). Your role is client, freelancer, or both, and you can switch it. You do not need two logins to buy a gig and sell one.
 
 Money, verification, and reviews belong to the account, not the role. Your wallet, KYC tier, and ratings are shared across both sides.
 
@@ -1402,9 +1373,7 @@ What cannot be done. You cannot merge two accounts into one, and you cannot tran
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Administrative hold on escrow
-
-An escrow hold is a staff action that freezes a milestone's release while a risk or compliance question is open. It is not something a member can place or lift.
+    body: `An escrow hold is a staff action that freezes a milestone's release while a risk or compliance question is open. It is not something a member can place or lift.
 
 What it does. A hold stops the release of the milestone but does not take the money — it stays in escrow until the hold is lifted or a dispute decides the outcome. Both placing and lifting a hold are recorded in the audit trail.
 
@@ -1460,11 +1429,9 @@ What cannot be done. A member cannot place, lift, or appeal an escrow hold throu
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Platform and payment fees
+    body: `Fees are deducted from the freelancer's released milestone amount. The Terms of Service state a 7% platform commission plus a 0.5% payment-provider fee — a single 7.5% all-in fee, and the freelancer therefore receives 92.5% of the released milestone amount. Clients pay no deposit surcharge.
 
-Fees are deducted from the freelancer's released milestone amount. The Terms of Service state a 7% platform commission plus a 0.5% payment-provider fee — a single 7.5% all-in fee, and the freelancer therefore receives 92.5% of the released milestone amount. Clients pay no deposit surcharge.
-
-The code charges the same defaults: a 7% platform fee from the freelancer (PLATFORMFEERATEFREELANCER = 0.07), a 0.5% payment-provider fee (PAYMENTPROVIDERFEERATE = 0.005), and a 0% client fee (PLATFORMFEERATE_CLIENT = 0). No production override for these fee rates appears in .env.example or .env.production.example; a deployed host would only change them by setting its own env values.
+The code charges the same defaults: a 7% platform fee from the freelancer (PLATFORM_FEE_RATE_FREELANCER = 0.07), a 0.5% payment-provider fee (PAYMENT_PROVIDER_FEE_RATE = 0.005), and a 0% client fee (PLATFORM_FEE_RATE_CLIENT = 0). No production override for these fee rates appears in .env.example or .env.production.example; a deployed host would only change them by setting its own env values.
 
 Which fee applies. The fee shown before a transaction is the one that applies to it. Fee changes do not apply to milestones that have already been funded.
 
@@ -1555,9 +1522,7 @@ What cannot be done. The assistant cannot promise a fee amount or waive a fee �
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Browsing gigs and packages
-
-Browsing gigs is how a client finds ready-made service packages a freelancer has listed. A gig is sold as one to three packages, each with a price in ETB, a delivery time, and a number of included revisions.
+    body: `Browsing gigs is how a client finds ready-made service packages a freelancer has listed. A gig is sold as one to three packages, each with a price in ETB, a delivery time, and a number of included revisions.
 
 What appears. Only ACTIVE gigs show in the public marketplace. Draft, rejected, paused, or archived gigs do not appear to buyers. A freelancer's own drafts are visible only to that freelancer.
 
@@ -1604,13 +1569,11 @@ What cannot be done. A client cannot order a package on a gig that is not ACTIVE
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Ordering a gig
-
-Ordering a gig is how a client buys a freelancer's listed package. Choosing a package creates an order that is funded from the buyer's wallet into escrow before the work starts.
+    body: `Ordering a gig is how a client buys a freelancer's listed package. Choosing a package creates an order that is funded from the buyer's wallet into escrow before the work starts.
 
 Who can order. A client account (CLIENT or BOTH) that is identity-verified. Verification is required before money-related actions such as ordering a gig.
 
-What happens. The order is created in PENDINGPAYMENT, then funded so the escrow state moves to ESCROWHELD. The seller delivers against the order, and the buyer can request a revision (up to the number included in the package) before accepting.
+What happens. The order is created in PENDING_PAYMENT, then funded so the escrow state moves to ESCROW_HELD. The seller delivers against the order, and the buyer can request a revision (up to the number included in the package) before accepting.
 
 Acceptance. Accepting the delivery releases the escrow to the seller less the platform fee. If the buyer does not respond, the order may release automatically after the same review window a contract milestone uses.
 
@@ -1650,9 +1613,7 @@ What cannot be done. You cannot order on a gig that is not ACTIVE, and you canno
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Publishing and selling a gig
-
-Publishing a gig is how a freelancer lists a ready-made service package for clients to order. A freelancer creates the gig with one to three packages, each with a price in ETB, delivery days, and included revisions.
+    body: `Publishing a gig is how a freelancer lists a ready-made service package for clients to order. A freelancer creates the gig with one to three packages, each with a price in ETB, delivery days, and included revisions.
 
 Who can sell. Only freelancer accounts (FREELANCER or BOTH) who are identity-verified.
 
@@ -1743,9 +1704,7 @@ What cannot be done. A freelancer cannot self-publish — a gig stays in DRAFT u
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Guest chat
-
-Guest chat lets a signed-out visitor contact Yekis support without creating an account. It is for people who need help before they sign up or sign in.
+    body: `Guest chat lets a signed-out visitor contact Yekis support without creating an account. It is for people who need help before they sign up or sign in.
 
 No account lookup. The email address a visitor types is contact information, not an account key. The platform never looks up or creates a user account from that address — it is stored on the conversation and read by staff only.
 
@@ -1799,9 +1758,7 @@ What cannot be done. A guest cannot access member-only screens (wallet, contract
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Identity verification
-
-Identity verification proves who you are so you can take money-related actions on Yekis: posting jobs, sending proposals, ordering gigs, funding escrow, and withdrawing. You can browse and edit your profile before verifying, but verification is the hard gate for anything involving money.
+    body: `Identity verification proves who you are so you can take money-related actions on Yekis: posting jobs, sending proposals, ordering gigs, funding escrow, and withdrawing. You can browse and edit your profile before verifying, but verification is the hard gate for anything involving money.
 
 How to verify. You verify through Fayda, Ethiopia's national ID system (eSignet), or by uploading an identity document. Accepted document files are PDF, JPG, PNG, and WEBP. The document must be readable, unexpired, and match the name on your account.
 
@@ -1905,9 +1862,7 @@ What cannot be done. You cannot verify someone else's identity on your account. 
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Job detail view
-
-Job detail shows the full brief for one open job: its title, description, category, budget range, deadline, and suggested milestones. A freelancer opens it to decide whether to submit a proposal.
+    body: `Job detail shows the full brief for one open job: its title, description, category, budget range, deadline, and suggested milestones. A freelancer opens it to decide whether to submit a proposal.
 
 Who can see it. Any signed-in member can view an open job's details. Proposals on the job are visible only to the posting client (who can see all proposals, sorted by profile completeness) and to the freelancer who submitted each one (who can see their own).
 
@@ -1957,9 +1912,7 @@ What cannot be done. A member cannot see proposals submitted by other freelancer
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Finding open jobs in the feed
-
-The job feed lists open briefs that freelancers can browse and bid on. Newest briefs appear first.
+    body: `The job feed lists open briefs that freelancers can browse and bid on. Newest briefs appear first.
 
 Who can see it. Freelancer accounts (FREELANCER or BOTH). Clients see their own posted jobs separately under "Your open jobs".
 
@@ -2008,9 +1961,7 @@ What cannot be done. You cannot apply to a job that is no longer open, and you c
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Posting a job
-
-Posting a job creates an open brief that freelancers can see and bid on. It is the main way a client hires on Yekis.
+    body: `Posting a job creates an open brief that freelancers can see and bid on. It is the main way a client hires on Yekis.
 
 Who can post. Only client accounts (role CLIENT or BOTH) can post jobs. A freelancer-only account cannot post. The member must be identity-verified before money-related actions such as posting a job.
 
@@ -2103,9 +2054,7 @@ What cannot be done. A freelancer-only account cannot post. A job that already h
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Linked accounts (email and Telegram)
-
-Linked accounts are extra ways to prove you own your account and to sign in, managed from Settings.
+    body: `Linked accounts are extra ways to prove you own your account and to sign in, managed from Settings.
 
 Email. You can prove the email address already on your account with a one-time six-digit code sent to it. This is separate from sign-up: the address comes from your signed-in account, never from a request you type in, so you cannot request a code for someone else's inbox. Once verified, the address receives receipts, reset links, and security notices.
 
@@ -2146,9 +2095,7 @@ No merging. Linking adds a way in; it never merges two accounts into one. Two ac
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Messaging, attachments, and anti-circumvention
-
-Messaging lets you talk to the other party on a contract or job, and to staff on support tickets. Direct threads are private to the two participants, plus staff handling a support ticket.
+    body: `Messaging lets you talk to the other party on a contract or job, and to staff on support tickets. Direct threads are private to the two participants, plus staff handling a support ticket.
 
 Attachments. You can attach files to messages. Attachments are authorization-checked on every read and are not publicly cacheable — only the people in the conversation can open them.
 
@@ -2254,9 +2201,7 @@ What cannot be done. You cannot send a phone number, Telegram handle, or externa
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Funding a milestone
-
-Funding a milestone moves the milestone's amount from the client's wallet into escrow, where it is held and protected until the work is delivered and accepted. It is not paid to the freelancer just because it was funded.
+    body: `Funding a milestone moves the milestone's amount from the client's wallet into escrow, where it is held and protected until the work is delivered and accepted. It is not paid to the freelancer just because it was funded.
 
 Who can fund. Only the client party of the contract. The contract must be fully executed — both parties must have accepted it — before any milestone can be funded.
 
@@ -2342,11 +2287,9 @@ What cannot be done. A freelancer cannot fund a milestone. A milestone that is a
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Requesting a revision on a milestone
+    body: `Requesting a revision is how the client asks the freelancer to rework a submitted delivery instead of accepting and releasing it. The milestone stays in escrow and is not released.
 
-Requesting a revision is how the client asks the freelancer to rework a submitted delivery instead of accepting and releasing it. The milestone stays in escrow and is not released.
-
-Who can request. Only the client party of the contract, on a milestone that is SUBMITTEDFORREVIEW.
+Who can request. Only the client party of the contract, on a milestone that is SUBMITTED_FOR_REVIEW.
 
 What happens. Rather than accepting, the client sends a revision request with the changes needed. The freelancer resubmits the deliverable, and the milestone returns to review. The client can then accept it, request another revision, or raise a dispute.
 
@@ -2392,9 +2335,7 @@ What cannot be done. The freelancer cannot request a revision — only the clien
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Notifications
-
-Notifications tell you about activity on Yekis. They arrive in four channels: the in-app bell, email, browser push, and Telegram (if you have connected it).
+    body: `Notifications tell you about activity on Yekis. They arrive in four channels: the in-app bell, email, browser push, and Telegram (if you have connected it).
 
 In-app bell. The bell always carries everything. Every event is recorded in-app, even if you turn off other channels.
 
@@ -2444,9 +2385,7 @@ What cannot be done. You cannot turn off the in-app bell — it always records e
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Resetting a forgotten password
-
-Password reset starts from the sign-in screen. The platform sends a one-time code to the verified address on your account, and you use that code to set a new password. The reset link/code expires after a set time.
+    body: `Password reset starts from the sign-in screen. The platform sends a one-time code to the verified address on your account, and you use that code to set a new password. The reset link/code expires after a set time.
 
 Sessions are revoked. Resetting your password revokes every existing session, so any device that was signed in has to sign in again.
 
@@ -2564,15 +2503,18 @@ What cannot be done. You cannot reset a password without access to the verified 
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Pipeline Board view
-
-Board groups your milestones by stage, like a kanban board. The columns are:
+    body: `Board groups your milestones by stage, like a kanban board. The columns are:
 
 1. Payment pending — awaiting payment
+
 2. Escrow held — funded and protected
+
 3. In progress — work underway
+
 4. Ready for review — delivery submitted
+
 5. Paid — released to the freelancer
+
 6. In dispute / Refunded — paused or returned — shown separately whenever disputed or refunded milestones exist, so disputed items never sit under awaiting payment.
 
 Controls. Search, counterparty and contract dropdowns, an urgency filter, an Overdue only toggle, column-collapse rails, mobile stage tabs (small screens), and horizontal scroll controls. Opening a milestone shows a native inspector dialog.
@@ -2682,9 +2624,7 @@ What cannot be done. You cannot move a milestone between columns by dragging it;
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Pipeline Calendar view
-
-Calendar shows your milestones, open job deadlines, and your personal reminders across two calendars at once: the Gregorian calendar and the Ethiopian calendar (using the Ethiopian fiscal year, e.g. EFY 2019 runs 2026-07-08 to 2027-07-07).
+    body: `Calendar shows your milestones, open job deadlines, and your personal reminders across two calendars at once: the Gregorian calendar and the Ethiopian calendar (using the Ethiopian fiscal year, e.g. EFY 2019 runs 2026-07-08 to 2027-07-07).
 
 Controls. Month navigation, a Today button set to Africa/Addis_Ababa time, a Gregorian/Ethiopian mode switch, the month grid, and Add Reminder. Category legend and event lines use themed icons and colors that meet contrast requirements in both light and dark themes.
 
@@ -2788,9 +2728,7 @@ Reminders are personal. A reminder you add is not shown to the other party and d
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Pipeline List view
-
-List is the table view of Pipeline. Each row is one milestone, showing its contract, amount, stage, and dates.
+    body: `List is the table view of Pipeline. Each row is one milestone, showing its contract, amount, stage, and dates.
 
 Controls. Search input, status filters, a payment method selector, sortable columns, a column-visibility menu (choose which columns show), CSV export, pagination, and a mobile Cards/Table toggle. Fee columns are role-aware: clients see the client fee, freelancers see the freelancer fee.
 
@@ -2935,9 +2873,7 @@ What cannot be done. You cannot edit a milestone amount from the table; amounts 
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Erasing your data
-
-Data erasure closes your account and destroys your personal content on Yekis. You can request it from your account settings.
+    body: `Data erasure closes your account and destroys your personal content on Yekis. You can request it from your account settings.
 
 What is erased. Your name, display name, bio, avatar, email (replaced with a placeholder), password, OAuth IDs, Telegram ID, notification preferences, chat and direct-message content, attachments, portfolio items, skills, jobs, proposals, gigs, and reviews you wrote are destroyed or scrubbed.
 
@@ -3040,9 +2976,7 @@ What cannot be done. You cannot erase another person's data, and you cannot undo
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Exporting your data
-
-Data export gives you a complete archive of the personal data Yekis holds about you. You can request it from your account settings.
+    body: `Data export gives you a complete archive of the personal data Yekis holds about you. You can request it from your account settings.
 
 What is in the export. The archive is grouped by category: account, profile, verification, financials, marketplace activity, communications, engagement, and compliance. It includes your account details, profile fields, KYC status, wallet balance, jobs and proposals, contracts, reviews, notifications, chat messages, and consent records.
 
@@ -3086,9 +3020,7 @@ What cannot be done. You cannot export another person's data, and you cannot exp
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Profile completeness
-
-Profile completeness is a score from 0 to 100 that shows how much of your profile is filled in. It helps you understand how strong your profile looks to clients.
+    body: `Profile completeness is a score from 0 to 100 that shows how much of your profile is filled in. It helps you understand how strong your profile looks to clients.
 
 How the score is calculated. Points are awarded for: a profile photo (15), first and last name (10), a bio of at least 50 characters (20), a primary skill (10), three or more skills (15), one or more portfolio items (15), and a verified KYC tier (15).
 
@@ -3133,9 +3065,7 @@ What cannot be done. You cannot manually set your completeness score — it is r
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Featured Talent
-
-Featured Talent is a carousel of verified freelancers shown to clients in the marketplace. Being featured makes your profile more visible to people looking to hire.
+    body: `Featured Talent is a carousel of verified freelancers shown to clients in the marketplace. Being featured makes your profile more visible to people looking to hire.
 
 How freelancers are featured. Places are limited and selected in four ways: staff-pinned (up to 3), top-rated by Bayesian score (up to 4), recently verified (up to 3), and category balancing (up to 2, to spread featured freelancers across skill categories).
 
@@ -3182,9 +3112,7 @@ What cannot be done. You cannot pay to be featured, request a specific placement
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Portfolio items
-
-Portfolio items showcase your past work on your profile. Each item carries a title, a description, an optional link, and an optional image.
+    body: `Portfolio items showcase your past work on your profile. Each item carries a title, a description, an optional link, and an optional image.
 
 Adding portfolio items. You can add portfolio items without verification — a new account can show work before it is verified. Profile items and skills can be added before verification, so a new account can demonstrate real work early.
 
@@ -3229,9 +3157,7 @@ What cannot be done. You cannot add portfolio items that violate the acceptable-
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Reporting a profile
-
-Profile reporting lets you flag a profile that breaks the acceptable-use rules. Anyone can report a profile, and staff review every report.
+    body: `Profile reporting lets you flag a profile that breaks the acceptable-use rules. Anyone can report a profile, and staff review every report.
 
 Reasons. You can report a profile for: fake identity, offensive content, off-platform contact, misleading skills, spam, or other reasons. You provide details explaining the problem.
 
@@ -3308,9 +3234,7 @@ What cannot be done. You cannot see the status or outcome of your own report, an
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Skills on your profile
-
-Skills show what work you can do. You choose them from a fixed list managed by the platform, so the same skill is spelled the same way across Yekis and clients can search for it reliably.
+    body: `Skills show what work you can do. You choose them from a fixed list managed by the platform, so the same skill is spelled the same way across Yekis and clients can search for it reliably.
 
 Adding skills. You can add skills without verification — a new account can show skills before it is verified. You select one primary skill and additional skills from the list. Your primary skill must be included in your selected skills.
 
@@ -3379,9 +3303,7 @@ What cannot be done. You cannot add a skill that is not on the platform's list, 
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Profile views
-
-Profile views track how many times your profile has been opened. A freelancer can see how many times their profile was opened in the last thirty days.
+    body: `Profile views track how many times your profile has been opened. A freelancer can see how many times their profile was opened in the last thirty days.
 
 What is recorded. A view records the profile owner, the viewer (if signed in), and the source of the view. If you view your own profile, it is not counted as a view.
 
@@ -3475,9 +3397,7 @@ What cannot be done. You cannot see the names of anonymous viewers, and you cann
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Profile visibility
-
-Profile visibility controls who can see your full profile on Yekis. You choose between three settings: Public, Proposers, or Private.
+    body: `Profile visibility controls who can see your full profile on Yekis. You choose between three settings: Public, Proposers, or Private.
 
 Public. Anyone can see your full profile — your bio, skills, portfolio, ratings, and work history.
 
@@ -3576,17 +3496,15 @@ What cannot be done. You cannot make your profile visible to one specific person
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Deciding on a proposal (shortlist, accept, reject)
-
-Deciding on a proposal is the posting client's choice on each bid: shortlist, accept, or reject. Only the client who posted the job can decide.
+    body: `Deciding on a proposal is the posting client's choice on each bid: shortlist, accept, or reject. Only the client who posted the job can decide.
 
 Shortlist. Marks a proposal as SHORTLISTED as a candidate. A freelancer can be shortlisted on multiple jobs; shortlisting does not close the job or the other proposals.
 
-Accept. Marks the proposal ACCEPTED, rejects every other SUBMITTED or SHORTLISTED proposal on the job, and moves the job to INPROGRESS. A contract is then created for both parties to sign. Accepting twice is safe: a retry returns the existing contract rather than creating a duplicate.
+Accept. Marks the proposal ACCEPTED, rejects every other SUBMITTED or SHORTLISTED proposal on the job, and moves the job to IN_PROGRESS. A contract is then created for both parties to sign. Accepting twice is safe: a retry returns the existing contract rather than creating a duplicate.
 
 Reject. Marks the proposal REJECTED. The freelancer is notified that the proposal was declined.
 
-What changes after accepting. The job becomes INPROGRESS and its scope is locked into a contract. Work and escrow funding begin only after both parties sign the contract.
+What changes after accepting. The job becomes IN_PROGRESS and its scope is locked into a contract. Work and escrow funding begin only after both parties sign the contract.
 
 What cannot be done. Only the posting client can decide. A proposal that is already ACCEPTED or REJECTED cannot be decided again, and a withdrawn proposal cannot be revived.`,
   },
@@ -3632,9 +3550,7 @@ What cannot be done. Only the posting client can decide. A proposal that is alre
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Submitting a proposal
-
-Submitting a proposal is how a freelancer bids on an open job. It carries a cover letter, a quoted amount in ETB, an estimated number of days, and optional attachments such as a CV or work samples.
+    body: `Submitting a proposal is how a freelancer bids on an open job. It carries a cover letter, a quoted amount in ETB, an estimated number of days, and optional attachments such as a CV or work samples.
 
 Who can submit. Only freelancer accounts (FREELANCER or BOTH) who are identity-verified. A freelancer cannot bid on their own job posting, and can only propose while the job is OPEN.
 
@@ -3705,9 +3621,7 @@ What cannot be done. A client cannot submit a proposal on their own job, and a f
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Withdrawing a proposal
-
-Withdrawing a proposal lets a freelancer take back a bid they have not yet been decided on. Only the freelancer who sent the proposal can withdraw it.
+    body: `Withdrawing a proposal lets a freelancer take back a bid they have not yet been decided on. Only the freelancer who sent the proposal can withdraw it.
 
 When it is allowed. A proposal can be withdrawn while it is still SUBMITTED or SHORTLISTED. Once the client has accepted or rejected it, it can no longer be withdrawn.
 
@@ -3754,9 +3668,7 @@ What cannot be done. You cannot withdraw a proposal that has already been accept
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Quick Jump command palette
-
-Quick Jump opens the workspace command palette from the header using Ctrl+K (or Cmd+K on Mac). It lets you navigate by name instead of clicking through menus.
+    body: `Quick Jump opens the workspace command palette from the header using Ctrl+K (or Cmd+K on Mac). It lets you navigate by name instead of clicking through menus.
 
 What you can jump to. A contract, a job, a proposal, a conversation, or a settings page. It also reaches the Layout Customizer, sidebar collapse, and the theme toggle. Dual-role accounts can switch between Client and Freelancer mode from here.
 
@@ -3807,9 +3719,7 @@ What cannot be done. It navigates to existing pages and records; it does not cre
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Receipts
-
-Receipts are documents for money movements on Yekis. Every movement has its own receipt: a top-up credited or rejected, an escrow funding, a milestone or gig order release, a withdrawal payout, a failed payout refunded back to the wallet, and a dispute refund.
+    body: `Receipts are documents for money movements on Yekis. Every movement has its own receipt: a top-up credited or rejected, an escrow funding, a milestone or gig order release, a withdrawal payout, a failed payout refunded back to the wallet, and a dispute refund.
 
 In the app. Open the wallet (Wallet → Ledger Statement & Activity), find the movement, and press Receipt on that row. It opens the document showing the receipt number, the date in Addis Ababa time, the amount, any fee, the net movement, the payment rail, and the provider reference. Use Print / Save PDF to keep a copy or send it to your accountant.
 
@@ -3858,9 +3768,7 @@ What a receipt is not. It is a Yekis platform record of your own wallet, not a t
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Reviews
-
-Contract review is how each party rates the other after a contract's milestones are released. A review carries a 1–5 star rating and an optional comment.
+    body: `Contract review is how each party rates the other after a contract's milestones are released. A review carries a 1–5 star rating and an optional comment.
 
 Who can review. Either party to the contract — the client reviews the freelancer, and the freelancer reviews the client. You can leave a review on a contract once a milestone has been released, and each party can submit one review of the other. Gig buyers can also review a completed gig order.
 
@@ -3945,9 +3853,7 @@ Review disputes. A review can be disputed, but the dispute process is handled by
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Saving a freelancer
-
-Saving a freelancer lets you bookmark a profile so you can find the same person again without searching. It is a client action — you save freelancers you might want to hire later.
+    body: `Saving a freelancer lets you bookmark a profile so you can find the same person again without searching. It is a client action — you save freelancers you might want to hire later.
 
 Saving is private. The freelancer is not told you saved them, and saving does not send them anything. Your saved list is yours alone.
 
@@ -3993,9 +3899,7 @@ What cannot be done. You cannot save yourself, and you cannot save a suspended a
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Sessions and signing out
-
-Signing in creates a session with a short-lived access token and a refresh token. Settings shows your active sessions and can sign you out of all of them at once, which invalidates every token issued before that moment.
+    body: `Signing in creates a session with a short-lived access token and a refresh token. Settings shows your active sessions and can sign you out of all of them at once, which invalidates every token issued before that moment.
 
 Signing out. Signing out clears your session and returns you to the sign-in screen.
 
@@ -4085,9 +3989,7 @@ What cannot be done. Support cannot sign you out of a device for you, and you ca
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Support tickets
-
-Support tickets let you ask for help from Yekis staff. You open a ticket through Support in the app, and it is assigned to the least-loaded available staff member.
+    body: `Support tickets let you ask for help from Yekis staff. You open a ticket through Support in the app, and it is assigned to the least-loaded available staff member.
 
 Guest tickets. You can open a support ticket without an account. A guest thread carries a scoped token rather than a session, so you do not need to sign in to ask for help.
 
@@ -4131,9 +4033,7 @@ What cannot be done. Support cannot move money, release escrow, approve KYC, clo
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Telegram bot commands
-
-Telegram bot commands let you interact with Yekis from inside Telegram. Each reply links back into the web app at the right screen.
+    body: `Telegram bot commands let you interact with Yekis from inside Telegram. Each reply links back into the web app at the right screen.
 
 Member commands. The bot answers: /start (sign in and welcome), /login (mint a web sign-in code), /link (show the Mini App URL), /menu (main menu), /help, /language, /jobs (browse jobs), /wallet (check your balance), /kyc (verification status), /contracts (view contracts), /proposals (view proposals), /disputes (view disputes), /notifications (notification settings), /account (your account details), and /settings.
 
@@ -4220,9 +4120,7 @@ What cannot be done. The bot cannot move money, approve KYC, or close disputes. 
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Connecting Telegram
-
-Connecting Telegram links your Telegram account to your Yekis account so the bot can deliver notifications and open the web app for you.
+    body: `Connecting Telegram links your Telegram account to your Yekis account so the bot can deliver notifications and open the web app for you.
 
 How to connect. You connect Telegram from Settings, which opens the bot with a one-time link. Once connected, the bot can send you notifications and open the web app at the right screen.
 
@@ -4266,9 +4164,7 @@ What cannot be done. You cannot link another person's Telegram to your account, 
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `The Telegram Mini App
-
-The Telegram Mini App opens the Yekis workspace inside Telegram. It is the same web app with a phone-sized layout, so you can check a contract, a notification, or a job without leaving the chat.
+    body: `The Telegram Mini App opens the Yekis workspace inside Telegram. It is the same web app with a phone-sized layout, so you can check a contract, a notification, or a job without leaving the chat.
 
 Sign-in. The Mini App signs you in from inside Telegram without a password. If you open the Mini App outside Telegram, it behaves like an ordinary browser session and asks you to sign in.
 
@@ -4310,9 +4206,7 @@ What cannot be done. The Mini App cannot do anything the web app cannot do. It i
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Wallet history and statement
-
-Wallet history (the activity feed) lists every wallet movement with its type, amount, status, and a reference number: top-ups, escrow funding, milestone releases, payouts, and refunds.
+    body: `Wallet history (the activity feed) lists every wallet movement with its type, amount, status, and a reference number: top-ups, escrow funding, milestone releases, payouts, and refunds.
 
 The history is the source of truth. If you have a question about a payment, check the history first. A support ticket that quotes the reference number is resolved faster.
 
@@ -4355,9 +4249,7 @@ What cannot be done. You cannot edit or delete a movement — every movement is 
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Wallet balance
-
-Wallet balance is the money in your Yekis wallet that you can spend on escrow or withdraw. It is shown in Ethiopian Birr (ETB).
+    body: `Wallet balance is the money in your Yekis wallet that you can spend on escrow or withdraw. It is shown in Ethiopian Birr (ETB).
 
 Where it comes from. A wallet balance changes only through the platform ledger. Money arrives from a verified top-up or from a released escrow milestone. It leaves through a withdrawal, a platform fee, or a dispute resolution.
 
@@ -4445,9 +4337,7 @@ What cannot be done. You cannot spend money that is still pending, and you canno
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Topping up the wallet
-
-Top-up puts money into your wallet so you can fund escrow milestones. There are two ways:
+    body: `Top-up puts money into your wallet so you can fund escrow milestones. There are two ways:
 
 Manual top-up. You pay through a supported rail (Telebirr, CBE Birr, or M-Pesa) and submit the payment reference number plus a receipt image. Staff verify the receipt before the wallet is credited. Until staff approve it, the top-up shows as pending and the money is not yet in your wallet.
 
@@ -4495,9 +4385,7 @@ What cannot be done. You cannot credit your wallet yourself — staff must verif
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Withdrawing from the wallet
-
-Withdrawal sends money from your Yekis wallet to a supported payout rail (Telebirr, CBE Birr, or M-Pesa).
+    body: `Withdrawal sends money from your Yekis wallet to a supported payout rail (Telebirr, CBE Birr, or M-Pesa).
 
 Requirements. You need a verified KYC tier and a step-up confirmation (a confirmation code, such as an SMS code) before the payout is created. The destination must belong to you or be one you are legally authorised to use.
 
@@ -4543,9 +4431,7 @@ What cannot be done. You cannot withdraw money that is still in escrow or still 
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Withholding tax and the TIN
-
-Withholding tax is tax the platform is required to deduct from freelancer earnings under Ethiopian law. The statutory rates are 3% when the freelancer's TIN (tax ID) is on file and 30% when it is not, applied on payouts at or above a configured threshold. The deduction is shown separately on the release.
+    body: `Withholding tax is tax the platform is required to deduct from freelancer earnings under Ethiopian law. The statutory rates are 3% when the freelancer's TIN (tax ID) is on file and 30% when it is not, applied on payouts at or above a configured threshold. The deduction is shown separately on the release.
 
 Current status. The withholding block is held at 0 — it is configured but not yet applied to payouts. The filing channel, form numbers, filing frequency, and responsible party are still being confirmed with the platform's accountant, so no withholding is deducted until that confirmation. You add your TIN in Settings so that the statutory rate is ready to apply when withholding is switched on.
 
@@ -4586,9 +4472,7 @@ What cannot be done. The assistant cannot give tax advice or confirm your person
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Personal reminders in the workspace
-
-A reminder is a personal note with a date and time that you attach to a follow-up. It appears in the workspace Calendar when it falls due.
+    body: `A reminder is a personal note with a date and time that you attach to a follow-up. It appears in the workspace Calendar when it falls due.
 
 Who can use it. Any signed-in member. You add a reminder from the Calendar view (Add Reminder).
 
@@ -4635,9 +4519,7 @@ What cannot be done. You cannot set a reminder for another user, and a reminder 
     ],
     audience: "member",
     updatedAt: "2026-12-25",
-    body: `Using YekisBot, the assistant
-
-YekisBot is the support assistant inside the Yekis app. You can ask it a question about Yekis from any screen, and it answers from the platform's own policy articles, showing which articles it used.
+    body: `YekisBot is the support assistant inside the Yekis app. You can ask it a question about Yekis from any screen, and it answers from the platform's own policy articles, showing which articles it used.
 
 What it can do. YekisBot explains the platform and drafts text. Inside a chat it can draft replies, summarize a thread, and draft milestone terms. It names the screen you should open for your next step.
 
@@ -4744,11 +4626,9 @@ What cannot be done. You cannot ask YekisBot to perform a privileged action on y
     ],
     audience: "staff",
     updatedAt: "2026-12-25",
-    body: `Staff audit log
+    body: `The audit log is the append-only record of every staff decision and every money movement on Yekis. Staff with the audit.view permission can read it.
 
-The audit log is the append-only record of every staff decision and every money movement on Yekis. Staff with the audit.view permission can read it.
-
-Who can view. Staff with the audit.view permission — FINANCEADMIN and COMPLIANCEADMIN / COMPLIANCE_OFFICER by default, and any role whose matrix includes it.
+Who can view. Staff with the audit.view permission — FINANCE_ADMIN and COMPLIANCE_ADMIN / COMPLIANCE_OFFICER by default, and any role whose matrix includes it.
 
 What an entry records. Each audit entry records the actor, the action, the previous and new state, the amount (where there is one), the request id, and the address the request came from. Permission re-checks copy the actual authorized role onto the request so an audit entry cannot claim a different role from the one that passed the guard.
 
@@ -4846,9 +4726,7 @@ What cannot be done. A member cannot see the audit log. Staff cannot edit or rem
     ],
     audience: "staff",
     updatedAt: "2026-12-25",
-    body: `Staff broadcasts and announcements
-
-Broadcasts are announcements staff send to a chosen audience of members. Staff with the bot.manage permission send them from the broadcast center.
+    body: `Broadcasts are announcements staff send to a chosen audience of members. Staff with the bot.manage permission send them from the broadcast center.
 
 Who can send. Staff with the bot.manage permission. Staff-only bot commands such as /staff and /broadcast check staff permission before answering — members cannot use them.
 
@@ -4979,17 +4857,15 @@ What cannot be done. A member cannot send broadcasts, and an announcement cannot
     ],
     audience: "staff",
     updatedAt: "2026-12-25",
-    body: `Staff dispute queue
+    body: `The dispute queue is where staff manage contested milestones and gig orders. Staff with dispute permissions view, mediate, and resolve disputes.
 
-The dispute queue is where staff manage contested milestones and gig orders. Staff with dispute permissions view, mediate, and resolve disputes.
+Who can work the queue. disputes.view to see disputes, disputes.mediate to mediate, and disputes.resolve to record a final resolution. The DISPUTE_MEDIATOR role holds these by default.
 
-Who can work the queue. disputes.view to see disputes, disputes.mediate to mediate, and disputes.resolve to record a final resolution. The DISPUTEMEDIATOR role holds these by default.
-
-Stages. A dispute moves: STAGE1NEGOTIATION (parties settle directly), STAGE2EVIDENCE (both sides submit statements and evidence), STAGE3MEDIATION (staff mediator reviews and decides), STAGE4ARBITRATION (staff award), RESOLVED. A member cannot skip stages or force arbitration directly.
+Stages. A dispute moves: STAGE_1_NEGOTIATION (parties settle directly), STAGE_2_EVIDENCE (both sides submit statements and evidence), STAGE_3_MEDIATION (staff mediator reviews and decides), STAGE_4_ARBITRATION (staff award), RESOLVED. A member cannot skip stages or force arbitration directly.
 
 SLA targets. Dispute first response (mediator recommendation) defaults to 3 business days; resolution defaults to 7 business days. Business days run Monday to Saturday. Staff see SLA clocks and breach status in the ops console.
 
-Outcomes. The recorded resolution is one of: release to the freelancer, refund to the client, or partial split. Partial split settlement is disabled by default and only available when operations has enabled it (PARTIALSPLIT_ENABLED).
+Outcomes. The recorded resolution is one of: release to the freelancer, refund to the client, or partial split. Partial split settlement is disabled by default and only available when operations has enabled it (PARTIAL_SPLIT_ENABLED).
 
 Evidence and holds. Either party can add evidence at any stage. Raising a dispute freezes the automatic-release clock on the milestone or order, so the money stays in escrow until the dispute is decided. Staff internal notes are not shown to the parties.
 
@@ -5105,15 +4981,13 @@ What cannot be done. Staff cannot release funds before the dispute stage is sett
     ],
     audience: "staff",
     updatedAt: "2026-12-25",
-    body: `Staff finance, payouts, and reconciliation
+    body: `Staff finance screens let finance and operations staff review payments, payouts, escrow, and the ledger, and reconcile provider records against internal escrow state.
 
-Staff finance screens let finance and operations staff review payments, payouts, escrow, and the ledger, and reconcile provider records against internal escrow state.
-
-Who can do what. FINANCEADMIN sees money state everywhere (payments, payouts, escrow, ledger, reconciliation, reports, receipts, audit) but cannot release escrow or suspend accounts. OPERATIONSADMIN can settle payouts (payouts.settle) in addition to viewing payments and escrow.
+Who can do what. FINANCE_ADMIN sees money state everywhere (payments, payouts, escrow, ledger, reconciliation, reports, receipts, audit) but cannot release escrow or suspend accounts. OPERATIONS_ADMIN can settle payouts (payouts.settle) in addition to viewing payments and escrow.
 
 Payouts. Payout statuses are PENDING, PROCESSING, CONFIRMED, FAILED, and REVERSED. Staff see pending payouts (PENDING + PROCESSING) in the queue and can settle them.
 
-Reconciliation. Reconciliation compares PaymentTransaction records (provider-funded escrow) against internal escrow and ledger state. Exceptions are raised when: a successful payment is not held in escrow (PAIDNOTHELD), the amount differs from expected (AMOUNTVARIANCE), or a pending payment is past the stale threshold (PENDINGOVERDUE, configured via PENDINGPAYMENTSTALE_HOURS). Each exception is reviewed and resolved by finance, and resolving one writes an audit entry.
+Reconciliation. Reconciliation compares PaymentTransaction records (provider-funded escrow) against internal escrow and ledger state. Exceptions are raised when: a successful payment is not held in escrow (PAID_NOT_HELD), the amount differs from expected (AMOUNT_VARIANCE), or a pending payment is past the stale threshold (PENDING_OVERDUE, configured via PENDING_PAYMENT_STALE_HOURS). Each exception is reviewed and resolved by finance, and resolving one writes an audit entry.
 
 Ledger. Money is posted as double-entry journals; every journal must balance before it is accepted. Wallet balances, escrow balances, and platform revenue are derived from the same records.
 
@@ -5256,11 +5130,9 @@ What cannot be done. Finance staff cannot release escrow or suspend users (those
     ],
     audience: "staff",
     updatedAt: "2026-12-25",
-    body: `Staff KYC verification queue
+    body: `The KYC queue is where compliance staff review identity verification records that require a manual decision. Staff with the kyc.review permission work this queue.
 
-The KYC queue is where compliance staff review identity verification records that require a manual decision. Staff with the kyc.review permission work this queue.
-
-Who can review. Staff with the kyc.review permission — COMPLIANCEADMIN, COMPLIANCEOFFICER (legacy), and any role whose matrix includes it.
+Who can review. Staff with the kyc.review permission — COMPLIANCE_ADMIN, COMPLIANCE_OFFICER (legacy), and any role whose matrix includes it.
 
 What appears in the queue. Only records with actual evidence: status UNDER_REVIEW, or one or more uploaded documents, or a document number, full name, TIN, business registration number, eSignet verification, or a Fayda verification attempt. Empty PENDING shells created at registration (no documents, no Fayda number, no name) are deliberately excluded — they are not pending work.
 
@@ -5354,15 +5226,13 @@ What cannot be done. Staff cannot auto-verify a record when Fayda is unavailable
     ],
     audience: "staff",
     updatedAt: "2026-12-25",
-    body: `Staff profile reports queue
+    body: `The profile reports queue is where staff review reports that a profile breaks the acceptable-use rules. Staff with the profiles.moderate permission work this queue.
 
-The profile reports queue is where staff review reports that a profile breaks the acceptable-use rules. Staff with the profiles.moderate permission work this queue.
+Who can review. Staff with the profiles.moderate permission — COMPLIANCE_ADMIN / COMPLIANCE_OFFICER by default, and any role whose matrix includes it.
 
-Who can review. Staff with the profiles.moderate permission — COMPLIANCEADMIN / COMPLIANCEOFFICER by default, and any role whose matrix includes it.
+Report reasons. A profile can be reported for: FAKE_IDENTITY, OFFENSIVE_CONTENT, OFF_PLATFORM_CONTACT, MISLEADING_SKILLS, SPAM, or OTHER. The reporter provides details explaining the problem.
 
-Report reasons. A profile can be reported for: FAKEIDENTITY, OFFENSIVECONTENT, OFFPLATFORMCONTACT, MISLEADINGSKILLS, SPAM, or OTHER. The reporter provides details explaining the problem.
-
-Report statuses. PENDING, UNDERREVIEW, RESOLVEDNOACTION, RESOLVEDPROFILEHIDDEN, RESOLVEDPROFILEBANNED. Staff record a decision and staff notes for each report.
+Report statuses. PENDING, UNDER_REVIEW, RESOLVED_NO_ACTION, RESOLVED_PROFILE_HIDDEN, RESOLVED_PROFILE_BANNED. Staff record a decision and staff notes for each report.
 
 Reporter visibility. The member who made the report cannot see the report's status or outcome. Reports are reviewed internally by staff.
 
@@ -5461,17 +5331,15 @@ What cannot be done. A member cannot see another member's reports, cannot force 
     ],
     audience: "staff",
     updatedAt: "2026-12-25",
-    body: `Staff risk and fraud queue
+    body: `The risk and fraud queue is where staff review transaction-monitoring flags raised by automated rules. Staff with the tms.review permission work this queue, and monitoring.view covers system health and monitoring screens.
 
-The risk and fraud queue is where staff review transaction-monitoring flags raised by automated rules. Staff with the tms.review permission work this queue, and monitoring.view covers system health and monitoring screens.
+Who can review. Staff with the tms.review permission — COMPLIANCE_ADMIN / COMPLIANCE_OFFICER by default, and any role whose matrix includes it.
 
-Who can review. Staff with the tms.review permission — COMPLIANCEADMIN / COMPLIANCEOFFICER by default, and any role whose matrix includes it.
+Flag types. Transaction flags are typed: STRUCTURING, VELOCITY, PASS_THROUGH, WALLET_MISMATCH, and STAFF_FLAGGED.
 
-Flag types. Transaction flags are typed: STRUCTURING, VELOCITY, PASSTHROUGH, WALLETMISMATCH, and STAFFFLAGGED.
+Flag statuses. PENDING_REVIEW, STR_FILED (suspicious-transaction report filed), and DISMISSED.
 
-Flag statuses. PENDINGREVIEW, STRFILED (suspicious-transaction report filed), and DISMISSED.
-
-Filing window. Transaction monitoring flags carry a 24-hour filing window (configurable via TMSSTRFILINGSLA_HOURS). Staff review and either file or dismiss each flag.
+Filing window. Transaction monitoring flags carry a 24-hour filing window (configurable via TMS_STR_FILING_SLA_HOURS). Staff review and either file or dismiss each flag.
 
 What staff see. Flag details, the related entity, and review notes. Reviewing a flag writes an audit entry recording the actor, action, and outcome.
 
@@ -5620,23 +5488,27 @@ What cannot be done. A member cannot see or influence the risk queue. Staff cann
     ],
     audience: "staff",
     updatedAt: "2026-12-25",
-    body: `Staff roles and permissions
+    body: `Staff roles determine what an operations team member can see and do in the operations console. Permissions are granted by role, and the console hides any screen the role cannot open.
 
-Staff roles determine what an operations team member can see and do in the operations console. Permissions are granted by role, and the console hides any screen the role cannot open.
-
-Roles. Seven roles exist: SUPERADMIN, ADMIN (legacy, full access), OPERATIONSADMIN, FINANCEADMIN, DISPUTEMEDIATOR, COMPLIANCEADMIN, COMPLIANCEOFFICER (legacy, same surface as COMPLIANCEADMIN), and SUPPORT (limited to the support desk).
+Roles. Seven roles exist: SUPER_ADMIN, ADMIN (legacy, full access), OPERATIONS_ADMIN, FINANCE_ADMIN, DISPUTE_MEDIATOR, COMPLIANCE_ADMIN, COMPLIANCE_OFFICER (legacy, same surface as COMPLIANCE_ADMIN), and SUPPORT (limited to the support desk).
 
 Permission model. Permissions are domain.action keys (for example, kyc.review, disputes.mediate, payouts.settle, audit.view). They follow a fixed ladder — VIEW, CREATE, EDIT, APPROVE, EXECUTE, MANAGE. A permission grants nothing unless it is assigned to at least one role in the role-to-permission matrix.
 
 Role highlights.
-- SUPPORT: dashboard, user view, user messaging, support ticket handling only.
-- DISPUTEMEDIATOR: dashboard, user view, contracts, dispute view, mediation, dispute resolution.
-- FINANCEADMIN: dashboard, user view, payments, escrow, payouts (view and settle), ledger, reconciliation, reports, receipts, audit. Finance sees money state everywhere but cannot release escrow or suspend accounts.
-- OPERATIONSADMIN: dashboard, users, messaging, contracts, escrow, payments, payouts (view and settle), disputes, support, monitoring, receipts.
-- COMPLIANCEADMIN / COMPLIANCEOFFICER: dashboard, users, messaging, KYC review, profile moderation, transaction monitoring, disputes view/mediate, monitoring, audit, top-up review, incidents.
-- SUPERADMIN / ADMIN: all permissions.
 
-How permissions are enforced. The guard re-reads the staff role from the database on every request — it never trusts a possibly-stale JWT. A refused request returns 403 PERMISSIONDENied with the required permission key.
+SUPPORT: dashboard, user view, user messaging, support ticket handling only.
+
+DISPUTE_MEDIATOR: dashboard, user view, contracts, dispute view, mediation, dispute resolution.
+
+FINANCE_ADMIN: dashboard, user view, payments, escrow, payouts (view and settle), ledger, reconciliation, reports, receipts, audit. Finance sees money state everywhere but cannot release escrow or suspend accounts.
+
+OPERATIONS_ADMIN: dashboard, users, messaging, contracts, escrow, payments, payouts (view and settle), disputes, support, monitoring, receipts.
+
+COMPLIANCE_ADMIN / COMPLIANCE_OFFICER: dashboard, users, messaging, KYC review, profile moderation, transaction monitoring, disputes view/mediate, monitoring, audit, top-up review, incidents.
+
+SUPER_ADMIN / ADMIN: all permissions.
+
+How permissions are enforced. The guard re-reads the staff role from the database on every request — it never trusts a possibly-stale JWT. A refused request returns 403 PERMISSION_DENied with the required permission key.
 
 Staff accounts. Staff accounts are created by the startup bootstrap, never through a public route. There is no public staff sign-up.
 
@@ -5759,9 +5631,7 @@ What cannot be done. A member cannot hold a staff role on their member account, 
     ],
     audience: "staff",
     updatedAt: "2026-12-25",
-    body: `Staff support desk
-
-The support desk is where staff handle support conversations opened by members and guests. Staff with the support.handle permission open and resolve these tickets.
+    body: `The support desk is where staff handle support conversations opened by members and guests. Staff with the support.handle permission open and resolve these tickets.
 
 Who can handle tickets. Only staff with the support.handle permission — the SUPPORT role by default, and any role whose permission matrix includes it.
 
@@ -6267,14 +6137,21 @@ What cannot be done. Support staff cannot move money, release escrow, approve or
     ],
     body: `Yekis is an Ethiopian freelance marketplace, based in Addis Ababa, that connects clients with freelancers. Work is paid in ETB, one milestone at a time.
 
-1. **Create an account** as a client, a freelancer, or both.
-2. **Verify your identity.** This is required before money-related actions such as posting jobs, sending proposals or withdrawing.
-3. **Agree on the work.** A client accepts a freelancer's proposal on a job, or orders a freelancer's service package (gig).
-4. **Sign the agreement**, which records the scope, price and milestones.
-5. **The client funds a milestone.** The money is allocated to that milestone and is not yet paid to the freelancer.
-6. **The freelancer does the work and submits it.**
-7. **The client accepts it or raises a dispute**, normally within 7 days.
-8. **The money is released** to the freelancer's Yekis wallet, less the platform fee. The freelancer can then withdraw it.
+1. Create an account as a client, a freelancer, or both.
+
+2. Verify your identity. This is required before money-related actions such as posting jobs, sending proposals or withdrawing.
+
+3. Agree on the work. A client accepts a freelancer's proposal on a job, or orders a freelancer's service package (gig).
+
+4. Sign the agreement, which records the scope, price and milestones.
+
+5. The client funds a milestone. The money is allocated to that milestone and is not yet paid to the freelancer.
+
+6. The freelancer does the work and submits it.
+
+7. The client accepts it or raises a dispute, normally within 7 days.
+
+8. The money is released to the freelancer's Yekis wallet, less the platform fee. The freelancer can then withdraw it.
 
 Yekis is not the employer or agent of either side. The work relationship is between the client and the freelancer.`,
     updatedAt: "2026-12-25",
@@ -6294,12 +6171,17 @@ Yekis is not the employer or agent of either side. The work relationship is betw
       "How do I hire a freelancer?",
       "I am a client, what do I do first?",
     ],
-    body: `1. **Verify identity** (use "Verify identity" on your dashboard).
-2. **Post a job** with a clear description, budget, deadline and milestones. You can also choose **Browse services** to order a ready-made package.
-3. **Review proposals.**
-4. **Sign the contract.**
-5. **Fund the first milestone.**
-6. **Review each delivery** and accept it or raise a dispute.
+    body: `1. Verify identity (use "Verify identity" on your dashboard).
+
+2. Post a job with a clear description, budget, deadline and milestones. You can also choose Browse services to order a ready-made package.
+
+3. Review proposals.
+
+4. Sign the contract.
+
+5. Fund the first milestone.
+
+6. Review each delivery and accept it or raise a dispute.
 
 A proposal, order or message is not a contract until the acceptance, signature and funding steps shown in your workspace are complete.`,
     updatedAt: "2026-12-25",
@@ -6320,16 +6202,21 @@ A proposal, order or message is not a contract until the acceptance, signature a
       "Why don't I see many jobs?",
       "Does my profile matter?",
     ],
-    body: `1. **Complete your profile**: photo, bio, skills and portfolio.
-2. **Verify identity.** This is required before sending proposals or publishing gigs.
-3. **Find work** with "Browse Open Jobs", then send a proposal. You can also publish service packages.
-4. **Sign the contract** and check that the milestone is funded before you start.
-5. **Submit your delivery** in the workspace.
+    body: `1. Complete your profile: photo, bio, skills and portfolio.
+
+2. Verify identity. This is required before sending proposals or publishing gigs.
+
+3. Find work with "Browse Open Jobs", then send a proposal. You can also publish service packages.
+
+4. Sign the contract and check that the milestone is funded before you start.
+
+5. Submit your delivery in the workspace.
 
 An incomplete profile does not by itself stop you from working, but it affects what you see and how clients see you:
 
-- Your job feed is matched to your skills. Profiles at 80% completeness or more also see other open jobs below the matches.
-- Clients see proposals from more complete profiles first.`,
+Your job feed is matched to your skills. Profiles at 80% completeness or more also see other open jobs below the matches.
+
+Clients see proposals from more complete profiles first.`,
     updatedAt: "2026-12-25",
   },
 {
@@ -6350,7 +6237,7 @@ An incomplete profile does not by itself stop you from working, but it affects w
     ],
     body: `Yekis may require phone, email, identity, Fayda or other verification before you post, bid, contract, fund, receive or withdraw. Submit only genuine documents that belong to you, or to your organisation where permitted.
 
-You can browse and edit your profile before verifying. While a check is **Under review**, Yekis will notify you once it has been reviewed.
+You can browse and edit your profile before verifying. While a check is Under review, Yekis will notify you once it has been reviewed.
 
 Verification is not a guarantee that another user is honest or will perform well. You must be at least 18 to use Yekis.`,
     updatedAt: "2026-12-25",
@@ -6376,7 +6263,7 @@ Verification is not a guarantee that another user is honest or will perform well
     ],
     body: `Funding a milestone allocates that amount to the milestone. It is not released just because it was funded.
 
-After the freelancer submits a delivery, the client normally has **7 calendar days** to accept it or raise a dispute. Yekis sends a warning first. If the client does nothing and no legal, security or dispute hold applies, the payment may be released automatically. A timely dispute pauses the automatic release.
+After the freelancer submits a delivery, the client normally has 7 calendar days to accept it or raise a dispute. Yekis sends a warning first. If the client does nothing and no legal, security or dispute hold applies, the payment may be released automatically. A timely dispute pauses the automatic release.
 
 A client may also have a statutory 7-day cooling-off cancellation right where the contract has not begun and the conditions shown in the workspace are met.
 
@@ -6399,14 +6286,17 @@ This safeguard does not guarantee performance or a dispute result. It is not ins
       "How do I get featured?",
       "Can I set my hourly rate?",
     ],
-    body: `**Visibility**
-- Public: anyone can see your full profile.
-- Proposers: full details only for people who share a contract with you.
-- Private: only you and Yekis staff.
+    body: `Visibility
 
-**Featured Talent** is selected automatically and by staff, and places are limited. Automatic selection considers verified, public freelancer profiles that are not suspended, including ratings, recent verification and variety of skills. No profile is guaranteed a place.
+Public: anyone can see your full profile.
 
-**Hourly rate:** there is currently no setting to edit an hourly rate.`,
+Proposers: full details only for people who share a contract with you.
+
+Private: only you and Yekis staff.
+
+Featured Talent is selected automatically and by staff, and places are limited. Automatic selection considers verified, public freelancer profiles that are not suspended, including ratings, recent verification and variety of skills. No profile is guaranteed a place.
+
+Hourly rate: there is currently no setting to edit an hourly rate.`,
     updatedAt: "2026-12-25",
   },
 {
@@ -6425,7 +6315,7 @@ This safeguard does not guarantee performance or a dispute result. It is not ins
       "How do I download my data?",
       "Do you sell my data?",
     ],
-    body: `Signed-in users can **export their data** or **request erasure** from account settings. Erasure asks you to sign in again.
+    body: `Signed-in users can export their data or request erasure from account settings. Erasure asks you to sign in again.
 
 An account cannot be closed while there is a wallet balance, a pending payout or top-up, an active contract or an open dispute. Some records, such as identity, financial, contract and dispute records, must be kept, generally for up to ten years where the law requires.
 
@@ -6446,7 +6336,7 @@ Yekis does not sell personal data. Privacy questions: privacy@yekis.com.`,
       "What is the support email?",
       "release my money now",
     ],
-    body: `Open **Support** in the app to create a case tied to your account. You can also email support@yekis.com, or privacy@yekis.com for privacy questions. Disputes about work or money belong in the dispute flow on the contract.`,
+    body: `Open Support in the app to create a case tied to your account. You can also email support@yekis.com, or privacy@yekis.com for privacy questions. Disputes about work or money belong in the dispute flow on the contract.`,
     updatedAt: "2026-12-25",
   },
 {
@@ -6466,14 +6356,18 @@ Yekis does not sell personal data. Privacy questions: privacy@yekis.com.`,
       "My payment has not arrived",
       "Where is my money?",
     ],
-    body: `Released milestone money is credited to the freelancer's **Yekis wallet**.
+    body: `Released milestone money is credited to the freelancer's Yekis wallet.
 
 To withdraw, open the wallet, meet the verification and account conditions shown there, check the destination and amount, and approve the payout (with an SMS code where required). The destination must belong to you or be one you are legally authorised to use.
 
-**If money has not arrived:**
-1. Check whether the milestone shows as **released**. If it is still waiting for review, it has not been paid out yet.
+If money has not arrived:
+
+1. Check whether the milestone shows as released. If it is still waiting for review, it has not been paid out yet.
+
 2. Check for a dispute or hold on it.
+
 3. Check the status of the withdrawal in your wallet.
+
 4. If it still looks wrong, contact support with the transaction reference. Never send passwords or verification codes.
 
 The wallet is a marketplace balance, not a bank account, and does not earn interest.`,
@@ -6494,11 +6388,15 @@ The wallet is a marketplace balance, not a bank account, and does not earn inter
       "Where is the calendar?",
       "How do I search quickly?",
     ],
-    body: `- **Overview** shows your balances, contracts, jobs and, for clients, items that need your attention.
-- **Pipeline** shows milestones as a **List**, **Board** or **Calendar** (Gregorian or Ethiopian).
-- **Quick Jump** (Ctrl+K, or ⌘K on Mac) searches workspace pages.
-- **Refresh** reloads your data.
-- **Reminders** can be added in the calendar. They are personal and do not change any contract deadline.`,
+    body: `Overview shows your balances, contracts, jobs and, for clients, items that need your attention.
+
+Pipeline shows milestones as a List, Board or Calendar (Gregorian or Ethiopian).
+
+Quick Jump (Ctrl+K, or ⌘K on Mac) searches workspace pages.
+
+Refresh reloads your data.
+
+Reminders can be added in the calendar. They are personal and do not change any contract deadline.`,
     updatedAt: "2026-12-25",
   },
 

@@ -6,6 +6,7 @@ import {
   type KnowledgeHit,
 } from "./knowledge.js";
 import type { AssistantIntent } from "./intent.js";
+import { toPlainText } from "./plainText.js";
 import type {
   AssistantActionType,
   AssistantAnswerResponse,
@@ -252,7 +253,21 @@ export function quoteArticles(hits: KnowledgeHit[]): string {
   if (!first) {
     return "I do not have a Yekis policy article that covers that yet. Support can confirm it for you.";
   }
-  return `${first.article.title}. ${first.article.body}`;
+  const title = toPlainText(first.article.title).trim();
+  const body = toPlainText(first.article.body).trim();
+  // Articles often open with their own title (the generated bodies keep the
+  // first sentence, and a bold lead phrase may repeat it). Prefixing the title
+  // again is what made answers say "Saving a freelancer" three times.
+  const normalizedTitle = title.toLowerCase().replace(/[.!?:]+$/, "");
+  const firstBodyLine = (body.split("\n")[0] ?? "").trim().toLowerCase();
+  const bodyStartsWithTitle =
+    normalizedTitle.length > 0 &&
+    (firstBodyLine === normalizedTitle ||
+      firstBodyLine.startsWith(`${normalizedTitle} `) ||
+      firstBodyLine.startsWith(`${normalizedTitle}.`) ||
+      firstBodyLine.startsWith(`${normalizedTitle}:`) ||
+      firstBodyLine.startsWith(`${normalizedTitle},`));
+  return bodyStartsWithTitle ? body : `${title}. ${body}`;
 }
 
 /**
