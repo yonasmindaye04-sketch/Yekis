@@ -1,5 +1,5 @@
 /* ────────────────────────────────────────────────────────────────────────
-   Payouts.tsx — split-pane freelancer disbursement & rail settlement workbench.
+   Payouts.tsx — freelancer disbursement & rail settlement queue + case.
    GET /admin/payouts · POST /admin/payouts/:payoutId/settle
    Provides gross-to-net fee & ERCA WHT breakdown, beneficiary KYC/TIN checks,
    bank slip viewer, rail switching, auto-retry, hold, and confirm/fail tasks.
@@ -12,7 +12,6 @@ import {
   Clock,
   Download,
   ExternalLink,
-  Eye,
   FileText,
   RefreshCw,
   Search,
@@ -26,25 +25,23 @@ import { useListPage } from "../opsList";
 import { PAYOUT_STATUSES, RAILS } from "../opsConst";
 import type { Payout } from "../opsTypes";
 import {
-  Banner,
-  Card,
+  Button,
   ConfirmActionModal,
   Empty,
   ErrorBox,
   FilterSelect,
-  Kv,
   LoadingBox,
-  PageHead,
+  OpsTable,
   Pager,
   Pill,
   Rail,
   isTyping,
   useHotkeys,
   useToast,
-  Button,
 } from "../components/ui";
 import { useOpsUi } from "../opsUiContext";
 import { toCsv, downloadCsv } from "../opsExport";
+import { WbCheck, WbDoc, WbFact, WbKpi, WbNotice } from "../components/workbench";
 
 const PAYOUT_NOTES = [
   "Disbursement confirmed on provider rail; bank/mobile money reference recorded.",
@@ -82,7 +79,7 @@ export default function Payouts({ focusId }: { focusId?: string }) {
 
   useEffect(() => {
     if (focusId && rows.some((r) => r.id === focusId)) return;
-    if (rows.length > 0 && (!selId || !rows.some((r) => r.id === selId))) {
+    if (selId && rows.length > 0 && !rows.some((r) => r.id === selId)) {
       setSelId(rows[0].id);
     } else if (rows.length === 0) {
       setSelId(null);
@@ -196,394 +193,548 @@ export default function Payouts({ focusId }: { focusId?: string }) {
     .filter((p) => p.status === "CONFIRMED")
     .reduce((s, p) => s + p.net, 0);
 
-  const grossAmt = sel ? (sel.gross ?? sel.net) : 0;
-  const platformFeeAmt = sel ? (sel.fee ?? Math.max(0, grossAmt - sel.net)) : 0;
-  const whtAmt = sel ? Math.max(0, grossAmt - platformFeeAmt - sel.net) : 0;
+  const closeCase = () => setSelId(null);
 
-  const openDisbursementDocs = (idx: number) => {
-    if (!sel) return;
+  const openDisbursementDocs = (idx: number, row: Payout | null = sel) => {
+    if (!row) return;
+    const g = row.gross ?? row.net;
+    const fee = row.fee ?? Math.max(0, g - row.net);
+    const wht = Math.max(0, g - fee - row.net);
     ui.openViewer(
       [
         {
           id: "doc-1",
-          t: `${sel.provider}_DISBURSEMENT_VOUCHER`,
+          t: `${row.provider}_DISBURSEMENT_VOUCHER`,
           k: "id-front",
-          name: `${sel.user.displayName} (${sel.acct})`,
-          doc: `Net Payable: ${fmt(sel.net)} · Ref: ${sel.ref ?? "PENDING"}`,
-          tin: `Gross: ${fmt(grossAmt)} · Fee: ${fmt(platformFeeAmt)}`,
+          name: `${row.user.displayName} (${row.acct})`,
+          doc: `Net Payable: ${fmt(row.net)} · Ref: ${row.ref ?? "PENDING"}`,
+          tin: `Gross: ${fmt(g)} · Fee: ${fmt(fee)}`,
         },
         {
           id: "doc-2",
           t: "FREELANCER_WHT_RECEIPT_PREVIEW",
           k: "tin",
-          name: `${sel.user.displayName} · Fee & Tax Summary`,
+          name: `${row.user.displayName} · Fee & Tax Summary`,
           doc:
-            whtAmt > 0
-              ? `Withheld Tax: ${fmt(whtAmt)}`
-              : `Platform Fee: ${fmt(platformFeeAmt)} · Withholding: Deferred (ETB 0)`,
-          tin: `Account: ${sel.user.email}`,
+            wht > 0
+              ? `Withheld Tax: ${fmt(wht)}`
+              : `Platform Fee: ${fmt(fee)} · Withholding: Deferred (ETB 0)`,
+          tin: `Account: ${row.user.email}`,
         },
       ],
       idx,
     );
   };
 
-  return (
-    <div className="fade">
-      <PageHead
-        title="Payouts & Disbursements Workbench"
-        sub="Inspect freelancer withdrawals, verify tax & fee deductions, and settle transfers"
-        right={
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={rows.length === 0}
-            onClick={() =>
-              downloadCsv(
-                `yekis-payouts-page-${page}`,
-                toCsv(
-                  ["Payout ID", "Freelancer", "Email", "Account", "Provider", "Reference", "Net Minor", "Status"],
-                  rows.map((p) => [
-                    p.id,
-                    p.user.displayName,
-                    p.user.email,
-                    p.acct,
-                    p.provider,
-                    p.ref ?? "",
-                    p.net,
-                    p.status,
-                  ]),
-                ),
-              )
-            }
-          >
-            <Download size={14} /> Export CSV
-          </Button>
-        }
-      />
+  const exportCsv = () =>
+    downloadCsv(
+      `yekis-payouts-page-${page}`,
+      toCsv(
+        ["Payout ID", "Freelancer", "Email", "Account", "Provider", "Reference", "Net Minor", "Status"],
+        rows.map((p) => [
+          p.id,
+          p.user.displayName,
+          p.user.email,
+          p.acct,
+          p.provider,
+          p.ref ?? "",
+          p.net,
+          p.status,
+        ]),
+      ),
+    );
 
-      <div className="grid g4 ops-mb-12">
-        <Kv
-          k="Awaiting settlement"
-          v={String(awaitingCount)}
-          warn={awaitingCount > 0}
-          active={status === "PENDING"}
-          title="Filter to pending payouts awaiting settlement"
-          onClick={() => setStatus((s) => (s === "PENDING" ? "" : "PENDING"))}
-        />
-        <Kv
-          k="Pending net (on page)"
-          v={fmt(pendingVolume)}
-          title="Filter to pending payouts"
-          onClick={() => setStatus("PENDING")}
-        />
-        <Kv
-          k="Settled net (on page)"
-          v={fmt(confirmedVolume)}
-          active={status === "CONFIRMED"}
-          title="Filter to confirmed settled payouts"
-          onClick={() => setStatus((s) => (s === "CONFIRMED" ? "" : "CONFIRMED"))}
-        />
-        <Kv
-          k="Total payouts"
-          v={total.toLocaleString()}
-          active={status === "" && provider === ""}
-          title="Show all payouts across all rails"
-          onClick={() => {
-            setStatus("");
-            setProvider("");
-          }}
-        />
-      </div>
-
-      {pendingOnPage ? (
-        <Banner
-          tone="b-amber"
-          icon={Clock}
-          strong={`${pendingOnPage} payout(s) awaiting disbursement on this page (${fmt(pendingVolume)}).`}
-          rest="Select a payout below to inspect deductions, enter a rail settlement reference, or fail & re-credit back to wallet."
-        />
-      ) : null}
-
-      <div className="filters ops-mt-14">
-        <div className="f-search">
-          <Search size={15} />
-          <input
-            aria-label="Search payouts by provider ref, payout account or freelancer email"
-            placeholder="Search provider ref, payout account or freelancer email…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <FilterSelect
-          value={status}
-          onChange={setStatus}
-          options={PAYOUT_STATUSES}
-          allLabel="Any status"
-          label="Payout status"
-        />
-        <FilterSelect
-          value={provider}
-          onChange={setProvider}
-          options={RAILS}
-          allLabel="Any rail"
-          label="Provider"
-          humanise={false}
-        />
-        <Button variant="outline" onClick={reload}>
-          <RefreshCw size={14} /> Refresh
-        </Button>
-      </div>
-
-      {rows.length === 0 ? (
-        <Card>
-          <Empty
-            icon={Wallet}
-            title="No payouts found"
-            description="Clear the search or change the status and rail filters to inspect disbursements."
-          />
-        </Card>
-      ) : (
-        <div className="queue-wrap">
-          <div className="queue-list">
-            {rows.map((p) => {
-              const active = sel?.id === p.id;
-              return (
-                <button
-                  type="button"
-                  key={p.id}
-                  className={`queue-item ${active ? "active" : ""}`}
-                  onClick={() => setSelId(p.id)}
+  const renderPayoutCase = () => {
+    if (!sel) return null;
+    const p = sel;
+    const gross = p.gross ?? p.net;
+    const fee = p.fee ?? Math.max(0, gross - p.net);
+    const wht = Math.max(0, gross - fee - p.net);
+    const isTerminal =
+      sel.status === "CONFIRMED" ||
+      sel.status === "FAILED" ||
+      sel.status === "REVERSED";
+    const lockInputs = busy || isTerminal || !canSettlePayout;
+    const kycTone =
+      p.user.kycStatus === "VERIFIED"
+        ? "ok"
+        : p.user.kycStatus === "REJECTED"
+          ? "fail"
+          : "warn";
+    return (
+      <div className="ops-wb-case">
+        <header className="ops-wb-case-head">
+          <nav className="ops-wb-crumbs" aria-label="Breadcrumbs">
+            <ol>
+              <li>
+                <a
+                  href="#payouts-queue"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    closeCase();
+                  }}
                 >
-                  <div className="qi-top">
-                    <div>
-                      <div className="qi-name">{p.user.displayName}</div>
-                      <div className="qi-sub mono">{p.acct}</div>
-                    </div>
-                    <Pill s={p.status} />
-                  </div>
-                  <div className="qi-foot">
-                    <Rail p={p.provider} />
-                    <span>·</span>
-                    <span className="mono ops-strong">
-                      {fmt(p.net)}
-                    </span>
-                    {p.ref ? (
-                      <>
-                        <span>·</span>
-                        <span className="mono">{p.ref}</span>
-                      </>
-                    ) : null}
-                  </div>
-                </button>
-              );
-            })}
-            <Pager page={page} pages={pages} total={total} onPage={setPage} unit="payouts" />
+                  Payouts &amp; Disbursements
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`#payout-${p.id}`}
+                  aria-current="page"
+                  onClick={(event) => event.preventDefault()}
+                >
+                  {p.user.displayName}
+                </a>
+              </li>
+            </ol>
+          </nav>
+          <div className="ops-wb-case-title-row">
+            <div className="ops-wb-case-heading">
+              <h1 className="ops-wb-case-title">
+                {p.user.displayName} — {fmt(p.net)}
+              </h1>
+              <div className="ops-wb-case-labels">
+                <Pill s={p.status} />
+                <Rail p={p.provider} />
+                <span className="ops-wb-row-sub mono">{p.id}</span>
+              </div>
+            </div>
+            <div className="ops-wb-case-aside">
+              <span className="ops-wb-case-aside-value">{fmt(p.net)}</span>
+              <span className="ops-wb-case-aside-label">Net rail disbursement</span>
+            </div>
           </div>
+        </header>
 
-          {sel ? (
-            <Card className="queue-detail">
-              <div className="ops-detail-head">
+        <div className="ops-wb-case-grid">
+          <div className="ops-wb-case-main">
+            <section className="ops-wb-card ops-wb-card-scope" aria-labelledby="payout-scope-title">
+              <div className="ops-wb-card-head">
                 <div>
-                  <div className="ops-detail-meta-row">
-                    <Rail p={sel.provider} />
-                    <Pill s={sel.status} />
-                    <span className="mono ops-muted-sm">
-                      {sel.id}
-                    </span>
-                  </div>
-                  <h3 className="ops-detail-title">
-                    {sel.user.displayName} — {fmt(sel.net)}
-                  </h3>
-                  <div className="ops-detail-sub">
-                    Destination: <span className="mono">{sel.acct}</span> · {sel.user.email}
-                    {sel.created ? ` · Requested ${dts(sel.created)}` : ""}
-                  </div>
+                  <h2 id="payout-scope-title" className="ops-wb-card-title">
+                    Gross-to-net breakdown &amp; destination
+                  </h2>
+                  <p className="ops-wb-card-sub">
+                    Destination: <span className="mono">{p.acct}</span> · {p.user.email}
+                    {p.created ? ` · Requested ${dts(p.created)}` : ""}
+                  </p>
                 </div>
-
-                <div className="ops-detail-actions">
-                  <button className="btn btn-tone-info btn-subtle btn-sm" onClick={() => ui.navigate("users")}>
+                <div className="ops-wb-card-actions">
+                  <button
+                    type="button"
+                    className="btn btn-tone-info btn-subtle btn-sm"
+                    onClick={() => ui.navigate("users")}
+                  >
                     <ExternalLink size={13} /> Beneficiary Profile
                   </button>
-                  <button className="btn btn-tone-info btn-subtle btn-sm" onClick={() => ui.navigate("withholding")}>
+                  <button
+                    type="button"
+                    className="btn btn-tone-info btn-subtle btn-sm"
+                    onClick={() => ui.navigate("withholding")}
+                  >
                     <ExternalLink size={13} /> WHT Schedule
                   </button>
                 </div>
               </div>
-
-              {sel.err ? (
-                <div className="ops-note-panel ops-tone-danger">
-                  Rail Notice / Error: {sel.err}
+              {p.err ? (
+                <div className="ops-wb-note ops-wb-note-danger ops-wb-note-gap">
+                  Rail Notice / Error: {p.err}
                 </div>
               ) : null}
+              <div className="ops-wb-facts">
+                <WbFact label="Gross withdrawal" value={<span className="mono">{fmt(gross)}</span>} />
+                <WbFact label="Platform fee deducted" value={<span className="mono">{fmt(fee)}</span>} />
+                <WbFact
+                  label="Withholding deducted"
+                  value={<span className="mono">{wht > 0 ? fmt(wht) : "ETB 0 (Deferred)"}</span>}
+                />
+                <WbFact
+                  label="Net rail disbursement"
+                  value={<span className="mono">{fmt(p.net)}</span>}
+                  tone="success"
+                />
+                <WbFact label="Destination account" value={<span className="mono">{p.acct}</span>} />
+                <WbFact
+                  label="Provider settlement ref"
+                  value={<span className="mono">{p.ref ?? "Awaiting Confirmation"}</span>}
+                />
+              </div>
+            </section>
 
-              <div className="info-grid">
-                <div className="info-cell">
-                  <div className="k">Gross Withdrawal</div>
-                  <div className="v mono">{fmt(grossAmt)}</div>
-                </div>
-                <div className="info-cell">
-                  <div className="k">Platform Fee Deducted</div>
-                  <div className="v mono">{fmt(platformFeeAmt)}</div>
-                </div>
-                <div className="info-cell">
-                  <div className="k">Withholding Deducted</div>
-                  <div className="v mono">{whtAmt > 0 ? fmt(whtAmt) : "ETB 0 (Deferred)"}</div>
-                </div>
-                <div className="info-cell">
-                  <div className="k">Net Rail Disbursement</div>
-                  <div className="v mono ops-tone-success">
-                    {fmt(sel.net)}
-                  </div>
-                </div>
-                <div className="info-cell">
-                  <div className="k">Destination Account</div>
-                  <div className="v mono">{sel.acct}</div>
-                </div>
-                <div className="info-cell">
-                  <div className="k">Provider Settlement Ref</div>
-                  <div className="v mono">{sel.ref ?? "Awaiting Confirmation"}</div>
+            <section className="ops-wb-card" aria-labelledby="payout-checks-title">
+              <div className="ops-wb-card-head">
+                <div>
+                  <h2 id="payout-checks-title" className="ops-wb-card-title">
+                    Disbursement &amp; identity verification status
+                  </h2>
                 </div>
               </div>
-
-              <div className="sec-title">
-                Disbursement &amp; Identity Verification Status
-              </div>
-              <div className="checks-row">
-                <span
-                  className={`check ${
-                    sel.user.kycStatus === "VERIFIED"
-                      ? "pass"
-                      : sel.user.kycStatus === "REJECTED"
-                        ? "fail"
-                        : "warn"
-                  }`}
+              <div className="ops-wb-checks">
+                <WbCheck tone={kycTone} icon={ShieldCheck}>
+                  {p.user.kycStatus === "VERIFIED"
+                    ? `${p.user.kycTier ?? "KYC"} Verified`
+                    : `KYC: ${(p.user.kycStatus ?? "UNKNOWN").replace(/_/g, " ")}`}
+                </WbCheck>
+                <WbCheck tone={wht > 0 ? "ok" : "none"} icon={CheckCircle2}>
+                  {wht > 0 ? `WHT Retained (${fmt(wht)})` : "Withholding Deferred (0%)"}
+                </WbCheck>
+                <WbCheck
+                  tone={p.err ? "fail" : p.ref ? "ok" : "warn"}
+                  icon={p.err ? TriangleAlert : CheckCircle2}
                 >
-                  <ShieldCheck size={13} />{" "}
-                  {sel.user.kycStatus === "VERIFIED"
-                    ? `${sel.user.kycTier ?? "KYC"} Verified`
-                    : `KYC: ${(sel.user.kycStatus ?? "UNKNOWN").replace(/_/g, " ")}`}
-                </span>
-                <span className={`check ${whtAmt > 0 ? "pass" : "none"}`}>
-                  <CheckCircle2 size={13} />{" "}
-                  {whtAmt > 0 ? `WHT Retained (${fmt(whtAmt)})` : "Withholding Deferred (0%)"}
-                </span>
-                <span className={`check ${sel.err ? "fail" : sel.ref ? "pass" : "warn"}`}>
-                  {sel.err ? <TriangleAlert size={13} /> : <CheckCircle2 size={13} />}
-                  {sel.err
+                  {p.err
                     ? "Rail Error Reported"
-                    : sel.ref
-                      ? `Provider Ref: ${sel.ref}`
+                    : p.ref
+                      ? `Provider Ref: ${p.ref}`
                       : "Awaiting Provider Reference"}
-                </span>
-                <span
-                  className={`check ${
+                </WbCheck>
+                <WbCheck
+                  tone={
                     sel.status === "CONFIRMED"
-                      ? "pass"
+                      ? "ok"
                       : sel.status === "FAILED" || sel.status === "REVERSED"
                         ? "fail"
                         : "warn"
-                  }`}
+                  }
+                  icon={CheckCircle2}
                 >
-                  <CheckCircle2 size={13} /> Status: {sel.status}
-                </span>
+                  Status: {p.status}
+                </WbCheck>
               </div>
+            </section>
 
-              <div className="ops-detail-block">
-                <div className="sec-title">
-                  Disbursement Voucher &amp; Tax Receipt (Click to Inspect)
-                </div>
-                <div className="doc-tiles">
-                  <button type="button" className="doc-tile" onClick={() => openDisbursementDocs(0)}>
-                    <div className="dt-ico">
-                      <FileText size={20} />
-                    </div>
-                    <div className="dt-lbl">Rail Disbursement Slip</div>
-                    <div className="dt-tag">
-                      <Eye size={10} /> Inspect
-                    </div>
-                  </button>
-                  <button type="button" className="doc-tile" onClick={() => openDisbursementDocs(1)}>
-                    <div className="dt-ico">
-                      <FileText size={20} />
-                    </div>
-                    <div className="dt-lbl">Freelancer WHT Certificate</div>
-                    <div className="dt-tag">
-                      <Eye size={10} /> Inspect
-                    </div>
-                  </button>
+            <section className="ops-wb-card" aria-labelledby="payout-docs-title">
+              <div className="ops-wb-card-head">
+                <div>
+                  <h2 id="payout-docs-title" className="ops-wb-card-title">
+                    Disbursement voucher &amp; tax receipt
+                  </h2>
+                  <p className="ops-wb-card-sub">Click a document to inspect it in the viewer.</p>
                 </div>
               </div>
-
-              <div className="ops-detail-foot">
-                <div className="sec-title">
-                  Rail Settlement Decision
-                </div>
-
-                {(() => {
-                  const isTerminal =
-                    sel.status === "CONFIRMED" ||
-                    sel.status === "FAILED" ||
-                    sel.status === "REVERSED";
-                  const lockInputs = busy || isTerminal || !canSettlePayout;
-                  return (
-                    <>
-                      <div className="grid g2 ops-mb-10 ops-gap-10">
-                        <div className="fld">
-                          <label htmlFor="payout-ref-input" className="lbl">
-                            Provider Reference / Bank Slip ID (min 4 chars)
-                          </label>
-                          <input
-                            id="payout-ref-input"
-                            className="inp mono"
-                            disabled={lockInputs}
-                            placeholder="e.g. TB-OUT-99412"
-                            value={ref}
-                            onChange={(e) => setRef(e.target.value)}
-                          />
-                        </div>
-                        <div className="fld">
-                          <label htmlFor="payout-reason-input" className="lbl">
-                            Failure Reason (required min 5 chars if failing)
-                          </label>
-                          <input
-                            id="payout-reason-input"
-                            className="inp"
-                            disabled={lockInputs}
-                            placeholder="Enter reason if failing transfer back to wallet…"
-                            value={reason}
-                            onChange={(e) => setReason(e.target.value)}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="action-bar ops-detail-actions">
-                        <button
-                          type="button"
-                          className="btn btn-tone-success"
-                          disabled={lockInputs}
-                          title={!canSettlePayout ? "Requires payouts.settle permission" : undefined}
-                          onClick={() => openConfirmSettle("CONFIRMED")}
-                        >
-                          <Check size={14} /> Confirm Disbursement
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-tone-danger"
-                          disabled={lockInputs}
-                          title={!canSettlePayout ? "Requires payouts.settle permission" : undefined}
-                          onClick={() => openConfirmSettle("FAILED")}
-                        >
-                          <X size={14} /> Fail &amp; Re-Credit Wallet
-                        </button>
-                      </div>
-                    </>
-                  );
-                })()}
+              <div className="ops-wb-doc-grid">
+                <WbDoc
+                  icon={FileText}
+                  label="Rail Disbursement Slip"
+                  onClick={() => openDisbursementDocs(0, p)}
+                />
+                <WbDoc
+                  icon={FileText}
+                  label="Freelancer WHT Certificate"
+                  onClick={() => openDisbursementDocs(1, p)}
+                />
               </div>
-            </Card>
-          ) : null}
+            </section>
+          </div>
+
+          <div className="ops-wb-case-side">
+            <section className="ops-wb-card" aria-labelledby="payout-decision-guide-title">
+              <div className="ops-wb-card-head">
+                <h2 id="payout-decision-guide-title" className="ops-wb-card-title">
+                  Rail settlement decision
+                </h2>
+              </div>
+              <p className="ops-wb-card-sub">
+                Confirming records the provider reference on the audit trail. Failing re-credits the
+                gross amount back to the freelancer wallet.
+              </p>
+              {isTerminal ? (
+                <WbNotice tone="info" icon={CheckCircle2}>
+                  This payout is already {p.status} and can no longer be re-settled.
+                </WbNotice>
+              ) : null}
+              {!canSettlePayout ? (
+                <WbNotice tone="warn" icon={ShieldCheck}>
+                  Settling requires the <strong>payouts.settle</strong> permission.
+                </WbNotice>
+              ) : null}
+            </section>
+          </div>
         </div>
+
+        <div className="ops-wb-decision" role="region" aria-label="Payout decision">
+          <div className="ops-wb-decision-row">
+            <div className="ops-wb-decision-fields">
+              <div>
+                <label htmlFor="payout-ref-input" className="ops-wb-kyc-label">
+                  Provider Reference / Bank Slip ID (min 4 chars)
+                </label>
+                <input
+                  id="payout-ref-input"
+                  className="inp mono"
+                  disabled={lockInputs}
+                  placeholder="e.g. TB-OUT-99412"
+                  value={ref}
+                  onChange={(e) => setRef(e.target.value)}
+                />
+              </div>
+              <div>
+                <label htmlFor="payout-reason-input" className="ops-wb-kyc-label">
+                  Failure Reason (required min 5 chars if failing)
+                </label>
+                <input
+                  id="payout-reason-input"
+                  className="inp"
+                  disabled={lockInputs}
+                  placeholder="Enter reason if failing transfer back to wallet…"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+          <div className="ops-wb-decision-row">
+            <div className="ops-wb-decision-copy">
+              <strong>Decision</strong>
+              <span>
+                {isTerminal
+                  ? `Already ${p.status} — settlement actions are locked.`
+                  : "Enter a reference to confirm, or a reason to fail and re-credit."}
+              </span>
+            </div>
+            <div className="ops-wb-decision-actions">
+              <button
+                type="button"
+                className="btn btn-tone-danger"
+                disabled={lockInputs}
+                title={!canSettlePayout ? "Requires payouts.settle permission" : undefined}
+                onClick={() => openConfirmSettle("FAILED")}
+              >
+                <X size={14} /> Fail &amp; Re-Credit Wallet
+              </button>
+              <button
+                type="button"
+                className="btn btn-tone-success"
+                disabled={lockInputs}
+                title={!canSettlePayout ? "Requires payouts.settle permission" : undefined}
+                onClick={() => openConfirmSettle("CONFIRMED")}
+              >
+                <Check size={14} /> Confirm Disbursement
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="fade ops-wb-page">
+      {selId ? (
+        sel ? (
+          renderPayoutCase()
+        ) : (
+          <div className="ops-wb-case">
+            <header className="ops-wb-case-head">
+              <nav className="ops-wb-crumbs" aria-label="Breadcrumbs">
+                <ol>
+                  <li>
+                    <a
+                      href="#payouts-queue"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        closeCase();
+                      }}
+                    >
+                      Payouts &amp; Disbursements
+                    </a>
+                  </li>
+                </ol>
+              </nav>
+            </header>
+            {loading ? (
+              <LoadingBox label="Loading case…" />
+            ) : (
+              <div className="ops-wb-card">
+                <Empty
+                  icon={Wallet}
+                  title="This payout could not be found"
+                  description="It may be outside the current status or rail filter. Return to the queue and search for it."
+                  action={
+                    <button type="button" className="btn btn-outline" onClick={closeCase}>
+                      Back to queue
+                    </button>
+                  }
+                />
+              </div>
+            )}
+          </div>
+        )
+      ) : (
+        <>
+          <div className="ops-wb-head">
+            <div className="ops-wb-head-copy">
+              <h1 className="page-title">Payouts &amp; Disbursements Workbench</h1>
+              <p className="ops-wb-sub">
+                Inspect freelancer withdrawals, verify tax &amp; fee deductions, and settle transfers
+              </p>
+            </div>
+            <div className="ops-wb-head-actions">
+              <Button variant="outline" size="sm" disabled={rows.length === 0} onClick={exportCsv}>
+                <Download size={14} /> Export CSV
+              </Button>
+            </div>
+          </div>
+
+          <div className="ops-wb-kpi-grid" role="group" aria-label="Payouts summary">
+            <WbKpi
+              label="Awaiting settlement"
+              tone="warn"
+              icon={Clock}
+              value={String(awaitingCount)}
+              foot="Pending or processing"
+              chip={awaitingCount > 0 ? "Action" : "Clear"}
+              chipTone={awaitingCount > 0 ? "warn" : "success"}
+              active={status === "PENDING"}
+              title="Filter to pending payouts awaiting settlement"
+              onClick={() => setStatus((s) => (s === "PENDING" ? "" : "PENDING"))}
+            />
+            <WbKpi
+              label="Pending net (on page)"
+              tone="danger"
+              icon={Wallet}
+              value={fmt(pendingVolume)}
+              foot="Net value awaiting rail"
+              chip="Pending"
+              chipTone="neutral"
+              title="Filter to pending payouts"
+              onClick={() => setStatus("PENDING")}
+            />
+            <WbKpi
+              label="Settled net (on page)"
+              tone="success"
+              icon={CheckCircle2}
+              value={fmt(confirmedVolume)}
+              foot="Confirmed on provider rail"
+              chip="Confirmed"
+              chipTone="success"
+              active={status === "CONFIRMED"}
+              title="Filter to confirmed settled payouts"
+              onClick={() => setStatus((s) => (s === "CONFIRMED" ? "" : "CONFIRMED"))}
+            />
+            <WbKpi
+              label="Total payouts"
+              tone="info"
+              icon={FileText}
+              value={total.toLocaleString()}
+              foot="Server total for this filter"
+              chip={status === "" && provider === "" ? "All rails" : "Filtered"}
+              chipTone="neutral"
+              active={status === "" && provider === ""}
+              title="Show all payouts across all rails"
+              onClick={() => {
+                setStatus("");
+                setProvider("");
+              }}
+            />
+          </div>
+
+          {pendingOnPage ? (
+            <WbNotice
+              tone="warn"
+              icon={Clock}
+              strong={`${pendingOnPage} payout(s) awaiting disbursement on this page (${fmt(pendingVolume)}).`}
+            >
+              Select a payout to inspect deductions, enter a rail settlement reference, or fail &amp;
+              re-credit back to wallet.
+            </WbNotice>
+          ) : null}
+
+          <div className="ops-wb-toolbar">
+            <div className="ops-wb-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                aria-label="Search payouts by provider ref, payout account or freelancer email"
+                placeholder="Search provider ref, payout account or freelancer email…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <div className="ops-wb-toolbar-selects">
+              <FilterSelect
+                value={status}
+                onChange={setStatus}
+                options={PAYOUT_STATUSES}
+                allLabel="Any status"
+                label="Payout status"
+              />
+              <FilterSelect
+                value={provider}
+                onChange={setProvider}
+                options={RAILS}
+                allLabel="Any rail"
+                label="Provider"
+                humanise={false}
+              />
+              <button
+                type="button"
+                className="btn btn-ghost ops-wb-refresh"
+                onClick={reload}
+                aria-label="Refresh payouts"
+                title="Refresh payouts"
+              >
+                <RefreshCw size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {error ? (
+            <WbNotice tone="danger" icon={TriangleAlert}>
+              {error}
+            </WbNotice>
+          ) : null}
+
+          <div className="ops-wb-queue">
+            <OpsTable
+              bare
+              heads={["Freelancer", "Account", "Rail", "Net", "Reference", "Status", "Requested", ""]}
+              foot={<Pager page={page} pages={pages} total={total} onPage={setPage} unit="payouts" />}
+            >
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={8}>
+                    <Empty
+                      icon={Wallet}
+                      title="No payouts found"
+                      description="Clear the search or change the status and rail filters to inspect disbursements."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                rows.map((p) => (
+                  <tr key={p.id} className="clickable" onClick={() => setSelId(p.id)}>
+                    <td>
+                      <div className="ops-wb-row-main">{p.user.displayName}</div>
+                      <div className="ops-wb-row-sub">{p.user.email}</div>
+                    </td>
+                    <td className="mono ops-wb-cell-nowrap">{p.acct}</td>
+                    <td>
+                      <Rail p={p.provider} />
+                    </td>
+                    <td className="ops-wb-amount">{fmt(p.net)}</td>
+                    <td className="mono ops-wb-cell-nowrap">{p.ref ?? "—"}</td>
+                    <td>
+                      <Pill s={p.status} />
+                    </td>
+                    <td className="ops-wb-cell-nowrap">{p.created ? dts(p.created) : "—"}</td>
+                    <td className="ops-wb-action-cell">
+                      <button
+                        type="button"
+                        className="btn btn-tone-info btn-subtle ops-wb-review-btn"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setSelId(p.id);
+                        }}
+                      >
+                        Review
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </OpsTable>
+          </div>
+        </>
       )}
 
       <ConfirmActionModal
@@ -597,10 +748,10 @@ export default function Payouts({ focusId }: { focusId?: string }) {
           sel
             ? confirmOutcome === "CONFIRMED"
               ? `Mark payout ${sel.id} to ${sel.user.displayName} as CONFIRMED on ${sel.provider}.`
-              : `Mark payout ${sel.id} as FAILED and re-credit ${fmt(grossAmt)} to ${sel.user.displayName}'s wallet.`
+              : `Mark payout ${sel.id} as FAILED and re-credit ${fmt(sel.gross ?? sel.net)} to ${sel.user.displayName}'s wallet.`
             : undefined
         }
-        amountEtb={sel ? fmt(confirmOutcome === "CONFIRMED" ? sel.net : grossAmt) : undefined}
+        amountEtb={sel ? fmt(confirmOutcome === "CONFIRMED" ? sel.net : (sel.gross ?? sel.net)) : undefined}
         summaryRows={
           sel
             ? [

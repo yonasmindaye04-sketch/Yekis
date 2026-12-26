@@ -19,19 +19,18 @@ import {
 import { dt, fmt, opsApi } from "../opsApi";
 import {
   Button,
-  Card,
   ConfirmActionModal,
   Empty,
   ErrorBox,
-  Kv,
   LoadingBox,
-  PageHead,
+  OpsTable,
   Pager,
   Pill,
   useToast,
 } from "../components/ui";
 import { useOpsUi } from "../opsUiContext";
 import { dateOnly, downloadCsv, toCsv } from "../opsExport";
+import { WbCheck, WbFact, WbKpi, WbNotice } from "../components/workbench";
 
 interface WithholdingReport {
   id: string;
@@ -78,7 +77,7 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
       setSelId((cur) => {
         if (focusId && items.some((r) => r.id === focusId)) return focusId;
         if (cur && items.some((r) => r.id === cur)) return cur;
-        return items[0]?.id ?? null;
+        return null;
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to load ERCA withholding reports";
@@ -136,152 +135,96 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
   const filedCount = rows.filter((r) => Boolean(r.filedAt)).length;
   const totalTxCount = rows.reduce((s, r) => s + r.transactionCount, 0);
 
-  return (
-    <div className="fade">
-      <PageHead
-        title="ERCA Withholding Tax (WHT)"
-        sub={
-          whtEnabled
-            ? "Monthly Ethiopian Revenues & Customs Authority remittances and return filings"
-            : "Monthly Ethiopian Revenues & Customs Authority remittances — withholding currently deferred (0%)"
-        }
-        right={
-          <div className="ops-row">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={rows.length === 0}
-              onClick={() =>
-                downloadCsv(
-                  "yekis-erca-withholding-periods",
-                  toCsv(
-                    [
-                      "Report ID",
-                      "Period Month",
-                      "Withheld Minor",
-                      "Transaction Count",
-                      "ERA Reference",
-                      "Filed At",
-                    ],
-                    rows.map((r) => [
-                      r.id,
-                      r.periodMonth,
-                      r.totalWithholdingMinor,
-                      r.transactionCount,
-                      r.eraReferenceNumber ?? "",
-                      r.filedAt ? dateOnly(r.filedAt) : "",
-                    ]),
-                  ),
-                )
-              }
-            >
-              <Download size={14} /> Export CSV
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => void load()}>
-              <RefreshCw size={14} /> Refresh
-            </Button>
-          </div>
-        }
-      />
+  const closeCase = () => setSelId(null);
 
-      <div className="grid g4 ops-mb-14">
-        <Kv
-          k="Total WHT Liability"
-          v={fmt(totalLiability)}
-          title="Inspect Account 2050 in Ledger"
-          onClick={() => ui.navigate("ledger")}
-        />
-        <Kv
-          k="Pending Tax Filings"
-          v={String(unfiledCount)}
-          warn={unfiledCount > 0}
-          title="Select unfiled tax period"
-          onClick={() => {
-            const unfiled = rows.find((r) => !r.filedAt);
-            if (unfiled) setSelId(unfiled.id);
-          }}
-        />
-        <Kv
-          k="Filed Tax Periods"
-          v={`${filedCount} / ${rows.length}`}
-          title="Select most recent filed tax period"
-          onClick={() => {
-            const filed = rows.find((r) => Boolean(r.filedAt));
-            if (filed) setSelId(filed.id);
-          }}
-        />
-        <Kv
-          k="Withholding Transactions"
-          v={String(totalTxCount)}
-          title="Open Payouts & Disbursements Workbench"
-          onClick={() => ui.navigate("payouts")}
-        />
-      </div>
+  const exportPeriodsCsv = () =>
+    downloadCsv(
+      "yekis-erca-withholding-periods",
+      toCsv(
+        [
+          "Report ID",
+          "Period Month",
+          "Withheld Minor",
+          "Transaction Count",
+          "ERA Reference",
+          "Filed At",
+        ],
+        rows.map((r) => [
+          r.id,
+          r.periodMonth,
+          r.totalWithholdingMinor,
+          r.transactionCount,
+          r.eraReferenceNumber ?? "",
+          r.filedAt ? dateOnly(r.filedAt) : "",
+        ]),
+      ),
+    );
 
-      {rows.length === 0 ? (
-        <Card>
-          <Empty
-            icon={FileText}
-            title="No withholding periods found"
-            description="Periods appear after withholding is recorded. Refresh to check the latest filings."
-          />
-        </Card>
-      ) : (
-        <div className="queue-wrap">
-          <div className="queue-list">
-            {rows.map((r) => {
-              const active = sel?.id === r.id;
-              return (
-                <button
-                  type="button"
-                  key={r.id}
-                  className={`queue-item ${active ? "active" : ""}`}
-                  onClick={() => setSelId(r.id)}
+  const renderReportCase = (r: WithholdingReport) => {
+    const regimeLabel =
+      r.totalWithholdingMinor > 0
+        ? `${fmt(r.totalWithholdingMinor)} withheld (GL 2050)`
+        : whtEnabled
+          ? "ETB 0 withheld in period"
+          : "ETB 0 (Withholding deferred, 0%)";
+    return (
+      <div className="ops-wb-case">
+        <header className="ops-wb-case-head">
+          <nav className="ops-wb-crumbs" aria-label="Breadcrumbs">
+            <ol>
+              <li>
+                <a
+                  href="#wht-queue"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    closeCase();
+                  }}
                 >
-                  <div className="qi-top">
-                    <div>
-                      <div className="qi-name">Period {r.periodMonth}</div>
-                      <div className="qi-sub">{r.transactionCount} freelancer disbursements</div>
-                    </div>
-                    <Pill s={r.filedAt ? "CONFIRMED" : "PENDING"} />
-                  </div>
-                  <div className="qi-foot">
-                    <span className="mono ops-bold">
-                      {fmt(r.totalWithholdingMinor)}
-                    </span>
-                    <span>·</span>
-                    <span className="mono">{r.eraReferenceNumber ?? "Unfiled"}</span>
-                  </div>
-                </button>
-              );
-            })}
-            <Pager page={page} pages={totalPages} total={total} onPage={setPage} unit="periods" />
+                  ERCA Withholding Tax (WHT)
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`#wht-${r.id}`}
+                  aria-current="page"
+                  onClick={(event) => event.preventDefault()}
+                >
+                  Period {r.periodMonth}
+                </a>
+              </li>
+            </ol>
+          </nav>
+          <div className="ops-wb-case-title-row">
+            <div className="ops-wb-case-heading">
+              <h1 className="ops-wb-case-title">Withholding Return — {r.periodMonth}</h1>
+              <div className="ops-wb-case-labels">
+                <Pill s={r.filedAt ? "CONFIRMED" : "PENDING"} />
+                <span className="ops-wb-chip">ERCA Form WHT-03</span>
+                <span className="ops-wb-row-sub mono">{r.id}</span>
+              </div>
+            </div>
+            <div className="ops-wb-case-aside">
+              <span className="ops-wb-case-aside-value">{fmt(r.totalWithholdingMinor)}</span>
+              <span className="ops-wb-case-aside-label">Total WHT remittance</span>
+            </div>
           </div>
+        </header>
 
-          {sel ? (
-            <Card className="queue-detail">
-              <div className="ops-detail-head">
+        <div className="ops-wb-case-grid">
+          <div className="ops-wb-case-main">
+            <section className="ops-wb-card ops-wb-card-scope" aria-labelledby="wht-scope-title">
+              <div className="ops-wb-card-head">
                 <div>
-                  <div className="ops-detail-meta-row">
-                    <span className="ops-detail-kicker">
-                      ERCA Form WHT-03
-                    </span>
-                    <Pill s={sel.filedAt ? "CONFIRMED" : "PENDING"} />
-                    <span className="mono ops-cell-xs ops-tone-muted">
-                      {sel.id}
-                    </span>
-                  </div>
-                  <h3 className="ops-detail-title">
-                    Withholding Return — {sel.periodMonth}
-                  </h3>
-                  <div className="ops-detail-sub">
-                    {sel.filedAt
-                      ? `Filed on ${dt(sel.filedAt)} · ERA Reference: ${sel.eraReferenceNumber}`
+                  <h2 id="wht-scope-title" className="ops-wb-card-title">
+                    Period remittance &amp; filing position
+                  </h2>
+                  <p className="ops-wb-card-sub">
+                    {r.filedAt
+                      ? `Filed on ${dt(r.filedAt)} · ERA Reference: ${r.eraReferenceNumber}`
                       : "Due by the 30th of the following month per Ethiopian Federal Income Tax Proclamation"}
-                  </div>
+                  </p>
                 </div>
-
-                <div className="ops-detail-actions">
+                <div className="ops-wb-card-actions">
                   <button
                     type="button"
                     className="btn btn-tone-info btn-subtle btn-sm"
@@ -298,114 +241,318 @@ export default function WithholdingReports({ focusId }: { focusId?: string }) {
                   </button>
                 </div>
               </div>
+              <div className="ops-wb-facts">
+                <WbFact
+                  label="Total WHT remittance"
+                  value={<span className="mono">{fmt(r.totalWithholdingMinor)}</span>}
+                />
+                <WbFact label="Withholding tax regime" value={<span className="mono">{regimeLabel}</span>} />
+                <WbFact label="Withheld payout count" value={<span className="mono">{r.transactionCount} payouts</span>} />
+                <WbFact
+                  label="ERA filing reference"
+                  value={<span className="mono">{r.eraReferenceNumber ?? "Pending Submission"}</span>}
+                />
+              </div>
+            </section>
 
-              <div className="info-grid">
-                <div className="info-cell">
-                  <div className="k">Total WHT Remittance</div>
-                  <div className="v mono">{fmt(sel.totalWithholdingMinor)}</div>
-                </div>
-                <div className="info-cell">
-                  <div className="k">Withholding Tax Regime</div>
-                  <div className="v mono">
-                    {sel.totalWithholdingMinor > 0
-                      ? `${fmt(sel.totalWithholdingMinor)} withheld (GL 2050)`
-                      : whtEnabled
-                        ? "ETB 0 withheld in period"
-                        : "ETB 0 (Withholding deferred, 0%)"}
-                  </div>
-                </div>
-                <div className="info-cell">
-                  <div className="k">Withheld Payout Count</div>
-                  <div className="v mono">{sel.transactionCount} payouts</div>
-                </div>
-                <div className="info-cell">
-                  <div className="k">ERA Filing Reference</div>
-                  <div className="v mono">{sel.eraReferenceNumber ?? "Pending Submission"}</div>
+            <section className="ops-wb-card" aria-labelledby="wht-audit-title">
+              <div className="ops-wb-card-head">
+                <div>
+                  <h2 id="wht-audit-title" className="ops-wb-card-title">
+                    Period audit &amp; filing status
+                  </h2>
                 </div>
               </div>
-
-              <div className="sec-title ops-mb-8">
-                Period Audit &amp; Filing Status
-              </div>
-              <div className="checks-row">
-                <span className="check pass">
-                  <ShieldCheck size={13} /> Aggregated from Account 2050 Remittances
-                </span>
-                <span className={`check ${sel.filedAt ? "pass" : "warn"}`}>
-                  {sel.filedAt ? <CheckCircle2 size={13} /> : <TriangleAlert size={13} />}
-                  {sel.filedAt
-                    ? `ERA Receipt Recorded (${sel.eraReferenceNumber})`
+              <div className="ops-wb-checks">
+                <WbCheck tone="ok" icon={ShieldCheck}>
+                  Aggregated from Account 2050 Remittances
+                </WbCheck>
+                <WbCheck
+                  tone={r.filedAt ? "ok" : "warn"}
+                  icon={r.filedAt ? CheckCircle2 : TriangleAlert}
+                >
+                  {r.filedAt
+                    ? `ERA Receipt Recorded (${r.eraReferenceNumber})`
                     : "Awaiting ERA E-Tax Filing"}
-                </span>
+                </WbCheck>
               </div>
+            </section>
+          </div>
 
-              <div className="ops-detail-foot">
-                <div className="sec-title ops-mb-8">
-                  Record ERA Filing Receipt &amp; Export Return
-                </div>
-
-                {!sel.filedAt ? (
-                  <div className="fld ops-mb-12">
-                    <label className="lbl" htmlFor="era-ref-input">
-                      ERA / MOR Official Filing Reference Number
-                    </label>
-                    <input
-                      id="era-ref-input"
-                      className="inp mono"
-                      placeholder="e.g. ERCA-WH-202610-90412"
-                      value={eraRefInput}
-                      onChange={(e) => setEraRefInput(e.target.value)}
-                    />
-                  </div>
-                ) : null}
-
-                <div className="action-bar ops-row">
-                  {!sel.filedAt ? (
-                    <button
-                      type="button"
-                      className="btn btn-tone-success"
-                      disabled={busy || eraRefInput.trim().length < 4}
-                      onClick={openConfirmFile}
-                    >
-                      <FileCheck size={14} /> Mark Filed with ERA Reference
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() =>
-                      downloadCsv(
-                        `erca-wht-${sel.periodMonth}`,
-                        toCsv(
-                          [
-                            "Period",
-                            "Report ID",
-                            "Total Withheld Minor",
-                            "Transactions",
-                            "ERA Reference",
-                            "Filed At",
-                          ],
-                          [
-                            [
-                              sel.periodMonth,
-                              sel.id,
-                              sel.totalWithholdingMinor,
-                              sel.transactionCount,
-                              sel.eraReferenceNumber ?? "UNFILED",
-                              sel.filedAt ? dateOnly(sel.filedAt) : "UNFILED",
-                            ],
-                          ],
-                        ),
-                      )
-                    }
-                  >
-                    <Download size={14} /> Export Period Summary CSV
-                  </button>
-                </div>
+          <div className="ops-wb-case-side">
+            <section className="ops-wb-card" aria-labelledby="wht-guide-title">
+              <div className="ops-wb-card-head">
+                <h2 id="wht-guide-title" className="ops-wb-card-title">
+                  Filing guidance
+                </h2>
               </div>
-            </Card>
-          ) : null}
+              <p className="ops-wb-card-sub">
+                Record the official ERA / MOR reference after filing the return. Filed periods are locked
+                from re-filing and can be exported as a period summary CSV.
+              </p>
+              {!r.filedAt ? (
+                <WbNotice tone="warn" icon={TriangleAlert}>
+                  This period is still awaiting an ERA filing reference.
+                </WbNotice>
+              ) : (
+                <WbNotice tone="success" icon={CheckCircle2}>
+                  This period is filed with reference{" "}
+                  <strong>{r.eraReferenceNumber}</strong>.
+                </WbNotice>
+              )}
+            </section>
+          </div>
         </div>
+
+        <div className="ops-wb-decision" role="region" aria-label="Withholding filing decision">
+          <div className="ops-wb-decision-row">
+            <div className="ops-wb-decision-fields">
+              {!r.filedAt ? (
+                <div>
+                  <label className="ops-wb-kyc-label" htmlFor="era-ref-input">
+                    ERA / MOR Official Filing Reference Number
+                  </label>
+                  <input
+                    id="era-ref-input"
+                    className="inp mono"
+                    placeholder="e.g. ERCA-WH-202610-90412"
+                    value={eraRefInput}
+                    onChange={(e) => setEraRefInput(e.target.value)}
+                  />
+                </div>
+              ) : null}
+            </div>
+          </div>
+          <div className="ops-wb-decision-row">
+            <div className="ops-wb-decision-copy">
+              <strong>Record ERA filing receipt &amp; export return</strong>
+              <span>
+                {r.filedAt
+                  ? "Filing is complete; export the period summary for your records."
+                  : "Enter the official reference before marking the period as filed."}
+              </span>
+            </div>
+            <div className="ops-wb-decision-actions">
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() =>
+                  downloadCsv(
+                    `erca-wht-${r.periodMonth}`,
+                    toCsv(
+                      [
+                        "Period",
+                        "Report ID",
+                        "Total Withheld Minor",
+                        "Transactions",
+                        "ERA Reference",
+                        "Filed At",
+                      ],
+                      [
+                        [
+                          r.periodMonth,
+                          r.id,
+                          r.totalWithholdingMinor,
+                          r.transactionCount,
+                          r.eraReferenceNumber ?? "UNFILED",
+                          r.filedAt ? dateOnly(r.filedAt) : "UNFILED",
+                        ],
+                      ],
+                    ),
+                  )
+                }
+              >
+                <Download size={14} /> Export Period Summary CSV
+              </button>
+              {!r.filedAt ? (
+                <button
+                  type="button"
+                  className="btn btn-tone-success"
+                  disabled={busy || eraRefInput.trim().length < 4}
+                  onClick={openConfirmFile}
+                >
+                  <FileCheck size={14} /> Mark Filed with ERA Reference
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="fade ops-wb-page">
+      {selId ? (
+        sel ? (
+          renderReportCase(sel)
+        ) : (
+          <div className="ops-wb-case">
+            <header className="ops-wb-case-head">
+              <nav className="ops-wb-crumbs" aria-label="Breadcrumbs">
+                <ol>
+                  <li>
+                    <a
+                      href="#wht-queue"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        closeCase();
+                      }}
+                    >
+                      ERCA Withholding Tax (WHT)
+                    </a>
+                  </li>
+                </ol>
+              </nav>
+            </header>
+            {loading ? (
+              <LoadingBox label="Loading case…" />
+            ) : (
+              <div className="ops-wb-card">
+                <Empty
+                  icon={FileText}
+                  title="This withholding period could not be found"
+                  description="Return to the queue and refresh to check the latest filings."
+                  action={
+                    <button type="button" className="btn btn-outline" onClick={closeCase}>
+                      Back to queue
+                    </button>
+                  }
+                />
+              </div>
+            )}
+          </div>
+        )
+      ) : (
+        <>
+          <div className="ops-wb-head">
+            <div className="ops-wb-head-copy">
+              <h1 className="page-title">ERCA Withholding Tax (WHT)</h1>
+              <p className="ops-wb-sub">
+                {whtEnabled
+                  ? "Monthly Ethiopian Revenues & Customs Authority remittances and return filings"
+                  : "Monthly Ethiopian Revenues & Customs Authority remittances — withholding currently deferred (0%)"}
+              </p>
+            </div>
+            <div className="ops-wb-head-actions">
+              <Button variant="outline" size="sm" disabled={rows.length === 0} onClick={exportPeriodsCsv}>
+                <Download size={14} /> Export CSV
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => void load()}>
+                <RefreshCw size={14} /> Refresh
+              </Button>
+            </div>
+          </div>
+
+          <div className="ops-wb-kpi-grid" role="group" aria-label="Withholding summary">
+            <WbKpi
+              label="Total WHT Liability"
+              tone="info"
+              icon={ShieldCheck}
+              value={fmt(totalLiability)}
+              foot="Aggregated from periodic returns"
+              chip="GL 2050"
+              chipTone="info"
+              title="Inspect Account 2050 in Ledger"
+              onClick={() => ui.navigate("ledger")}
+            />
+            <WbKpi
+              label="Pending Tax Filings"
+              tone="warn"
+              icon={TriangleAlert}
+              value={String(unfiledCount)}
+              foot="Periods awaiting ERA reference"
+              chip={unfiledCount > 0 ? "File" : "Clear"}
+              chipTone={unfiledCount > 0 ? "warn" : "success"}
+              title="Select unfiled tax period"
+              onClick={() => {
+                const unfiled = rows.find((r) => !r.filedAt);
+                if (unfiled) setSelId(unfiled.id);
+              }}
+            />
+            <WbKpi
+              label="Filed Tax Periods"
+              tone="success"
+              icon={CheckCircle2}
+              value={`${filedCount} / ${rows.length}`}
+              foot="Filed in this view"
+              chip="Filed"
+              chipTone="success"
+              title="Select most recent filed tax period"
+              onClick={() => {
+                const filed = rows.find((r) => Boolean(r.filedAt));
+                if (filed) setSelId(filed.id);
+              }}
+            />
+            <WbKpi
+              label="Withholding Transactions"
+              tone="violet"
+              icon={FileText}
+              value={String(totalTxCount)}
+              foot="Payouts in this view"
+              chip="Payouts"
+              chipTone="neutral"
+              title="Open Payouts & Disbursements Workbench"
+              onClick={() => ui.navigate("payouts")}
+            />
+          </div>
+
+          {error ? (
+            <WbNotice tone="danger" icon={TriangleAlert}>
+              {error}
+            </WbNotice>
+          ) : null}
+
+          <div className="ops-wb-queue">
+            <OpsTable
+              bare
+              heads={["Tax period", "Transactions", "Total withheld", "ERA reference", "Filed", "Status", ""]}
+              foot={<Pager page={page} pages={totalPages} total={total} onPage={setPage} unit="periods" />}
+            >
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={7}>
+                    <Empty
+                      icon={FileText}
+                      title="No withholding periods found"
+                      description="Periods appear after withholding is recorded. Refresh to check the latest filings."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                rows.map((r) => (
+                  <tr key={r.id} className="clickable" onClick={() => setSelId(r.id)}>
+                    <td>
+                      <div className="ops-wb-row-main">Period {r.periodMonth}</div>
+                      <div className="ops-wb-row-sub mono">{r.id}</div>
+                    </td>
+                    <td className="ops-wb-cell-nowrap">{r.transactionCount} payouts</td>
+                    <td className="ops-wb-amount">{fmt(r.totalWithholdingMinor)}</td>
+                    <td className="mono ops-wb-cell-nowrap">{r.eraReferenceNumber ?? "Unfiled"}</td>
+                    <td className="ops-wb-cell-nowrap">
+                      {r.filedAt ? dt(r.filedAt) : "Not filed"}
+                    </td>
+                    <td>
+                      <Pill s={r.filedAt ? "CONFIRMED" : "PENDING"} />
+                    </td>
+                    <td className="ops-wb-action-cell">
+                      <button
+                        type="button"
+                        className="btn btn-tone-info btn-subtle ops-wb-review-btn"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setSelId(r.id);
+                        }}
+                      >
+                        Review
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </OpsTable>
+          </div>
+        </>
       )}
 
       <ConfirmActionModal

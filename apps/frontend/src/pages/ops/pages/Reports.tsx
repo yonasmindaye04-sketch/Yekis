@@ -11,11 +11,15 @@ import { useCallback, useMemo, useState } from "react";
 import {
   BarChart3,
   Briefcase,
+  CheckCircle2,
   CreditCard,
+  DollarSign,
   Download,
   ExternalLink,
   RefreshCw,
+  TriangleAlert,
   Users,
+  Wallet,
 } from "lucide-react";
 import { fmt, opsApi, useApi } from "../opsApi";
 import type { OpsPageId } from "../opsPerms";
@@ -23,17 +27,15 @@ import type { OverviewBundle, ReportsBundle } from "../opsTypes";
 import { AreaChart, BarChart, ChartLegend, Donut, HBars } from "../components/charts";
 import {
   Button,
-  Card,
   Empty,
   ErrorBox,
-  Kv,
   LoadingBox,
-  PageHead,
+  OpsTable,
   Pill,
-  SecTitle,
 } from "../components/ui";
 import { useOpsUi } from "../opsUiContext";
 import { downloadCsv, etb, toCsv } from "../opsExport";
+import { WbFact, WbKpi, WbNotice } from "../components/workbench";
 
 interface LiveQueueCohort {
   id: string;
@@ -238,204 +240,329 @@ export default function Reports() {
   }));
 
   return (
-    <div className="fade">
-      <PageHead
-        title="Financial & Marketplace Reports"
-        sub={`Authoritative ${bucketMonths}-month platform volume, rail throughput, ledger totals & live operational queues`}
-        right={
-          <div className="ops-row">
-            <Button variant="outline" size="sm" onClick={reload}>
-              <RefreshCw size={14} /> Refresh
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                downloadCsv(
-                  "yekis-financial-report",
-                  toCsv(
-                    ["Metric", "Value", "Notes"],
+    <div className="fade ops-wb-page">
+      <div className="ops-wb-head">
+        <div className="ops-wb-head-copy">
+          <h1 className="page-title">Financial &amp; Marketplace Reports</h1>
+          <p className="ops-wb-sub">
+            Authoritative {bucketMonths}-month platform volume, rail throughput, ledger totals &amp;
+            live operational queues
+          </p>
+        </div>
+        <div className="ops-wb-head-actions">
+          <Button variant="outline" size="sm" onClick={reload}>
+            <RefreshCw size={14} /> Refresh
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              downloadCsv(
+                "yekis-financial-report",
+                toCsv(
+                  ["Metric", "Value", "Notes"],
+                  [
+                    ["Provider Escrow Payment Volume", etb(fin.vol), `${bucketMonths} monthly buckets`],
+                    ["Approved Client Wallet Top-Ups", etb(fin.walletTopUps ?? 0), "Approved wallet deposits; shown separately from provider-funded escrow"],
+                    ["Escrow Released", etb(fin.released), "Completed milestones settled to freelancers"],
+                    ["Escrow Refunded", etb(fin.refunded), "Disputes & cancellations returned to clients"],
+                    ["Confirmed Payouts", etb(fin.payouts), "Telebirr / CBE / M-Pesa disbursements"],
+                    ["Platform fees (4000)", etb(fin.fees), "GL 4000 commission & client fees earned"],
+                    ["Disbursement fees (4010)", etb(fin.disbursementFees ?? 0), "GL 4010 provider payout fees earned"],
                     [
-                      ["Provider Escrow Payment Volume", etb(fin.vol), `${bucketMonths} monthly buckets`],
-                      ["Approved Client Wallet Top-Ups", etb(fin.walletTopUps ?? 0), "Approved wallet deposits; shown separately from provider-funded escrow"],
-                      ["Escrow Released", etb(fin.released), "Completed milestones settled to freelancers"],
-                      ["Escrow Refunded", etb(fin.refunded), "Disputes & cancellations returned to clients"],
-                      ["Confirmed Payouts", etb(fin.payouts), "Telebirr / CBE / M-Pesa disbursements"],
-                      ["Platform fees (4000)", etb(fin.fees), "GL 4000 commission & client fees earned"],
-                      ["Disbursement fees (4010)", etb(fin.disbursementFees ?? 0), "GL 4010 provider payout fees earned"],
-                      [
-                        "Withholding Tax Remitted",
-                        etb(fin.wh),
-                        whtEnabled
-                          ? "Accrued withholding liability"
-                          : "Deferred (0% active in current environment)",
-                      ],
-                      ["Failed Payments", String(fin.failPay), "Inbound rail failures"],
-                      ["Failed Payouts", String(fin.failPo), "Outbound rail failures"],
-                      ["Clients", String(mk.clients), "Registered client accounts"],
-                      ["Freelancers", String(mk.freelancers), "Registered freelancer accounts"],
-                      ["Total Contracts", String(mk.totalContracts), `${mk.disputes} active disputes`],
+                      "Withholding Tax Remitted",
+                      etb(fin.wh),
+                      whtEnabled
+                        ? "Accrued withholding liability"
+                        : "Deferred (0% active in current environment)",
                     ],
-                  ),
-                )
-              }
-            >
-              <Download size={14} /> Export CSV
-            </Button>
-          </div>
-        }
-      />
+                    ["Failed Payments", String(fin.failPay), "Inbound rail failures"],
+                    ["Failed Payouts", String(fin.failPo), "Outbound rail failures"],
+                    ["Clients", String(mk.clients), "Registered client accounts"],
+                    ["Freelancers", String(mk.freelancers), "Registered freelancer accounts"],
+                    ["Total Contracts", String(mk.totalContracts), `${mk.disputes} active disputes`],
+                  ],
+                ),
+              )
+            }
+          >
+            <Download size={14} /> Export CSV
+          </Button>
+        </div>
+      </div>
 
-      <SecTitle icon={CreditCard}>Financial Totals (All-Time Verified)</SecTitle>
-      <div className="grid g3 ops-mb-18">
-        <Kv k="Provider Escrow Payment Volume" v={fmt(fin.vol)} title="Inspect inbound payments" onClick={() => ui.navigate("payments")} />
-        <Kv k="Approved Client Wallet Top-Ups" v={fmt(fin.walletTopUps ?? 0)} title="Review approved client wallet top-ups" onClick={() => ui.navigate("receipts")} />
-        <Kv k="Escrow Released" v={fmt(fin.released)} title="Open escrow oversight" onClick={() => ui.navigate("escrow")} />
-        <Kv k="Confirmed Payouts" v={fmt(fin.payouts)} title="Open payouts workbench" onClick={() => ui.navigate("payouts")} />
-        <Kv k="Platform fees (4000)" v={fmt(fin.fees)} title="Inspect GL 4000 in ledger" onClick={() => ui.navigate("ledger")} />
-        <Kv k="Disbursement fees (4010)" v={fmt(fin.disbursementFees ?? 0)} title="Inspect GL 4010 in ledger" onClick={() => ui.navigate("ledger")} />
-        <Kv k="Escrow Refunded" v={fmt(fin.refunded)} />
-        <Kv
-          k={whtEnabled ? "Withholding Remitted" : "Withholding (Deferred)"}
-          v={fmt(fin.wh)}
-          title="Open withholding filings"
-          onClick={() => ui.navigate("withholding")}
+      <div className="ops-wb-kpi-grid" role="group" aria-label="Financial headline totals">
+        <WbKpi
+          label="Provider escrow volume"
+          tone="info"
+          icon={CreditCard}
+          value={fmt(fin.vol)}
+          foot="All-time verified provider rail volume"
+          chip="Inbound"
+          chipTone="info"
+          title="Inspect inbound payments"
+          onClick={() => ui.navigate("payments")}
         />
-        <Kv k="Failed Inbound Payments" v={String(fin.failPay)} warn={fin.failPay > 0} onClick={() => ui.navigate("payments")} />
-        <Kv k="Failed Outbound Payouts" v={String(fin.failPo)} warn={fin.failPo > 0} onClick={() => ui.navigate("payouts")} />
+        <WbKpi
+          label="Escrow released"
+          tone="success"
+          icon={DollarSign}
+          value={fmt(fin.released)}
+          foot="Settled to freelancers"
+          chip="Custody"
+          chipTone="success"
+          title="Open escrow oversight"
+          onClick={() => ui.navigate("escrow")}
+        />
+        <WbKpi
+          label="Confirmed payouts"
+          tone="violet"
+          icon={Wallet}
+          value={fmt(fin.payouts)}
+          foot="Telebirr / CBE / M-Pesa disbursements"
+          chip="Outbound"
+          chipTone="neutral"
+          title="Open payouts workbench"
+          onClick={() => ui.navigate("payouts")}
+        />
+        <WbKpi
+          label="Failed rail events"
+          tone={fin.failPay + fin.failPo > 0 ? "danger" : "success"}
+          icon={fin.failPay + fin.failPo > 0 ? TriangleAlert : CheckCircle2}
+          value={String(fin.failPay + fin.failPo)}
+          foot={`${fin.failPay} inbound · ${fin.failPo} outbound`}
+          chip={fin.failPay + fin.failPo > 0 ? "Review" : "Clear"}
+          chipTone={fin.failPay + fin.failPo > 0 ? "danger" : "success"}
+          title="Open payouts workbench"
+          onClick={() => ui.navigate("payouts")}
+        />
       </div>
 
-      <div className="grid g2 ops-mb-22">
-        <Card className="card-pad">
-          <div className="ch-head">
-            <div>
-              <h2 className="ch-title">Monthly Payment Volume</h2>
-              <div className="ch-sub">Settled provider escrow payments across the trailing {bucketMonths} months</div>
-            </div>
-          </div>
-          {hasMonthlyVolume ? (
-            <AreaChart
-              labels={rep.series.volume12.labels}
-              values={rep.series.volume12.values}
-              color="#16a34a"
-              unit="ETB"
-            />
-          ) : (
-            <div className="sh-chart-empty">
-              <strong>No monthly payment volume returned</strong>
-              <span>Completed payment records will populate this chart automatically.</span>
-            </div>
-          )}
-        </Card>
+      {fin.failPay > 0 || fin.failPo > 0 ? (
+        <WbNotice
+          tone="warn"
+          icon={TriangleAlert}
+          strong={`${fin.failPay} failed inbound payment(s) and ${fin.failPo} failed payout(s) are on record.`}
+        >
+          Open the Payments or Payouts workbench to inspect rail errors and retry.
+        </WbNotice>
+      ) : null}
 
-        <Card className="card-pad">
-          <div className="ch-head">
-            <div>
-              <h2 className="ch-title">Monthly Throughput by Rail</h2>
-              <div className="ch-sub">Telebirr, CBE Birr &amp; M-Pesa (trailing {bucketMonths} months)</div>
-            </div>
-            <ChartLegend
-              series={[
-                { name: "Telebirr", color: "#16a34a" },
-                { name: "CBE Birr", color: "#0d9488" },
-                { name: "M-Pesa", color: "#64748b" },
-                ...(rep.series.railMonthly.legacy?.some((v) => v > 0)
-                  ? [{ name: "CHAPA (legacy)", color: "#94a3b8" }]
-                  : []),
-              ]}
-            />
-          </div>
-          {hasRailMonthly ? (
-            <BarChart
-              labels={rep.series.railMonthly.labels}
-              series={[
-                { name: "Telebirr", values: rep.series.railMonthly.telebirr, color: "#16a34a" },
-                { name: "CBE Birr", values: rep.series.railMonthly.cbe, color: "#0d9488" },
-                { name: "M-Pesa", values: rep.series.railMonthly.mpesa, color: "#64748b" },
-                ...(rep.series.railMonthly.legacy?.some((v) => v > 0)
-                  ? [{ name: "CHAPA (legacy)", values: rep.series.railMonthly.legacy, color: "#94a3b8" }]
-                  : []),
-              ]}
-            />
-          ) : (
-            <div className="sh-chart-empty">
-              <strong>No rail breakdown available yet</strong>
-              <span>Telebirr, CBE Birr and M-Pesa monthly totals appear once settled.</span>
-            </div>
-          )}
-        </Card>
+      <div className="ops-wb-section">
+        <div className="ops-wb-section-head">
+          <CreditCard size={16} aria-hidden="true" />
+          <span>Financial Totals (All-Time Verified)</span>
+        </div>
+        <div className="ops-wb-facts">
+          <WbFact
+            label="Provider Escrow Payment Volume"
+            value={<span className="mono">{fmt(fin.vol)}</span>}
+            sub="Inspect inbound payments"
+          />
+          <WbFact
+            label="Approved Client Wallet Top-Ups"
+            value={<span className="mono">{fmt(fin.walletTopUps ?? 0)}</span>}
+            sub="Review approved client wallet top-ups"
+          />
+          <WbFact
+            label="Escrow Released"
+            value={<span className="mono">{fmt(fin.released)}</span>}
+            sub="Open escrow oversight"
+          />
+          <WbFact
+            label="Confirmed Payouts"
+            value={<span className="mono">{fmt(fin.payouts)}</span>}
+            sub="Open payouts workbench"
+          />
+          <WbFact
+            label="Platform fees (4000)"
+            value={<span className="mono">{fmt(fin.fees)}</span>}
+            sub="GL 4000 commission & client fees earned"
+          />
+          <WbFact
+            label="Disbursement fees (4010)"
+            value={<span className="mono">{fmt(fin.disbursementFees ?? 0)}</span>}
+            sub="GL 4010 provider payout fees earned"
+          />
+          <WbFact
+            label="Escrow Refunded"
+            value={<span className="mono">{fmt(fin.refunded)}</span>}
+            sub="Disputes & cancellations returned to clients"
+          />
+          <WbFact
+            label={whtEnabled ? "Withholding Remitted" : "Withholding (Deferred)"}
+            value={<span className="mono">{fmt(fin.wh)}</span>}
+            sub={whtEnabled ? "Accrued withholding liability" : "Deferred (0% active in current environment)"}
+            tone={whtEnabled ? undefined : "info"}
+          />
+          <WbFact
+            label="Failed Inbound Payments"
+            value={<span className="mono">{fin.failPay}</span>}
+            sub="Inbound rail failures"
+            tone={fin.failPay > 0 ? "danger" : undefined}
+          />
+          <WbFact
+            label="Failed Outbound Payouts"
+            value={<span className="mono">{fin.failPo}</span>}
+            sub="Outbound rail failures"
+            tone={fin.failPo > 0 ? "danger" : undefined}
+          />
+        </div>
       </div>
 
-      <SecTitle icon={BarChart3}>Live Operational Queues &amp; Workbench Routing</SecTitle>
-      {selCohort ? (
-        <div className="queue-wrap ops-mb-24">
-          <div className="queue-list">
-            {cohorts.map((c) => {
-              const active = selCohort.id === c.id;
-              return (
+      <div className="ops-wb-section">
+        <div className="ops-wb-section-head">
+          <BarChart3 size={16} aria-hidden="true" />
+          <span>Monthly Volume &amp; Rail Throughput</span>
+        </div>
+        <div className="ops-wb-panel-grid">
+          <section className="ops-wb-card ops-wb-chart-card">
+            <div className="ch-head">
+              <div>
+                <h2 className="ch-title">Monthly Payment Volume</h2>
+                <div className="ch-sub">Settled provider escrow payments across the trailing {bucketMonths} months</div>
+              </div>
+            </div>
+            {hasMonthlyVolume ? (
+              <AreaChart
+                labels={rep.series.volume12.labels}
+                values={rep.series.volume12.values}
+                color="#16a34a"
+                unit="ETB"
+              />
+            ) : (
+              <div className="sh-chart-empty">
+                <strong>No monthly payment volume returned</strong>
+                <span>Completed payment records will populate this chart automatically.</span>
+              </div>
+            )}
+          </section>
+
+          <section className="ops-wb-card ops-wb-chart-card">
+            <div className="ch-head">
+              <div>
+                <h2 className="ch-title">Monthly Throughput by Rail</h2>
+                <div className="ch-sub">Telebirr, CBE Birr &amp; M-Pesa (trailing {bucketMonths} months)</div>
+              </div>
+              <ChartLegend
+                series={[
+                  { name: "Telebirr", color: "#16a34a" },
+                  { name: "CBE Birr", color: "#0d9488" },
+                  { name: "M-Pesa", color: "#64748b" },
+                  ...(rep.series.railMonthly.legacy?.some((v) => v > 0)
+                    ? [{ name: "CHAPA (legacy)", color: "#94a3b8" }]
+                    : []),
+                ]}
+              />
+            </div>
+            {hasRailMonthly ? (
+              <BarChart
+                labels={rep.series.railMonthly.labels}
+                series={[
+                  { name: "Telebirr", values: rep.series.railMonthly.telebirr, color: "#16a34a" },
+                  { name: "CBE Birr", values: rep.series.railMonthly.cbe, color: "#0d9488" },
+                  { name: "M-Pesa", values: rep.series.railMonthly.mpesa, color: "#64748b" },
+                  ...(rep.series.railMonthly.legacy?.some((v) => v > 0)
+                    ? [{ name: "CHAPA (legacy)", values: rep.series.railMonthly.legacy, color: "#94a3b8" }]
+                    : []),
+                ]}
+              />
+            ) : (
+              <div className="sh-chart-empty">
+                <strong>No rail breakdown available yet</strong>
+                <span>Telebirr, CBE Birr and M-Pesa monthly totals appear once settled.</span>
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+
+      <div className="ops-wb-section">
+        <div className="ops-wb-section-head">
+          <Briefcase size={16} aria-hidden="true" />
+          <span>Live Operational Queues &amp; Workbench Routing</span>
+        </div>
+        {selCohort ? (
+          <>
+            <div className="ops-wb-queue">
+              <OpsTable
+                bare
+                heads={["Operational queue", "Exposure", "Records", "State", ""]}
+              >
+                {cohorts.map((c) => {
+                  const active = selCohort.id === c.id;
+                  return (
+                    <tr
+                      key={c.id}
+                      className="clickable"
+                      onClick={() => setSelectedQueueId(c.id)}
+                    >
+                      <td>
+                        <div className="ops-wb-row-main">{c.title}</div>
+                        <div className="ops-wb-row-sub">{c.sub}</div>
+                      </td>
+                      <td className="ops-wb-amount">{fmt(c.exposureMinor)}</td>
+                      <td className="ops-wb-cell-nowrap">{c.count} item(s)</td>
+                      <td>
+                        <Pill s={c.status} />
+                      </td>
+                      <td className="ops-wb-action-cell">
+                        <button
+                          type="button"
+                          className="btn btn-tone-info btn-subtle ops-wb-review-btn"
+                          aria-pressed={active}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setSelectedQueueId(c.id);
+                          }}
+                        >
+                          {active ? "Selected" : "Inspect"}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </OpsTable>
+            </div>
+
+            <div className="ops-wb-queue-detail">
+              <div className="ops-wb-queue-detail-head">
+                <div>
+                  <div className="ops-wb-case-labels">
+                    <Pill s={selCohort.status} />
+                    <span className="mono ops-wb-muted">
+                      {selCohort.count} live records
+                    </span>
+                  </div>
+                  <h2 className="ops-wb-card-title ops-wb-note-gap">{selCohort.title}</h2>
+                  <p className="ops-wb-card-sub">{selCohort.sub}</p>
+                </div>
+
                 <button
                   type="button"
-                  key={c.id}
-                  className={`queue-item ${active ? "active" : ""}`}
-                  onClick={() => setSelectedQueueId(c.id)}
+                  className="btn btn-tone-info btn-sm"
+                  onClick={() => ui.navigate(selCohort.targetTab)}
                 >
-                  <div className="qi-top">
-                    <div>
-                      <div className="qi-name">{c.title}</div>
-                      <div className="qi-sub">{c.sub}</div>
-                    </div>
-                    <Pill s={c.status} />
-                  </div>
-                  <div className="qi-foot">
-                    <span className="mono ops-bold">
-                      {fmt(c.exposureMinor)}
-                    </span>
-                    <span>·</span>
-                    <span>{c.count} item(s)</span>
-                  </div>
+                  <ExternalLink size={13} /> Open Authoritative Workbench
                 </button>
-              );
-            })}
-          </div>
+              </div>
 
-          <Card className="queue-detail">
-            <div className="ops-detail-head">
-              <div>
-                <div className="ops-detail-meta-row">
-                  <Pill s={selCohort.status} />
-                  <span className="mono ops-cell-xs ops-tone-muted">
-                    {selCohort.count} live records
-                  </span>
-                </div>
-                <h3 className="ops-detail-title">
-                  {selCohort.title}
+              <div className="ops-wb-facts ops-wb-queue-detail-facts">
+                <WbFact
+                  label="Queue Exposure"
+                  value={<span className="mono">{fmt(selCohort.exposureMinor)}</span>}
+                  tone="warn"
+                />
+                <WbFact
+                  label="Live Record Count"
+                  value={<span className="mono">{selCohort.count}</span>}
+                />
+              </div>
+
+              <div className="ops-wb-card-head">
+                <h3 className="ops-wb-card-title">
+                  Live Queue Records ({selCohort.items.length})
                 </h3>
-                <div className="ops-detail-sub">{selCohort.sub}</div>
-              </div>
-
-              <button
-                type="button"
-                className="btn btn-tone-info btn-sm"
-                onClick={() => ui.navigate(selCohort.targetTab)}
-              >
-                <ExternalLink size={13} /> Open Authoritative Workbench
-              </button>
-            </div>
-
-            <div className="info-grid">
-              <div className="info-cell">
-                <div className="k">Queue Exposure</div>
-                <div className="v mono">{fmt(selCohort.exposureMinor)}</div>
-              </div>
-              <div className="info-cell">
-                <div className="k">Live Record Count</div>
-                <div className="v mono">{selCohort.count}</div>
-              </div>
-            </div>
-
-            <div className="ops-detail-block">
-              <div className="sec-title ops-mb-8">
-                Live Queue Records ({selCohort.items.length})
               </div>
               {selCohort.items.length === 0 ? (
                 <Empty
@@ -444,7 +571,7 @@ export default function Reports() {
                   description="There are no pending records in this operational queue. Open the workbench to review completed records."
                 />
               ) : (
-                <div className="tbl-wrap" tabIndex={0} role="region" aria-label="Live queue records">
+                <div className="ops-wb-table-wrap" tabIndex={0} role="region" aria-label="Live queue records">
                   <table className="tbl">
                     <thead>
                       <tr>
@@ -469,12 +596,10 @@ export default function Reports() {
                             }
                           }}
                         >
-                          <td className="mono ops-bold">
-                            {item.id}
-                          </td>
-                          <td className="cell-main">{item.party}</td>
+                          <td className="mono ops-bold">{item.id}</td>
+                          <td className="ops-wb-row-main">{item.party}</td>
                           <td>{item.detail}</td>
-                          <td className="amount">
+                          <td className="ops-wb-amount">
                             {item.amountMinor !== null ? fmt(item.amountMinor) : "—"}
                           </td>
                           <td>
@@ -487,53 +612,58 @@ export default function Reports() {
                 </div>
               )}
             </div>
-          </Card>
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </div>
 
-      <SecTitle icon={Briefcase}>Marketplace Breakdown</SecTitle>
-      <div className="grid g3 ops-mb-16">
-        <Card className="card-pad">
-          <div className="ch-head">
-            <div>
-              <div className="ch-title">Users by Role</div>
-              <div className="ch-sub">Registered accounts</div>
+      <div className="ops-wb-section">
+        <div className="ops-wb-section-head">
+          <Users size={16} aria-hidden="true" />
+          <span>Marketplace Breakdown</span>
+        </div>
+        <div className="ops-wb-panel-grid ops-wb-panel-grid-3">
+          <section className="ops-wb-card ops-wb-chart-card">
+            <div className="ch-head">
+              <div>
+                <div className="ch-title">Users by Role</div>
+                <div className="ch-sub">Registered accounts</div>
+              </div>
+              <Users size={15} className="ops-tone-muted" />
             </div>
-            <Users size={15} className="ops-tone-muted" />
-          </div>
-          <Donut
-            centerSub="Total"
-            unit="count"
-            segs={[
-              { label: "Clients", value: mk.clients, color: "#2563eb" },
-              { label: "Freelancers", value: mk.freelancers, color: "#16a34a" },
-            ]}
-          />
-        </Card>
-        <Card className="card-pad">
-          <div className="ch-head">
-            <div>
-              <h2 className="ch-title">Contracts by Status</h2>
-              <div className="ch-sub">{mk.totalContracts} total contracts</div>
+            <Donut
+              centerSub="Total"
+              unit="count"
+              segs={[
+                { label: "Clients", value: mk.clients, color: "#2563eb" },
+                { label: "Freelancers", value: mk.freelancers, color: "#16a34a" },
+              ]}
+            />
+          </section>
+          <section className="ops-wb-card ops-wb-chart-card">
+            <div className="ch-head">
+              <div>
+                <h2 className="ch-title">Contracts by Status</h2>
+                <div className="ch-sub">{mk.totalContracts} total contracts</div>
+              </div>
+              <Briefcase size={15} className="ops-tone-muted" />
             </div>
-            <Briefcase size={15} className="ops-tone-muted" />
-          </div>
-          <Donut centerSub="Contracts" unit="count" segs={statusSegs} />
-        </Card>
-        <Card className="card-pad">
-          <div className="ch-head">
-            <div>
-              <div className="ch-title">Completed by Category</div>
-              <div className="ch-sub">Top marketplace categories</div>
+            <Donut centerSub="Contracts" unit="count" segs={statusSegs} />
+          </section>
+          <section className="ops-wb-card ops-wb-chart-card">
+            <div className="ch-head">
+              <div>
+                <div className="ch-title">Completed by Category</div>
+                <div className="ch-sub">Top marketplace categories</div>
+              </div>
+              <CreditCard size={15} className="ops-tone-muted" />
             </div>
-            <CreditCard size={15} className="ops-tone-muted" />
-          </div>
-          {rep.series.categoryDone.length ? (
-            <HBars rows={rep.series.categoryDone} />
-          ) : (
-            <div className="empty">No completed contracts categorized yet.</div>
-          )}
-        </Card>
+            {rep.series.categoryDone.length ? (
+              <HBars rows={rep.series.categoryDone} />
+            ) : (
+              <div className="empty">No completed contracts categorized yet.</div>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );

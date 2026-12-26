@@ -1,33 +1,46 @@
 /* ────────────────────────────────────────────────────────────────────────
-   KycQueue.tsx — identity review queue (list + detail).
+   KycQueue.tsx — identity review queue and case workspace.
    GET  /kyc/review-queue · GET /kyc/:userId/history
    POST /kyc/:userId/review · GET /kyc/documents/:id/url
    Hotkeys: ↑↓ navigate · A approve · R focus reason.
    ──────────────────────────────────────────────────────────────────────── */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Eye, FileWarning, Loader2, Maximize2, PencilLine, RefreshCw, Search, ShieldCheck, UserCheck } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  Clock,
+  Eye,
+  FileWarning,
+  Loader2,
+  Maximize2,
+  PencilLine,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  TriangleAlert,
+  UserCheck,
+  XCircle,
+} from "lucide-react";
 import { dt, opsApi, opsListApi } from "../opsApi";
 import { useListPage } from "../opsList";
 import type { KycDecision, KycItem } from "../opsTypes";
 import {
-  Card,
-  ChecksRow,
+  Button,
   Empty,
   ErrorBox,
   FilterSelect,
-  Kv,
   LoadingBox,
   OpsActionModal,
-  PageHead,
+  OpsTable,
   Pager,
   Pill,
   isTyping,
   useHotkeys,
   useToast,
-  Button,
 } from "../components/ui";
 import { useOpsUi } from "../opsUiContext";
+import { WbCheck, WbFact, WbKpi, WbNotice } from "../components/workbench";
 
 const KYC_REASONS = [
   "Fayda ID number on uploaded card does not match submitted number.",
@@ -297,201 +310,202 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
     );
   };
 
-  return (
-    <div className="fade">
-      <PageHead
-        title="KYC Reviews"
-        sub={`Identity verification queue — ${total.toLocaleString()} ${status === "UNDER_REVIEW" ? "pending review" : status ? status.toLowerCase().replace("_", " ") : "applications"}`}
-        right={
-          <Button variant="outline" onClick={reload}>
-            <RefreshCw size={14} /> Refresh
-          </Button>
-        }
-      />
-      <div className="grid g4 ops-mb-12">
-        <Kv
-          k="Matching applications"
-          v={total.toLocaleString()}
-          active={status === ""}
-          title="Show all KYC applications"
-          onClick={() => {
-            setStatus("");
-            setSelId(null);
-          }}
-        />
-        <Kv
-          k="On this page"
-          v={String(rows.length)}
-          active={status === "UNDER_REVIEW"}
-          title="Filter to pending KYC reviews"
-          onClick={() => {
-            setStatus("UNDER_REVIEW");
-            setSelId(null);
-          }}
-        />
-        <Kv
-          k="PEP matches"
-          v={String(rows.filter((k) => k.pep).length)}
-          warn={rows.some((k) => k.pep)}
-          title="Focus applicant with PEP screening alert"
-          onClick={() => {
-            const p = rows.find((k) => k.pep);
-            if (p) setSelId(p.id);
-          }}
-        />
-        <Kv
-          k="With documents"
-          v={String(rows.filter((k) => k.docs.length > 0).length)}
-          title="Focus applicant with identity documents ready for inspection"
-          onClick={() => {
-            const d = rows.find((k) => k.docs.length > 0);
-            if (d) setSelId(d.id);
-          }}
-        />
-      </div>
-      <div className="filters">
-        <div className="f-search">
-          <Search size={15} />
-          <input
-            aria-label="Search KYC applications"
-            placeholder="Search name, Fayda ID, email, phone or UCID…"
-            value={page.search}
-            onChange={(e) => page.setSearch(e.target.value)}
-          />
-        </div>
-        <FilterSelect
-          value={status}
-          onChange={(v) => {
-            setStatus(v);
-            setSelId(null);
-          }}
-          options={["UNDER_REVIEW", "VERIFIED", "REJECTED"]}
-          allLabel="All submitted"
-          label="KYC status"
-        />
-        <Button variant="outline" onClick={reload}>
-          <RefreshCw size={14} /> Refresh
-        </Button>
-      </div>
+  const openCase = (id: string) => {
+    setSelId(id);
+    setReason("");
+    setCustom("");
+  };
 
-      <div className="queue-wrap">
-        <div className="queue-list">
-          {rows.length === 0 ? (
-            <Card className="card-pad" style={{ padding: "36px 16px", textAlign: "center" }}>
-              <Empty
-                icon={ShieldCheck}
-                title="No KYC applications in this view"
-                description="Choose another status or clear the search to find identity reviews."
-              />
-            </Card>
-          ) : (
-            rows.map((k) => (
-              <button
-                type="button"
-                key={k.id}
-                className={`q-card ${selId === k.id ? "selected" : ""}`}
-                onClick={() => {
-                  setSelId(k.id);
-                  setReason("");
-                  setCustom("");
-                }}
-              >
-                <div className="q-head">
-                  <strong>{k.name || k.email}</strong>
-                  <span className="q-date">{dt(k.updated)}</span>
-                </div>
-                {k.name ? (
-                  <div className="ops-muted-sm ops-mt-2">{k.email}</div>
-                ) : null}
-                <div className="q-sub">
-                  <span className="subject">{k.tier.replace("_", " ")} Request</span>
-                  <Pill s={k.status} />
-                </div>
-                {k.pep || k.dup ? (
-                  <div className="ops-checks-line">
-                    <span className="check fail ops-check-sm">
-                      {k.pep ? "PEP match" : "Duplicate identity"}
-                    </span>
-                  </div>
-                ) : null}
-              </button>
-            ))
-          )}
-          <Pager
-            page={page.page}
-            pages={page.pages}
-            total={total}
-            onPage={page.setPage}
-            unit="applications"
-          />
-        </div>
+  const closeCase = () => {
+    setSelId(null);
+    setReason("");
+    setCustom("");
+  };
 
-        {detail ? (
-          <Card className="queue-detail">
-            <div className="qd-head">
-              <div className="ops-row-between">
-                <h3>Identity Review</h3>
-                <Pill s={detail.status} />
-              </div>
-              <div className="qd-meta">
-                User: {detail.email} · UCID <span className="mono">{detail.ucid}</span> · {detail.name}
+  const renderCase = (k: KycItem) => {
+    const d = { ...k, history: history[k.id] ?? k.history };
+    const canReview = selCanReview;
+    return (
+      <div className="ops-wb-case">
+        <header className="ops-wb-case-head">
+          <nav className="ops-wb-crumbs" aria-label="Breadcrumbs">
+            <ol>
+              <li>
+                <a
+                  href="#kyc-queue"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    closeCase();
+                  }}
+                >
+                  KYC Reviews
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`#kyc-${d.id}`}
+                  aria-current="page"
+                  onClick={(event) => event.preventDefault()}
+                >
+                  {d.name || d.email}
+                </a>
+              </li>
+            </ol>
+          </nav>
+          <div className="ops-wb-case-title-row">
+            <div className="ops-wb-case-heading">
+              <h1 className="ops-wb-case-title">{d.name || d.email}</h1>
+              <div className="ops-wb-case-labels">
+                <Pill s={d.status} />
+                <span className="ops-wb-chip">{d.tier.replace("_", " ")} request</span>
+                <span className="ops-wb-row-sub mono">{d.ucid}</span>
               </div>
             </div>
-            <div className="qd-body">
-              <div className="sec-title ops-mt-0">Extracted Information</div>
-              <div className="info-grid">
-                <div className="kv"><div className="kv-k">Tier Request</div><div className="kv-v kv-v-sm">{detail.tier.replace("_", " ")}</div></div>
-                <div className="kv"><div className="kv-k">Fayda Number</div><div className="kv-v kv-v-sm mono">{detail.doc}</div></div>
-                {detail.tier !== "TIER_1" ? (
+            <div className="ops-wb-case-aside">
+              <span className="ops-wb-case-aside-value">{d.tier.replace("_", " ")}</span>
+              <span className="ops-wb-case-aside-label">Requested tier</span>
+            </div>
+          </div>
+        </header>
+
+        <div className="ops-wb-case-grid">
+          <div className="ops-wb-case-main">
+            <section className="ops-wb-card ops-wb-card-scope" aria-labelledby="kyc-info-title">
+              <div className="ops-wb-card-head">
+                <div>
+                  <h2 id="kyc-info-title" className="ops-wb-card-title">
+                    Applicant &amp; extracted information
+                  </h2>
+                  <p className="ops-wb-card-sub">
+                    {d.email} · Submitted {dt(d.updated)}
+                  </p>
+                </div>
+                <div className="ops-wb-card-actions">
+                  <Pill s={d.status} />
+                </div>
+              </div>
+              <div className="ops-wb-facts">
+                <WbFact label="Tier request" value={d.tier.replace("_", " ")} />
+                <WbFact label="Fayda number" value={<span className="mono">{d.doc || "—"}</span>} />
+                {d.tier !== "TIER_1" ? (
                   <>
-                    <div className="kv"><div className="kv-k">TIN</div><div className="kv-v kv-v-sm mono">{detail.tin ?? "—"}</div></div>
-                    <div className="kv"><div className="kv-k">Business Reg</div><div className="kv-v kv-v-sm mono">{detail.biz ?? "—"}</div></div>
+                    <WbFact label="TIN" value={<span className="mono">{d.tin ?? "—"}</span>} />
+                    <WbFact
+                      label="Business registration"
+                      value={<span className="mono">{d.biz ?? "—"}</span>}
+                    />
                   </>
                 ) : null}
+                {d.dob ? (
+                  <WbFact label="Date of birth" value={<span className="mono">{d.dob}</span>} />
+                ) : null}
+                {d.phone ? (
+                  <WbFact label="Account phone" value={<span className="mono">{d.phone}</span>} />
+                ) : null}
+                {d.accountName && d.accountName !== d.name ? (
+                  <WbFact label="Account profile name" value={d.accountName} />
+                ) : null}
               </div>
-              <div className="sec-title ops-mt-20">Automated Checks</div>
-              <ChecksRow faydaA={detail.faydaA} faydaS={detail.faydaS} pep={detail.pep} dup={detail.dup} />
-              {detail.flag && !detail.dup ? (
-                <div className="ops-checks-line">
-                  <span className="check warn ops-check-sm">
-                    Routed to you: {detail.flag.replace(/[_-]/g, " ").toLowerCase()}
-                  </span>
+            </section>
+
+            <section className="ops-wb-card" aria-labelledby="kyc-checks-title">
+              <div className="ops-wb-card-head">
+                <div>
+                  <h2 id="kyc-checks-title" className="ops-wb-card-title">
+                    Automated checks
+                  </h2>
+                  <p className="ops-wb-card-sub">
+                    Fayda, PEP screening, duplicate identity and routing signals.
+                  </p>
                 </div>
+              </div>
+              <div className="ops-wb-checks">
+                {d.faydaA ? (
+                  d.faydaS ? (
+                    <WbCheck tone="ok" icon={CheckCircle2}>
+                      Fayda Verified
+                    </WbCheck>
+                  ) : (
+                    <WbCheck tone="fail" icon={XCircle}>
+                      Fayda Failed
+                    </WbCheck>
+                  )
+                ) : (
+                  <WbCheck tone="none" icon={Clock}>
+                    Fayda Unattempted
+                  </WbCheck>
+                )}
+                {d.pep ? (
+                  <WbCheck tone="fail" icon={TriangleAlert}>
+                    PEP Match
+                  </WbCheck>
+                ) : null}
+                {d.dup ? (
+                  <WbCheck tone="fail" icon={TriangleAlert}>
+                    Duplicate Flag
+                  </WbCheck>
+                ) : null}
+                {!d.pep && !d.dup ? (
+                  <WbCheck tone="ok" icon={CheckCircle2}>
+                    No AML flags
+                  </WbCheck>
+                ) : null}
+              </div>
+              {d.flag && !d.dup ? (
+                <WbNotice tone="warn" icon={TriangleAlert} strong="Routed to you:">
+                  {d.flag.replace(/[_-]/g, " ").toLowerCase()}
+                </WbNotice>
               ) : null}
-              <div className="sec-title ops-mt-20">Submitted Evidence &amp; Card vs Filled Check</div>
-              {detail.docs.length === 0 ? (
-                <div className="ops-muted-sm ops-mt-6">
+            </section>
+
+            <section className="ops-wb-card" aria-labelledby="kyc-evidence-title">
+              <div className="ops-wb-card-head">
+                <div>
+                  <h2 id="kyc-evidence-title" className="ops-wb-card-title">
+                    Submitted evidence &amp; card vs filled check
+                  </h2>
+                  <p className="ops-wb-card-sub">
+                    Inspect the printed ID number and name on the photo directly against the filled values.
+                  </p>
+                </div>
+                {d.docs.length > 0 ? (
+                  <div className="ops-wb-card-actions">
+                    <Button variant="info" subtle size="sm" onClick={() => openDocs(previewIdx)}>
+                      <Maximize2 size={13} /> Zoom / Rotate
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+              {d.docs.length === 0 ? (
+                <div className="ops-wb-note ops-wb-note-warn">
                   No ID photos or supporting documents attached to this record.
                 </div>
               ) : (
-                <div className="kyc-review-split">
-                  <div className="kyc-inline-card">
-                    <div className="ops-row-between">
-                      <div className="doc-tiles">
-                        {detail.docs.map((d, i) => (
-                          <button
-                            type="button"
-                            className={`doc-tile ${i === previewIdx ? "active" : ""}`}
-                            key={d.id}
-                            onClick={() => setPreviewIdx(i)}
-                          >
-                            <Eye size={14} /> {d.t}
-                          </button>
-                        ))}
-                      </div>
-                      <Button variant="info" subtle size="sm" onClick={() => openDocs(previewIdx)}>
-                        <Maximize2 size={13} /> Zoom / Rotate
-                      </Button>
+                <div className="ops-wb-kyc-split">
+                  <div className="ops-wb-kyc-preview">
+                    <div className="ops-wb-kyc-tabs" role="tablist" aria-label="Submitted documents">
+                      {d.docs.map((doc, i) => (
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={i === previewIdx}
+                          className={`ops-wb-doc-tab${i === previewIdx ? " active" : ""}`}
+                          key={doc.id}
+                          onClick={() => setPreviewIdx(i)}
+                        >
+                          <Eye size={14} aria-hidden="true" /> {doc.t}
+                        </button>
+                      ))}
                     </div>
-                    <div className="kyc-inline-frame">
+                    <div className="ops-wb-kyc-frame">
                       {previewLoading ? (
-                        <div className="ops-kyc-loading">
+                        <div className="ops-wb-kyc-loading">
                           <Loader2 size={16} className="spin" /> Loading uploaded photo…
                         </div>
                       ) : previewErr ? (
-                        <div role="alert" className="ops-kyc-preview-error">
-                          <FileWarning size={20} />
-                          <div className="ops-kyc-preview-error-title">{previewErr}</div>
+                        <div role="alert" className="ops-wb-kyc-error">
+                          <FileWarning size={20} aria-hidden="true" />
+                          <div className="ops-wb-kyc-error-title">{previewErr}</div>
                           <Button
                             variant="outline"
                             size="sm"
@@ -502,57 +516,62 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                         </div>
                       ) : previewUrl && previewMime === "application/pdf" ? (
                         <iframe
-                          className="kyc-inline-pdf"
+                          className="ops-wb-kyc-pdf"
                           src={previewUrl}
-                          title={detail.docs[previewIdx]?.t ?? "KYC PDF"}
+                          title={d.docs[previewIdx]?.t ?? "KYC PDF"}
                         />
                       ) : previewUrl ? (
                         <img
-                          className="kyc-inline-img"
+                          className="ops-wb-kyc-img"
                           src={previewUrl}
-                          alt={detail.docs[previewIdx]?.t ?? "Uploaded KYC document"}
+                          alt={d.docs[previewIdx]?.t ?? "Uploaded KYC document"}
                           onClick={() => openDocs(previewIdx)}
-                          onError={() => setPreviewErr("The uploaded file could not be rendered as an image.")}
+                          onError={() =>
+                            setPreviewErr("The uploaded file could not be rendered as an image.")
+                          }
                         />
                       ) : null}
                     </div>
-                    <div className="ops-kyc-note">
-                      Inspect the printed ID number and name on the photo directly against the filled values on the right. Click image to zoom &amp; rotate.
+                    <div className="ops-wb-kyc-note">
+                      Inspect the printed ID number and name on the photo directly against the filled values on
+                      the right. Click image to zoom &amp; rotate.
                     </div>
                   </div>
 
-                  <div className="kyc-compare-card">
-                    <div className="ops-kyc-card-head">
-                      <strong className="ops-kyc-card-title">
-                        Filled Applicant Details
-                      </strong>
-                      {selCanReview ? (
-                        <Button
-                          variant="info"
-                          subtle
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => {
-                            if (editingAccuracy) {
-                              setEditingAccuracy(false);
-                              setVerifiedFullName(detail.name ?? "");
-                              setVerifiedDocNumber(detail.doc && detail.doc !== "—" ? detail.doc : "");
-                            } else {
-                              setEditingAccuracy(true);
-                            }
-                          }}
-                        >
-                          <PencilLine size={12} /> {editingAccuracy ? "Cancel edit" : "Correct to match card"}
-                        </Button>
+                  <div className="ops-wb-kyc-compare">
+                    <div className="ops-wb-card-head">
+                      <div>
+                        <h3 className="ops-wb-card-title">Filled Applicant Details</h3>
+                        <p className="ops-wb-card-sub">Values from the signup profile.</p>
+                      </div>
+                      {canReview ? (
+                        <div className="ops-wb-card-actions">
+                          <Button
+                            variant="info"
+                            subtle
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => {
+                              if (editingAccuracy) {
+                                setEditingAccuracy(false);
+                                setVerifiedFullName(d.name ?? "");
+                                setVerifiedDocNumber(d.doc && d.doc !== "—" ? d.doc : "");
+                              } else {
+                                setEditingAccuracy(true);
+                              }
+                            }}
+                          >
+                            <PencilLine size={12} />{" "}
+                            {editingAccuracy ? "Cancel edit" : "Correct to match card"}
+                          </Button>
+                        </div>
                       ) : null}
                     </div>
 
                     {editingAccuracy ? (
-                      <div className="ops-kyc-edit">
+                      <div className="ops-wb-kyc-edit">
                         <div>
-                          <label htmlFor="kyc-verify-name">
-                            Full Name on Card
-                          </label>
+                          <label htmlFor="kyc-verify-name">Full Name on Card</label>
                           <input
                             id="kyc-verify-name"
                             className="inp"
@@ -563,9 +582,7 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                           />
                         </div>
                         <div>
-                          <label htmlFor="kyc-verify-doc">
-                            Fayda / Document Number on Card
-                          </label>
+                          <label htmlFor="kyc-verify-doc">Fayda / Document Number on Card</label>
                           <input
                             id="kyc-verify-doc"
                             className="inp mono"
@@ -575,34 +592,35 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                             placeholder="Exact number printed on card"
                           />
                         </div>
-                        <div className="ops-kyc-warn">
-                          Any edited values are saved to the KYC record and logged in the audit trail when you click Approve.
+                        <div className="ops-wb-kyc-warn">
+                          Any edited values are saved to the KYC record and logged in the audit trail when you
+                          click Approve.
                         </div>
                       </div>
                     ) : (
-                      <div className="ops-kyc-fields">
+                      <div className="ops-wb-kyc-fields">
                         <div>
-                          <div className="ops-kyc-label">Filled Full Name</div>
-                          <div className="ops-kyc-value">{detail.name || "—"}</div>
+                          <div className="ops-wb-kyc-label">Filled Full Name</div>
+                          <div className="ops-wb-kyc-value">{d.name || "—"}</div>
                         </div>
                         <div>
-                          <div className="ops-kyc-label">Filled Fayda / ID Number</div>
-                          <div className="mono ops-kyc-value">{detail.doc || "—"}</div>
+                          <div className="ops-wb-kyc-label">Filled Fayda / ID Number</div>
+                          <div className="mono ops-wb-kyc-value">{d.doc || "—"}</div>
                         </div>
                         <div>
-                          <div className="ops-kyc-label">Filled Date of Birth</div>
-                          <div className="mono ops-kyc-value">{detail.dob || "—"}</div>
+                          <div className="ops-wb-kyc-label">Filled Date of Birth</div>
+                          <div className="mono ops-wb-kyc-value">{d.dob || "—"}</div>
                         </div>
-                        {detail.accountName && detail.accountName !== detail.name ? (
+                        {d.accountName && d.accountName !== d.name ? (
                           <div>
-                            <div className="ops-kyc-label">Account Profile Name</div>
-                            <div className="ops-kyc-value">{detail.accountName}</div>
+                            <div className="ops-wb-kyc-label">Account Profile Name</div>
+                            <div className="ops-wb-kyc-value">{d.accountName}</div>
                           </div>
                         ) : null}
-                        {detail.phone ? (
+                        {d.phone ? (
                           <div>
-                            <div className="ops-kyc-label">Account Phone</div>
-                            <div className="mono ops-kyc-value">{detail.phone}</div>
+                            <div className="ops-wb-kyc-label">Account Phone</div>
+                            <div className="mono ops-wb-kyc-value">{d.phone}</div>
                           </div>
                         ) : null}
                       </div>
@@ -610,25 +628,61 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                   </div>
                 </div>
               )}
-              {historyErr ? (
-                <div className="ops-kyc-note ops-mt-12">
-                  {historyErr}
-                </div>
-              ) : null}
-              {detail.history.length ? (
-                <>
-                  <div className="sec-title ops-mt-20">Review History</div>
-                  {detail.history.map((h, i) => (
-                    <div className="hist-item" key={i}>
-                      <b>{h.d}</b> by <span className="mono">{h.by}</span> · {dt(h.at)}
-                      {h.reason ? <div className="hist-reason">Reason: {h.reason}</div> : null}
+            </section>
+          </div>
+
+          <div className="ops-wb-case-side">
+            <section className="ops-wb-card" aria-labelledby="kyc-history-title">
+              <div className="ops-wb-card-head">
+                <h2 id="kyc-history-title" className="ops-wb-card-title">
+                  Review history
+                </h2>
+              </div>
+              {historyErr ? <div className="ops-wb-note ops-wb-note-warn">{historyErr}</div> : null}
+              {d.history.length ? (
+                <dl className="ops-wb-rows">
+                  {d.history.map((h, i) => (
+                    <div className="ops-wb-row" key={i}>
+                      <dt>
+                        {h.d} · <span className="mono">{h.by}</span>
+                        <div className="ops-wb-row-sub">{dt(h.at)}</div>
+                        {h.reason ? (
+                          <div className="ops-wb-row-sub">Reason: {h.reason}</div>
+                        ) : null}
+                      </dt>
+                      <dd className="ops-wb-muted">{h.d}</dd>
                     </div>
                   ))}
-                </>
-              ) : null}
-            </div>
-            <div className="qd-actions">
-              <div className="ops-queue-actions">
+                </dl>
+              ) : (
+                <p className="ops-wb-card-sub">No previous decisions on this application.</p>
+              )}
+            </section>
+
+            <section className="ops-wb-card" aria-labelledby="kyc-guide-title">
+              <div className="ops-wb-card-head">
+                <h2 id="kyc-guide-title" className="ops-wb-card-title">
+                  Decision guide
+                </h2>
+              </div>
+              <p className="ops-wb-card-sub">
+                Approving verifies the tier and records any corrected name or number. Asking for a clearer
+                photo returns the case to the member. Rejecting requires a reason from the list.
+              </p>
+              <div className="ops-wb-note ops-wb-note-gap">
+                Unsubmitted records cannot be approved or rejected until evidence is attached.
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <div className="ops-wb-decision" role="region" aria-label="KYC decision">
+          <div className="ops-wb-decision-row">
+            <div className="ops-wb-decision-fields">
+              <div>
+                <label htmlFor="kyc-reason" className="ops-wb-kyc-label">
+                  Rejection reason
+                </label>
                 <select
                   className="sel"
                   id="kyc-reason"
@@ -638,58 +692,324 @@ export default function KycQueue({ focusId }: { focusId?: string }) {
                 >
                   <option value="">— Select rejection reason (press R) —</option>
                   {KYC_REASONS.map((v) => (
-                    <option value={v} key={v}>{v.split(".")[0]}</option>
+                    <option value={v} key={v}>
+                      {v.split(".")[0]}
+                    </option>
                   ))}
                   <option value="custom">Custom reason…</option>
                 </select>
-                {/* Was `disabled={busy || !(sel.pep || sel.dup)}`, which meant a
-                    reviewer could only reject PEP and duplicate cases — a plain
-                    blurry-photo rejection was impossible from the queue. */}
-                <Button variant="danger" disabled={busy || !selCanReview} onClick={() => setConfirmDecision("REJECTED")}>
-                  Reject{" "}
-                  <span className="kbd ops-kbd-solid">
-                    R
-                  </span>
-                </Button>
-                <Button variant="warning" disabled={busy || !selCanReview} onClick={() => setConfirmDecision("CLEARER")}>
-                  Ask for Clearer Photo
-                </Button>
-                <Button variant="success" disabled={busy || !selCanReview} title="Press A" onClick={() => setConfirmDecision("VERIFIED")}>
-                  <Check size={15} /> Approve{" "}
-                  <span className="kbd ops-kbd-solid">
-                    A
-                  </span>
-                </Button>
               </div>
-              {!selCanReview ? (
-                <div className="ops-queue-note">
-                  No submitted KYC evidence — unsubmitted records cannot be approved or rejected.
-                </div>
-              ) : null}
               {reason === "custom" ? (
-                <div className="ops-mt-10">
-                  <input className="inp" placeholder="Type custom rejection reason…" value={custom} onChange={(e) => setCustom(e.target.value)} />
+                <div>
+                  <label htmlFor="kyc-custom-reason" className="ops-wb-kyc-label">
+                    Custom rejection reason
+                  </label>
+                  <input
+                    id="kyc-custom-reason"
+                    className="inp"
+                    placeholder="Type custom rejection reason…"
+                    value={custom}
+                    onChange={(e) => setCustom(e.target.value)}
+                  />
                 </div>
               ) : null}
-              <div className="kbd-hint ops-mt-10">
-                <span className="kbd">↑</span> <span className="kbd">↓</span> navigate queue ·{" "}
-                <span className="kbd">A</span> confirm approve · <span className="kbd">R</span> confirm reject ·{" "}
-                <span className="kbd">Esc</span> close viewer / dialog
-              </div>
             </div>
-          </Card>
+          </div>
+          <div className="ops-wb-decision-row">
+            <div className="ops-wb-decision-copy">
+              <strong>Decision</strong>
+              {!selCanReview ? (
+                <span>
+                  No submitted KYC evidence — unsubmitted records cannot be approved or rejected.
+                </span>
+              ) : (
+                <span>Confirm the decision before it is written to the audit trail.</span>
+              )}
+            </div>
+            <div className="ops-wb-decision-actions">
+              {/* Was `disabled={busy || !(sel.pep || sel.dup)}`, which meant a
+                  reviewer could only reject PEP and duplicate cases — a plain
+                  blurry-photo rejection was impossible from the queue. */}
+              <Button
+                variant="warning"
+                disabled={busy || !selCanReview}
+                onClick={() => setConfirmDecision("CLEARER")}
+              >
+                Ask for Clearer Photo
+              </Button>
+              <Button
+                variant="danger"
+                disabled={busy || !selCanReview}
+                onClick={() => setConfirmDecision("REJECTED")}
+              >
+                Reject <span className="kbd ops-kbd-solid">R</span>
+              </Button>
+              <Button
+                variant="success"
+                disabled={busy || !selCanReview}
+                title="Press A"
+                onClick={() => setConfirmDecision("VERIFIED")}
+              >
+                <Check size={15} /> Approve <span className="kbd ops-kbd-solid">A</span>
+              </Button>
+            </div>
+          </div>
+          <div className="ops-wb-kbd-hint">
+            <span className="kbd">↑</span> <span className="kbd">↓</span> navigate queue ·{" "}
+            <span className="kbd">A</span> confirm approve · <span className="kbd">R</span> confirm reject ·{" "}
+            <span className="kbd">Esc</span> close viewer / dialog
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="fade ops-wb-page">
+      {selId ? (
+        detail ? (
+          renderCase(detail)
         ) : (
-          <Card className="queue-detail">
-            <div className="empty-detail">
-              <Empty
-                icon={UserCheck}
-                title="Select a record to review"
-                description="Choose an application from the queue to inspect its evidence, automated checks and decision history. Use ↑ ↓ to move between records."
+          <div className="ops-wb-case">
+            <header className="ops-wb-case-head">
+              <nav className="ops-wb-crumbs" aria-label="Breadcrumbs">
+                <ol>
+                  <li>
+                    <a
+                      href="#kyc-queue"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        closeCase();
+                      }}
+                    >
+                      KYC Reviews
+                    </a>
+                  </li>
+                </ol>
+              </nav>
+            </header>
+            {loading ? (
+              <LoadingBox label="Loading case…" />
+            ) : (
+              <div className="ops-wb-card">
+                <Empty
+                  icon={UserCheck}
+                  title="This KYC application could not be found"
+                  description="It may have been decided on another page or outside the current status filter. Return to the queue and search for it."
+                  action={
+                    <button type="button" className="btn btn-outline" onClick={closeCase}>
+                      Back to queue
+                    </button>
+                  }
+                />
+              </div>
+            )}
+          </div>
+        )
+      ) : (
+        <>
+          <div className="ops-wb-head">
+            <div className="ops-wb-head-copy">
+              <h1 className="page-title">KYC Reviews</h1>
+              <p className="ops-wb-sub">
+                Identity verification queue — {total.toLocaleString()}{" "}
+                {status === "UNDER_REVIEW"
+                  ? "pending review"
+                  : status
+                    ? status.toLowerCase().replace("_", " ")
+                    : "applications"}
+              </p>
+            </div>
+            <div className="ops-wb-head-actions">
+              <Button variant="outline" onClick={reload}>
+                <RefreshCw size={14} /> Refresh
+              </Button>
+            </div>
+          </div>
+
+          <div className="ops-wb-kpi-grid" role="group" aria-label="KYC queue summary">
+            <WbKpi
+              label="Matching applications"
+              tone="info"
+              icon={ShieldCheck}
+              value={total.toLocaleString()}
+              foot="Server total for this filter"
+              chip={status === "" ? "All submitted" : status.replace(/_/g, " ")}
+              chipTone={status === "" ? "neutral" : "info"}
+              active={status === ""}
+              title="Show all KYC applications"
+              onClick={() => {
+                setStatus("");
+                closeCase();
+              }}
+            />
+            <WbKpi
+              label="On this page"
+              tone="warn"
+              icon={Clock}
+              value={String(rows.length)}
+              foot="Loaded in this view"
+              chip={total > 0 ? `of ${total.toLocaleString()}` : null}
+              chipTone="neutral"
+              active={status === "UNDER_REVIEW"}
+              title="Filter to pending KYC reviews"
+              onClick={() => {
+                setStatus("UNDER_REVIEW");
+                closeCase();
+              }}
+            />
+            <WbKpi
+              label="PEP matches"
+              tone="danger"
+              icon={TriangleAlert}
+              value={String(rows.filter((k) => k.pep).length)}
+              foot="Require enhanced review"
+              chip={rows.some((k) => k.pep) ? "Review" : "Clear"}
+              chipTone={rows.some((k) => k.pep) ? "danger" : "success"}
+              title="Focus applicant with PEP screening alert"
+              onClick={() => {
+                const p = rows.find((k) => k.pep);
+                if (p) openCase(p.id);
+              }}
+            />
+            <WbKpi
+              label="With documents"
+              tone="success"
+              icon={FileWarning}
+              value={String(rows.filter((k) => k.docs.length > 0).length)}
+              foot="Evidence ready to inspect"
+              chip="Inspect"
+              chipTone="success"
+              title="Focus applicant with identity documents ready for inspection"
+              onClick={() => {
+                const d = rows.find((k) => k.docs.length > 0);
+                if (d) openCase(d.id);
+              }}
+            />
+          </div>
+
+          <div className="ops-wb-toolbar">
+            <div className="ops-wb-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                aria-label="Search KYC applications"
+                placeholder="Search name, Fayda ID, email, phone or UCID…"
+                value={page.search}
+                onChange={(e) => page.setSearch(e.target.value)}
               />
             </div>
-          </Card>
-        )}
-      </div>
+            <div className="ops-wb-toolbar-selects">
+              <FilterSelect
+                value={status}
+                onChange={(v) => {
+                  setStatus(v);
+                  closeCase();
+                }}
+                options={["UNDER_REVIEW", "VERIFIED", "REJECTED"]}
+                allLabel="All submitted"
+                label="KYC status"
+              />
+              <button
+                type="button"
+                className="btn btn-ghost ops-wb-refresh"
+                onClick={reload}
+                aria-label="Refresh KYC queue"
+                title="Refresh KYC queue"
+              >
+                <RefreshCw size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {error ? (
+            <WbNotice tone="danger" icon={TriangleAlert}>
+              {error}
+            </WbNotice>
+          ) : null}
+
+          <div className="ops-wb-queue">
+            <OpsTable
+              bare
+              heads={["Applicant", "Tier", "Checks", "Documents", "Updated", "Status", ""]}
+              foot={
+                <Pager
+                  page={page.page}
+                  pages={page.pages}
+                  total={total}
+                  onPage={page.setPage}
+                  unit="applications"
+                />
+              }
+            >
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={7}>
+                    <Empty
+                      icon={ShieldCheck}
+                      title="No KYC applications in this view"
+                      description="Choose another status or clear the search to find identity reviews."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                rows.map((k) => (
+                  <tr key={k.id} className="clickable" onClick={() => openCase(k.id)}>
+                    <td>
+                      <div className="ops-wb-row-main">{k.name || k.email}</div>
+                      <div className="ops-wb-row-sub">
+                        {k.name ? `${k.email} · ` : ""}
+                        <span className="mono">{k.ucid}</span>
+                      </div>
+                    </td>
+                    <td className="ops-wb-cell-nowrap">{k.tier.replace("_", " ")}</td>
+                    <td>
+                      <div className="ops-wb-inline-pills">
+                        {k.pep ? (
+                          <span className="ops-wb-check ops-wb-check-fail">
+                            <TriangleAlert size={12} aria-hidden="true" />
+                            <span>PEP</span>
+                          </span>
+                        ) : null}
+                        {k.dup ? (
+                          <span className="ops-wb-check ops-wb-check-fail">
+                            <TriangleAlert size={12} aria-hidden="true" />
+                            <span>Duplicate</span>
+                          </span>
+                        ) : null}
+                        {!k.pep && !k.dup ? (
+                          <span className="ops-wb-check ops-wb-check-none">
+                            <CheckCircle2 size={12} aria-hidden="true" />
+                            <span>No flags</span>
+                          </span>
+                        ) : null}
+                      </div>
+                    </td>
+                    <td className="ops-wb-cell-nowrap">
+                      {k.docs.length > 0 ? `${k.docs.length} attached` : "None"}
+                    </td>
+                    <td className="ops-wb-cell-nowrap">{dt(k.updated)}</td>
+                    <td>
+                      <Pill s={k.status} />
+                    </td>
+                    <td className="ops-wb-action-cell">
+                      <button
+                        type="button"
+                        className="btn btn-tone-info btn-subtle ops-wb-review-btn"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openCase(k.id);
+                        }}
+                      >
+                        Review
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </OpsTable>
+          </div>
+        </>
+      )}
 
       <OpsActionModal
         open={Boolean(confirmDecision && detail)}

@@ -11,7 +11,6 @@ import {
   CreditCard,
   Download,
   ExternalLink,
-  Eye,
   FileText,
   RefreshCw,
   Search,
@@ -24,13 +23,11 @@ import { PAYMENT_STATUSES, RAILS } from "../opsConst";
 import type { Payment } from "../opsTypes";
 import {
   Button,
-  Card,
   Empty,
   ErrorBox,
   FilterSelect,
-  Kv,
   LoadingBox,
-  PageHead,
+  OpsTable,
   Pager,
   Pill,
   Rail,
@@ -40,6 +37,7 @@ import {
 } from "../components/ui";
 import { useOpsUi } from "../opsUiContext";
 import { toCsv, downloadCsv, dateOnly } from "../opsExport";
+import { WbCheck, WbDoc, WbFact, WbKpi, WbNotice } from "../components/workbench";
 
 export default function Payments({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
@@ -65,7 +63,7 @@ export default function Payments({ focusId }: { focusId?: string }) {
   }, [focusId, rows, status, provider]);
 
   useEffect(() => {
-    if (rows.length > 0 && (!selId || !rows.some((r) => r.id === selId))) {
+    if (selId && rows.length > 0 && !rows.some((r) => r.id === selId)) {
       setSelId(rows[0].id);
     } else if (rows.length === 0) {
       setSelId(null);
@@ -101,32 +99,34 @@ export default function Payments({ focusId }: { focusId?: string }) {
   const pendingCount = rows.filter((p) => p.status === "PENDING").length;
   const failedCount = rows.filter((p) => p.status === "FAILED").length;
 
-  const openReceiptPreview = (idx: number) => {
-    if (!sel) return;
+  const closeCase = () => setSelId(null);
+
+  const openReceiptPreview = (idx: number, row: Payment | null = sel) => {
+    if (!row) return;
     const webhookJson =
-      sel.rawWebhookPayload !== undefined && sel.rawWebhookPayload !== null
-        ? JSON.stringify(sel.rawWebhookPayload, null, 2)
+      row.rawWebhookPayload !== undefined && row.rawWebhookPayload !== null
+        ? JSON.stringify(row.rawWebhookPayload, null, 2)
         : "No signed webhook payload recorded for this transaction.";
     ui.openViewer(
       [
         {
           id: "doc-1",
-          t: `${sel.provider}_MERCHANT_RECEIPT`,
+          t: `${row.provider}_MERCHANT_RECEIPT`,
           k: "id-front",
-          name: `${sel.client} (${sel.txId})`,
-          doc: `${sel.job} · ${fmt(sel.amount)}`,
-          tin: `Rail: ${sel.provider} · Status: ${sel.status}`,
+          name: `${row.client} (${row.txId})`,
+          doc: `${row.job} · ${fmt(row.amount)}`,
+          tin: `Rail: ${row.provider} · Status: ${row.status}`,
         },
         {
           id: "doc-2",
           t: "GATEWAY_TRANSACTION_RECORD",
           k: "tin",
-          name: `TX Reference: ${sel.txId}`,
-          doc: `Milestone: ${sel.milestoneTitle ?? sel.job} · Gross: ${fmt(sel.amount)}`,
-          tin: `Created: ${dts(sel.created)}`,
+          name: `TX Reference: ${row.txId}`,
+          doc: `Milestone: ${row.milestoneTitle ?? row.job} · Gross: ${fmt(row.amount)}`,
+          tin: `Created: ${dts(row.created)}`,
           extraRows: [
-            { label: "Provider", value: sel.provider },
-            { label: "Gateway Status", value: sel.status },
+            { label: "Provider", value: row.provider },
+            { label: "Gateway Status", value: row.status },
             { label: "Webhook Payload", value: webhookJson },
           ],
         },
@@ -135,347 +135,457 @@ export default function Payments({ focusId }: { focusId?: string }) {
     );
   };
 
-  return (
-    <div className="fade">
-      <PageHead
-        title="Payments Workbench"
-        sub="Inbound client funding transactions across Telebirr, CBE Birr & M-Pesa rails"
-        right={
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={rows.length === 0}
-            onClick={() =>
-              downloadCsv(
-                `yekis-payments-page-${page}`,
-                toCsv(
-                  [
-                    "Payment ID",
-                    "Provider TX ID",
-                    "Contract",
-                    "Milestone",
-                    "Client",
-                    "Client Email",
-                    "Freelancer",
-                    "Provider",
-                    "Status",
-                    "Amount Minor",
-                    "Created",
-                  ],
-                  rows.map((p) => [
-                    p.id,
-                    p.txId,
-                    p.job,
-                    p.milestoneTitle ?? "",
-                    p.client,
-                    p.clientEmail ?? "",
-                    p.freelancer ?? "",
-                    p.provider,
-                    p.status,
-                    p.amount,
-                    dateOnly(p.created),
-                  ]),
-                ),
-              )
-            }
-          >
-            <Download size={14} /> Export CSV
-          </Button>
-        }
-      />
+  const exportCsv = () =>
+    downloadCsv(
+      `yekis-payments-page-${page}`,
+      toCsv(
+        [
+          "Payment ID",
+          "Provider TX ID",
+          "Contract",
+          "Milestone",
+          "Client",
+          "Client Email",
+          "Freelancer",
+          "Provider",
+          "Status",
+          "Amount Minor",
+          "Created",
+        ],
+        rows.map((p) => [
+          p.id,
+          p.txId,
+          p.job,
+          p.milestoneTitle ?? "",
+          p.client,
+          p.clientEmail ?? "",
+          p.freelancer ?? "",
+          p.provider,
+          p.status,
+          p.amount,
+          dateOnly(p.created),
+        ]),
+      ),
+    );
 
-      <div className="grid g4 ops-mb-12">
-        <Kv
-          k="Confirmed on page"
-          v={fmt(confirmedVolume)}
-          active={status === "SUCCESS"}
-          title="Filter to confirmed inbound payments"
-          onClick={() => setStatus((s) => (s === "SUCCESS" ? "" : "SUCCESS"))}
-        />
-        <Kv
-          k="Total transactions"
-          v={total.toLocaleString()}
-          active={status === "" && provider === ""}
-          title="Show all inbound payment transactions"
-          onClick={() => {
-            setStatus("");
-            setProvider("");
-          }}
-        />
-        <Kv
-          k="Pending on page"
-          v={String(pendingCount)}
-          warn={pendingCount > 0}
-          active={status === "PENDING"}
-          title="Filter to pending inbound payments"
-          onClick={() => setStatus((s) => (s === "PENDING" ? "" : "PENDING"))}
-        />
-        <Kv
-          k="Failed on page"
-          v={String(failedCount)}
-          warn={failedCount > 0}
-          active={status === "FAILED"}
-          title="Filter to failed inbound payments"
-          onClick={() => setStatus((s) => (s === "FAILED" ? "" : "FAILED"))}
-        />
-      </div>
-
-      <div className="filters">
-        <div className="f-search">
-          <Search size={15} />
-          <input
-            aria-label="Search payments by provider TX ID, contract, or client"
-            placeholder="Search provider TX ID, contract or client…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+  const renderPaymentCase = (p: Payment) => (
+    <div className="ops-wb-case">
+      <header className="ops-wb-case-head">
+        <nav className="ops-wb-crumbs" aria-label="Breadcrumbs">
+          <ol>
+            <li>
+              <a
+                href="#payments-queue"
+                onClick={(event) => {
+                  event.preventDefault();
+                  closeCase();
+                }}
+              >
+                Payments Workbench
+              </a>
+            </li>
+            <li>
+              <a
+                href={`#payment-${p.id}`}
+                aria-current="page"
+                onClick={(event) => event.preventDefault()}
+              >
+                {p.txId}
+              </a>
+            </li>
+          </ol>
+        </nav>
+        <div className="ops-wb-case-title-row">
+          <div className="ops-wb-case-heading">
+            <h1 className="ops-wb-case-title ops-wb-case-title-mono">{p.txId}</h1>
+            <div className="ops-wb-case-labels">
+              <Pill s={p.status} />
+              <Rail p={p.provider} />
+              <span className="ops-wb-row-sub mono">Internal ID: {p.id}</span>
+            </div>
+          </div>
+          <div className="ops-wb-case-aside">
+            <span className="ops-wb-case-aside-value">{fmt(p.amount)}</span>
+            <span className="ops-wb-case-aside-label">Gross inbound amount</span>
+          </div>
         </div>
-        <FilterSelect
-          value={status}
-          onChange={setStatus}
-          options={PAYMENT_STATUSES}
-          allLabel="Any status"
-          label="Payment status"
-        />
-        <FilterSelect
-          value={provider}
-          onChange={setProvider}
-          options={RAILS}
-          allLabel="Any rail"
-          label="Provider"
-          humanise={false}
-        />
-        <Button variant="outline" onClick={reload}>
-          <RefreshCw size={14} /> Refresh
-        </Button>
-      </div>
+      </header>
 
-      {rows.length === 0 ? (
-        <Card>
-          <Empty
-            icon={CreditCard}
-            title="No inbound payments found"
-            description="No transactions match the current search, status, or provider rail. Adjust the filters or refresh to check for new client funding records."
-          />
-        </Card>
-      ) : (
-        <div className="queue-wrap">
-          <div className="queue-list">
-            {rows.map((p) => {
-              const active = sel?.id === p.id;
-              return (
+      <div className="ops-wb-case-grid">
+        <div className="ops-wb-case-main">
+          <section className="ops-wb-card ops-wb-card-scope" aria-labelledby="payment-scope-title">
+            <div className="ops-wb-card-head">
+              <div>
+                <h2 id="payment-scope-title" className="ops-wb-card-title">
+                  Parties &amp; settlement reference
+                </h2>
+                <p className="ops-wb-card-sub">
+                  {p.job} · {p.milestoneTitle ?? "Escrow Funding"} · Recorded {dts(p.created)}
+                </p>
+              </div>
+              <div className="ops-wb-card-actions">
                 <button
                   type="button"
-                  key={p.id}
-                  className={`queue-item ${active ? "active" : ""}`}
-                  onClick={() => setSelId(p.id)}
+                  className="btn btn-tone-info btn-subtle btn-sm"
+                  onClick={() => ui.navigate("reconciliation")}
                 >
-                  <div className="qi-top">
-                    <div className="min-w-0 [overflow-wrap:anywhere]">
-                      <div className="qi-name mono">{p.txId}</div>
-                      <div className="qi-sub">
-                        {p.client} · {p.job}
-                      </div>
-                    </div>
-                    <Pill s={p.status} />
-                  </div>
-                  <div className="qi-foot [overflow-wrap:anywhere]">
-                    <Rail p={p.provider} />
-                    <span>·</span>
-                    <span className="mono ops-strong">
-                      {fmt(p.amount)}
-                    </span>
-                    <span>·</span>
-                    <span>{dts(p.created)}</span>
-                  </div>
+                  <ExternalLink size={13} /> Open Reconciliation
                 </button>
-              );
-            })}
-            <Pager page={page} pages={pages} total={total} onPage={setPage} unit="transactions" />
+                <button
+                  type="button"
+                  className="btn btn-tone-info btn-subtle btn-sm"
+                  onClick={() => ui.navigate("contracts")}
+                >
+                  <ExternalLink size={13} /> View Contract
+                </button>
+              </div>
+            </div>
+            <div className="ops-wb-facts">
+              <WbFact
+                label="Payer / client"
+                value={p.client}
+                sub={p.clientEmail ?? "Verified Client Account"}
+              />
+              <WbFact
+                label="Beneficiary freelancer"
+                value={p.freelancer ?? "—"}
+                sub={p.contractId ? `Contract ${p.contractId}` : "Escrow contract linked"}
+              />
+              <WbFact label="Gross inbound amount" value={<span className="mono">{fmt(p.amount)}</span>} />
+              <WbFact label="Linked milestone" value={p.milestoneTitle ?? p.job} />
+              <WbFact label="Provider TX reference" value={<span className="mono">{p.txId}</span>} />
+              <WbFact label="Settlement rail" value={formatRailText(p.provider)} />
+            </div>
+          </section>
+
+          <section className="ops-wb-card" aria-labelledby="payment-checks-title">
+            <div className="ops-wb-card-head">
+              <div>
+                <h2 id="payment-checks-title" className="ops-wb-card-title">
+                  Gateway &amp; record verification
+                </h2>
+              </div>
+            </div>
+            <div className="ops-wb-checks">
+              <WbCheck
+                tone={p.status === "FAILED" ? "fail" : p.status === "SUCCESS" ? "ok" : "warn"}
+                icon={p.status === "FAILED" ? TriangleAlert : ShieldCheck}
+              >
+                {p.status === "FAILED"
+                  ? "Gateway Settlement Failed"
+                  : p.status === "SUCCESS"
+                    ? "Gateway Settlement Confirmed"
+                    : "Awaiting Gateway Confirmation"}
+              </WbCheck>
+              <WbCheck tone={p.txId ? "ok" : "warn"} icon={CheckCircle2}>
+                {p.txId ? "Provider Reference Recorded" : "Missing Provider Reference"}
+              </WbCheck>
+              <WbCheck tone={p.contractId ? "ok" : "none"} icon={CheckCircle2}>
+                {p.contractId ? "Linked to Active Contract" : "Milestone Record Only"}
+              </WbCheck>
+            </div>
+          </section>
+        </div>
+
+        <div className="ops-wb-case-side">
+          <section className="ops-wb-card" aria-labelledby="payment-docs-title">
+            <div className="ops-wb-card-head">
+              <div>
+                <h2 id="payment-docs-title" className="ops-wb-card-title">
+                  Payment slip &amp; webhook payload
+                </h2>
+                <p className="ops-wb-card-sub">Click to inspect in the evidence viewer.</p>
+              </div>
+            </div>
+            <div className="ops-wb-doc-grid">
+              <WbDoc
+                icon={FileText}
+                label={`${p.provider} Payment Slip`}
+                onClick={() => openReceiptPreview(0, p)}
+              />
+              <WbDoc
+                icon={FileText}
+                label="Signed Webhook Log"
+                onClick={() => openReceiptPreview(1, p)}
+              />
+            </div>
+          </section>
+
+          <section className="ops-wb-card" aria-labelledby="payment-linked-title">
+            <div className="ops-wb-card-head">
+              <h2 id="payment-linked-title" className="ops-wb-card-title">
+                Linked finance &amp; escrow workbenches
+              </h2>
+            </div>
+            <p className="ops-wb-card-sub">
+              Inbound payments are settled by signed gateway webhooks. To hold/release custody funds,
+              inspect double-entry postings, or mediate refunds, jump to the authoritative workbench:
+            </p>
+            <WbNotice icon={CreditCard}>
+              Decisions are recorded from the owning workbench with its own permission gate.
+            </WbNotice>
+          </section>
+        </div>
+      </div>
+
+      <div className="ops-wb-decision" role="region" aria-label="Payment actions">
+        <div className="ops-wb-decision-row">
+          <div className="ops-wb-decision-copy">
+            <strong>Linked workbenches</strong>
+            <span>Settlement stays bound to the signed gateway webhook.</span>
+          </div>
+          <div className="ops-wb-decision-actions">
+            {ui.can("escrow") ? (
+              <button
+                type="button"
+                className="btn btn-tone-info btn-subtle"
+                onClick={() => ui.navigate("escrow")}
+              >
+                <ExternalLink size={14} /> Manage Linked Escrow
+              </button>
+            ) : null}
+            {ui.can("reconciliation") ? (
+              <button
+                type="button"
+                className="btn btn-tone-info btn-subtle"
+                onClick={() => ui.navigate("reconciliation")}
+              >
+                <ExternalLink size={14} /> Open Reconciliation
+              </button>
+            ) : null}
+            {ui.can("ledger") ? (
+              <button
+                type="button"
+                className="btn btn-tone-info btn-subtle"
+                onClick={() => ui.navigate("ledger")}
+              >
+                <ExternalLink size={14} /> Inspect Ledger Journal
+              </button>
+            ) : null}
+            {ui.can("dispute-queue") ? (
+              <button
+                type="button"
+                className="btn btn-tone-info btn-subtle"
+                onClick={() => ui.navigate("dispute-queue")}
+              >
+                <ExternalLink size={14} /> Dispute Mediation
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="fade ops-wb-page">
+      {selId ? (
+        sel ? (
+          renderPaymentCase(sel)
+        ) : (
+          <div className="ops-wb-case">
+            <header className="ops-wb-case-head">
+              <nav className="ops-wb-crumbs" aria-label="Breadcrumbs">
+                <ol>
+                  <li>
+                    <a
+                      href="#payments-queue"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        closeCase();
+                      }}
+                    >
+                      Payments Workbench
+                    </a>
+                  </li>
+                </ol>
+              </nav>
+            </header>
+            {loading ? (
+              <LoadingBox label="Loading case…" />
+            ) : (
+              <div className="ops-wb-card">
+                <Empty
+                  icon={CreditCard}
+                  title="This payment could not be found"
+                  description="It may be outside the current status or rail filter. Return to the queue and search for it."
+                  action={
+                    <button type="button" className="btn btn-outline" onClick={closeCase}>
+                      Back to queue
+                    </button>
+                  }
+                />
+              </div>
+            )}
+          </div>
+        )
+      ) : (
+        <>
+          <div className="ops-wb-head">
+            <div className="ops-wb-head-copy">
+              <h1 className="page-title">Payments Workbench</h1>
+              <p className="ops-wb-sub">
+                Inbound client funding transactions across Telebirr, CBE Birr &amp; M-Pesa rails
+              </p>
+            </div>
+            <div className="ops-wb-head-actions">
+              <Button variant="outline" size="sm" disabled={rows.length === 0} onClick={exportCsv}>
+                <Download size={14} /> Export CSV
+              </Button>
+            </div>
           </div>
 
-          {sel ? (
-            <Card className="queue-detail">
-              <div className="qd-head">
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "flex-start",
-                    gap: 12,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <div className="min-w-0 [overflow-wrap:anywhere]">
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <Rail p={sel.provider} />
-                      <Pill s={sel.status} />
-                      <span className="mono" style={{ fontSize: 12, color: "var(--ops-text-3)" }}>
-                        Internal ID: {sel.id}
-                      </span>
-                    </div>
-                    <h3 className="mono">{sel.txId}</h3>
-                    <div className="qd-meta">
-                      {sel.job} · {sel.milestoneTitle ?? "Escrow Funding"} · Recorded {dts(sel.created)}
-                    </div>
-                  </div>
+          <div className="ops-wb-kpi-grid" role="group" aria-label="Payments summary">
+            <WbKpi
+              label="Confirmed on page"
+              tone="success"
+              icon={CheckCircle2}
+              value={fmt(confirmedVolume)}
+              foot="Settled volume in this view"
+              chip="Success"
+              chipTone="success"
+              active={status === "SUCCESS"}
+              title="Filter to confirmed inbound payments"
+              onClick={() => setStatus((s) => (s === "SUCCESS" ? "" : "SUCCESS"))}
+            />
+            <WbKpi
+              label="Total transactions"
+              tone="info"
+              icon={CreditCard}
+              value={total.toLocaleString()}
+              foot="Server total for this filter"
+              chip={status === "" && provider === "" ? "All rails" : "Filtered"}
+              chipTone="neutral"
+              active={status === "" && provider === ""}
+              title="Show all inbound payment transactions"
+              onClick={() => {
+                setStatus("");
+                setProvider("");
+              }}
+            />
+            <WbKpi
+              label="Pending on page"
+              tone="warn"
+              icon={RefreshCw}
+              value={String(pendingCount)}
+              foot="Awaiting gateway confirmation"
+              chip={pendingCount > 0 ? "Pending" : "Clear"}
+              chipTone={pendingCount > 0 ? "warn" : "success"}
+              active={status === "PENDING"}
+              title="Filter to pending inbound payments"
+              onClick={() => setStatus((s) => (s === "PENDING" ? "" : "PENDING"))}
+            />
+            <WbKpi
+              label="Failed on page"
+              tone="danger"
+              icon={TriangleAlert}
+              value={String(failedCount)}
+              foot="Gateway settlement failed"
+              chip={failedCount > 0 ? "Review" : "Clear"}
+              chipTone={failedCount > 0 ? "danger" : "success"}
+              active={status === "FAILED"}
+              title="Filter to failed inbound payments"
+              onClick={() => setStatus((s) => (s === "FAILED" ? "" : "FAILED"))}
+            />
+          </div>
 
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    <button
-                      type="button"
-                      className="btn btn-tone-info btn-subtle btn-sm"
-                      onClick={() => ui.navigate("reconciliation")}
-                    >
-                      <ExternalLink size={13} /> Open Reconciliation
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-tone-info btn-subtle btn-sm"
-                      onClick={() => ui.navigate("contracts")}
-                    >
-                      <ExternalLink size={13} /> View Contract
-                    </button>
-                  </div>
-                </div>
-              </div>
+          <div className="ops-wb-toolbar">
+            <div className="ops-wb-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                aria-label="Search payments by provider TX ID, contract, or client"
+                placeholder="Search provider TX ID, contract or client…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <div className="ops-wb-toolbar-selects">
+              <FilterSelect
+                value={status}
+                onChange={setStatus}
+                options={PAYMENT_STATUSES}
+                allLabel="Any status"
+                label="Payment status"
+              />
+              <FilterSelect
+                value={provider}
+                onChange={setProvider}
+                options={RAILS}
+                allLabel="Any rail"
+                label="Provider"
+                humanise={false}
+              />
+              <button
+                type="button"
+                className="btn btn-ghost ops-wb-refresh"
+                onClick={reload}
+                aria-label="Refresh payments"
+                title="Refresh payments"
+              >
+                <RefreshCw size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
 
-              <div className="qd-body">
-                <div className="info-grid">
-                <div className="info-cell min-w-0">
-                  <div className="k">Payer / Client</div>
-                  <div className="v">{sel.client}</div>
-                  <div className="ops-kv-sub [overflow-wrap:anywhere]">
-                    {sel.clientEmail ?? "Verified Client Account"}
-                  </div>
-                </div>
-                <div className="info-cell min-w-0">
-                  <div className="k">Beneficiary Freelancer</div>
-                  <div className="v">{sel.freelancer ?? "—"}</div>
-                  <div className="ops-kv-sub">
-                    {sel.contractId ? `Contract ${sel.contractId}` : "Escrow contract linked"}
-                  </div>
-                </div>
-                <div className="info-cell min-w-0">
-                  <div className="k">Gross Inbound Amount</div>
-                  <div className="v mono">{fmt(sel.amount)}</div>
-                </div>
-                <div className="info-cell min-w-0">
-                  <div className="k">Linked Milestone</div>
-                  <div className="v">{sel.milestoneTitle ?? sel.job}</div>
-                </div>
-                <div className="info-cell min-w-0">
-                  <div className="k">Provider TX Reference</div>
-                  <div className="v mono">{sel.txId}</div>
-                </div>
-                <div className="info-cell min-w-0">
-                  <div className="k">Settlement Rail</div>
-                  <div className="v">{formatRailText(sel.provider)}</div>
-                </div>
-              </div>
-
-              <div className="sec-title">
-                Gateway &amp; Record Verification
-              </div>
-              <div className="checks-row">
-                <span
-                  className={`check ${
-                    sel.status === "FAILED" ? "fail" : sel.status === "SUCCESS" ? "pass" : "warn"
-                  }`}
-                >
-                  {sel.status === "FAILED" ? <TriangleAlert size={13} /> : <ShieldCheck size={13} />}
-                  {sel.status === "FAILED"
-                    ? "Gateway Settlement Failed"
-                    : sel.status === "SUCCESS"
-                      ? "Gateway Settlement Confirmed"
-                      : "Awaiting Gateway Confirmation"}
-                </span>
-                <span className={`check ${sel.txId ? "pass" : "warn"}`}>
-                  <CheckCircle2 size={13} />{" "}
-                  {sel.txId ? "Provider Reference Recorded" : "Missing Provider Reference"}
-                </span>
-                <span className={`check ${sel.contractId ? "pass" : "none"}`}>
-                  <CheckCircle2 size={13} />{" "}
-                  {sel.contractId ? "Linked to Active Contract" : "Milestone Record Only"}
-                </span>
-              </div>
-
-              <div className="ops-detail-block">
-                <div className="sec-title">
-                  Payment Slip &amp; Webhook Payload (Click to Inspect)
-                </div>
-                <div className="doc-tiles">
-                  <button type="button" className="doc-tile" onClick={() => openReceiptPreview(0)}>
-                    <div className="dt-ico">
-                      <FileText size={20} />
-                    </div>
-                    <div className="dt-lbl">{sel.provider} Payment Slip</div>
-                    <div className="dt-tag">
-                      <Eye size={10} /> Inspect
-                    </div>
-                  </button>
-                  <button type="button" className="doc-tile" onClick={() => openReceiptPreview(1)}>
-                    <div className="dt-ico">
-                      <FileText size={20} />
-                    </div>
-                    <div className="dt-lbl">Signed Webhook Log</div>
-                    <div className="dt-tag">
-                      <Eye size={10} /> Inspect
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              </div>
-
-              <div className="qd-actions">
-                <div className="sec-title" style={{ marginTop: 0, marginBottom: 8 }}>
-                  Linked Finance &amp; Escrow Workbenches
-                </div>
-                <p className="ops-detail-p">
-                  Inbound payments are settled by signed gateway webhooks. To hold/release custody funds, inspect double-entry postings, or mediate refunds, jump to the authoritative workbench:
-                </p>
-                <div className="action-bar ops-detail-actions">
-                  {ui.can("escrow") ? (
-                    <button
-                      type="button"
-                      className="btn btn-tone-info btn-subtle"
-                      onClick={() => ui.navigate("escrow")}
-                    >
-                      <ExternalLink size={14} /> Manage Linked Escrow
-                    </button>
-                  ) : null}
-                  {ui.can("reconciliation") ? (
-                    <button
-                      type="button"
-                      className="btn btn-tone-info btn-subtle"
-                      onClick={() => ui.navigate("reconciliation")}
-                    >
-                      <ExternalLink size={14} /> Open Reconciliation
-                    </button>
-                  ) : null}
-                  {ui.can("ledger") ? (
-                    <button
-                      type="button"
-                      className="btn btn-tone-info btn-subtle"
-                      onClick={() => ui.navigate("ledger")}
-                    >
-                      <ExternalLink size={14} /> Inspect Ledger Journal
-                    </button>
-                  ) : null}
-                  {ui.can("dispute-queue") ? (
-                    <button
-                      type="button"
-                      className="btn btn-tone-info btn-subtle"
-                      onClick={() => ui.navigate("dispute-queue")}
-                    >
-                      <ExternalLink size={14} /> Dispute Mediation
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            </Card>
+          {error ? (
+            <WbNotice tone="danger" icon={TriangleAlert}>
+              {error}
+            </WbNotice>
           ) : null}
-        </div>
+
+          <div className="ops-wb-queue">
+            <OpsTable
+              bare
+              heads={["Provider TX", "Client / contract", "Rail", "Amount", "Status", "Recorded", ""]}
+              foot={<Pager page={page} pages={pages} total={total} onPage={setPage} unit="transactions" />}
+            >
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={7}>
+                    <Empty
+                      icon={CreditCard}
+                      title="No inbound payments found"
+                      description="No transactions match the current search, status, or provider rail. Adjust the filters or refresh to check for new client funding records."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                rows.map((p) => (
+                  <tr key={p.id} className="clickable" onClick={() => setSelId(p.id)}>
+                    <td>
+                      <div className="ops-wb-row-main ops-wb-row-main-mono">{p.txId}</div>
+                      <div className="ops-wb-row-sub">{p.milestoneTitle ?? p.job}</div>
+                    </td>
+                    <td>
+                      <div className="ops-wb-row-main">{p.client}</div>
+                      <div className="ops-wb-row-sub">{p.job}</div>
+                    </td>
+                    <td>
+                      <Rail p={p.provider} />
+                    </td>
+                    <td className="ops-wb-amount">{fmt(p.amount)}</td>
+                    <td>
+                      <Pill s={p.status} />
+                    </td>
+                    <td className="ops-wb-cell-nowrap">{dts(p.created)}</td>
+                    <td className="ops-wb-action-cell">
+                      <button
+                        type="button"
+                        className="btn btn-tone-info btn-subtle ops-wb-review-btn"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setSelId(p.id);
+                        }}
+                      >
+                        Review
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </OpsTable>
+          </div>
+        </>
       )}
     </div>
   );

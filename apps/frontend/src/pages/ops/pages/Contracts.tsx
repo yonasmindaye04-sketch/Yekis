@@ -1,5 +1,5 @@
 /* ────────────────────────────────────────────────────────────────────────
-   Contracts.tsx — split-pane contract & milestone intervention workbench.
+   Contracts.tsx — contract & milestone intervention queue + case workspace.
    GET /admin/contracts · GET /admin/contracts/:id · POST /admin/contracts/:id/intervene
    Provides full counterparty & tax context, milestone escrow schedule,
    inbound payments, dispute checks, and 5 administrative interventions.
@@ -10,13 +10,13 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
-  Eye,
   FileText,
   RefreshCw,
   Scale,
   Search,
   ShieldCheck,
   TriangleAlert,
+  Wallet,
 } from "lucide-react";
 import { dt, fmt, opsApi, opsListApi, withContractDetail } from "../opsApi";
 import { useListPage } from "../opsList";
@@ -24,13 +24,11 @@ import { CONTRACT_STATUSES } from "../opsConst";
 import type { Contract } from "../opsTypes";
 import {
   Button,
-  Card,
   Empty,
   ErrorBox,
   FilterSelect,
-  Kv,
   LoadingBox,
-  PageHead,
+  OpsTable,
   Pager,
   Pill,
   Rail,
@@ -39,6 +37,7 @@ import {
 } from "../components/ui";
 import { useOpsUi } from "../opsUiContext";
 import { toCsv, downloadCsv, dateOnly } from "../opsExport";
+import { WbCheck, WbDoc, WbFact, WbKpi, WbNotice } from "../components/workbench";
 
 export default function Contracts({ focusId }: { focusId?: string }) {
   const ui = useOpsUi();
@@ -80,7 +79,7 @@ export default function Contracts({ focusId }: { focusId?: string }) {
   );
 
   useEffect(() => {
-    if (rows.length > 0 && (!selId || !rows.some((r) => r.id === selId))) {
+    if (selId && rows.length > 0 && !rows.some((r) => r.id === selId)) {
       setSelId(rows[0].id);
     } else if (rows.length === 0) {
       setSelId(null);
@@ -133,6 +132,8 @@ export default function Contracts({ focusId }: { focusId?: string }) {
     : 0;
   const platformFeeMinor = Math.round(totalContractValue * feeRate);
   const whtMinor = 0;
+
+  const closeCase = () => setSelId(null);
 
   const openContractDoc = (idx: number) => {
     if (!sel) return;
@@ -211,175 +212,103 @@ export default function Contracts({ focusId }: { focusId?: string }) {
     );
   };
 
-  return (
-    <div className="fade">
-      <PageHead
-        title="Contracts Workbench"
-        sub="Full contract inspection, milestone escrow schedules, tax breakdowns & multi-task intervention"
-        right={
-          <div className="ops-row">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={rows.length === 0}
-              onClick={() =>
-                downloadCsv(
-                  `yekis-contracts-page-${page}`,
-                  toCsv(
-                    [
-                      "Contract ID",
-                      "Title",
-                      "Category",
-                      "Client",
-                      "Client Email",
-                      "Freelancer",
-                      "Freelancer Email",
-                      "Milestones",
-                      "Status",
-                      "Created",
-                    ],
-                    rows.map((c) => [
-                      c.id,
-                      c.title,
-                      c.cat,
-                      c.client,
-                      c.clientEmail,
-                      c.fl,
-                      c.flEmail,
-                      c.ms,
-                      c.status,
-                      dateOnly(c.created),
-                    ]),
-                  ),
-                )
-              }
-            >
-              <Download size={14} /> Export CSV
-            </Button>
-          </div>
-        }
-      />
+  const exportCsv = () =>
+    downloadCsv(
+      `yekis-contracts-page-${page}`,
+      toCsv(
+        [
+          "Contract ID",
+          "Title",
+          "Category",
+          "Client",
+          "Client Email",
+          "Freelancer",
+          "Freelancer Email",
+          "Milestones",
+          "Status",
+          "Created",
+        ],
+        rows.map((c) => [
+          c.id,
+          c.title,
+          c.cat,
+          c.client,
+          c.clientEmail,
+          c.fl,
+          c.flEmail,
+          c.ms,
+          c.status,
+          dateOnly(c.created),
+        ]),
+      ),
+    );
 
-      <div className="grid g4 ops-mb-12">
-        <Kv
-          k="Matching contracts"
-          v={total.toLocaleString()}
-          active={status === ""}
-          title="Show all contracts"
-          onClick={() => setStatus("")}
-        />
-        <Kv
-          k="Active on page"
-          v={String(activeCount)}
-          active={status === "ACTIVE"}
-          title="Filter to active contracts"
-          onClick={() => setStatus((s) => (s === "ACTIVE" ? "" : "ACTIVE"))}
-        />
-        <Kv
-          k="Completed on page"
-          v={String(completedCount)}
-          active={status === "COMPLETED"}
-          title="Filter to completed contracts"
-          onClick={() => setStatus((s) => (s === "COMPLETED" ? "" : "COMPLETED"))}
-        />
-        <Kv
-          k="Milestones on page"
-          v={String(totalMilestonesOnPage)}
-          title="Open Escrow Oversight Workbench"
-          onClick={() => ui.can("escrow") && ui.navigate("escrow")}
-        />
-      </div>
-
-      <div className="filters">
-        <div className="f-search">
-          <Search size={15} />
-          <input
-            aria-label="Search contracts by ID, job title, client or freelancer"
-            placeholder="Search contract ID, job title, client or freelancer…"
-            value={list.search}
-            onChange={(e) => list.setSearch(e.target.value)}
-          />
-        </div>
-        <FilterSelect
-          value={status}
-          onChange={setStatus}
-          options={CONTRACT_STATUSES}
-          allLabel="All contract statuses"
-          label="Contract status"
-        />
-        <Button variant="outline" onClick={list.reload}>
-          <RefreshCw size={14} /> Refresh
-        </Button>
-      </div>
-
-      {rows.length === 0 ? (
-        <Card>
-          <Empty
-            icon={FileText}
-            title="No contracts found"
-            description="Clear or broaden the current filters to see contracts and their payment schedules."
-          />
-        </Card>
-      ) : (
-        <div className="queue-wrap">
-          <div className="queue-list">
-            {rows.map((c) => {
-              const active = sel?.id === c.id;
-              return (
-                <button
-                  type="button"
-                  key={c.id}
-                  className={`queue-item ${active ? "active" : ""}`}
-                  onClick={() => setSelId(c.id)}
+  const renderContractCase = (c: Contract) => {
+    const isEnriched = detailMap[c.id] !== undefined;
+    const cValue = c.milestones.reduce((s, m) => s + m.a, 0) || c.escrowHeld;
+    const fee = Math.round(cValue * feeRate);
+    const kycBoth =
+      c.clientKycStatus === "VERIFIED" && c.flKycStatus === "VERIFIED";
+    const kycRejected =
+      c.clientKycStatus === "REJECTED" || c.flKycStatus === "REJECTED";
+    const kycTone = kycBoth ? "ok" : kycRejected ? "fail" : "warn";
+    return (
+      <div className="ops-wb-case">
+        <header className="ops-wb-case-head">
+          <nav className="ops-wb-crumbs" aria-label="Breadcrumbs">
+            <ol>
+              <li>
+                <a
+                  href="#contracts-queue"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    closeCase();
+                  }}
                 >
-                  <div className="qi-top">
-                    <div>
-                      <div className="qi-name">{c.title}</div>
-                      <div className="qi-sub">
-                        {c.client} → {c.fl}
-                      </div>
-                    </div>
-                    <Pill s={c.status} />
-                  </div>
-                  <div className="qi-foot">
-                    <span className="mono">{c.id}</span>
-                    <span>·</span>
-                    <span>{c.ms} milestone(s)</span>
-                    <span>·</span>
-                    <span>{dt(c.created)}</span>
-                  </div>
-                </button>
-              );
-            })}
-            <Pager page={page} pages={pages} total={total} onPage={list.setPage} unit="contracts" />
+                  Contracts Workbench
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`#contract-${c.id}`}
+                  aria-current="page"
+                  onClick={(event) => event.preventDefault()}
+                >
+                  {c.title}
+                </a>
+              </li>
+            </ol>
+          </nav>
+          <div className="ops-wb-case-title-row">
+            <div className="ops-wb-case-heading">
+              <h1 className="ops-wb-case-title">{c.title}</h1>
+              <div className="ops-wb-case-labels">
+                <Pill s={c.status} />
+                <span className="ops-wb-chip">{c.cat.replace(/_/g, " ")}</span>
+                <span className="ops-wb-row-sub mono">{c.id}</span>
+              </div>
+            </div>
+            <div className="ops-wb-case-aside">
+              <span className="ops-wb-case-aside-value">{fmt(c.escrowHeld)}</span>
+              <span className="ops-wb-case-aside-label">Held in escrow</span>
+            </div>
           </div>
+        </header>
 
-          {sel ? (
-            <Card className="queue-detail">
-              <div className="ops-detail-head">
+        <div className="ops-wb-case-grid">
+          <div className="ops-wb-case-main">
+            <section className="ops-wb-card ops-wb-card-scope" aria-labelledby="contract-scope-title">
+              <div className="ops-wb-card-head">
                 <div>
-                  <div className="ops-detail-meta-row">
-                    <span className="ops-detail-kicker">
-                      {sel.cat.replace(/_/g, " ")}
-                    </span>
-                    <Pill s={sel.status} />
-                    <span className="mono ops-detail-kicker ops-tone-success">
-                      Escrow Held: {fmt(sel.escrowHeld)}
-                    </span>
-                    <span className="mono ops-muted-sm">
-                      {sel.id}
-                    </span>
-                  </div>
-                  <h3 className="ops-detail-title">
-                    {sel.title}
-                  </h3>
-                  <div className="ops-detail-sub">
-                    Created {dt(sel.created)} · {sel.ms} Milestone(s) · {feePctLabel} Platform &amp; Rail Fee ·{" "}
+                  <h2 id="contract-scope-title" className="ops-wb-card-title">
+                    Parties, value &amp; tax position
+                  </h2>
+                  <p className="ops-wb-card-sub">
+                    Created {dt(c.created)} · {c.ms} Milestone(s) · {feePctLabel} Platform &amp; Rail Fee ·{" "}
                     {whtEnabled ? "ERCA WHT Active" : "WHT Deferred (0%)"}
-                  </div>
+                  </p>
                 </div>
-
-                <div className="ops-detail-actions">
+                <div className="ops-wb-card-actions">
                   {ui.can("escrow") ? (
                     <button
                       type="button"
@@ -402,255 +331,446 @@ export default function Contracts({ focusId }: { focusId?: string }) {
                   ) : null}
                 </div>
               </div>
+              <div className="ops-wb-facts">
+                <WbFact label="Client counterparty" value={c.client} sub={c.clientEmail} />
+                <WbFact label="Freelancer counterparty" value={c.fl} sub={c.flEmail} />
+                <WbFact label="Gross contract value" value={<span className="mono">{fmt(cValue)}</span>} />
+                <WbFact
+                  label="Currently locked in escrow"
+                  value={<span className="mono">{fmt(c.escrowHeld)}</span>}
+                  tone={c.escrowHeld > 0 ? "info" : undefined}
+                />
+                <WbFact
+                  label={`Platform & Rail Fee (${feePctLabel})`}
+                  value={<span className="mono">{fmt(fee)}</span>}
+                />
+                <WbFact
+                  label="Withholding tax"
+                  value={<span className="mono">{whtEnabled ? fmt(whtMinor) : "Deferred (0%)"}</span>}
+                />
+              </div>
+            </section>
 
-              <div className="info-grid">
-                <div className="info-cell">
-                  <div className="k">Client Counterparty</div>
-                  <div className="v">{sel.client}</div>
-                  <div className="ops-kv-sub">
-                    {sel.clientEmail}
-                  </div>
-                </div>
-                <div className="info-cell">
-                  <div className="k">Freelancer Counterparty</div>
-                  <div className="v">{sel.fl}</div>
-                  <div className="ops-kv-sub">
-                    {sel.flEmail}
-                  </div>
-                </div>
-                <div className="info-cell">
-                  <div className="k">Gross Contract Value</div>
-                  <div className="v mono">{fmt(totalContractValue)}</div>
-                </div>
-                <div className="info-cell">
-                  <div className="k">Currently Locked in Escrow</div>
-                  <div
-                    className={`v mono${sel.escrowHeld > 0 ? " ops-tone-info" : ""}`}
-                  >
-                    {fmt(sel.escrowHeld)}
-                  </div>
-                </div>
-                <div className="info-cell">
-                  <div className="k">Platform &amp; Rail Fee ({feePctLabel})</div>
-                  <div className="v mono">{fmt(platformFeeMinor)}</div>
-                </div>
-                <div className="info-cell">
-                  <div className="k">Withholding Tax</div>
-                  <div className="v mono">{whtEnabled ? fmt(whtMinor) : "Deferred (0%)"}</div>
+            <section className="ops-wb-card" aria-labelledby="contract-checks-title">
+              <div className="ops-wb-card-head">
+                <div>
+                  <h2 id="contract-checks-title" className="ops-wb-card-title">
+                    Contract &amp; escrow status checks
+                  </h2>
                 </div>
               </div>
-
-              <div className="sec-title">
-                Contract &amp; Escrow Status Checks
-              </div>
-              <div className="checks-row">
-                <span
-                  className={`check ${
-                    sel.clientKycStatus === "VERIFIED" && sel.flKycStatus === "VERIFIED"
-                      ? "pass"
-                      : sel.clientKycStatus === "REJECTED" || sel.flKycStatus === "REJECTED"
-                        ? "fail"
-                        : "warn"
-                  }`}
-                >
-                  <ShieldCheck size={13} />{" "}
-                  {sel.clientKycStatus === "VERIFIED" && sel.flKycStatus === "VERIFIED"
+              <div className="ops-wb-checks">
+                <WbCheck tone={kycTone} icon={ShieldCheck}>
+                  {kycBoth
                     ? "Both Parties KYC Verified"
-                    : `KYC: ${sel.clientKycStatus ?? "Unknown"} / ${sel.flKycStatus ?? "Unknown"}`}
-                </span>
-                <span className={`check ${sel.escrowHeld > 0 ? "pass" : "none"}`}>
-                  <CheckCircle2 size={13} />{" "}
-                  {sel.escrowHeld > 0 ? `${fmt(sel.escrowHeld)} in Custody` : "ETB 0 Held in Escrow"}
-                </span>
-                <span className={`check ${sel.disputes.length > 0 ? "fail" : "pass"}`}>
-                  {sel.disputes.length > 0 ? <TriangleAlert size={13} /> : <CheckCircle2 size={13} />}
-                  {sel.disputes.length > 0
-                    ? `${sel.disputes.length} Active Dispute(s)`
+                    : `KYC: ${c.clientKycStatus ?? "Unknown"} / ${c.flKycStatus ?? "Unknown"}`}
+                </WbCheck>
+                <WbCheck tone={c.escrowHeld > 0 ? "ok" : "none"} icon={CheckCircle2}>
+                  {c.escrowHeld > 0 ? `${fmt(c.escrowHeld)} in Custody` : "ETB 0 Held in Escrow"}
+                </WbCheck>
+                <WbCheck
+                  tone={c.disputes.length > 0 ? "fail" : "ok"}
+                  icon={c.disputes.length > 0 ? TriangleAlert : CheckCircle2}
+                >
+                  {c.disputes.length > 0
+                    ? `${c.disputes.length} Active Dispute(s)`
                     : "Zero Open Disputes"}
-                </span>
-                <span className="check none">
-                  <CheckCircle2 size={13} /> {feePctLabel} combined fee ·{" "}
+                </WbCheck>
+                <WbCheck tone="none" icon={CheckCircle2}>
+                  {feePctLabel} combined fee ·{" "}
                   {whtEnabled ? "Withholding active" : "Withholding deferred (0%)"}
-                </span>
+                </WbCheck>
               </div>
+            </section>
 
-              <div className="ops-detail-block">
-                <div className="sec-title">
-                  Milestone Schedule ({sel.milestones.length || sel.ms})
+            <section className="ops-wb-card" aria-labelledby="contract-milestones-title">
+              <div className="ops-wb-card-head">
+                <div>
+                  <h2 id="contract-milestones-title" className="ops-wb-card-title">
+                    Milestone Schedule ({c.milestones.length || c.ms})
+                  </h2>
                 </div>
-                {detailBusy && sel.milestones.length === 0 ? (
-                  <div className="ops-detail-empty">
-                    Loading milestone schedule…
-                  </div>
-                ) : sel.milestones.length === 0 ? (
-                  <div className="ops-detail-empty">
-                    No milestones recorded on this contract yet.
-                  </div>
-                ) : (
-                  <div
-                    className="tbl-wrap ops-tbl-frame"
-                    tabIndex={0}
-                    role="region"
-                    aria-label="Contract milestone schedule"
-                  >
-                    <table className="tbl">
-                      <thead>
-                        <tr>
-                          <th>Milestone</th>
-                          <th>Escrow State</th>
-                          <th>Gross Amount</th>
-                          <th>Net After Fee</th>
+              </div>
+              {detailBusy && c.milestones.length === 0 && !isEnriched ? (
+                <p className="ops-wb-empty-text">Loading milestone schedule…</p>
+              ) : c.milestones.length === 0 ? (
+                <p className="ops-wb-empty-text">No milestones recorded on this contract yet.</p>
+              ) : (
+                <div className="ops-wb-table-wrap" tabIndex={0} role="region" aria-label="Contract milestone schedule">
+                  <table className="tbl">
+                    <thead>
+                      <tr>
+                        <th>Milestone</th>
+                        <th>Escrow State</th>
+                        <th>Gross Amount</th>
+                        <th>Net After Fee</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {c.milestones.map((ms, i) => (
+                        <tr key={ms.id ?? i}>
+                          <td>
+                            {ms.t}
+                            {ms.id ? (
+                              <span className="mono ops-ml-8 ops-muted-sm">({ms.id})</span>
+                            ) : null}
+                          </td>
+                          <td>
+                            <Pill s={ms.s} />
+                          </td>
+                          <td className="amount">{fmt(ms.a)}</td>
+                          <td className="amount ops-tone-secondary">
+                            {fmt(ms.a - Math.round(ms.a * feeRate))}
+                          </td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {sel.milestones.map((ms, i) => (
-                          <tr key={ms.id ?? i}>
-                            <td className="cell-main">
-                              {ms.t}
-                              {ms.id ? (
-                                <span className="mono ops-ml-8 ops-muted-sm">
-                                  ({ms.id})
-                                </span>
-                              ) : null}
-                            </td>
-                            <td>
-                              <Pill s={ms.s} />
-                            </td>
-                            <td className="amount">{fmt(ms.a)}</td>
-                            <td className="amount ops-tone-secondary">
-                              {fmt(ms.a - Math.round(ms.a * feeRate))}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-
-              <div className="ops-detail-block">
-                <div className="sec-title">
-                  Inbound Rail Funding Transactions ({sel.pays.length})
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-                {sel.pays.length === 0 ? (
-                  <div className="ops-detail-empty">
-                    No funding transactions recorded yet.
-                  </div>
-                ) : (
-                  <div
-                    className="tbl-wrap ops-tbl-frame"
-                    tabIndex={0}
-                    role="region"
-                    aria-label="Inbound rail funding transactions"
-                  >
-                    <table className="tbl">
-                      <thead>
-                        <tr>
-                          <th>Provider Rail</th>
-                          <th>TX Reference</th>
-                          <th>Milestone</th>
-                          <th>Status</th>
-                          <th>Amount</th>
-                          <th>Timestamp</th>
+              )}
+            </section>
+
+            <section className="ops-wb-card" aria-labelledby="contract-funding-title">
+              <div className="ops-wb-card-head">
+                <div>
+                  <h2 id="contract-funding-title" className="ops-wb-card-title">
+                    Inbound Rail Funding Transactions ({c.pays.length})
+                  </h2>
+                </div>
+              </div>
+              {c.pays.length === 0 ? (
+                <p className="ops-wb-empty-text">No funding transactions recorded yet.</p>
+              ) : (
+                <div
+                  className="ops-wb-table-wrap"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Inbound rail funding transactions"
+                >
+                  <table className="tbl">
+                    <thead>
+                      <tr>
+                        <th>Provider Rail</th>
+                        <th>TX Reference</th>
+                        <th>Milestone</th>
+                        <th>Status</th>
+                        <th>Amount</th>
+                        <th>Timestamp</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {c.pays.map((p, i) => (
+                        <tr key={i}>
+                          <td>
+                            <Rail p={p.p} />
+                          </td>
+                          <td className="mono cell-sub">{p.txId ?? "—"}</td>
+                          <td>{p.milestoneTitle ?? "—"}</td>
+                          <td>
+                            <Pill s={p.s} />
+                          </td>
+                          <td className="amount">{fmt(p.a)}</td>
+                          <td className="ops-muted-sm ops-tone-secondary">{dt(p.c)}</td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {sel.pays.map((p, i) => (
-                          <tr key={i}>
-                            <td>
-                              <Rail p={p.p} />
-                            </td>
-                            <td className="mono cell-sub">{p.txId ?? "—"}</td>
-                            <td>{p.milestoneTitle ?? "—"}</td>
-                            <td>
-                              <Pill s={p.s} />
-                            </td>
-                            <td className="amount">{fmt(p.a)}</td>
-                            <td className="ops-muted-sm ops-tone-secondary">{dt(p.c)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-
-              <div className="ops-detail-block">
-                <div className="sec-title">
-                  Contract Documents &amp; Tax Schedules (Click to Inspect)
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-                <div className="doc-tiles">
-                  <button type="button" className="doc-tile" onClick={() => openContractDoc(0)}>
-                    <div className="dt-ico">
-                      <FileText size={20} />
-                    </div>
-                    <div className="dt-lbl">Signed Escrow Contract</div>
-                    <div className="dt-tag">
-                      <Eye size={10} /> Inspect
-                    </div>
-                  </button>
-                  <button type="button" className="doc-tile" onClick={() => openContractDoc(1)}>
-                    <div className="dt-ico">
-                      <FileText size={20} />
-                    </div>
-                    <div className="dt-lbl">ERCA WHT Tax Schedule</div>
-                    <div className="dt-tag">
-                      <Eye size={10} /> Inspect
-                    </div>
-                  </button>
+              )}
+            </section>
+          </div>
+
+          <div className="ops-wb-case-side">
+            <section className="ops-wb-card" aria-labelledby="contract-docs-title">
+              <div className="ops-wb-card-head">
+                <div>
+                  <h2 id="contract-docs-title" className="ops-wb-card-title">
+                    Contract documents &amp; tax schedules
+                  </h2>
+                  <p className="ops-wb-card-sub">Click a document to inspect it in the viewer.</p>
                 </div>
               </div>
+              <div className="ops-wb-doc-grid">
+                <WbDoc
+                  icon={FileText}
+                  label="Signed Escrow Contract"
+                  onClick={() => openContractDoc(0)}
+                />
+                <WbDoc
+                  icon={FileText}
+                  label="ERCA WHT Tax Schedule"
+                  onClick={() => openContractDoc(1)}
+                />
+              </div>
+            </section>
 
-              <div className="ops-detail-foot">
-                <div className="sec-title">
-                  Authoritative Intervention Workbenches
-                </div>
-                <p className="ops-detail-p">
-                  Milestone releases/holds are executed inside Escrow Oversight, and contract terminations or split settlements are decided inside Dispute Mediation.
-                </p>
-
-                <div className="action-bar ops-detail-actions">
-                  {ui.can("escrow") ? (
-                    <button
-                      type="button"
-                      className="btn btn-tone-success"
-                      onClick={() => ui.navigate("escrow")}
-                    >
-                      <ExternalLink size={14} /> Release or Hold Milestone in Escrow
-                    </button>
-                  ) : null}
-                  {ui.can("dispute-queue") ? (
-                    <button
-                      type="button"
-                      className="btn btn-tone-info btn-subtle"
-                      onClick={() => ui.navigate("dispute-queue")}
-                    >
-                      <Scale size={14} /> Open Dispute Mediation
-                    </button>
-                  ) : null}
-                  {ui.can("payments") ? (
-                    <button
-                      type="button"
-                      className="btn btn-tone-info btn-subtle"
-                      onClick={() => ui.navigate("payments")}
-                    >
-                      <ExternalLink size={14} /> Inspect Inbound Funding
-                    </button>
-                  ) : null}
-                  {ui.can("users") ? (
-                    <button
-                      type="button"
-                      className="btn btn-tone-info btn-subtle"
-                      onClick={() => ui.navigate("users")}
-                    >
-                      <ExternalLink size={14} /> Review Parties in User Directory
-                    </button>
-                  ) : null}
+            <section className="ops-wb-card" aria-labelledby="contract-actions-title">
+              <div className="ops-wb-card-head">
+                <div>
+                  <h2 id="contract-actions-title" className="ops-wb-card-title">
+                    Authoritative intervention workbenches
+                  </h2>
                 </div>
               </div>
-            </Card>
-          ) : null}
+              <p className="ops-wb-card-sub">
+                Milestone releases/holds are executed inside Escrow Oversight, and contract terminations
+                or split settlements are decided inside Dispute Mediation.
+              </p>
+              <WbNotice icon={Wallet}>
+                Use the decision bar below to jump to the owning workbench.
+              </WbNotice>
+            </section>
+          </div>
         </div>
+
+        <div className="ops-wb-decision" role="region" aria-label="Contract actions">
+          <div className="ops-wb-decision-row">
+            <div className="ops-wb-decision-copy">
+              <strong>Intervention</strong>
+              <span>Every action opens the authoritative workbench with permissions enforced there.</span>
+            </div>
+            <div className="ops-wb-decision-actions">
+              {ui.can("escrow") ? (
+                <button
+                  type="button"
+                  className="btn btn-tone-success"
+                  onClick={() => ui.navigate("escrow")}
+                >
+                  <ExternalLink size={14} /> Release or Hold Milestone in Escrow
+                </button>
+              ) : null}
+              {ui.can("dispute-queue") ? (
+                <button
+                  type="button"
+                  className="btn btn-tone-info btn-subtle"
+                  onClick={() => ui.navigate("dispute-queue")}
+                >
+                  <Scale size={14} /> Open Dispute Mediation
+                </button>
+              ) : null}
+              {ui.can("payments") ? (
+                <button
+                  type="button"
+                  className="btn btn-tone-info btn-subtle"
+                  onClick={() => ui.navigate("payments")}
+                >
+                  <ExternalLink size={14} /> Inspect Inbound Funding
+                </button>
+              ) : null}
+              {ui.can("users") ? (
+                <button
+                  type="button"
+                  className="btn btn-tone-info btn-subtle"
+                  onClick={() => ui.navigate("users")}
+                >
+                  <ExternalLink size={14} /> Review Parties in User Directory
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="fade ops-wb-page">
+      {selId ? (
+        sel ? (
+          renderContractCase(sel)
+        ) : (
+          <div className="ops-wb-case">
+            <header className="ops-wb-case-head">
+              <nav className="ops-wb-crumbs" aria-label="Breadcrumbs">
+                <ol>
+                  <li>
+                    <a
+                      href="#contracts-queue"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        closeCase();
+                      }}
+                    >
+                      Contracts Workbench
+                    </a>
+                  </li>
+                </ol>
+              </nav>
+            </header>
+            {loading ? (
+              <LoadingBox label="Loading case…" />
+            ) : (
+              <div className="ops-wb-card">
+                <Empty
+                  icon={FileText}
+                  title="This contract could not be found"
+                  description="It may be outside the current status filter or no longer on this page. Return to the queue and search for it."
+                  action={
+                    <button type="button" className="btn btn-outline" onClick={closeCase}>
+                      Back to queue
+                    </button>
+                  }
+                />
+              </div>
+            )}
+          </div>
+        )
+      ) : (
+        <>
+          <div className="ops-wb-head">
+            <div className="ops-wb-head-copy">
+              <h1 className="page-title">Contracts Workbench</h1>
+              <p className="ops-wb-sub">
+                Full contract inspection, milestone escrow schedules, tax breakdowns &amp; multi-task
+                intervention
+              </p>
+            </div>
+            <div className="ops-wb-head-actions">
+              <Button variant="outline" size="sm" disabled={rows.length === 0} onClick={exportCsv}>
+                <Download size={14} /> Export CSV
+              </Button>
+            </div>
+          </div>
+
+          <div className="ops-wb-kpi-grid" role="group" aria-label="Contracts summary">
+            <WbKpi
+              label="Matching contracts"
+              tone="info"
+              icon={FileText}
+              value={total.toLocaleString()}
+              foot="Server total for this filter"
+              chip={status === "" ? "All statuses" : status}
+              chipTone={status === "" ? "neutral" : "info"}
+              active={status === ""}
+              title="Show all contracts"
+              onClick={() => setStatus("")}
+            />
+            <WbKpi
+              label="Active on page"
+              tone="success"
+              icon={CheckCircle2}
+              value={String(activeCount)}
+              foot="Live contracts in this view"
+              chip="Active"
+              chipTone="success"
+              active={status === "ACTIVE"}
+              title="Filter to active contracts"
+              onClick={() => setStatus((s) => (s === "ACTIVE" ? "" : "ACTIVE"))}
+            />
+            <WbKpi
+              label="Completed on page"
+              tone="violet"
+              icon={ShieldCheck}
+              value={String(completedCount)}
+              foot="Closed contracts in this view"
+              chip="Completed"
+              chipTone="info"
+              active={status === "COMPLETED"}
+              title="Filter to completed contracts"
+              onClick={() => setStatus((s) => (s === "COMPLETED" ? "" : "COMPLETED"))}
+            />
+            <WbKpi
+              label="Milestones on page"
+              tone="warn"
+              icon={Wallet}
+              value={String(totalMilestonesOnPage)}
+              foot="Open escrow oversight"
+              chip="Escrow"
+              chipTone="warn"
+              title="Open Escrow Oversight Workbench"
+              onClick={() => ui.can("escrow") && ui.navigate("escrow")}
+            />
+          </div>
+
+          <div className="ops-wb-toolbar">
+            <div className="ops-wb-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                aria-label="Search contracts by ID, job title, client or freelancer"
+                placeholder="Search contract ID, job title, client or freelancer…"
+                value={list.search}
+                onChange={(e) => list.setSearch(e.target.value)}
+              />
+            </div>
+            <div className="ops-wb-toolbar-selects">
+              <FilterSelect
+                value={status}
+                onChange={setStatus}
+                options={CONTRACT_STATUSES}
+                allLabel="All contract statuses"
+                label="Contract status"
+              />
+              <button
+                type="button"
+                className="btn btn-ghost ops-wb-refresh"
+                onClick={reload}
+                aria-label="Refresh contracts"
+                title="Refresh contracts"
+              >
+                <RefreshCw size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {error ? (
+            <WbNotice tone="danger" icon={TriangleAlert}>
+              {error}
+            </WbNotice>
+          ) : null}
+
+          <div className="ops-wb-queue">
+            <OpsTable
+              bare
+              heads={["Contract", "Category", "Counterparties", "Escrow held", "Milestones", "Created", "Status", ""]}
+              foot={<Pager page={page} pages={pages} total={total} onPage={list.setPage} unit="contracts" />}
+            >
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={8}>
+                    <Empty
+                      icon={FileText}
+                      title="No contracts found"
+                      description="Clear or broaden the current filters to see contracts and their payment schedules."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                rows.map((c) => (
+                  <tr key={c.id} className="clickable" onClick={() => setSelId(c.id)}>
+                    <td>
+                      <div className="ops-wb-row-main">{c.title}</div>
+                      <div className="ops-wb-row-sub mono">{c.id}</div>
+                    </td>
+                    <td className="ops-wb-cell-nowrap">{c.cat.replace(/_/g, " ")}</td>
+                    <td>
+                      <div className="ops-wb-row-sub">
+                        {c.client} → {c.fl}
+                      </div>
+                    </td>
+                    <td className="ops-wb-cell-nowrap">{c.escrowHeld > 0 ? fmt(c.escrowHeld) : "—"}</td>
+                    <td className="ops-wb-cell-nowrap">{c.ms}</td>
+                    <td className="ops-wb-cell-nowrap">{dt(c.created)}</td>
+                    <td>
+                      <Pill s={c.status} />
+                    </td>
+                    <td className="ops-wb-action-cell">
+                      <button
+                        type="button"
+                        className="btn btn-tone-info btn-subtle ops-wb-review-btn"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setSelId(c.id);
+                        }}
+                      >
+                        Review
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </OpsTable>
+          </div>
+        </>
       )}
     </div>
   );
