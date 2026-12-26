@@ -1030,6 +1030,41 @@ is at the wrong config level for Vitest 2). CI on `main` had been red since
 Profile Studio screens was run against production, and no SMS or test email
 was sent as part of this deployment check.
 
+### Question Insights went live (2026-12-26, evening)
+
+`main` and `fix/code-only-compliance-gaps` both fast-forwarded `8f6d20c` →
+`81c6159` (the Question Insights aggregation, its two read-only control-plane
+routes and the new AI Support Center screen; no migration). Auto-deploy rebuilt
+`yekis-test` and the new pod went live at `2026-12-26T17:28:46Z`
+(`status: LIVE`).
+
+**What changed.** `modules/ai-support/insights.ts` turns the already-persisted
+`AiInvocation` answer turns and `AiAssistantFeedback` ratings into per-question
+coverage (asks, distinct members, covered vs not-covered turns, grounding, the
+weakest confidence, cited articles, attached ratings), summary rates, intent
+coverage, a **not covered** list and an **unhelpful answers** list — all
+PII-redacted and capped at 5,000 turns per window. Exposed as
+`GET /api/v1/ai-support/insights` and `/insights/export` (`support.handle`,
+read-only) and rendered by the new **Question Insights** screen (six KPI cards,
+intent table, three tabs, period switcher, filter, refresh, CSV export). The
+route baseline grew to 361 and the API catalogue, Postman and Bruno collections
+were regenerated. No environment variables changed.
+
+**Verified against the live host:** `/health` 200 on the new pod
+(`yekis-test-76b74c764c-bxq9v`, `uptimeSec` 455 at check time);
+`/api/v1/ai-support/insights` answers **401** without a token — the route is
+mounted and guarded, not missing; startup logs show 62 migrations with none
+pending, API listening on 8080 (staging), PostgreSQL connected and the
+Telegram bot started, with no `level:50`/`level:60` entries.
+
+**Not claimed:** no logged-in walkthrough of the screen against production was
+run (it needs a staff session), and no SMS or test email was sent as part of
+this check. Locally: backend type-check, `pnpm --filter backend test:unit`
+(110 files, 1167 tests), route audit and baseline, API collection parity
+(361/361), frontend build, frontend tests (56 files, 354 tests — the
+pre-existing `press-pop-action` timing flake failed once and passed on rerun),
+doc parity, lockfile parity and a clean secret scan.
+
 ### The Support Desk redesign and AI Support Center workspace went live (2026-12-26, afternoon)
 
 `main` and `fix/code-only-compliance-gaps` both fast-forwarded `5d5d197` →
