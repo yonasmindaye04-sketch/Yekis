@@ -1030,6 +1030,46 @@ is at the wrong config level for Vitest 2). CI on `main` had been red since
 Profile Studio screens was run against production, and no SMS or test email
 was sent as part of this deployment check.
 
+### Knowledge drafts from member questions went live (2026-12-26, night)
+
+`main` and `fix/code-only-compliance-gaps` both fast-forwarded `02b323d` →
+`e38342e` (the draft-article backend, its four control-plane routes and the
+Question Insights draft dialog; no migration). The branch push did not start a
+build on its own, so `redeployApp` was triggered; the new pod
+`yekis-test-65b849fc7f-bbnmb` went live at `2026-12-26T21:20:10Z`
+(`status: LIVE`).
+
+**What changed.** `modules/ai-support/knowledgeDraft.ts` turns recorded member
+questions into a `KnowledgeDocument` with `status: "DRAFT"`,
+`sourceType: "draft"` and `sourceRef: "ai-support:insights"` and no chunks —
+retrieval reads only `INDEXED`/`PROCESSING`, so a draft cannot be answered from
+— carrying the questions it was drafted from, their coverage and suggested
+keywords in a plain-text body. Routes: `POST /knowledge/draft/preview`,
+`POST /knowledge/draft` (optional `{ publish: true }`), `GET /knowledge/drafts`
+and `POST /knowledge/drafts/:id/publish` (writes behind `settings.manage`).
+Publishing re-chunks through the existing `reindexDocument`, starts the
+best-effort embedding pass and audits `AI_SUPPORT_KNOWLEDGE_DRAFT_PUBLISHED`;
+only a `DRAFT` row can be published. `serializeDocument` reports the new
+`draft` status instead of labelling an unpublished document indexed. The route
+baseline grew to 365 and the API catalogue, Postman and Bruno collections were
+regenerated. No environment variables changed.
+
+**Verified against the live host:** `/health` 200 on the new pod
+(`uptimeSec` 204 at check time); `/api/v1/ai-support/knowledge/drafts`,
+`/api/v1/ai-support/knowledge/draft` and `/api/v1/ai-support/insights` all
+answer **401** without a token; startup logs show 62 migrations with none
+pending, API listening on 8080 (staging), PostgreSQL connected and the
+Telegram bot started, with no `level:50`/`level:60` entries.
+
+**Not claimed:** no logged-in walkthrough of the draft dialog or a published
+draft answering a member question was run against production (both need a
+staff session and a recorded question), and no SMS or test email was sent.
+Locally: backend type-check, `pnpm --filter backend test:unit` (111 files,
+1184 tests), route audit and baseline (365), API collection parity (365/365),
+frontend build, frontend tests (56 files, 360 tests — the pre-existing
+`press-pop-action` reduced-motion flake failed on some runs and passed on
+others), doc parity, lockfile parity and a clean secret scan.
+
 ### Question Insights went live (2026-12-26, evening)
 
 `main` and `fix/code-only-compliance-gaps` both fast-forwarded `8f6d20c` →
