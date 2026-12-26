@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "yekis-api-route-suite-v1",
     "name": "Yekis API & Route Suite",
-    "description": "Complete API and route verification collection for Yekis (359 canonical routes across 15 modules).",
+    "description": "Complete API and route verification collection for Yekis (361 canonical routes across 15 modules).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -15891,6 +15891,103 @@
               ]
             },
             "description": "Route: `GET /api/v1/ai-support/analytics/export`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /analytics/export (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /insights",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/insights",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "insights"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/insights`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /insights — question insights from recorded turns and ratings (support.handle).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is within expected contract\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"API response sets Cache-Control: no-store\", function () {",
+                  "  const cc = (pm.response.headers.get(\"Cache-Control\") || \"\").toLowerCase();",
+                  "  pm.expect(cc).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "AI Support GET /insights/export",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/ai-support/insights/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ai-support",
+                "insights",
+                "export"
+              ]
+            },
+            "description": "Route: `GET /api/v1/ai-support/insights/export`\nAuth: `staff`\nPermission: `support.handle`\n\nAI Support Center control plane: GET /insights/export (support.handle).",
             "auth": {
               "type": "bearer",
               "bearer": [

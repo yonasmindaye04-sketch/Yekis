@@ -912,6 +912,13 @@ The staff control plane behind the full-screen **AI Support Center** window (`ap
 | `GET` | `/analytics?period=24h\|7d\|30d\|90d` | Analytics screen data from the ledger, conversations and AI telemetry |
 | `GET` | `/analytics/export?period=...` | CSV export payload for the analytics screen |
 
+**Question insights**
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/insights?range=24h\|7d\|30d\|90d&limit=` | What members ask: the recorded `AiInvocation` answer turns grouped by normalised question (asks, distinct members, covered vs not-covered turns, grounded turns, lowest confidence, cited articles, attached `AiAssistantFeedback` ratings), plus the summary rates, the top intents by coverage, the questions no article answered and the answers members rated unhelpful. Read-only; question text, comments and answer excerpts are PII-redacted before they leave the server, and the window is capped at 5,000 turns (`truncated` says so) |
+| `GET` | `/insights/export?range=...` | CSV export of the same summary, question, uncovered and unhelpful lists |
+
 **Conversations and human handoff**
 
 | Method | Path | Purpose |

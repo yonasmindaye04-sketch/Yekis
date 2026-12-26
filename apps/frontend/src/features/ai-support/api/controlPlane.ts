@@ -964,6 +964,86 @@ export interface CsvExport {
   rows?: number;
 }
 
+// === QUESTION INSIGHTS ===
+
+export interface QuestionFeedbackSummary {
+  helpful: number;
+  unhelpful: number;
+  comments: string[];
+}
+
+export interface QuestionInsightRow {
+  key: string;
+  question: string;
+  count: number;
+  members: number;
+  firstAskedAt: string;
+  lastAskedAt: string;
+  intents: string[];
+  answeredBy: string[];
+  coveredTurns: number;
+  notCoveredTurns: number;
+  covered: boolean;
+  groundedTurns: number;
+  lowestConfidence: "HIGH" | "MEDIUM" | "LOW" | null;
+  sources: string[];
+  actionRequests: number;
+  feedback: QuestionFeedbackSummary;
+}
+
+export interface UnhelpfulFeedbackRow {
+  id: string;
+  prompt: string;
+  comment: string | null;
+  answerExcerpt: string | null;
+  sources: string[];
+  createdAt: string;
+}
+
+export interface IntentInsightRow {
+  intent: string;
+  count: number;
+  covered: number;
+  notCovered: number;
+}
+
+export interface QuestionInsightsSummary {
+  totalTurns: number;
+  uniqueQuestions: number;
+  uniqueMembers: number;
+  coveredTurns: number;
+  notCoveredTurns: number;
+  coveredPct: number | null;
+  aiAnsweredTurns: number;
+  aiAnsweredPct: number | null;
+  knowledgeAnsweredTurns: number;
+  groundedTurns: number;
+  groundedPct: number | null;
+  lowConfidenceTurns: number;
+  errorTurns: number;
+  invalidTurns: number;
+  actionRequestTurns: number;
+  feedbackCount: number;
+  helpfulCount: number;
+  unhelpfulCount: number;
+  helpfulPct: number | null;
+  avgLatencyMs: number | null;
+  truncated: boolean;
+}
+
+export interface QuestionInsightsData {
+  range: string;
+  days: number;
+  from: string;
+  to: string;
+  generatedAt: string;
+  summary: QuestionInsightsSummary;
+  topIntents: IntentInsightRow[];
+  questions: QuestionInsightRow[];
+  uncovered: QuestionInsightRow[];
+  unhelpful: UnhelpfulFeedbackRow[];
+}
+
 // === API CLIENT ===
 
 export const supportApi = {
@@ -975,6 +1055,12 @@ export const supportApi = {
     api.aiSupportRequest<AnalyticsData>(`/analytics${qs({ period })}`),
   exportAnalytics: (period: string) =>
     api.aiSupportRequest<CsvExport>(`/analytics/export${qs({ period })}`),
+
+  // question insights
+  insights: (params: { range?: string; limit?: number } = {}) =>
+    api.aiSupportRequest<QuestionInsightsData>(`/insights${qs(params)}`),
+  exportInsights: (range: string) =>
+    api.aiSupportRequest<CsvExport>(`/insights/export${qs({ range })}`),
 
   // conversations
   conversationMeta: () =>

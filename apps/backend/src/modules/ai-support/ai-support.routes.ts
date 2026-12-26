@@ -35,6 +35,10 @@ import {
   getOverview,
 } from "./analytics.js";
 import {
+  exportQuestionInsightsCsv,
+  getQuestionInsights,
+} from "./insights.js";
+import {
   deleteKnowledgeDocument,
   getAgentConfigVersions,
   getAgentConfigView,
@@ -376,6 +380,23 @@ aiSupportRouter.get("/analytics", async (req: AuthedRequest, res) => {
 
 aiSupportRouter.get("/analytics/export", async (req: AuthedRequest, res) => {
   res.json(await exportAnalyticsCsv(String(req.query.period ?? "30d")));
+});
+
+// === QUESTION INSIGHTS ===
+
+aiSupportRouter.get("/insights", async (req: AuthedRequest, res) => {
+  res.json(
+    await getQuestionInsights({
+      range: queryString(req.query.range),
+      limit: queryNumber(req.query.limit),
+    }),
+  );
+});
+
+aiSupportRouter.get("/insights/export", async (req: AuthedRequest, res) => {
+  res.json(
+    await exportQuestionInsightsCsv(String(req.query.range ?? "30d")),
+  );
 });
 
 // === CONVERSATIONS ===

@@ -8,6 +8,7 @@ import { OverviewScreen } from "./screens/Overview";
 import { ConversationsScreen } from "./screens/Conversations";
 import { HandoffScreen } from "./screens/Handoff";
 import { AnalyticsScreen } from "./screens/Analytics";
+import { QuestionInsightsScreen } from "./screens/QuestionInsights";
 import { AgentConfigScreen } from "./screens/AgentConfig";
 import { KnowledgeScreen } from "./screens/Knowledge";
 import { WorkflowsScreen } from "./screens/Workflows";
@@ -58,6 +59,7 @@ function initialRoute(): RouteId {
     fromUrl === "conversations" ||
     fromUrl === "handoff" ||
     fromUrl === "analytics" ||
+    fromUrl === "insights" ||
     fromUrl === "config" ||
     fromUrl === "knowledge" ||
     fromUrl === "workflows" ||
@@ -212,6 +214,9 @@ export function SupportCenter({ open, onClose }: SupportCenterProps) {
               {route === "conversations" && <ConversationsScreen />}
               {route === "handoff" && <HandoffScreen />}
               {route === "analytics" && <AnalyticsScreen />}
+              {route === "insights" && (
+                <QuestionInsightsScreen onNavigate={navigate} />
+              )}
               {route === "config" && <AgentConfigScreen />}
               {route === "knowledge" && <KnowledgeScreen />}
               {route === "workflows" && <WorkflowsScreen />}

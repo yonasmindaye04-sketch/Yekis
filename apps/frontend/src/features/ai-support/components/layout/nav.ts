@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   ScrollText,
   Settings,
+  MessageSquareText,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -19,6 +20,7 @@ export type RouteId =
   | "conversations"
   | "handoff"
   | "analytics"
+  | "insights"
   | "config"
   | "knowledge"
   | "workflows"
@@ -78,6 +80,12 @@ export const navGroups: NavGroup[] = [
         label: "Agent Configuration",
         icon: SlidersHorizontal,
         description: "Instructions, model, tools and behaviour settings",
+      },
+      {
+        id: "insights",
+        label: "Question Insights",
+        icon: MessageSquareText,
+        description: "What members ask, and what the corpus does not answer",
       },
       {
         id: "knowledge",
@@ -148,6 +156,10 @@ export const routeMeta: Record<RouteId, { title: string; subtitle: string }> = {
   analytics: {
     title: "Analytics",
     subtitle: "Quality, containment and performance reporting",
+  },
+  insights: {
+    title: "Question Insights",
+    subtitle: "What members ask YekisBot, and where the knowledge base falls short",
   },
   config: {
     title: "Agent Configuration",
