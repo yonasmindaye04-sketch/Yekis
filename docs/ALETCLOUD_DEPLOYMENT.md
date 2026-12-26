@@ -666,7 +666,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `e6d83af` (2026-12-25); `main` also carries these records |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `b13172a` (2026-12-26); `main` also carries these records |
 
 > **Redeploy state corrected (2026-12-11, evening).** An earlier note here said
 > the host was serving a build older than `7307ffc` because
@@ -1029,6 +1029,48 @@ is at the wrong config level for Vitest 2). CI on `main` had been red since
 **Not claimed:** no logged-in walkthrough of the new AI Support Center or
 Profile Studio screens was run against production, and no SMS or test email
 was sent as part of this deployment check.
+
+### The Ops Console workbench rollout went live (2026-12-26)
+
+`main` advanced `e4edc2e` → `b13172a` (UI commit `972b80a` plus the merge of
+`origin/main`). `fix/code-only-compliance-gaps` moved `48f92c5` → `b13172a`
+with `--force-with-lease` pinned to `48f92c5`: the connected branch tip was a
+**rebased duplicate** of `main`'s `13c123d` (see the record below), not an
+ancestor, so `git merge --ff-only main` could not apply; the lease proved
+nothing else had pushed and `main` strictly supersedes the old tip (same AI
+fix plus the two Ledger commits). Auto-deploy rebuilt `yekis-test` and the new
+pod went live at `2026-12-26T09:03:08Z` (`status: LIVE`).
+
+**What changed.** Frontend-only, no migrations. The Ops Console two-screen
+workbench language (heading, four tinted-band KPI cards, toolbar, queue table
+with pager, case workspace, sticky decision bar) now covers **Receipts, KYC
+Reviews, Contracts, Payments, Payouts, Escrow, Reconciliation, ERCA
+Withholding and Reports** on the shared `.ops-wb-*` kit
+(`components/workbench.tsx`), together with the **Dispute Mediation** console
+redesign of the same day. `Ledger.tsx` matches the `main` journal-detail
+design. The legacy `PageHead`/`SecTitle`/`Kv` chrome is gone from the financial
+pages and the auto-select-row-0 split panes were dropped so queues open first;
+`focusId` deep links still open the case directly. The **uncommitted
+AI-support/chat workstream was deliberately not deployed** — it stays in the
+working tree.
+
+**Verified against the live host:** `/health` 200;
+`scripts/check-deployment.mjs` passes **12/12**; the served bundle
+`index-KdI_23ln.js` (3,856,878 bytes) contains the new console markers
+(`Payouts & Disbursements Workbench`, `Financial & Marketplace Reports`,
+`Reconciliation Workbench`, `Escrow Oversight Workbench`, `ops-wb-page`,
+`Platform fees (4000)`, `Matching disputes`). Per the §11 note above, the
+asset hash is not a build fingerprint — the deploy timestamp and the marker
+strings are the evidence.
+
+**Verified locally:** `pnpm --filter frontend build`; `pnpm --filter frontend
+test` (55 files, 346 tests, incl. 29 `tests/ops-financial-console.test.ts` and
+11 `tests/ops-dispute-console.test.ts` guards); `pnpm --filter backend
+type-check`; `pnpm --filter backend route-audit:check`; `pnpm --filter backend
+test:unit` (108 files, 1,147 tests); `check-doc-parity`,
+`check-lockfile-parity`, `scan-secrets`. Not run: the database-backed backend
+suite, the fresh-database migration check and the Docker image build (no
+schema or backend change in the UI commit).
 
 ### YekisBot plain-text answers went live (2026-12-26)
 
