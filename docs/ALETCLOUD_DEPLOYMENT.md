@@ -666,7 +666,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `b13172a` (2026-12-26); `main` also carries these records |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `b1436ab` (2026-12-26); `main` also carries these records |
 
 > **Redeploy state corrected (2026-12-11, evening).** An earlier note here said
 > the host was serving a build older than `7307ffc` because
@@ -1029,6 +1029,42 @@ is at the wrong config level for Vitest 2). CI on `main` had been red since
 **Not claimed:** no logged-in walkthrough of the new AI Support Center or
 Profile Studio screens was run against production, and no SMS or test email
 was sent as part of this deployment check.
+
+### The Support Desk redesign and AI Support Center workspace went live (2026-12-26, afternoon)
+
+`main` and `fix/code-only-compliance-gaps` both fast-forwarded `5d5d197` →
+`b1436ab` (the Support Desk queue+case redesign, the AI Support Center
+conversation workspace and their backend chat stats/deep-link support). The
+auto-deploy build after the push reported **FAILED** with no deployment; a
+manual `redeployApp` of the same branch tip rebuilt cleanly and the pod went
+live at `2026-12-26T13:34:12Z` (`status: LIVE`). The failure left the previous
+build serving — no downtime.
+
+**What changed.** Support Desk moves from the split-messenger look to the
+queue + case workspace language of the financial workbench (KPI cards fed by
+server-wide `stats`, toolbar, fixed-layout queue table, case screen with Back
+breadcrumb and sticky labeled composer; legacy `.support-*` messenger CSS
+removed). `GET /chat/admin/conversations` gains queue-wide `stats` (scoped for
+restricted staff), `conversationId` deep links and `sort=waiting` ranking by
+longest computed wait. AI Support Center Conversations fills the workspace
+with a container-query context overlay, single top-bar heading, collapsible
+sidebar and dot-free status language. No migrations.
+
+**Verified against the live host:** `scripts/check-deployment.mjs` passes
+**12/12**; the served bundle `index-BTZiRn0B.js` (3,861,569 bytes) contains the
+new markers (`support-kpi-grid`, `Back to Support Desk`, `Send reply`,
+`Assigned to me`) alongside the workbench markers (`ops-wb-page`, `Payouts &
+Disbursements Workbench`, `Matching disputes`); runtime logs show the app
+healthy after the cutover.
+
+**Verified locally:** `pnpm --filter frontend build`; `pnpm --filter frontend
+test` (55 files, 346 tests, incl. 12 `tests/ops-support-desk.test.ts` and 16
+`tests/ai-support.test.ts` guards); `pnpm --filter backend type-check`;
+`pnpm --filter backend route-audit:check`; `pnpm --filter backend test:unit`
+(108 files, 1,147 tests); `check-doc-parity`, `check-lockfile-parity`,
+`scan-secrets`. Not run: the database-backed backend suite, the fresh-database
+migration check and the Docker image build (the backend change is additive to
+one existing route; the image builds the same tree CI compiles).
 
 ### The Ops Console workbench rollout went live (2026-12-26)
 
