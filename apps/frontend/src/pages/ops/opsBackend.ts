@@ -686,10 +686,22 @@ export interface RawConversation {
   id: string;
   subject: string;
   status: string;
+  createdAt: string;
   updatedAt: string;
-  creator: { id: string; email: string; role: PrismaUserRole };
+  creator: {
+    id: string;
+    email: string;
+    role: PrismaUserRole;
+    displayName?: string | null;
+  };
   assignedStaff: { id: string; name: string } | null;
   messages: Array<{ body: string; createdAt: string }>;
+  /** Server-computed wait state from the latest client-facing message. */
+  waiting?: {
+    awaitingReply: boolean;
+    since: string | null;
+    minutes: number;
+  };
   /**
    * SLA state, computed server-side so the console does not redraw the clock
    * and a breach is the same fact everywhere. Absent on older cached rows.
@@ -700,11 +712,19 @@ export interface RawConversation {
     breached: boolean;
   };
 }
+export interface RawConversationStats {
+  openTickets: { count: number; change: number };
+  waitingOver24h: { count: number; change: number };
+  longestWait: { hours: number; change: number };
+  unassigned: { count: number; change: number };
+  computedAt: string;
+}
 export type RawConversationPage = {
   items: RawConversation[];
   total: number;
   page: number;
   pageSize: number;
+  stats?: RawConversationStats;
 };
 export interface RawChatMessage {
   id: string;

@@ -468,6 +468,10 @@ chatRouter.get(
       const assignmentRaw = req.query.assignment as string | undefined;
       const assignment = assignmentRaw?.toLowerCase();
       const sort = req.query.sort as string | undefined;
+      const conversationId =
+        typeof req.query.conversationId === "string"
+          ? req.query.conversationId.trim() || undefined
+          : undefined;
       // Full staff can see all queues or filter; others see their own assigned
       const isFullStaff = [
         "ADMIN",
@@ -486,8 +490,10 @@ chatRouter.get(
           search,
           status,
           staffId: effectiveStaffId,
+          statsStaffId: isFullStaff ? undefined : req.user!.id,
           assignment,
           sort,
+          conversationId,
           audit: {
             actorId: req.user!.id,
             actorRole: req.user!.staffRole ?? null,

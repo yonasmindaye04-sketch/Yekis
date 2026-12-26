@@ -22,13 +22,11 @@ import {
   Card,
   CardHeader,
   Progress,
-  StatusDot,
   Table,
   Td,
   Th,
   Avatar,
   EmptyState,
-  type Tone,
 } from "../components/Shared";
 import {
   PageHeader,
@@ -82,11 +80,6 @@ function chartTone(value: unknown): ChartTone {
     (CHART_TONES as readonly string[]).includes(value)
     ? (value as ChartTone)
     : "neutral";
-}
-
-function uiTone(value: unknown): Tone {
-  const chart = chartTone(value);
-  return chart;
 }
 
 function healthStatus(value: unknown): HealthStatus {
@@ -316,12 +309,15 @@ export function OverviewScreen({
         }
       >
         <FilterBar>
-          <div className="flex items-center gap-2 text-[12px] text-[var(--tx-secondary)]">
-            <StatusDot
-              tone={agent ? uiTone(agent.tone) : "neutral"}
-              pulse={Boolean(agent?.enabled)}
-            />
-            <span className="font-medium">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--tx-secondary)]">
+            <span
+              className={cn(
+                "font-semibold",
+                agent?.enabled
+                  ? "text-[var(--st-success)]"
+                  : "text-[var(--tx-tertiary)]",
+              )}
+            >
               {agent
                 ? agent.enabled
                   ? "Agent live"
@@ -793,26 +789,27 @@ export function OverviewScreen({
                 <ul className="divide-y divide-[var(--bd-subtle)]">
                   {team.map((m) => (
                     <li key={m.key} className="flex items-center gap-3 px-4 py-2.5">
-                      <div className="relative shrink-0">
+                      <div className="shrink-0">
                         <Avatar name={m.name} size={30} />
-                        <span
-                          className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--bg-surface)]"
-                          style={{
-                            background:
-                              m.status === "online"
-                                ? "var(--st-success)"
-                                : m.status === "away"
-                                  ? "var(--st-warning)"
-                                  : "var(--tx-disabled)",
-                          }}
-                        />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[12.5px] font-medium text-[var(--tx-primary)]">
                           {m.name}
                         </p>
                         <p className="truncate text-[11px] text-[var(--tx-tertiary)]">
-                          {m.role}
+                          {m.role} ·{" "}
+                          <span
+                            className={cn(
+                              "font-semibold capitalize",
+                              m.status === "online"
+                                ? "text-[var(--st-success)]"
+                                : m.status === "away"
+                                  ? "text-[var(--st-warning)]"
+                                  : "text-[var(--tx-tertiary)]",
+                            )}
+                          >
+                            {m.status}
+                          </span>
                         </p>
                       </div>
                       <div className="shrink-0 text-right">

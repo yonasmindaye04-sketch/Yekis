@@ -1591,61 +1591,142 @@ export async function listStaffConversations(params?: {
   search?: string;
   status?: string;
   staffId?: string;
+  statsStaffId?: string;
   assignment?: string;
   sort?: string;
+  conversationId?: string;
   audit?: AuditContext;
 }) {
   const page = Math.max(1, params?.page || 1);
   const limit = Math.max(1, Math.min(100, params?.limit || 20));
+  const now = new Date();
 
   const where: Record<string, unknown> = { type: "SUPPORT" };
 
-  if (params?.status && params.status !== "ALL") {
-    where.status = params.status;
-  } else if (!params?.status) {
-    where.status = "OPEN";
+  if (params?.conversationId) {
+    where.id = params.conversationId;
+    // Preserve the assignment scope of restricted staff when they deep-link
+    // to a ticket that is not on their queue.
+    if (params?.staffId) where.assignedStaffId = params.staffId;
+  } else {
+    if (params?.status && params.status !== "ALL") {
+      where.status = params.status;
+    } else if (!params?.status) {
+      where.status = "OPEN";
+    }
+
+    const assignmentNorm = params?.assignment?.toLowerCase();
+    if (assignmentNorm === "unassigned") {
+      where.assignedStaffId = null;
+    } else if (assignmentNorm === "mine" && params?.staffId) {
+      where.assignedStaffId = params.staffId;
+    } else if (params?.staffId) {
+      where.assignedStaffId = params.staffId;
+    }
+
+    if (params?.search) {
+      where.OR = [
+        { subject: { contains: params.search, mode: "insensitive" } },
+        { contactEmail: { contains: params.search, mode: "insensitive" } },
+        { creator: { email: { contains: params.search, mode: "insensitive" } } },
+      ];
+    }
   }
 
-  const assignmentNorm = params?.assignment?.toLowerCase();
-  if (assignmentNorm === "unassigned") {
-    where.assignedStaffId = null;
-  } else if (assignmentNorm === "mine" && params?.staffId) {
-    where.assignedStaffId = params.staffId;
-  } else if (params?.staffId) {
-    where.assignedStaffId = params.staffId;
-  }
-
-  if (params?.search) {
-    where.OR = [
-      { subject: { contains: params.search, mode: "insensitive" } },
-      { contactEmail: { contains: params.search, mode: "insensitive" } },
-      { creator: { email: { contains: params.search, mode: "insensitive" } } },
-    ];
-  }
-
-  const [total, items] = await Promise.all([
-    prisma.conversation.count({ where }),
-    prisma.conversation.findMany({
-      where,
-      include: {
-        creator: { select: { id: true, email: true, role: true } },
-        assignedStaff: { select: STAFF_SELECT },
-        messages: {
-          orderBy: { createdAt: "desc" },
-          take: 1,
-          select: { body: true, createdAt: true },
-        },
+  const include = {
+    creator: {
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        displayName: true,
+        firstName: true,
+        lastName: true,
       },
-      orderBy:
-        params?.sort === "oldest"
-          ? { updatedAt: "asc" }
-          : params?.sort === "waiting"
-            ? { createdAt: "asc" }
+    },
+    assignedStaff: { select: STAFF_SELECT },
+    messages: {
+      where: { origin: { not: "STAFF_INTERNAL" } },
+      orderBy: { createdAt: "desc" as const },
+      take: 1,
+      select: { body: true, createdAt: true, senderId: true },
+    },
+  };
+
+  let total: number;
+  let items: Awaited<ReturnType<typeof prisma.conversation.findMany<{ include: typeof include }>>>;
+  let stats: Awaited<ReturnType<typeof getSupportQueueStats>>;
+
+  if (params?.sort === "waiting" && !params?.conversationId) {
+    // Sort in-memory by actual server-computed wait duration so tickets where
+    // the requester wrote last always lead the queue ahead of replied tickets.
+    const [candidates, queueStats] = await Promise.all([
+      prisma.conversation.findMany({
+        where,
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+          creatorId: true,
+          messages: {
+            where: { origin: { not: "STAFF_INTERNAL" } },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { createdAt: true, senderId: true },
+          },
+        },
+      }),
+      getSupportQueueStats(now, params?.statsStaffId),
+    ]);
+    const ranked = candidates
+      .map((c) => ({
+        id: c.id,
+        updatedAtMs: c.updatedAt.getTime(),
+        waiting: supportWaitingState(c, now),
+      }))
+      .sort((a, b) => {
+        if (a.waiting.awaitingReply !== b.waiting.awaitingReply) {
+          return a.waiting.awaitingReply ? -1 : 1;
+        }
+        if (a.waiting.awaitingReply && a.waiting.minutes !== b.waiting.minutes) {
+          return b.waiting.minutes - a.waiting.minutes;
+        }
+        return b.updatedAtMs - a.updatedAtMs;
+      });
+    total = ranked.length;
+    const pageIds = ranked
+      .slice((page - 1) * limit, page * limit)
+      .map((row) => row.id);
+    if (pageIds.length > 0) {
+      const fetched = await prisma.conversation.findMany({
+        where: { id: { in: pageIds } },
+        include,
+      });
+      const byId = new Map(fetched.map((row) => [row.id, row]));
+      items = pageIds
+        .map((id) => byId.get(id))
+        .filter((row): row is NonNullable<typeof row> => Boolean(row));
+    } else {
+      items = [];
+    }
+    stats = queueStats;
+  } else {
+    [total, items, stats] = await Promise.all([
+      prisma.conversation.count({ where }),
+      prisma.conversation.findMany({
+        where,
+        include,
+        orderBy:
+          params?.sort === "oldest"
+            ? { updatedAt: "asc" }
             : { updatedAt: "desc" },
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-  ]);
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      getSupportQueueStats(now, params?.statsStaffId),
+    ]);
+  }
 
   // One row for opening the queue, not one per ticket: what matters is who
   // searched whose support history, with which filters, and saw how many.
@@ -1659,6 +1740,7 @@ export async function listStaffConversations(params?: {
         assignment: params.assignment ?? null,
         search: params.search ?? null,
         staffId: params.staffId ?? null,
+        conversationId: params.conversationId ?? null,
         returned: items.length,
         total,
       },
@@ -1666,27 +1748,198 @@ export async function listStaffConversations(params?: {
   }
 
   return {
-    items: items.map((c) => ({
-      ...c,
-      creator: {
-        ...c.creator,
-        email: c.creator.email.endsWith("@guest.invalid")
-          ? c.contactEmail || "Guest visitor"
-          : c.creator.email,
-      },
-      assignedStaff: c.assignedStaff
-        ? {
-            id: c.assignedStaff.id,
-            name: staffDisplayName(c.assignedStaff.email),
-          }
-        : null,
-      // SLA is computed and attached server-side, so the console does not
-      // have to redraw the clock and a breach is the same fact everywhere.
-      sla: supportSla(c),
-    })),
+    items: items.map((c) => {
+      const isGuest = c.creator.email.endsWith("@guest.invalid");
+      const email = isGuest
+        ? c.contactEmail || "Guest visitor"
+        : c.creator.email;
+      const displayName = isGuest
+        ? c.contactEmail
+          ? c.contactEmail.split("@")[0] || "Guest visitor"
+          : "Guest visitor"
+        : memberDisplayName(c.creator);
+      return {
+        ...c,
+        creator: {
+          id: c.creator.id,
+          email,
+          role: c.creator.role,
+          displayName,
+        },
+        messages: c.messages.map((m) => ({
+          body: m.body,
+          createdAt: m.createdAt,
+        })),
+        assignedStaff: c.assignedStaff
+          ? {
+              id: c.assignedStaff.id,
+              name: staffDisplayName(c.assignedStaff.email),
+            }
+          : null,
+        // Waiting is derived from the latest requester message, so the queue
+        // and the case header share one server-side fact.
+        waiting: supportWaitingState(c, now),
+        // SLA is computed and attached server-side, so the console does not
+        // have to redraw the clock and a breach is the same fact everywhere.
+        sla: supportSla(c, now),
+      };
+    }),
     total,
     page,
     pageSize: limit,
+    stats,
+  };
+}
+
+const SUPPORT_HOUR_MS = 3_600_000;
+const SUPPORT_DAY_MS = 24 * SUPPORT_HOUR_MS;
+
+interface SupportWaitingMessage {
+  createdAt: Date;
+  senderId: string;
+}
+
+function memberDisplayName(user: {
+  email: string;
+  displayName?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+}): string {
+  const full = [user.firstName, user.lastName]
+    .map((part) => part?.trim() ?? "")
+    .filter(Boolean)
+    .join(" ");
+  return user.displayName?.trim() || full || user.email.split("@")[0] || user.email;
+}
+
+/**
+ * Whether an open ticket is still waiting on a staff reply. The latest
+ * client-facing message decides it: if the requester wrote last (or the
+ * ticket has no message yet) the next move is support's. Internal staff
+ * notes are excluded from the query because they are never visible to the
+ * requester and cannot end their wait.
+ */
+function supportWaitingState(
+  conversation: {
+    status: string;
+    createdAt: Date;
+    creatorId: string;
+    messages: SupportWaitingMessage[];
+  },
+  now: Date,
+) {
+  if (conversation.status !== "OPEN") {
+    return { awaitingReply: false, since: null as string | null, minutes: 0 };
+  }
+  const latest = conversation.messages[0];
+  if (!latest || latest.senderId === conversation.creatorId) {
+    const since = latest?.createdAt ?? conversation.createdAt;
+    return {
+      awaitingReply: true,
+      since: since.toISOString(),
+      minutes: Math.max(0, Math.round((now.getTime() - since.getTime()) / 60_000)),
+    };
+  }
+  return { awaitingReply: false, since: null as string | null, minutes: 0 };
+}
+
+/**
+ * Queue-wide KPI figures for the Support Desk. Counts cover every open
+ * SUPPORT ticket, never just the filtered page. `change` compares the current
+ * week with the week before it; `longestWait.change` is the growth in hours of
+ * the longest waiting ticket over the same seven days.
+ */
+async function getSupportQueueStats(now: Date, staffId?: string) {
+  const weekAgo = new Date(now.getTime() - 7 * SUPPORT_DAY_MS);
+  const twoWeeksAgo = new Date(now.getTime() - 14 * SUPPORT_DAY_MS);
+  const openTickets = await prisma.conversation.findMany({
+    where: {
+      type: "SUPPORT",
+      status: "OPEN",
+      ...(staffId ? { assignedStaffId: staffId } : {}),
+    },
+    select: {
+      status: true,
+      createdAt: true,
+      assignedStaffId: true,
+      creatorId: true,
+      messages: {
+        where: { origin: { not: "STAFF_INTERNAL" } },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { createdAt: true, senderId: true },
+      },
+    },
+  });
+
+  let open = 0;
+  let openThisWeek = 0;
+  let openLastWeek = 0;
+  let waitingOver24h = 0;
+  let waitingOver24hThisWeek = 0;
+  let waitingOver24hLastWeek = 0;
+  let unassigned = 0;
+  let unassignedThisWeek = 0;
+  let unassignedLastWeek = 0;
+  let longestWaitMinutes = 0;
+  let longestWaitMinutesWeekAgo = 0;
+
+  for (const ticket of openTickets) {
+    open += 1;
+    const created = ticket.createdAt.getTime();
+    const createdThisWeek = created >= weekAgo.getTime();
+    const createdLastWeek =
+      created >= twoWeeksAgo.getTime() && created < weekAgo.getTime();
+    if (createdThisWeek) openThisWeek += 1;
+    else if (createdLastWeek) openLastWeek += 1;
+
+    if (!ticket.assignedStaffId) {
+      unassigned += 1;
+      if (createdThisWeek) unassignedThisWeek += 1;
+      else if (createdLastWeek) unassignedLastWeek += 1;
+    }
+
+    const waiting = supportWaitingState(ticket, now);
+    if (!waiting.awaitingReply || !waiting.since) continue;
+    if (waiting.minutes > longestWaitMinutes) longestWaitMinutes = waiting.minutes;
+
+    const sinceMs = new Date(waiting.since).getTime();
+    if (sinceMs <= weekAgo.getTime()) {
+      const waitWeekAgo = Math.max(
+        0,
+        Math.round((weekAgo.getTime() - sinceMs) / 60_000),
+      );
+      if (waitWeekAgo > longestWaitMinutesWeekAgo) {
+        longestWaitMinutesWeekAgo = waitWeekAgo;
+      }
+    }
+
+    if (waiting.minutes > 24 * 60) {
+      waitingOver24h += 1;
+      const crossedThreshold = sinceMs + SUPPORT_DAY_MS;
+      if (crossedThreshold >= weekAgo.getTime()) waitingOver24hThisWeek += 1;
+      else if (crossedThreshold >= twoWeeksAgo.getTime()) waitingOver24hLastWeek += 1;
+    }
+  }
+
+  const longestWaitHours = Math.floor(longestWaitMinutes / 60);
+  const longestWaitHoursWeekAgo = Math.floor(longestWaitMinutesWeekAgo / 60);
+
+  return {
+    openTickets: { count: open, change: openThisWeek - openLastWeek },
+    waitingOver24h: {
+      count: waitingOver24h,
+      change: waitingOver24hThisWeek - waitingOver24hLastWeek,
+    },
+    longestWait: {
+      hours: longestWaitHours,
+      change: longestWaitHours - longestWaitHoursWeekAgo,
+    },
+    unassigned: {
+      count: unassigned,
+      change: unassignedThisWeek - unassignedLastWeek,
+    },
+    computedAt: now.toISOString(),
   };
 }
 

@@ -27,7 +27,6 @@ import {
   Field,
   Input,
   Select,
-  StatusDot,
   Switch,
   Textarea,
   ToggleRow,
@@ -606,10 +605,6 @@ export function SettingsScreen() {
               />
               <div className="space-y-2 p-4">
                 <div className="flex items-center gap-2">
-                  <StatusDot
-                    tone={data.system.databaseOk ? "success" : "danger"}
-                    pulse={data.system.databaseOk}
-                  />
                   <span className="min-w-0 flex-1 truncate text-[12px] text-[var(--tx-secondary)]">
                     Database
                   </span>
@@ -619,9 +614,6 @@ export function SettingsScreen() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <StatusDot
-                    tone={data.system.aiConfigured ? "success" : "warning"}
-                  />
                   <span className="min-w-0 flex-1 truncate text-[12px] text-[var(--tx-secondary)]">
                     AI provider
                   </span>
@@ -1573,10 +1565,6 @@ function MonitoringHealthCard() {
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div className="rounded-lg border border-[var(--bd-default)] bg-[var(--bg-inset)] p-3">
               <div className="flex items-center gap-2">
-                <StatusDot
-                  tone={data.system.databaseOk ? "success" : "danger"}
-                  pulse={data.system.databaseOk}
-                />
                 <span className="min-w-0 flex-1 truncate text-[11.5px] text-[var(--tx-tertiary)]">
                   Database
                 </span>
@@ -1591,9 +1579,6 @@ function MonitoringHealthCard() {
 
             <div className="rounded-lg border border-[var(--bd-default)] bg-[var(--bg-inset)] p-3">
               <div className="flex items-center gap-2">
-                <StatusDot
-                  tone={data.system.aiConfigured ? "success" : "warning"}
-                />
                 <span className="min-w-0 flex-1 truncate text-[11.5px] text-[var(--tx-tertiary)]">
                   AI runtime
                 </span>
@@ -1636,9 +1621,6 @@ function MonitoringHealthCard() {
                   key={row.key}
                   className="flex items-center gap-2 rounded-md border border-[var(--bd-default)] bg-[var(--bg-inset)] px-2.5 py-1.5"
                 >
-                  <StatusDot
-                    tone={data.monitoring[row.key] ? "success" : "neutral"}
-                  />
                   <span className="min-w-0 flex-1 truncate text-[11.5px] text-[var(--tx-secondary)]">
                     {row.label}
                   </span>

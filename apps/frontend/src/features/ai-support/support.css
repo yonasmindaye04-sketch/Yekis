@@ -240,6 +240,82 @@
   margin-inline: auto;
 }
 
+/* The Conversations workspace fills the full AI Support window instead of
+   sitting inside the 1440px page column. Its context pane responds to the
+   workspace's own width: when there is not enough room for three readable
+   columns it becomes an on-demand overlay, giving the message thread the
+   space it needs. */
+.yekis-ai main > .ai-conversations-screen {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  height: calc(100dvh - 56px);
+  min-height: 0;
+}
+
+.yekis-ai .ai-conversations-board {
+  container-name: conversation-workspace;
+  container-type: inline-size;
+}
+
+.yekis-ai .ai-conversations-board > .ai-context-pane {
+  display: none;
+}
+
+.yekis-ai .ai-conversations-board > .ai-context-pane.is-overlay {
+  display: block;
+  position: fixed;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 40;
+  width: min(100%, 360px);
+  overscroll-behavior: contain;
+  box-shadow: var(--sh-pop);
+}
+
+.yekis-ai .ai-conversations-board .ai-context-button {
+  display: inline-flex;
+}
+
+.yekis-ai .ai-conversations-board .ai-context-toggle {
+  display: none;
+}
+
+.yekis-ai .ai-thread-feed {
+  scroll-padding-block: 20px;
+  overscroll-behavior: contain;
+}
+
+@container conversation-workspace (min-width: 1280px) {
+  .yekis-ai .ai-conversations-board > .ai-context-pane,
+  .yekis-ai .ai-conversations-board > .ai-context-pane.is-overlay {
+    display: block;
+    position: static;
+    inset: auto;
+    z-index: auto;
+    width: 320px;
+    box-shadow: none;
+  }
+
+  .yekis-ai .ai-conversations-board .ai-context-button {
+    display: none;
+  }
+
+  .yekis-ai .ai-conversations-board .ai-context-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .yekis-ai .ai-conversations-board .ai-context-overlay-head {
+    display: none;
+  }
+
+  .yekis-ai .ai-context-backdrop {
+    display: none;
+  }
+}
+
 .yekis-ai .scroll-thin {
   scrollbar-width: thin;
   scrollbar-color: var(--bd-strong) transparent;

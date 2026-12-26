@@ -9,11 +9,10 @@ import {
   Paperclip,
   Send,
   Smile,
-  MoreHorizontal,
   ShieldCheck,
   ShieldAlert,
-  CircleDot,
   Clock,
+  RefreshCw,
   PanelRightClose,
   PanelRightOpen,
   CheckCircle2,
@@ -34,7 +33,6 @@ import {
   ThumbsDown,
   RotateCcw,
   Inbox,
-  ListFilter,
 } from "lucide-react";
 import { cn } from "../utils/cn";
 import {
@@ -53,7 +51,6 @@ import {
   type Tone,
 } from "../components/Shared";
 import { ErrorState, InlineError, InlineNotice, LoadingState } from "../components/DataState";
-import { PageHeader } from "../components/layout/Primitives";
 import { useSupportAction, useSupportResource } from "../api/hooks";
 import {
   supportApi,
@@ -201,7 +198,7 @@ export function ConversationsScreen() {
 
   useEffect(() => {
     if (threadRef.current) threadRef.current.scrollTop = threadRef.current.scrollHeight;
-  }, [selectedId, activeMessages.length]);
+  }, [selectedId, activeMessages.length, mobilePanel]);
 
   const counts = list.data?.counts;
   // Backend returns counts keyed `all`; the shared type names that total.
@@ -278,37 +275,20 @@ export function ConversationsScreen() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] min-h-0 flex-col">
-      <PageHeader
-        className="shrink-0"
-        title="Conversations"
-        description="Read, reply and resolve every AI and human support thread, with full customer context."
-      >
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--tx-tertiary)]">
-          <span className="tabular-nums">
-            {activeCount !== null ? `${activeCount} active` : "-"}
-          </span>
-          <span className="text-[var(--bd-strong)]">·</span>
-          <span className="tabular-nums">
-            {counts?.escalated ?? 0} escalated
-          </span>
-          <span className="text-[var(--bd-strong)]">·</span>
-          <span>Replies are reviewed against policy before sending</span>
-        </div>
-      </PageHeader>
-      <div className="flex min-h-0 flex-1 border-t border-[var(--bd-default)]">
+    <div className="ai-conversations-screen flex min-h-0 flex-col">
+      <div className="ai-conversations-board flex min-h-0 flex-1">
       {/* --------------------------- LEFT: INBOX --------------------------- */}
       <aside
         className={cn(
-          "flex min-h-0 w-full shrink-0 flex-col border-r border-[var(--bd-default)] bg-[var(--bg-surface)] md:w-[300px] lg:w-[320px]",
-          mobilePanel === "list" ? "flex" : "hidden md:flex",
+          "flex min-h-0 w-full shrink-0 flex-col border-r border-[var(--bd-default)] bg-[var(--bg-surface)] xl:w-[300px]",
+          mobilePanel === "list" ? "flex" : "hidden xl:flex",
         )}
       >
-        <div className="shrink-0 space-y-2.5 border-b border-[var(--bd-subtle)] p-3">
+        <div className="shrink-0 space-y-3 border-b border-[var(--bd-subtle)] p-4">
           <div className="flex items-center justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <h2 className="text-[13.5px] font-semibold text-[var(--tx-primary)]">Inbox</h2>
-              <p className="text-[11.5px] text-[var(--tx-tertiary)]">
+              <p className="truncate text-[11.5px] text-[var(--tx-tertiary)]">
                 {activeCount !== null
                   ? `${activeCount} active · ${counts?.escalated ?? 0} escalated`
                   : "-"}
@@ -319,9 +299,9 @@ export function ConversationsScreen() {
                 type="button"
                 onClick={() => list.refetch()}
                 aria-label="Refresh conversations"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--tx-tertiary)] hover:bg-[var(--bd-subtle)]"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--tx-tertiary)] hover:bg-[var(--bd-subtle)] hover:text-[var(--tx-primary)]"
               >
-                <ListFilter className="h-4 w-4" />
+                <RefreshCw className={cn("h-4 w-4", list.loading && "animate-spin")} />
               </button>
             </Tooltip>
           </div>
@@ -332,7 +312,7 @@ export function ConversationsScreen() {
             onChange={(e) => setQuery(e.target.value)}
           />
 
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          <div className="grid grid-cols-3 gap-1">
             {(
               [
                 { id: "all", label: "All" },
@@ -347,43 +327,39 @@ export function ConversationsScreen() {
                 type="button"
                 onClick={() => setStatusFilter(f.id)}
                 className={cn(
-                  "shrink-0 rounded-md px-2 py-1 text-[11.5px] font-medium transition-colors",
+                  "flex min-w-0 items-center justify-between gap-1 rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors",
                   statusFilter === f.id
                     ? "bg-[var(--ac-soft)] text-[var(--ac-text)]"
                     : "text-[var(--tx-tertiary)] hover:bg-[var(--bd-subtle)] hover:text-[var(--tx-secondary)]",
                 )}
               >
-                {f.label}
-                <span className="ml-1 tabular-nums opacity-70">{countFor(f.id) ?? "-"}</span>
+                <span className="truncate">{f.label}</span>
+                <span className="shrink-0 tabular-nums opacity-70">{countFor(f.id) ?? "-"}</span>
               </button>
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <div className="min-w-0 flex-1">
-              <Select
-                aria-label="Filter by assignment"
-                value={assignment}
-                onChange={(e) => setAssignment(e.target.value)}
-                className="h-7 px-2 pr-7 text-[11.5px]"
-              >
-                <option value="all">All assignments</option>
-                <option value="mine">Assigned to me</option>
-                <option value="unassigned">Unassigned</option>
-              </Select>
-            </div>
-            <div className="min-w-0 flex-1">
-              <Select
-                aria-label="Sort conversations"
-                value={sort}
-                onChange={(e) => setSort(e.target.value)}
-                className="h-7 px-2 pr-7 text-[11.5px]"
-              >
-                <option value="updated">Newest activity</option>
-                <option value="oldest">Oldest activity</option>
-                <option value="waiting">Waiting longest</option>
-              </Select>
-            </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Select
+              aria-label="Filter by assignment"
+              value={assignment}
+              onChange={(e) => setAssignment(e.target.value)}
+              className="h-8 min-w-0 w-full text-[11.5px]"
+            >
+              <option value="all">All assignments</option>
+              <option value="mine">Assigned to me</option>
+              <option value="unassigned">Unassigned</option>
+            </Select>
+            <Select
+              aria-label="Sort conversations"
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+              className="h-8 min-w-0 w-full text-[11.5px]"
+            >
+              <option value="updated">Newest activity</option>
+              <option value="oldest">Oldest activity</option>
+              <option value="waiting">Waiting longest</option>
+            </Select>
           </div>
         </div>
 
@@ -413,7 +389,7 @@ export function ConversationsScreen() {
           ) : (
             <>
               {list.error && (
-                <div className="px-3 py-2">
+                <div className="px-4 py-2">
                   <InlineError message={list.error} />
                 </div>
               )}
@@ -423,36 +399,33 @@ export function ConversationsScreen() {
                   const ChIcon = channelIcon[c.channel] ?? MessageSquare;
                   return (
                     <li key={c.id}>
-                      <div
+                      <button
+                        type="button"
+                        aria-current={isActive ? "true" : undefined}
                         className={cn(
-                          "group relative cursor-pointer px-3 py-2.5 transition-colors",
+                          "group relative block w-full cursor-pointer px-4 py-3 text-left transition-colors",
                           isActive
                             ? "bg-[var(--ac-soft)]"
-                            : "hover:bg-[var(--bd-subtle)]",
+                            : "bg-[var(--bg-surface)] hover:bg-[var(--bd-subtle)]",
                         )}
                         onClick={() => openConversation(c.id)}
                       >
                         {isActive && (
-                          <span className="absolute left-0 top-0 h-full w-[2.5px] bg-[var(--ac-primary)]" />
+                          <span className="absolute left-0 top-0 h-full w-[3px] bg-[var(--ac-primary)]" />
                         )}
-                        <div className="flex items-start gap-2.5">
-                          <span className="relative mt-0.5 shrink-0">
-                            <Avatar name={c.customer || "-"} size={30} />
-                            {c.unread > 0 && (
-                              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--ac-primary)] px-1 text-[9.5px] font-bold text-[var(--ac-primary-fg)] ring-2 ring-[var(--bg-surface)]">
-                                {c.unread}
-                              </span>
-                            )}
+                        <div className="flex items-start gap-3">
+                          <span className="mt-0.5 shrink-0">
+                            <Avatar name={c.customer || "-"} size={32} />
                           </span>
 
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
                               <span
                                 className={cn(
-                                  "truncate text-[12.5px] font-medium",
+                                  "truncate text-[12.5px]",
                                   c.unread > 0
-                                    ? "text-[var(--tx-primary)]"
-                                    : "text-[var(--tx-secondary)]",
+                                    ? "font-semibold text-[var(--tx-primary)]"
+                                    : "font-medium text-[var(--tx-secondary)]",
                                 )}
                               >
                                 {c.customer || "-"}
@@ -483,7 +456,7 @@ export function ConversationsScreen() {
                             </p>
 
                             <div className="mt-1.5 flex items-center gap-1.5">
-                              <Badge tone={statusTone[c.status] ?? "neutral"} dot>
+                              <Badge tone={statusTone[c.status] ?? "neutral"}>
                                 {statusLabel[c.status] ?? c.status}
                               </Badge>
                               {c.resolvedBy === "ai" && (
@@ -495,13 +468,18 @@ export function ConversationsScreen() {
                               {c.assignee && (
                                 <Badge tone="purple">{c.assignee.split(" ")[0]}</Badge>
                               )}
-                              <span className="ml-auto flex items-center gap-1 text-[10.5px] text-[var(--tx-disabled)]">
+                              <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[10.5px] text-[var(--tx-disabled)]">
+                                {c.unread > 0 && (
+                                  <span className="font-medium text-[var(--ac-text)]">
+                                    {c.unread} unread
+                                  </span>
+                                )}
                                 <ChIcon className="h-3 w-3" />
                               </span>
                             </div>
                           </div>
                         </div>
-                      </div>
+                      </button>
                     </li>
                   );
                 })}
@@ -511,7 +489,7 @@ export function ConversationsScreen() {
         </div>
 
         {list.data && total > 0 && (
-          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--bd-subtle)] px-3 py-2 text-[11px] text-[var(--tx-tertiary)]">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--bd-subtle)] px-4 py-2.5 text-[11px] text-[var(--tx-tertiary)]">
             <span className="tabular-nums">{total} total</span>
             <div className="flex items-center gap-1">
               <button
@@ -519,7 +497,7 @@ export function ConversationsScreen() {
                 aria-label="Previous page"
                 disabled={page <= 1}
                 onClick={() => setPage((value) => Math.max(1, value - 1))}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md hover:bg-[var(--bd-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-[var(--bd-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
@@ -531,7 +509,7 @@ export function ConversationsScreen() {
                 aria-label="Next page"
                 disabled={page >= totalPages}
                 onClick={() => setPage((value) => value + 1)}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md hover:bg-[var(--bd-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-[var(--bd-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
@@ -544,7 +522,7 @@ export function ConversationsScreen() {
       <section
         className={cn(
           "flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--bg-app)]",
-          mobilePanel === "thread" ? "flex" : "hidden md:flex",
+          mobilePanel === "thread" ? "flex" : "hidden xl:flex",
         )}
       >
         {!active ? (
@@ -570,33 +548,46 @@ export function ConversationsScreen() {
         ) : (
           <>
             {/* thread header */}
-            <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--bd-default)] bg-[var(--bg-surface)] px-3 py-2.5 sm:px-4">
+            <header className="ai-thread-header flex shrink-0 flex-wrap items-start gap-x-3 gap-y-2 border-b border-[var(--bd-default)] bg-[var(--bg-surface)] px-4 py-3">
               <button
                 type="button"
                 onClick={() => setMobilePanel("list")}
-                className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] text-[var(--tx-secondary)] hover:bg-[var(--bd-subtle)] md:hidden"
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] text-[var(--tx-secondary)] hover:bg-[var(--bd-subtle)] xl:hidden"
               >
                 <ChevronDown className="h-3.5 w-3.5 rotate-90" />
                 Inbox
               </button>
 
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <h2 className="truncate text-[13.5px] font-semibold text-[var(--tx-primary)]">
+              <div className="min-w-0 flex-1 basis-[280px]">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <h2 className="min-w-0 truncate text-[14px] font-semibold tracking-[-0.01em] text-[var(--tx-primary)]">
                     {active.subject || "-"}
                   </h2>
-                  <Badge tone={statusTone[active.status] ?? "neutral"} dot>
+                  <Badge tone={statusTone[active.status] ?? "neutral"}>
                     {statusLabel[active.status] ?? active.status}
                   </Badge>
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[var(--tx-tertiary)]">
-                  <span className="font-mono text-[11px]">{active.id}</span>
-                  <span className="text-[var(--tx-disabled)]">·</span>
-                  <span>{active.customer || "-"}</span>
-                  <span className="text-[var(--tx-disabled)]">·</span>
-                  <span>{active.company ?? "-"}</span>
-                  <span className="text-[var(--tx-disabled)]">·</span>
-                  <span className="inline-flex items-center gap-1">
+                <div className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-[11.5px] text-[var(--tx-tertiary)]">
+                  <span className="hidden shrink-0 items-center gap-1.5 sm:inline-flex">
+                    <span className="font-mono text-[11px]">{active.id}</span>
+                    <span aria-hidden="true" className="text-[var(--tx-disabled)]">
+                      ·
+                    </span>
+                  </span>
+                  <span className="min-w-0 truncate">{active.customer || "-"}</span>
+                  <span aria-hidden="true" className="shrink-0 text-[var(--tx-disabled)]">
+                    ·
+                  </span>
+                  <span className="hidden min-w-0 truncate sm:inline-flex">
+                    {active.company ?? "-"}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="hidden shrink-0 text-[var(--tx-disabled)] sm:inline"
+                  >
+                    ·
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1">
                     {(() => {
                       const I = channelIcon[active.channel] ?? MessageSquare;
                       return <I className="h-3 w-3" />;
@@ -606,7 +597,7 @@ export function ConversationsScreen() {
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                 <Badge tone={priorityTone[active.priority] ?? "neutral"}>
                   {active.priority ?? "-"}
                 </Badge>
@@ -616,13 +607,15 @@ export function ConversationsScreen() {
                     SLA {formatDateTime(active.slaDue)}
                   </Badge>
                 )}
-                <Divider vertical className="mx-1 h-5" />
+                <Divider vertical className="mx-1 hidden h-5 sm:block" />
                 <Tooltip label={rightOpen ? "Hide context panel" : "Show context panel"}>
                   <button
                     type="button"
                     onClick={() => setRightOpen((v) => !v)}
                     aria-label={rightOpen ? "Hide context panel" : "Show context panel"}
-                    className="hidden h-8 w-8 items-center justify-center rounded-lg text-[var(--tx-tertiary)] hover:bg-[var(--bd-subtle)] hover:text-[var(--tx-primary)] lg:inline-flex"
+                    aria-controls="conversation-context"
+                    aria-expanded={rightOpen}
+                    className="ai-context-toggle hidden h-8 w-8 items-center justify-center rounded-lg text-[var(--tx-tertiary)] hover:bg-[var(--bd-subtle)] hover:text-[var(--tx-primary)]"
                   >
                     {rightOpen ? (
                       <PanelRightClose className="h-4 w-4" />
@@ -639,86 +632,94 @@ export function ConversationsScreen() {
                       list.refetch();
                     }}
                     aria-label="Refresh conversation"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--tx-tertiary)] hover:bg-[var(--bd-subtle)]"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--tx-tertiary)] hover:bg-[var(--bd-subtle)] hover:text-[var(--tx-primary)]"
                   >
-                    <MoreHorizontal className="h-4 w-4" />
+                    <RefreshCw className={cn("h-4 w-4", (detail.loading || list.loading) && "animate-spin")} />
                   </button>
                 </Tooltip>
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="lg:hidden"
-                  onClick={() => setMobilePanel("context")}
-                  iconRight={<PanelRightOpen className="h-3.5 w-3.5" />}
+                  className="ai-context-button"
+                  aria-controls="conversation-context"
+                  aria-expanded={mobilePanel === "context"}
+                  onClick={() => {
+                    setRightOpen(true);
+                    setMobilePanel("context");
+                  }}
+                  icon={<PanelRightOpen className="h-3.5 w-3.5" />}
                 >
                   Context
                 </Button>
               </div>
             </header>
 
-            {/* assignment bar */}
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--bd-subtle)] bg-[var(--bg-inset)] px-3 py-2 sm:px-4">
-              <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--tx-tertiary)]">
-                <UserRoundCheck className="h-3.5 w-3.5" />
-                Assigned to
-              </span>
-              <div className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] px-2 py-1">
-                <User className="h-3.5 w-3.5 text-[var(--st-purple)]" />
-                <span className="text-[12px] font-medium text-[var(--tx-primary)]">
-                  {active.assignee ?? "Unassigned"}
-                </span>
-              </div>
-              <div className="min-w-0">
-                <Select
-                  aria-label="Assign conversation"
-                  value={active.assigneeId ?? ""}
-                  disabled={assignAction.pending || assignees.length === 0}
-                  onChange={(e) => void changeAssignee(e.target.value)}
-                  className="h-7 px-2 pr-7 text-[11.5px]"
+            {/* conversation controls */}
+            <div className="ai-thread-toolbar flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--bd-subtle)] bg-[var(--bg-inset)] px-4 py-2.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <UserRoundCheck className="h-3.5 w-3.5 shrink-0 text-[var(--tx-tertiary)]" />
+                <label
+                  htmlFor="conversation-assignee"
+                  className="shrink-0 text-[11.5px] text-[var(--tx-tertiary)]"
                 >
-                  <option value="">Unassigned</option>
-                  {active.assigneeId && !assignees.some((m) => m.id === active.assigneeId) && (
-                    <option value={active.assigneeId}>
-                      {active.assignee ?? active.assigneeId}
-                    </option>
-                  )}
-                  {assignees.map((member) => (
-                    <option key={member.id} value={member.id}>
-                      {member.name}
-                    </option>
-                  ))}
-                </Select>
+                  Assigned to
+                </label>
+                <div className="w-[154px] min-w-0 max-w-full">
+                  <Select
+                    id="conversation-assignee"
+                    aria-label="Assign conversation"
+                    value={active.assigneeId ?? ""}
+                    disabled={assignAction.pending || assignees.length === 0}
+                    onChange={(e) => void changeAssignee(e.target.value)}
+                    className="h-8 min-w-0 w-full text-[11.5px]"
+                  >
+                    <option value="">Unassigned</option>
+                    {active.assigneeId && !assignees.some((m) => m.id === active.assigneeId) && (
+                      <option value={active.assigneeId}>
+                        {active.assignee ?? active.assigneeId}
+                      </option>
+                    )}
+                    {assignees.map((member) => (
+                      <option key={member.id} value={member.id}>
+                        {member.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
               </div>
-              <Divider vertical className="hidden h-4 sm:block" />
-              <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--tx-tertiary)]">
-                <Tag className="h-3.5 w-3.5" />
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Tag className="h-3.5 w-3.5 shrink-0 text-[var(--tx-tertiary)]" />
                 {active.tags.length > 0 ? (
-                  active.tags.map((t) => (
-                    <span
-                      key={t}
-                      className="rounded bg-[var(--bd-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--tx-secondary)]"
-                    >
-                      {t}
-                    </span>
-                  ))
+                  <span className="flex min-w-0 flex-wrap items-center gap-1">
+                    {active.tags.map((t) => (
+                      <span
+                        key={t}
+                        className="rounded bg-[var(--bd-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--tx-secondary)]"
+                      >
+                        {t}
+                      </span>
+                    ))}
+                  </span>
                 ) : (
                   <span className="text-[10.5px] text-[var(--tx-disabled)]">No tags</span>
                 )}
-              </span>
-              <div className="ml-auto flex items-center gap-1.5">
-                <Select
-                  aria-label="Change status"
-                  value={active.status}
-                  disabled={statusAction.pending || !meta.data?.statuses?.length}
-                  onChange={(e) => void changeStatus(e.target.value as ConversationStatus)}
-                  className="h-7 px-2 pr-7 text-[11.5px]"
-                >
-                  {(meta.data?.statuses ?? [active.status]).map((status) => (
-                    <option key={status} value={status}>
-                      {statusLabel[status] ?? status}
-                    </option>
-                  ))}
-                </Select>
+              </div>
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+                <div className="w-[112px] min-w-0 max-w-full">
+                  <Select
+                    aria-label="Change status"
+                    value={active.status}
+                    disabled={statusAction.pending || !meta.data?.statuses?.length}
+                    onChange={(e) => void changeStatus(e.target.value as ConversationStatus)}
+                    className="h-8 min-w-0 w-full text-[11.5px]"
+                  >
+                    {(meta.data?.statuses ?? [active.status]).map((status) => (
+                      <option key={status} value={status}>
+                        {statusLabel[status] ?? status}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
                 <Button
                   variant="ghost"
                   size="xs"
@@ -741,7 +742,7 @@ export function ConversationsScreen() {
             </div>
 
             {(notice || statusAction.error || assignAction.error || replyAction.error) && (
-              <div className="shrink-0 space-y-1 border-b border-[var(--bd-subtle)] bg-[var(--bg-surface)] px-3 py-2 sm:px-4">
+              <div className="shrink-0 space-y-1 border-b border-[var(--bd-subtle)] bg-[var(--bg-surface)] px-4 py-2">
                 <InlineError message={statusAction.error} />
                 <InlineError message={assignAction.error} />
                 <InlineError message={replyAction.error} />
@@ -750,8 +751,11 @@ export function ConversationsScreen() {
             )}
 
             {/* message thread */}
-            <div ref={threadRef} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5">
-              <div className="mx-auto max-w-3xl space-y-3">
+            <div
+              ref={threadRef}
+              className="ai-thread-feed scroll-thin min-h-0 flex-1 overflow-y-auto px-4 py-5"
+            >
+              <div className="mx-auto max-w-[780px] space-y-4">
                 <div className="flex items-center gap-3 py-1">
                   <div className="h-px flex-1 bg-[var(--bd-subtle)]" />
                   <span className="text-[10.5px] font-medium uppercase tracking-[0.06em] text-[var(--tx-disabled)]">
@@ -782,8 +786,8 @@ export function ConversationsScreen() {
             </div>
 
             {/* composer */}
-            <div className="shrink-0 border-t border-[var(--bd-default)] bg-[var(--bg-surface)] px-3 py-3 sm:px-4">
-              <div className="mx-auto max-w-3xl">
+            <div className="shrink-0 border-t border-[var(--bd-default)] bg-[var(--bg-surface)] px-4 py-3">
+              <div className="mx-auto max-w-[780px]">
                 <div
                   className={cn(
                     "rounded-xl border bg-[var(--bg-inset)] transition-colors",
@@ -822,7 +826,7 @@ export function ConversationsScreen() {
                         ? "Add a note for your team…"
                         : `Reply as ${active.assignee ?? "support agent"}…`
                     }
-                    className="min-h-[62px] border-0 bg-transparent focus:ring-0 focus:outline-none"
+                    className="min-h-[58px] border-0 bg-transparent focus:ring-0 focus:outline-none"
                   />
                   <div className="flex items-center gap-1 border-t border-[var(--bd-subtle)] px-2 py-1.5">
                     <Tooltip label="Attachments are not supported by the API">
@@ -883,24 +887,32 @@ export function ConversationsScreen() {
       </section>
 
       {/* -------------------------- RIGHT: CONTEXT ------------------------- */}
+      {rightOpen && mobilePanel === "context" && (
+        <button
+          type="button"
+          aria-label="Close customer context"
+          onClick={() => setMobilePanel("thread")}
+          className="ai-context-backdrop fixed inset-0 z-30 cursor-default bg-black/35"
+        />
+      )}
       {rightOpen && (
         <aside
+          id="conversation-context"
+          aria-label="Customer context"
           className={cn(
-            "scroll-thin min-h-0 w-full shrink-0 overflow-y-auto border-l border-[var(--bd-default)] bg-[var(--bg-surface)] xl:w-[336px]",
-            mobilePanel === "context"
-              ? "fixed inset-y-0 right-0 z-40 xl:static"
-              : "hidden xl:block",
+            "ai-context-pane scroll-thin min-h-0 min-w-0 shrink-0 overflow-y-auto border-l border-[var(--bd-default)] bg-[var(--bg-surface)]",
+            mobilePanel === "context" && "is-overlay",
           )}
         >
           {mobilePanel === "context" && (
-            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--bd-default)] bg-[var(--bg-surface)] px-4 py-2.5">
+            <div className="ai-context-overlay-head sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[var(--bd-default)] bg-[var(--bg-surface)] px-4 py-3">
               <span className="text-[13px] font-semibold text-[var(--tx-primary)]">
                 Customer context
               </span>
               <button
                 type="button"
                 onClick={() => setMobilePanel("thread")}
-                className="text-[12px] text-[var(--tx-secondary)] hover:underline"
+                className="shrink-0 text-[12px] font-medium text-[var(--tx-secondary)] hover:underline"
               >
                 Back to conversation
               </button>
@@ -1087,7 +1099,7 @@ function MessageBubble({ m }: { m: MessageView }) {
                   ) : t.status === "error" ? (
                     <XCircle className="h-3.5 w-3.5 shrink-0 text-[var(--st-danger)]" />
                   ) : (
-                    <CircleDot className="h-3.5 w-3.5 shrink-0 text-[var(--st-info)]" />
+                    <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--st-info)]" />
                   )}
                   <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--tx-primary)]">
                     {t.name || "-"}
@@ -1347,7 +1359,7 @@ function ContextPanel({
         ]}
         value={tab}
         onChange={setTab}
-        className="px-3 pt-2"
+        className="px-4 pt-3"
       />
 
       <div className="p-4 pt-3">
@@ -1390,11 +1402,11 @@ function ContextPanel({
               <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[var(--tx-disabled)]">
                 Conversation context
               </p>
-              <dl className="space-y-1.5">
+              <dl className="grid grid-cols-[92px_minmax(0,1fr)] gap-x-3 gap-y-2 text-[11.5px]">
                 {contextRows.map(([k, v]) => (
-                  <div key={k} className="flex items-baseline gap-2 text-[11.5px]">
-                    <dt className="w-[86px] shrink-0 text-[var(--tx-tertiary)]">{k}</dt>
-                    <dd className="min-w-0 flex-1 truncate text-[var(--tx-primary)]">{v}</dd>
+                  <div key={k} className="contents">
+                    <dt className="text-[var(--tx-tertiary)]">{k}</dt>
+                    <dd className="min-w-0 break-words text-[var(--tx-primary)]">{v}</dd>
                   </div>
                 ))}
               </dl>
@@ -1537,7 +1549,7 @@ function ContextPanel({
                       ) : tool.status === "error" ? (
                         <XCircle className="h-3.5 w-3.5 shrink-0 text-[var(--st-danger)]" />
                       ) : (
-                        <CircleDot className="h-3.5 w-3.5 shrink-0 text-[var(--st-info)]" />
+                        <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--st-info)]" />
                       )}
                       <span className="min-w-0 flex-1 truncate text-[11.5px] text-[var(--tx-primary)]">
                         {tool.name || "-"}

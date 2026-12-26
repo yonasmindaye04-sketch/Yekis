@@ -736,9 +736,42 @@ export interface StaffConversation {
   status: "OPEN" | "CLOSED";
   createdAt: string;
   updatedAt: string;
-  creator: { id: string; email: string; role: string };
+  creator: {
+    id: string;
+    email: string;
+    role: string;
+    displayName?: string | null;
+  };
   assignedStaff: { id: string; name: string } | null;
   messages: { body: string; createdAt: string }[];
+  waiting?: {
+    awaitingReply: boolean;
+    since: string | null;
+    minutes: number;
+  };
+  sla?: {
+    firstResponse: {
+      dueAt: string;
+      metAt: string | null;
+      breached: boolean;
+      remainingMinutes: number;
+    };
+    resolution: {
+      dueAt: string;
+      metAt: string | null;
+      breached: boolean;
+      remainingMinutes: number;
+    };
+    breached: boolean;
+  };
+}
+
+export interface StaffConversationStats {
+  openTickets: { count: number; change: number };
+  waitingOver24h: { count: number; change: number };
+  longestWait: { hours: number; change: number };
+  unassigned: { count: number; change: number };
+  computedAt: string;
 }
 
 export interface AuthUser {
@@ -2421,7 +2454,15 @@ export class ApiClient {
     return this.request("/api/v1/ai/status");
   }
 
-  async getStaffConversations(params?: { page?: number; pageSize?: number; search?: string; status?: string; assignment?: string; sort?: string }): Promise<PaginatedResponse<StaffConversation>> {
+  async getStaffConversations(params?: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    status?: string;
+    assignment?: string;
+    sort?: string;
+    conversationId?: string;
+  }): Promise<PaginatedResponse<StaffConversation> & { stats?: StaffConversationStats }> {
     const searchParams = new URLSearchParams();
     if (params?.page) searchParams.set("page", String(params.page));
     if (params?.pageSize) searchParams.set("pageSize", String(params.pageSize));
@@ -2429,6 +2470,7 @@ export class ApiClient {
     if (params?.status) searchParams.set("status", params.status);
     if (params?.assignment) searchParams.set("assignment", params.assignment);
     if (params?.sort) searchParams.set("sort", params.sort);
+    if (params?.conversationId) searchParams.set("conversationId", params.conversationId);
     return this.request(`/api/v1/chat/admin/conversations?${searchParams.toString()}`);
   }
 

@@ -66,6 +66,7 @@ export function AppShell({
   children,
 }: ShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState("");
@@ -151,7 +152,13 @@ export function AppShell({
   return (
     <div className="bg-[var(--bg-app)] text-[var(--tx-primary)] flex h-full min-h-screen w-full overflow-hidden">
       {/* ------------------------------ Sidebar ------------------------------ */}
-      <aside className="hidden w-[260px] shrink-0 flex-col border-r border-[var(--sb-border)] bg-[var(--sb-bg)] text-[var(--sb-text)] lg:flex">
+      <aside
+        id="ai-support-sidebar"
+        className={cn(
+          "w-[260px] shrink-0 flex-col border-r border-[var(--sb-border)] bg-[var(--sb-bg)] text-[var(--sb-text)]",
+          sidebarCollapsed ? "hidden" : "hidden lg:flex",
+        )}
+      >
         <SidebarContent
           route={route}
           onNavigate={onNavigate}
@@ -160,6 +167,18 @@ export function AppShell({
           loading={shell.loading}
           error={shell.error}
           onRetry={shell.refetch}
+          brandAction={
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(true)}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--sb-text)] transition-colors hover:bg-[var(--sb-hover)] hover:text-white"
+              aria-label="Collapse navigation"
+              aria-controls="ai-support-sidebar"
+              aria-expanded="true"
+            >
+              <Menu className="h-[18px] w-[18px]" />
+            </button>
+          }
         />
       </aside>
 
@@ -170,39 +189,58 @@ export function AppShell({
             className="absolute inset-0 bg-black/60 backdrop-blur-[2px]"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="drawer-in absolute inset-y-0 left-0 flex w-[272px] flex-col border-r border-[var(--sb-border)] bg-[var(--sb-bg)] text-[var(--sb-text)] shadow-[var(--sh-pop)]">
-            <div className="flex items-center justify-between border-b border-[var(--sb-divider)] pr-3">
-              <Brand />
-              <button
-                onClick={() => setMobileOpen(false)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-white"
-                aria-label="Close navigation"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col">
-              <SidebarContent
-                route={route}
-                onNavigate={onNavigate}
-                badges={badges}
-                agent={agent}
-                loading={shell.loading}
-                error={shell.error}
-                onRetry={shell.refetch}
-              />
-            </div>
+          <aside
+            id="ai-support-mobile-nav"
+            aria-label="Navigation"
+            className="drawer-in absolute inset-y-0 left-0 flex w-[272px] max-w-[86vw] flex-col border-r border-[var(--sb-border)] bg-[var(--sb-bg)] text-[var(--sb-text)] shadow-[var(--sh-pop)]"
+          >
+            <SidebarContent
+              route={route}
+              onNavigate={onNavigate}
+              badges={badges}
+              agent={agent}
+              loading={shell.loading}
+              error={shell.error}
+              onRetry={shell.refetch}
+              brandAction={
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen(false)}
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--sb-text)] transition-colors hover:bg-[var(--sb-hover)] hover:text-white"
+                  aria-label="Close navigation"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              }
+            />
           </aside>
         </div>
       )}
 
       {/* ------------------------------ Main -------------------------------- */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--bd-default)] bg-[var(--bg-surface)] px-3 sm:px-6">
+        <header className="h-14 shrink-0 border-b border-[var(--bd-default)] bg-[var(--bg-surface)]">
+          <div
+            className={cn(
+              "mx-auto flex h-full w-full items-center gap-3 px-4",
+              route === "conversations" ? "max-w-none" : "max-w-[1440px]",
+            )}
+          >
           <button
-            onClick={() => setMobileOpen(true)}
-            className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] text-[var(--tx-secondary)] shadow-[var(--sh-card)] transition-colors hover:border-[var(--bd-strong)] hover:bg-[var(--bg-inset)] hover:text-[var(--tx-primary)] lg:hidden"
+            onClick={() => {
+              if (window.matchMedia("(min-width: 1024px)").matches) {
+                setSidebarCollapsed(false);
+              } else {
+                setMobileOpen(true);
+              }
+            }}
+            className={cn(
+              "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] text-[var(--tx-secondary)] shadow-[var(--sh-card)] transition-colors hover:border-[var(--bd-strong)] hover:bg-[var(--bg-inset)] hover:text-[var(--tx-primary)]",
+              sidebarCollapsed ? "inline-flex" : "lg:hidden",
+            )}
             aria-label="Open navigation"
+            aria-controls={sidebarCollapsed ? "ai-support-sidebar" : "ai-support-mobile-nav"}
+            aria-expanded={mobileOpen}
           >
             <Menu className="h-[17px] w-[17px]" />
           </button>
@@ -215,9 +253,12 @@ export function AppShell({
               Ops Console
             </span>
             <span className="hidden shrink-0 text-[var(--bd-strong)] sm:inline">/</span>
-            <strong className="truncate font-semibold tracking-[-0.01em] text-[var(--tx-primary)]">
+            <h1
+              aria-current="page"
+              className="truncate text-[13px] font-semibold tracking-[-0.01em] text-[var(--tx-primary)]"
+            >
               {meta.title}
-            </strong>
+            </h1>
             <span className="hidden shrink-0 text-[var(--bd-strong)] xl:inline">/</span>
             <span className="hidden truncate text-[12.5px] text-[var(--tx-tertiary)] xl:inline">
               {meta.subtitle}
@@ -226,7 +267,7 @@ export function AppShell({
           <span
             title={shell.error ?? undefined}
             className={cn(
-              "hidden shrink-0 items-center gap-1.5 text-[11.5px] font-semibold lg:inline-flex",
+              "hidden shrink-0 items-center text-[11.5px] font-semibold lg:inline-flex",
               shell.error
                 ? "text-[var(--st-danger)]"
                 : shell.loading && !shellData
@@ -234,7 +275,6 @@ export function AppShell({
                   : "text-[var(--st-success)]",
             )}
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-current" />
             {shell.error ? "API error" : shell.loading && !shellData ? "Connecting" : "Live data"}
           </span>
 
@@ -263,11 +303,9 @@ export function AppShell({
                 className="relative inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] text-[var(--tx-secondary)] shadow-[var(--sh-card)] transition-colors hover:border-[var(--bd-strong)] hover:bg-[var(--bg-inset)] hover:text-[var(--tx-primary)]"
                 aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
                 aria-expanded={notifOpen}
+                title={unreadCount ? `${unreadCount} unread notifications` : "Notifications"}
               >
                 <Bell className="h-[17px] w-[17px]" />
-                {unreadCount > 0 && (
-                  <span className="absolute right-1 top-1 h-[7px] w-[7px] rounded-full bg-[var(--st-danger)] ring-2 ring-[var(--bg-surface)]" />
-                )}
               </button>
 
               {notifOpen && (
@@ -334,12 +372,14 @@ export function AppShell({
                               </span>
                               <span className="min-w-0 flex-1">
                                 <span className="flex items-center gap-1.5">
-                                  <span className="truncate text-[12.5px] font-medium text-[var(--tx-primary)]">
+                                  <span
+                                    className={cn(
+                                      "truncate text-[12.5px] text-[var(--tx-primary)]",
+                                      n.unread ? "font-semibold" : "font-medium",
+                                    )}
+                                  >
                                     {n.title}
                                   </span>
-                                  {n.unread && (
-                                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ac-primary)]" />
-                                  )}
                                 </span>
                                 <span className="mt-0.5 block text-[11.5px] leading-4 text-[var(--tx-tertiary)]">
                                   {n.body}
@@ -390,6 +430,7 @@ export function AppShell({
                 <span className="hidden sm:inline">Close</span>
               </button>
             ) : null}
+          </div>
           </div>
         </header>
 
@@ -463,7 +504,7 @@ export function AppShell({
 
 function Brand() {
   return (
-    <div className="flex min-w-0 items-center gap-2.5 px-4 pb-2 pt-3.5">
+    <div className="flex min-w-0 items-center gap-2.5 px-4 py-3">
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.12] bg-white text-[#1a1a1a] shadow-[0_1px_2px_rgba(0,0,0,0.25)]">
         <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 3 4 7v6c0 4.4 3.4 7.6 8 8 4.6-.4 8-3.6 8-8V7l-8-4Z" />
@@ -490,6 +531,7 @@ function SidebarContent({
   loading,
   error,
   onRetry,
+  brandAction,
 }: {
   route: RouteId;
   onNavigate: (r: RouteId) => void;
@@ -498,11 +540,15 @@ function SidebarContent({
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  brandAction?: React.ReactNode;
 }) {
   return (
     <>
-      <Brand />
-      <nav aria-label="AI Support Center" className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-1">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--sb-divider)] pr-3">
+        <Brand />
+        {brandAction}
+      </div>
+      <nav aria-label="AI Support Center" className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-2">
         {navGroups.map((group) => (
           <div
             key={group.title}
@@ -576,11 +622,10 @@ function SidebarContent({
                 </span>
                 <span
                   className={cn(
-                    "inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold",
+                    "inline-flex shrink-0 items-center text-[11px] font-semibold",
                     agent.enabled ? "text-[#4ade80]" : "text-white/50",
                   )}
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
                   {agent.enabled ? "Enabled" : "Disabled"}
                 </span>
               </div>

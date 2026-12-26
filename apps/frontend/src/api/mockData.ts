@@ -5736,6 +5736,7 @@ class MockStore {
     }
 
     if (cleanPath === "/chat/admin/conversations") {
+      const now = new Date();
       return {
         items: [
           {
@@ -5744,9 +5745,10 @@ class MockStore {
             status: "OPEN",
             createdAt: isoDaysAgo(1),
             updatedAt: isoDaysAgo(0.2),
-            creator: { id: "usr-both-01", email: "dawit.mekonnen@ethio-digital.et", role: "BOTH" },
+            creator: { id: "usr-both-01", email: "dawit.mekonnen@ethio-digital.et", role: "BOTH", displayName: "Dawit Mekonnen" },
             assignedStaff: { id: "usr-admin-01", name: "Yonael Ops" },
-            messages: [{ body: "Hello, I uploaded FT26289C8831 for our coffee ERP escrow milestone.", createdAt: isoDaysAgo(0.2) }],
+            messages: [{ body: "Hello, I uploaded FT26289C8831 for our coffee ERP escrow milestone.", createdAt: isoDaysAgo(0.2), senderId: "usr-both-01" }],
+            waiting: { awaitingReply: true, since: isoDaysAgo(0.2), minutes: 120 },
           },
           {
             id: "sup-2",
@@ -5754,14 +5756,22 @@ class MockStore {
             status: "OPEN",
             createdAt: isoDaysAgo(2),
             updatedAt: isoDaysAgo(0.6),
-            creator: { id: "usr-free-01", email: "hanna.tadesse@addisdev.et", role: "FREELANCER" },
+            creator: { id: "usr-free-01", email: "hanna.tadesse@addisdev.et", role: "FREELANCER", displayName: "Hanna Tadesse" },
             assignedStaff: null,
-            messages: [{ body: "Please confirm my 10-digit ERCA TIN certificate for 3% withholding rate.", createdAt: isoDaysAgo(0.6) }],
+            messages: [{ body: "Please confirm my 10-digit ERCA TIN certificate for 3% withholding rate.", createdAt: isoDaysAgo(0.6), senderId: "usr-free-01" }],
+            waiting: { awaitingReply: true, since: isoDaysAgo(2), minutes: 48 * 60 },
           },
         ],
         total: 2,
         page: 1,
         pageSize: 25,
+        stats: {
+          openTickets: { count: 2, change: 0 },
+          waitingOver24h: { count: 1, change: 0 },
+          longestWait: { hours: 48, change: 0 },
+          unassigned: { count: 1, change: 0 },
+          computedAt: now.toISOString(),
+        },
       };
     }
     if (cleanPath.match(/^\/chat\/admin\/conversations\/[^/]+\/(claim|status)$/)) {

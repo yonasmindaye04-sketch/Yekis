@@ -42,7 +42,6 @@ export function toneSoft(t: Tone) {
 export function Badge({
   children,
   tone = "neutral",
-  dot = false,
   className,
 }: {
   children: React.ReactNode;
@@ -50,7 +49,6 @@ export function Badge({
   dot?: boolean;
   className?: string;
 }) {
-  const t = toneVar[tone];
   return (
     <span
       className={cn(
@@ -59,41 +57,7 @@ export function Badge({
         className,
       )}
     >
-      {dot && (
-        <span
-          className="h-1.5 w-1.5 shrink-0 rounded-full"
-          style={{ background: t.color }}
-        />
-      )}
       {children}
-    </span>
-  );
-}
-
-/* --------------------------------- StatusDot -------------------------------- */
-
-export function StatusDot({
-  tone = "neutral",
-  pulse = false,
-  className,
-}: {
-  tone?: Tone;
-  pulse?: boolean;
-  className?: string;
-}) {
-  const t = toneVar[tone];
-  return (
-    <span className={cn("relative inline-flex h-2 w-2 shrink-0", className)}>
-      {pulse && (
-        <span
-          className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60"
-          style={{ background: t.color }}
-        />
-      )}
-      <span
-        className="relative inline-flex h-2 w-2 rounded-full"
-        style={{ background: t.color }}
-      />
     </span>
   );
 }
@@ -300,7 +264,7 @@ export function Field({
 }
 
 export const inputBase =
-  "w-full rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] text-[13px] text-[var(--tx-primary)] transition-colors placeholder:text-[var(--tx-disabled)] hover:border-[var(--bd-strong)] focus:border-[var(--ac-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ac-soft)] disabled:cursor-not-allowed disabled:opacity-55";
+  "w-full rounded-lg border border-[var(--bd-default)] bg-[var(--bg-surface)] py-0 text-[13px] text-[var(--tx-primary)] transition-colors placeholder:text-[var(--tx-disabled)] hover:border-[var(--bd-strong)] focus:border-[var(--ac-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ac-soft)] disabled:cursor-not-allowed disabled:opacity-55";
 
 export function Input({
   className,
@@ -311,7 +275,7 @@ export function Input({
     <input
       className={cn(
         inputBase,
-        "h-9 px-3 py-0",
+        "h-9 px-3",
         invalid && "border-[var(--st-danger)] focus:border-[var(--st-danger)] focus:ring-[var(--st-danger-soft)]",
         className,
       )}
@@ -348,7 +312,7 @@ export function Select({
       <select
         className={cn(
           inputBase,
-          "h-9 appearance-none px-3 py-0 pr-8",
+          "h-9 appearance-none px-3 pr-8",
           className,
         )}
         {...rest}
@@ -392,7 +356,7 @@ export function SearchInput({
       </svg>
       <input
         type="search"
-        className={cn(inputBase, "h-9 py-0 pl-9 pr-3")}
+        className={cn(inputBase, "h-9 pl-9 pr-3")}
         {...rest}
       />
     </div>

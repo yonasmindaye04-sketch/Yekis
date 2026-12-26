@@ -1619,11 +1619,17 @@ export const opsListApi = {
       page,
       pageSize: limit,
       search: q || undefined,
-      status: status || "OPEN",
+      status: status || "ALL",
       assignment: assignment ? assignment.toLowerCase() : undefined,
       sort: sort || "newest",
     })) as RawConversationPage;
-    return { rows: r.items, total: r.total, page: r.page, pageSize: r.pageSize };
+    return {
+      rows: r.items,
+      total: r.total,
+      page: r.page,
+      pageSize: r.pageSize,
+      extra: { stats: r.stats ?? null },
+    };
   },
 
   gigs: async ({ page, limit, q, status }: ListFilters) => {
@@ -1928,6 +1934,14 @@ export const opsApi = {
   topUpQueue: (status = "PENDING") => rTopUps(status).then((r) => r.items),
 
   conversations: (status: "OPEN" | "ALL") => rConversations(status),
+  conversation: async (id: string) => {
+    const r = (await api.getStaffConversations({
+      conversationId: id,
+      page: 1,
+      pageSize: 1,
+    })) as unknown as RawConversationPage;
+    return r.items[0] ?? null;
+  },
   moderateGig: (id: string, status: "ACTIVE" | "REJECTED" | "PAUSED" | "ARCHIVED", reason?: string) =>
     api.adminModerateGig(id, status, reason),
   chatMessages: (id: string) => api.getChatMessages(id) as Promise<RawChatMessage[]>,

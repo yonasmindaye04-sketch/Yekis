@@ -682,26 +682,13 @@ export function HandoffScreen() {
                                   : "border-[var(--bd-default)] bg-[var(--bg-inset)] hover:border-[var(--bd-strong)]",
                               )}
                             >
-                              <span className="relative shrink-0">
-                                <Avatar name={m.name} size={26} />
-                                <span
-                                  className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-[var(--bg-surface)]"
-                                  style={{
-                                    background:
-                                      m.status === "online"
-                                        ? "var(--st-success)"
-                                        : m.status === "away"
-                                          ? "var(--st-warning)"
-                                          : "var(--tx-disabled)",
-                                  }}
-                                />
-                              </span>
+                              <Avatar name={m.name} size={26} className="shrink-0" />
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate text-[12px] font-medium text-[var(--tx-primary)]">
                                   {m.name}
                                 </span>
-                                <span className="block truncate text-[10.5px] text-[var(--tx-tertiary)]">
-                                  {m.role}
+                                <span className="block truncate text-[10.5px] capitalize text-[var(--tx-tertiary)]">
+                                  {m.role} · {m.status}
                                 </span>
                               </span>
                               <span className="shrink-0 text-[10.5px] tabular-nums text-[var(--tx-tertiary)]">

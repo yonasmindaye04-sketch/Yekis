@@ -166,3 +166,65 @@ describe("AI Support palette theme invariants", () => {
     }
   });
 });
+
+describe("AI Support Conversations redesign", () => {
+  const featureDir = path.resolve(__dirname, "../src/features/ai-support");
+  const read = (relativePath: string) =>
+    fs.readFileSync(path.join(featureDir, relativePath), "utf8");
+  const shell = read("components/layout/AppShell.tsx");
+  const conversations = read("screens/Conversations.tsx");
+  const overview = read("screens/Overview.tsx");
+  const shared = read("components/Shared.tsx");
+  const css = read("support.css");
+
+  it("puts a labelled collapse control in the sidebar and keeps the mobile drawer", () => {
+    expect(shell).toContain('aria-label="Collapse navigation"');
+    expect(shell).toContain('aria-controls="ai-support-sidebar"');
+    expect(shell).toContain('window.matchMedia("(min-width: 1024px)")');
+    expect(shell).toContain('id="ai-support-mobile-nav"');
+    expect(shell).toContain('sidebarCollapsed ? "hidden" : "hidden lg:flex"');
+  });
+
+  it("uses the top bar as the single Conversations page heading", () => {
+    expect(shell).toContain("<h1");
+    expect(shell).toContain('aria-current="page"');
+    expect(shell).toContain('route === "conversations" ? "max-w-none"');
+    expect(conversations).not.toContain("PageHeader");
+  });
+
+  it("removes status-dot rendering from badges used in Conversations", () => {
+    const badge = shared.slice(
+      shared.indexOf("export function Badge"),
+      shared.indexOf("/* ---------------------------------- Button"),
+    );
+    expect(badge).not.toContain("rounded-full");
+    expect(badge).not.toContain("aria-hidden");
+    expect(conversations).not.toMatch(/<Badge[^>]*\sdot(?:\s|\/|>)/);
+    expect(shared).not.toContain("StatusDot");
+  });
+
+  it("shows support-team presence as text rather than an avatar status dot", () => {
+    expect(overview).toContain("{m.role} ·");
+    expect(overview).toContain("m.status === \"online\"");
+    expect(overview).not.toContain(
+      "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full",
+    );
+  });
+
+  it("keeps single-line select labels clear of the legacy base padding", () => {
+    expect(shared).toMatch(/export const inputBase =\s*"w-full[^"]*\bpy-0\b/);
+  });
+
+  it("gives the thread a wider, container-aware workspace", () => {
+    expect(css).toContain("container-name: conversation-workspace;");
+    expect(css).toContain("container-type: inline-size;");
+    expect(css).toContain("@container conversation-workspace (min-width: 1280px)");
+    expect(css).toContain("max-width: none;");
+    expect(css).toContain("height: calc(100dvh - 56px);");
+    expect(conversations).toContain('id="conversation-context"');
+    expect(conversations).toContain("ai-context-backdrop");
+    expect(conversations).toContain("max-w-[780px]");
+    expect(conversations).toContain("xl:w-[300px]");
+    expect(conversations.match(/hidden xl:flex/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+});
