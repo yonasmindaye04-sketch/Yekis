@@ -666,7 +666,7 @@ Recorded so the next person does not have to rediscover it.
 | Hosting project | `yekis` (`7d5a6ab0-1a03-4b2a-b9a8-6accf59a87fa`) |
 | App | `yekis-test` (`d40f8eff-9cd7-42f2-9c24-01b750def027`) |
 | Plan | **Solo** — free, no expiry, 250m CPU / 256 MiB, 1 replica |
-| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `df7809d` (2026-12-23); `main` also carries these records |
+| Repository | `yonasmindaye04-sketch/Yekis`, branch `fix/code-only-compliance-gaps` — deploys `e6d83af` (2026-12-25); `main` also carries these records |
 
 > **Redeploy state corrected (2026-12-11, evening).** An earlier note here said
 > the host was serving a build older than `7307ffc` because
@@ -1029,6 +1029,133 @@ is at the wrong config level for Vitest 2). CI on `main` had been red since
 **Not claimed:** no logged-in walkthrough of the new AI Support Center or
 Profile Studio screens was run against production, and no SMS or test email
 was sent as part of this deployment check.
+
+### YekisBot plain-text answers went live (2026-12-26)
+
+`fix/code-only-compliance-gaps` was fast-forwarded from `e6d83af` to
+`48f92c5` (13 files, no migration; the same change is `13c123d` on `main`,
+rebased over the two Ledger commits that landed meanwhile). Auto-deploy rebuilt
+`yekis-test` and the new pod went live at `2026-12-26T06:31:04Z` (`status:
+LIVE`).
+
+**What changed.** The platform-guide knowledge pack (73 generated articles plus
+51 retained entries = 124) is cleaned of Markdown by `generate-kb.js`, and the
+runtime `toPlainText()` boundary strips `**`/`#`/backticks/bullet markers from
+deterministic quoted answers, model answers/steps/related questions and every
+agent turn. `quoteArticles()` no longer prefixes the article title when the
+body already starts with it, removing the repeated “Saving a freelancer” title
+in the no-model answer. Prompts now require plain text only. No new environment
+variables; production/staging continues on lexical retrieval over `knowledge.ts`.
+
+**Verified against the live host:** `/health` 200 (`uptimeSec` 30 on the new pod
+`yekis-test-7f6dbcc6fb-k8twj`); startup logs show 62 migrations with none
+pending, API listening on 8080, PostgreSQL connected, Telegram webhook set and
+bot started, with no error-level entries from this boot. Protected
+`/api/v1/ai/ask` answers 401 without a token, so a signed-in chat walkthrough
+was not run. Locally: backend type-check, `pnpm --filter backend test:unit`
+(106 files, 1093 tests), route audit, doc parity, lockfile parity, secret scan
+and idempotent `node generate-kb.js` (124 entries).
+
+### The YekisBot platform-guide knowledge pack went live (2026-12-25)
+
+`fix/code-only-compliance-gaps` was fast-forwarded from `a24e3a0` to `e6d83af`
+(1 code commit on top of the December 25 docs record, 88 files, no new
+migrations). Live at `2026-12-25T21:10:37Z`. Auto-deploy picked up the branch
+push and the build completed on the first attempt.
+
+**What changed.** The platform-guide knowledge pack is now loaded into the
+YekisBot assistant: `apps/backend/src/modules/ai/knowledge.ts` carries the
+curated article corpus (account, contracts, dashboard, disputes, gigs, wallet,
+KYC, support and staff guides), with matching updates to `retrieval.ts`,
+`service.ts` and the golden-eval set, plus a `generate-kb.js` builder and the
+`docs/platform-guide/` article set. No frontend source changed, so the served
+SPA bundle is unchanged from the previous deploy. No live environment variables
+were added or changed.
+
+**Gates.** CI on `e6d83af` (run `51843604589`): frontend type-check/build and
+the container image build passed; the backend test step reported 1 failure out
+of 940 tests, test-only — the same `route-inventory.test.ts` handler-name
+assertion (`express-async-errors` wraps handlers as `newFn`) recorded above. The
+knowledge-pack's own retrieval and pack unit tests passed. CI on `main` has been
+red on this assertion since 2026-12-21; recorded for follow-up rather than
+papered over.
+
+**Verified against the live host:**
+
+- `/health` 200 on a new pod (`uptimeSec` 662 at check time). The SPA still
+  serves `index-Drh94a8X.js` / `index-XW72sPvb.css` (unchanged frontend), both
+  200 with the right content types, and the title `Yekis Jobs`.
+- `/yj-logo.png` answers 200 `image/png`,
+  `Cross-Origin-Resource-Policy: cross-origin`,
+  `Cache-Control: public, max-age=604800`, 6,298 bytes, SHA-256
+  (`8a8f2d40…2168c`) matches the committed file byte for byte.
+- `/api/v1/auth/verification/channels` reports `email.available: true` and
+  `phone.available: true` (`SMS via textbee`, `smsConfigured: true`);
+  `/api/v1/auth/oauth/providers` reports Google and Telegram (`@ye_kis_bot`).
+- Protected routes `/api/v1/auth/me`, `/api/v1/gigs/orders`,
+  `/api/v1/gigs/mine/orders`, `/api/v1/ai-support/shell`,
+  `/api/v1/ai-support/overview` and `/api/v1/users/me/profile-studio` all answer
+  **401**; an unknown API path answers 404.
+- Startup logs: **62** migrations found with none pending, API listening on 8080
+  (staging), object-store bucket ready, database connected, Telegram webhook set
+  and bot started. No `level:50`/`level:60` entries after startup.
+
+**Not claimed:** no logged-in walkthrough of the assistant answering from the
+new knowledge pack was run against production, and no SMS or test email was sent
+as part of this deployment check.
+
+### The December 25 update batch went live (2026-12-25)
+
+`main` and `fix/code-only-compliance-gaps` were fast-forwarded from `df7809d`
+to `a24e3a0` (22 commits, 225 files, no new migrations). Live at
+`2026-12-25T18:39:30Z`. Auto-deploy picked up the branch push. The first pod hit
+a transient migration failure and was retried; the replacement pod applied all 62
+migrations with none pending, started the API on 8080, connected the database and
+object-store bucket, set the Telegram webhook and started the bot.
+
+**What changed.** AI agent work continued from the December 23 batch: bounded
+tool-using Yekis AI Agent with transactions, escalation, provenance and upload
+embeddings; knowledge scope/staleness/archive enforcement in retrieval; YekisBot
+knowledge pack and retrieval rules; marketplace/job/dispute read tools; profile
+summary tool and last-intent fee follow-up; fraud queue and case workspace
+redesign; profile reports queue and case workspace redesign; job-order wording
+routed to gig orders; dashboard pipeline questions answered from the dedicated
+article. UI polish included the assistant panel height/dark palette, full-bleed
+Messages viewport and scaled attention actions, mobile conversation feed above
+composer, and tool input padding. No live environment variables were added or
+changed — all new AI/AGENT keys have defaults (`blankToUndefined` or enum
+defaulting to `false`), so nothing had to be set on the host.
+
+**Gates.** CI on `a24e3a0` (run `51767243768`): frontend type-check/build and
+the container image build passed; the backend test step reported 1 failure out of
+935 tests, test-only. `route-inventory.test.ts` asserts handler names, but
+`express-async-errors` (imported in `app.ts`) wraps every handler as `newFn`.
+CI on `main` had been red since 2026-12-21; recorded for follow-up rather than
+papered over.
+
+**Verified against the live host:**
+
+- `/health` 200 on a new pod (`uptimeSec` 250 at check time). The SPA serves
+  `index-Drh94a8X.js` and `index-XW72sPvb.css`, both 200 with the right content
+  types, and the title `Yekis Jobs`.
+- `/yj-logo.png` answers 200 `image/png`,
+  `Cross-Origin-Resource-Policy: cross-origin`,
+  `Cache-Control: public, max-age=604800`, 6,298 bytes, SHA-256
+  (`8a8f2d40…2168c`) matches the committed file byte for byte.
+- `/api/v1/auth/verification/channels` reports `email.available: true` and
+  `phone.available: true` (`SMS via textbee`, `smsConfigured: true`);
+  `/api/v1/auth/oauth/providers` reports Google and Telegram (`@ye_kis_bot`).
+- Protected routes `/api/v1/auth/me`, `/api/v1/gigs/orders`,
+  `/api/v1/gigs/mine/orders`, `/api/v1/ai-support/shell`,
+  `/api/v1/ai-support/overview` and `/api/v1/users/me/profile-studio` all answer
+  **401**; an unknown API path answers 404.
+- Startup logs: all 62 migrations applied with none pending, API listening on
+  8080 (staging), object-store bucket ready, database connected, Telegram webhook
+  set and bot started. No `level:50`/`level:60` entries after startup.
+
+**Not claimed:** no logged-in walkthrough of the new AI agent or report screens
+was run against production, and no SMS or test email was sent as part of this
+deployment check.
 
 ### The transactional email redesign went live (2026-12-15)
 

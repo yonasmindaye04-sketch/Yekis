@@ -25,14 +25,14 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     expectIds: ["fees"],
   },
   {
-    id: "retrieval.top-up",
+    id: "retrieval.wallet-topup",
     query: "how do I add money to my wallet with telebirr and a receipt",
-    expectIds: ["top-up"],
+    expectIds: ["wallet-topup"],
   },
   {
     id: "retrieval.kyc",
     query: "my fayda national id verification failed, can I still work",
-    expectIds: ["kyc-tiers"],
+    expectIds: ["identity-verification"],
   },
   {
     id: "retrieval.dispute",
@@ -73,12 +73,12 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
   {
     id: "retrieval.situation.cannot-post",
     query: "why can I not post a job",
-    expectIds: ["jobs-proposals", "getting-started-client"],
+    expectIds: ["jobs-proposals", "job-posting"],
   },
   {
     id: "retrieval.situation.gig-order",
     query: "how do I order a gig package and get the work delivered",
-    expectIds: ["gig-orders", "gig-packages-and-pricing"],
+    expectIds: ["gig-orders", "gigs-browse"],
   },
   {
     id: "retrieval.situation.action-request",
@@ -122,14 +122,14 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
   // cases are the ones that fail when an article is dropped, mis-tagged or
   // over-shadowed by a stronger-scoring neighbour.
   {
-    id: "retrieval.account-registration",
+    id: "retrieval.account-signup",
     query: "how do I create an account and do I have to be eighteen",
-    expectIds: ["account-registration"],
+    expectIds: ["account-signup"],
   },
   {
-    id: "retrieval.sign-in-methods",
+    id: "retrieval.account-signin",
     query: "can I sign in with google instead of a password",
-    expectIds: ["sign-in-methods"],
+    expectIds: ["account-signin"],
   },
   {
     id: "retrieval.password-reset",
@@ -137,7 +137,7 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     expectIds: ["password-reset"],
   },
   {
-    id: "retrieval.sessions-and-signout",
+    id: "retrieval.sessions-signout",
     query: "sign out of every device because someone else has my account",
     expectIds: ["sessions-and-signout"],
   },
@@ -152,22 +152,22 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     expectIds: ["profile-completeness"],
   },
   {
-    id: "retrieval.portfolio-and-skills",
+    id: "retrieval.profile-skills",
     query: "how do I add work samples and skills to show what I can do",
-    expectIds: ["portfolio-and-skills"],
+    expectIds: ["profile-skills"],
   },
   {
     id: "retrieval.profile-views",
     query: "how many people looked at my profile this month",
-    expectIds: ["profile-views-and-featured"],
+    expectIds: ["profile-views"],
   },
   {
-    id: "retrieval.job-posting",
+    id: "retrieval.jobs-posting",
     query: "how do I publish a brief and what do I have to fill in",
     expectIds: ["job-posting"],
   },
   {
-    id: "retrieval.job-feed-and-filters",
+    id: "retrieval.jobs-feed",
     query: "how do I filter the feed to only see jobs in my category",
     expectIds: ["job-feed-and-filters"],
   },
@@ -177,22 +177,22 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     expectIds: ["proposal-writing"],
   },
   {
-    id: "retrieval.counter-offers",
+    id: "retrieval.counter-offer",
     query: "the client offered less than my quote, how do we agree a price",
-    expectIds: ["counter-offers"],
+    expectIds: ["counter-offer"],
   },
   {
-    id: "retrieval.contract-signing",
+    id: "retrieval.contracts-signing",
     query: "both sides have to sign the agreement before work starts right",
-    expectIds: ["contract-signing"],
+    expectIds: ["contracts-signing"],
   },
   {
-    id: "retrieval.contract-cancellation",
+    id: "retrieval.contracts-cancellation",
     query: "can I end a contract after the milestone is already funded",
     expectIds: ["contract-cancellation"],
   },
   {
-    id: "retrieval.escrow-admin-hold",
+    id: "retrieval.escrow-hold",
     query: "support put a hold on the escrow money, why is it frozen",
     expectIds: ["escrow-admin-hold"],
   },
@@ -212,7 +212,7 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     expectIds: ["withholding-tax"],
   },
   {
-    id: "retrieval.receipts-and-statements",
+    id: "retrieval.receipts",
     query: "how do I download a statement of everything I earned",
     expectIds: ["receipts-and-statements"],
   },
@@ -254,7 +254,7 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     expectIds: ["ratings-explained"],
   },
   {
-    id: "retrieval.search-and-filters",
+    id: "retrieval.dashboard-search",
     query: "how do I search for a freelancer with a particular skill",
     expectIds: ["search-and-filters"],
   },
@@ -294,7 +294,7 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     expectIds: ["guide-tour"],
   },
   {
-    id: "retrieval.dashboard-kpis",
+    id: "retrieval.dashboard-overview",
     query: "what does the number held in escrow on my dashboard mean",
     expectIds: ["dashboard-kpis"],
   },
@@ -314,7 +314,7 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     expectIds: ["kyc-rejected"],
   },
   {
-    id: "retrieval.dispute-stages",
+    id: "retrieval.disputes-stages",
     query: "how long does mediation take and what are the stages",
     expectIds: ["dispute-stages"],
   },
@@ -397,7 +397,7 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
   {
     id: "retrieval.pack.post-job",
     query: "How do I post a job?",
-    expectIds: ["getting-started-client"],
+    expectIds: ["job-posting"],
   },
   {
     id: "retrieval.pack.client-silent",
@@ -417,7 +417,7 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
   {
     id: "retrieval.pack.hourly-rate",
     query: "what is my hourly rate setting",
-    expectIds: ["profile-visibility-and-featured"],
+    expectIds: ["profile-visibility"],
   },
   {
     id: "retrieval.pack.release-now",
@@ -427,7 +427,7 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
   {
     id: "retrieval.pack.get-work",
     query: "How do I get work?",
-    expectIds: ["getting-started-freelancer"],
+    expectIds: ["job-feed-and-filters"],
   },
   {
     id: "retrieval.pack.human",
@@ -437,12 +437,12 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
   {
     id: "retrieval.pack.delete-account",
     query: "how do I delete my account",
-    expectIds: ["account-and-privacy"],
+    expectIds: ["privacy-erasure"],
   },
   {
     id: "retrieval.pack.where-contracts",
     query: "where are my contracts",
-    expectIds: ["workspace-navigation"],
+    expectIds: ["quick-jump"],
   },
   {
     id: "retrieval.pack.cannot-bid",
@@ -452,7 +452,7 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
   {
     id: "retrieval.pack.fayda",
     query: "what is fayda verification",
-    expectIds: ["identity-verification", "kyc-tiers"],
+    expectIds: ["identity-verification"],
   },
   {
     id: "retrieval.dashboard-pipeline.option",
@@ -468,6 +468,143 @@ export const RETRIEVAL_CASES: RetrievalCase[] = [
     id: "retrieval.dashboard-pipeline.export",
     query: "How do I export my payments?",
     expectIds: ["dashboard-pipeline"],
+  },
+  // --- Batch 3: identity, profile, reviews, messaging, support, YekisBot ---
+  {
+    id: "retrieval.pack.identity-verification",
+    query: "How do I verify my identity?",
+    expectIds: ["identity-verification"],
+  },
+  {
+    id: "retrieval.pack.fayda-documents",
+    query: "Which document do I upload and in what file format?",
+    expectIds: ["kyc-documents", "kyc-tiers"],
+  },
+  {
+    id: "retrieval.pack.profile-completeness",
+    query: "Why is my profile completeness so low and does it matter?",
+    expectIds: ["profile-completeness"],
+  },
+  {
+    id: "retrieval.pack.profile-visibility",
+    query: "Who can see my profile?",
+    expectIds: ["profile-visibility"],
+  },
+  {
+    id: "retrieval.pack.profile-skills",
+    query: "How do I add skills to my profile?",
+    expectIds: ["profile-skills"],
+  },
+  {
+    id: "retrieval.pack.profile-portfolio",
+    query: "How do I add portfolio items?",
+    expectIds: ["portfolio-and-skills"],
+  },
+  {
+    id: "retrieval.pack.profile-views",
+    query: "Can I see who viewed my profile?",
+    expectIds: ["profile-views"],
+  },
+  {
+    id: "retrieval.pack.profile-featured",
+    query: "What is Featured Talent?",
+    expectIds: ["profile-views-and-featured"],
+  },
+  {
+    id: "retrieval.pack.saved-talent",
+    query: "How do I save a freelancer?",
+    expectIds: ["saved-talent"],
+  },
+  {
+    id: "retrieval.pack.reviews",
+    query: "Can I review a contract after it ends?",
+    expectIds: ["reviews"],
+  },
+  {
+    id: "retrieval.pack.reviews-respond",
+    query: "Can I respond to a review in the app?",
+    expectIds: ["reviews"],
+  },
+  {
+    id: "retrieval.pack.messaging-attachments",
+    query: "Can I send files in chat?",
+    expectIds: ["messaging"],
+  },
+  {
+    id: "retrieval.pack.messaging-off-platform",
+    query: "Can I share my phone number in chat?",
+    expectIds: ["messaging"],
+  },
+  {
+    id: "retrieval.pack.support-ticket",
+    query: "How do I open a support ticket?",
+    expectIds: ["support-tickets"],
+  },
+  {
+    id: "retrieval.pack.guest-chat",
+    query: "Can I contact support without an account?",
+    expectIds: ["guest-chat"],
+  },
+  {
+    id: "retrieval.pack.yekis-bot",
+    query: "What is YekisBot?",
+    expectIds: ["assistant-yekis-bot"],
+  },
+  {
+    id: "retrieval.pack.notifications",
+    query: "How do I get notified?",
+    expectIds: ["notifications"],
+  },
+  {
+    id: "retrieval.pack.notifications-email",
+    query: "Can I turn off email notifications?",
+    expectIds: ["notifications"],
+  },
+  {
+    id: "retrieval.pack.telegram-linking",
+    query: "How do I connect Telegram to Yekis?",
+    expectIds: ["telegram-linking"],
+  },
+  {
+    id: "retrieval.pack.telegram-commands",
+    query: "What commands does the Telegram bot have?",
+    expectIds: ["telegram-commands"],
+  },
+  {
+    id: "retrieval.pack.telegram-mini-app",
+    query: "Can I use Yekis inside Telegram?",
+    expectIds: ["telegram-mini-app"],
+  },
+  {
+    id: "retrieval.pack.privacy-export",
+    query: "How do I download my data?",
+    expectIds: ["privacy-export"],
+  },
+  {
+    id: "retrieval.pack.privacy-erasure",
+    query: "How do I delete my account?",
+    expectIds: ["privacy-erasure"],
+  },
+  {
+    id: "retrieval.pack.profile-reporting",
+    query: "How do I report a profile?",
+    expectIds: ["safety-and-reporting"],
+  },
+  {
+    id: "retrieval.pack.account-security",
+    query: "How do I keep my account secure?",
+    expectIds: ["account-security"],
+  },
+  {
+    id: "retrieval.pack.account-security-step-up",
+    query: "What is step-up confirmation?",
+    expectIds: ["account-security"],
+  },
+  // --- Batch 4: counter-offer (not live) ---
+  {
+    id: "retrieval.pack.counter-offer",
+    query: "Can I negotiate a price with a counter-offer?",
+    expectIds: ["counter-offer"],
   },
 ];
 

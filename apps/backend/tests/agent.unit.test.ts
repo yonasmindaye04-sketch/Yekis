@@ -400,6 +400,8 @@ describe("agent turn service", () => {
     expect(response.evidence.some((item) => item.type === "policy")).toBe(true);
     expect(response.answer).toContain("ETB 10,000.00");
     expect(response.answer).toMatch(/withholding tax: not currently applied/i);
+    expect(response.answer).not.toMatch(/(^|\n)\s*[-*]\s/);
+    expect(response.answer).not.toContain("**");
     expect(response.limitations.join(" ")).toMatch(/cannot release escrow/i);
     expect(fetchMock).not.toHaveBeenCalled();
   });

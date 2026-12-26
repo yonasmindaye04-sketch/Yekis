@@ -450,6 +450,7 @@ export async function searchKnowledgeForAssistant(
   query: string,
   limit: number,
   modeOverride?: RetrievalMode,
+  audience?: "member" | "staff",
 ): Promise<RetrievalOutcome> {
   const startedAt = Date.now();
   const requested = modeOverride ?? requestedRetrievalMode();
@@ -469,9 +470,19 @@ export async function searchKnowledgeForAssistant(
     };
   };
 
+  /** Staff-only articles are never returned to members. */
+  const filterByAudience = (hits: KnowledgeHit[]): KnowledgeHit[] => {
+    if (audience === "member") {
+      return hits.filter((hit) => hit.article.audience !== "staff");
+    }
+    return hits;
+  };
+
   if (mode === "lexical" || query.trim() === "") {
     const { hits } = await lexicalSearch(Math.max(1, limit));
-    const relevant = hits.filter((hit) => isRelevantScore(hit.score));
+    const relevant = hits
+      .filter((hit) => isRelevantScore(hit.score))
+      .filter((hit) => filterByAudience([hit]).length > 0);
     return {
       hits: relevant,
       mode,
@@ -558,6 +569,7 @@ export async function searchKnowledgeForAssistant(
   }
 
   hits = hits.filter((hit) => isRelevantScore(hit.score));
+  hits = filterByAudience(hits);
 
   const outcome: RetrievalOutcome = {
     hits,
