@@ -364,12 +364,15 @@ The live backend matrix contains **32** permission keys. The seven platform-admi
   - **Admin & Finance Admin**: Full double-entry accounting ledger inspection.
   - **All Other Employee Roles**: Hidden.
 - **What It Shows**:
-  - **Trial-Balance Integrity Banner**: Real-time verification badge confirming global `SUM(debits) === SUM(credits)`.
-  - **Chart of Accounts Cards**: Up to `12` GL account summary cards showing live balances per account code (`1010`, `1020`, `1030`, wallet liabilities, fee revenue, WHT payable, etc.).
-  - **KPI Strip & Filters**: `JOURNAL_TYPES` selector + search filter.
-  - **Split-Pane Journal Inspector**: Chronological journal list with itemized `entries[]` debit/credit legs table, `idempotencyKey`, zero-sum validation checks, and `EvidenceViewer` journal voucher preview.
+  - **Journal Detail Header**: White breadcrumb/total strip (`Ledger / <reference type> · <posted date>` with a 4-digit year, right-aligned `ETB <total>`) above the journal description title and bold text-only `Balanced` / `Unbalanced` status (`discrepancyMinor === 0`, no background pill).
+  - **Journal Entries Card**: Semantic debit/credit table for the selected journal's real itemized `entries[]` legs (`Account` code prefix + friendly label, `Type`, `Debit (ETB)`, `Credit (ETB)`, `—` for the zero side, bold `Total` footer from the journal totals). Long account labels truncate visually while the full `code · name` stays in the DOM and `title`.
+  - **References Card**: `Journal ID`, `Source` (`refId`, falling back to the journal id) and `Idempotency key` in monospace, wrapping long identifiers.
+  - **Current Account Balances Rail**: All chart-of-accounts balances (no `12`-card cap): core GL accounts sorted by code with friendly labels (`Telebirr settlement`, `CBE settlement`, `Milestone escrow pool`, `Withholding tax payable`, `Commission revenue`, `Disbursement fee revenue`, etc.), a combined `N user wallets (net)` liability row aggregating all `2100-USER-*` accounts, and individual negative wallet rows in bold red (`--tone-danger-ink`). The card footer confirms global `SUM(debits) === SUM(credits)` with entry and journal counts.
+  - **Journal Switcher & Pager**: Journal select, server-debounced search (`q`, minimum 2 characters over description/reference ID/idempotency key), `JOURNAL_TYPES` type filter, Refresh, and server pagination (`25` per page). `focusId` deep links select the target journal and clear an incompatible type filter.
 - **What It Executes**:
-  - Read-only financial audit + **Per-Journal CSV** and **Loaded Page CSV** exports.
+  - **Open reconciliation queue**: Navigates to `reconciliation` only when `ui.can("reconciliation")` (otherwise hidden).
+  - **Export CSV**: Downloads the selected journal's itemized legs (`ledger-journal-<id>`) when loaded, falling back to the server-paginated journal rows page (`yekis-ledger-journals-page-<page>`).
+  - **View signed voucher**: Opens the `DOUBLE_ENTRY_JOURNAL_VOUCHER` in `EvidenceViewer` with the journal description and debit/credit totals.
 
 ---
 
