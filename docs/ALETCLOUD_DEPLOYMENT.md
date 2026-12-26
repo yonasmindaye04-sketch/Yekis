@@ -1030,6 +1030,32 @@ is at the wrong config level for Vitest 2). CI on `main` had been red since
 Profile Studio screens was run against production, and no SMS or test email
 was sent as part of this deployment check.
 
+### YekisBot plain-text answers went live (2026-12-26)
+
+`fix/code-only-compliance-gaps` was fast-forwarded from `e6d83af` to
+`48f92c5` (13 files, no migration; the same change is `13c123d` on `main`,
+rebased over the two Ledger commits that landed meanwhile). Auto-deploy rebuilt
+`yekis-test` and the new pod went live at `2026-12-26T06:31:04Z` (`status:
+LIVE`).
+
+**What changed.** The platform-guide knowledge pack (73 generated articles plus
+51 retained entries = 124) is cleaned of Markdown by `generate-kb.js`, and the
+runtime `toPlainText()` boundary strips `**`/`#`/backticks/bullet markers from
+deterministic quoted answers, model answers/steps/related questions and every
+agent turn. `quoteArticles()` no longer prefixes the article title when the
+body already starts with it, removing the repeated “Saving a freelancer” title
+in the no-model answer. Prompts now require plain text only. No new environment
+variables; production/staging continues on lexical retrieval over `knowledge.ts`.
+
+**Verified against the live host:** `/health` 200 (`uptimeSec` 30 on the new pod
+`yekis-test-7f6dbcc6fb-k8twj`); startup logs show 62 migrations with none
+pending, API listening on 8080, PostgreSQL connected, Telegram webhook set and
+bot started, with no error-level entries from this boot. Protected
+`/api/v1/ai/ask` answers 401 without a token, so a signed-in chat walkthrough
+was not run. Locally: backend type-check, `pnpm --filter backend test:unit`
+(106 files, 1093 tests), route audit, doc parity, lockfile parity, secret scan
+and idempotent `node generate-kb.js` (124 entries).
+
 ### The YekisBot platform-guide knowledge pack went live (2026-12-25)
 
 `fix/code-only-compliance-gaps` was fast-forwarded from `a24e3a0` to `e6d83af`
